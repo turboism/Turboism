@@ -411,4 +411,52 @@ public interface AnimationTrack {
         throw new UnsupportedOperationException(
                 "Animation track batch keyframe writes are unavailable without exact verified host evidence.");
     }
+
+    /**
+     * Timeline EyeBlink effect ({@code CMvEffect_EyeBlink}) for {@link AnimationTrackKind#LIVE2D_MODEL} tracks.
+     *
+     * @return EyeBlink effect configuration when this is a Live2D model track with an EyeBlink effect, or empty otherwise
+     */
+    default Optional<AnimationEyeBlinkEffect> eyeBlinkEffect() {
+        return Optional.empty();
+    }
+
+    /**
+     * Updates the timeline EyeBlink effect ({@code CMvEffect_EyeBlink}) on a
+     * {@link AnimationTrackKind#LIVE2D_MODEL} track in one host undo step.
+     *
+     * @param effect non-null EyeBlink effect configuration to apply
+     * @throws NullPointerException when {@code effect} is {@code null}
+     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#LIVE2D_MODEL} or has no EyeBlink effect
+     * @throws UnsupportedOperationException when timeline effect writes lack exact verified host evidence
+     */
+    default void setEyeBlinkEffect(final AnimationEyeBlinkEffect effect) {
+        Objects.requireNonNull(effect, "effect");
+        throw new UnsupportedOperationException(
+                "Animation track EyeBlink effect writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Timeline LipSync effect ({@code CMvEffect_LipSync}) for {@link AnimationTrackKind#LIVE2D_MODEL} tracks.
+     *
+     * @return LipSync effect configuration when this is a Live2D model track with a LipSync effect, or empty otherwise
+     */
+    default Optional<AnimationLipSyncEffect> lipSyncEffect() {
+        return Optional.empty();
+    }
+
+    /**
+     * Updates the timeline LipSync effect ({@code CMvEffect_LipSync}) on a
+     * {@link AnimationTrackKind#LIVE2D_MODEL} track in one host undo step.
+     *
+     * @param effect non-null LipSync effect configuration to apply
+     * @throws NullPointerException when {@code effect} is {@code null}
+     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#LIVE2D_MODEL} or has no LipSync effect
+     * @throws UnsupportedOperationException when timeline effect writes lack exact verified host evidence
+     */
+    default void setLipSyncEffect(final AnimationLipSyncEffect effect) {
+        Objects.requireNonNull(effect, "effect");
+        throw new UnsupportedOperationException(
+                "Animation track LipSync effect writes are unavailable without exact verified host evidence.");
+    }
 }

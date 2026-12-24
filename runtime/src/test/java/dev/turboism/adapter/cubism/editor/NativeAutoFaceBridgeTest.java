@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AutoFace;
@@ -164,6 +166,7 @@ final class NativeAutoFaceBridgeTest {
         final FakeEditObject acceptEdit = new FakeEditObject(acceptState);
         final FakeModelDoc acceptDoc = new FakeModelDoc(acceptEdit);
         final FakeModelSource acceptSource = new FakeModelSource();
+        final FakeModel acceptModel = new FakeModel();
         final PhysicsAuthoringRuntime acceptRuntime = new PhysicsAuthoringRuntime(
                 write -> {
                     final var contribution = write.contribution(() -> false);
@@ -186,7 +189,7 @@ final class NativeAutoFaceBridgeTest {
                 acceptRuntime,
                 "model-1",
                 acceptSource,
-                new Object(),
+                acceptModel,
                 new AutoFaceDeformerRequest(Map.of(AutoFacePartSlot.FACE, new PartId("PartFace"))));
 
         assertEquals(1, acceptState.undoAddCount, "generateDeformers must admit SimpleUndo into edit object");
@@ -200,6 +203,7 @@ final class NativeAutoFaceBridgeTest {
         final FakeEditObject rejectEdit = new FakeEditObject(rejectState);
         final FakeModelDoc rejectDoc = new FakeModelDoc(rejectEdit);
         final FakeModelSource rejectSource = new FakeModelSource();
+        final FakeModel rejectModel = new FakeModel();
         final PhysicsAuthoringRuntime rejectRuntime = new PhysicsAuthoringRuntime(
                 write -> {
                     final var contribution = write.contribution(() -> false);
@@ -222,10 +226,123 @@ final class NativeAutoFaceBridgeTest {
                         rejectRuntime,
                         "model-1",
                         rejectSource,
-                        new Object(),
+                        rejectModel,
                         new AutoFaceDeformerRequest(Map.of(AutoFacePartSlot.FACE, new PartId("PartFace")))));
         assertEquals(1, rejectState.undoAddCount, "undo admission must be attempted");
         assertEquals(0, rejectState.listenerCount, "listener must not register when undo admission fails");
+    }
+
+    @Test
+    void generateDeformersRollsBackViaCoordinatorWhenHostSilentlyDropsCreation() {
+        dev.turboism.adapter.cubism.editor.host.EditorHostThread.dispatch("auto-face rollback test", () -> {
+            final FakeHostUndoState state = new FakeHostUndoState(true);
+            state.dropDeformerCreation = true;
+            final VerifiedMemberResolver resolver = buildAutoFaceUndoResolver(state);
+            final FakeEditObject edit = new FakeEditObject(state);
+            final FakeModelSource source = new FakeModelSource();
+            final FakeModel model = new FakeModel();
+            final java.util.List<String> events = new java.util.ArrayList<>();
+            final EditorAuthoringTransactionCoordinator.Binding binding =
+                    new EditorAuthoringTransactionCoordinator.Binding(
+                            "test", "doc", 1, "model-1", 1, Thread.currentThread());
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new EditorAuthoringTransactionCoordinator.Host() {
+                        @Override
+                        public boolean isCurrent(final EditorAuthoringTransactionCoordinator.Binding b) {
+                            return true;
+                        }
+
+                        @Override
+                        public HistorySnapshot history(final EditorAuthoringTransactionCoordinator.Binding b) {
+                            return new HistorySnapshot(
+                                    HistorySnapshot.Availability.AVAILABLE,
+                                    1,
+                                    0,
+                                    0,
+                                    List.of(),
+                                    false,
+                                    false,
+                                    "doc",
+                                    "manager");
+                        }
+
+                        @Override
+                        public Object beginEdit(
+                                final EditorAuthoringTransactionCoordinator.Binding b, final String label) {
+                            events.add("begin");
+                            return edit;
+                        }
+
+                        @Override
+                        public void undoEditGroup(
+                                final EditorAuthoringTransactionCoordinator.Binding b, final Object activeEdit) {
+                            events.add("rollback");
+                        }
+
+                        @Override
+                        public void endEdit(
+                                final EditorAuthoringTransactionCoordinator.Binding b,
+                                final Object activeEdit,
+                                final boolean aborted) {
+                            events.add("end:" + aborted);
+                        }
+
+                        @Override
+                        public void refresh(
+                                final EditorAuthoringTransactionCoordinator.Binding b,
+                                final java.util.Set<
+                                                dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement>
+                                        requirements) {
+                            events.add("refresh");
+                        }
+
+                        @Override
+                        public java.util.Optional<String> prepareHistoryMetadata(
+                                final EditorAuthoringTransactionCoordinator.Binding b,
+                                final Object activeEdit,
+                                final String id,
+                                final dev.turboism.sdk.cubism.history.HistoryEntryDetail detail,
+                                final java.util.Optional<dev.turboism.sdk.cubism.history.HistoryAction> action) {
+                            return java.util.Optional.empty();
+                        }
+
+                        @Override
+                        public java.util.Optional<String> committedHistoryEntryId(
+                                final EditorAuthoringTransactionCoordinator.Binding b,
+                                final HistorySnapshot before,
+                                final HistorySnapshot after,
+                                final String id,
+                                final String label) {
+                            return java.util.Optional.of("entry-1");
+                        }
+
+                        @Override
+                        public String diagnosticId(final String code, final Throwable failure) {
+                            return code;
+                        }
+                    });
+            final PhysicsAuthoringRuntime runtime = new PhysicsAuthoringRuntime(
+                    write -> coordinator.mutateEnvelopeOrStandalone(
+                            binding,
+                            write.contribution(() -> model.allDeformers().isEmpty())),
+                    resolver,
+                    (subject, label) -> {});
+
+            final IllegalStateException failure = assertThrows(
+                    IllegalStateException.class,
+                    () -> NativeAutoFaceBridge.generateDeformers(
+                            resolver,
+                            (id, m) -> {},
+                            runtime,
+                            "model-1",
+                            source,
+                            model,
+                            new AutoFaceDeformerRequest(Map.of(AutoFacePartSlot.FACE, new PartId("PartFace")))));
+            assertTrue(
+                    failure.getMessage().contains("ROLLED_BACK"), "Expected ROLLED_BACK, got: " + failure.getMessage());
+            assertEquals(List.of("begin", "rollback", "end:true"), events);
+            return null;
+        });
     }
 
     private static VerifiedMemberResolver buildAutoFaceUndoResolver(final FakeHostUndoState state) {
@@ -308,7 +425,19 @@ final class NativeAutoFaceBridgeTest {
                         "cubism.editor-model.model-source.update-instances",
                         FakeModelSource.class,
                         "updateInstances",
-                        "()V"));
+                        "()V"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.model.all-deformers",
+                        FakeModel.class,
+                        "allDeformers",
+                        "()Ljava/util/List;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.deformer.source", FakeDeformer.class, "source", "()Ljava/lang/Object;"),
+                EditorTestFixtures.method(
+                        "cubism.editor-model.deformer-source.guid",
+                        FakeDeformerSource.class,
+                        "guid",
+                        "()Ljava/lang/Object;"));
         final List<String> aliases = members.stream()
                 .map(dev.turboism.mapping.verification.StaticSelector::alias)
                 .toList();
@@ -323,6 +452,7 @@ final class NativeAutoFaceBridgeTest {
 
     static final class FakeHostUndoState {
         final boolean acceptUndo;
+        boolean dropDeformerCreation;
         int undoAddCount;
         int listenerCount;
         int generateDeformersCount;
@@ -430,19 +560,58 @@ final class NativeAutoFaceBridgeTest {
         FACE
     }
 
+    public static final class FakeModel {
+        final java.util.List<FakeDeformer> deformers = new java.util.ArrayList<>();
+
+        public List<FakeDeformer> allDeformers() {
+            return deformers;
+        }
+    }
+
+    public static final class FakeDeformer {
+        private final FakeDeformerSource source;
+
+        public FakeDeformer(final String guid) {
+            this.source = new FakeDeformerSource(guid);
+        }
+
+        public Object source() {
+            return source;
+        }
+    }
+
+    public static final class FakeDeformerSource {
+        private final String guid;
+
+        public FakeDeformerSource(final String guid) {
+            this.guid = guid;
+        }
+
+        public Object guid() {
+            return guid;
+        }
+    }
+
     public static final class FakeDeformerCreator {
         static FakeHostUndoState activeState;
+        private final Object model;
 
         public FakeDeformerCreator(
                 final Object pack,
                 final Object model,
                 final Object editMode,
                 final Map<?, ?> parts,
-                final Map<?, ?> extras) {}
+                final Map<?, ?> extras) {
+            this.model = model;
+        }
 
         public void run() {
             if (activeState != null) {
                 activeState.generateDeformersCount++;
+                if (!activeState.dropDeformerCreation && model instanceof FakeModel fakeModel) {
+                    fakeModel.deformers.add(
+                            new FakeDeformer("auto-face-deformer-" + activeState.generateDeformersCount));
+                }
             }
         }
     }

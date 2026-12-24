@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -1075,7 +1076,8 @@ final class EditorObjectHierarchyEditAccess {
                 nodeSource,
                 SET_NAME_ACTION + kindLabel,
                 () -> resolver.invoke(
-                        "cubism.editor-model.parameter-controllable-source.set-local-name", nodeSource, name));
+                        "cubism.editor-model.parameter-controllable-source.set-local-name", nodeSource, name),
+                () -> name.equals(localName(nodeSource, kindLabel)));
     }
 
     /**
@@ -1139,6 +1141,14 @@ final class EditorObjectHierarchyEditAccess {
                                 target.source(),
                                 target.replacementName());
                     }
+                },
+                () -> {
+                    for (RenameTarget target : pending) {
+                        if (!target.replacementName().equals(localName(target.source(), kindLabel))) {
+                            return false;
+                        }
+                    }
+                    return true;
                 });
         return pending.size();
     }
@@ -1335,7 +1345,13 @@ final class EditorObjectHierarchyEditAccess {
                                 nodeSource,
                                 Integer.valueOf(index));
                     }
-                });
+                },
+                () -> parentIsDeformer
+                        ? resolver.invoke(
+                                        "cubism.editor-model.parameter-controllable-source.target-deformer-source",
+                                        nodeSource)
+                                == parentSource
+                        : resolver.invoke("cubism.editor-model.part-source.parent", nodeSource) == parentSource);
     }
 
     /**
@@ -1390,8 +1406,9 @@ final class EditorObjectHierarchyEditAccess {
             final Object modelSource,
             final Object objectSource,
             final String action,
-            final Runnable mutation) {
-        writeBatch(paletteAlias, kindLabel, modelSource, List.of(objectSource), action, mutation);
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
+        writeBatch(paletteAlias, kindLabel, modelSource, List.of(objectSource), action, mutation, verifyApplied);
     }
 
     /**
@@ -1408,7 +1425,8 @@ final class EditorObjectHierarchyEditAccess {
             final Object modelSource,
             final List<Object> objectSources,
             final String action,
-            final Runnable mutation) {
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism hierarchy edit");
         HostReadEpoch.noteHostWrite();
         final List<Object> sources = List.copyOf(objectSources);
@@ -1424,7 +1442,7 @@ final class EditorObjectHierarchyEditAccess {
                     registerUndoListener(lastUndo, modelSource, paletteAlias);
                 })
                 .mutate(mutation)
-                .admissionVerified()
+                .verifyApplied(verifyApplied)
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
                         paletteRequirement(paletteAlias),
