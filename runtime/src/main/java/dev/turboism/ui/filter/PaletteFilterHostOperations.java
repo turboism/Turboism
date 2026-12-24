@@ -13,11 +13,15 @@ import dev.turboism.ui.host.LogPaletteHostStructure;
 import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;
 import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
 import java.awt.AWTEvent;
+import java.awt.Component;
 import java.awt.Container;
-import java.awt.HeadlessException;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.AWTEventListener;
+import java.awt.event.ContainerEvent;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.WindowEvent;
+import java.beans.PropertyChangeListener;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -29,21 +33,24 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.JComponent;
 import javax.swing.JTable;
 import javax.swing.JTextPane;
 import javax.swing.JTree;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 
 /**
  * Session-level host attachment for palette tab filter boxes.
  *
  * <p>Ported from the legacy {@code CubismPaletteToolbarFramework} and the
- * validated legacy palette enhancers. The runtime polls the host for the four
- * palette controllers (PARAMETER, DEFORMER, SCENE, LOG), attaches a keyword
- * filter box to each palette's toolbar, and applies per-palette filtering.
+ * validated legacy palette enhancers. Attachment is demand-driven: a host
+ * structure event (container add/remove, hierarchy change inside an owned
+ * palette, window open/close) or a look-and-feel change queues one coalesced
+ * reconcile, which resolves the four palette controllers (PARAMETER, DEFORMER,
+ * SCENE, LOG), attaches a keyword filter box to each palette's toolbar, and
+ * applies per-palette filtering. No timer polls the host.
  *
  * <p>5.3.02 host facts (window-tree evidence): palette content components use
  * generic obfuscated class names ({@code com.live2d.ui.swingImpl.*}); deformer
@@ -64,9 +71,16 @@ import javax.swing.SwingUtilities;
 public class PaletteFilterHostOperations
         implements PaletteFilterVisibilitySink, PaletteToolbarHostOperations, AutoCloseable {
 
-    private static final long DISCOVERY_EVENT_MASK = AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK;
-    private final AtomicBoolean reconcileQueued = new AtomicBoolean();
-    private volatile AWTEventListener discoveryListener;
+    /**
+     * Host structure events that can introduce, rebuild, re-show or discard a palette.
+     *
+     * <p>Attachment is demand-driven: only these can change whether a palette root, its toolbar
+     * or its rows exist, so nothing polls for them.
+     */
+    private static final long STRUCTURE_EVENT_MASK =
+            AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.HIERARCHY_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK;
+
+    private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
 
     /** Palette kind names understood by this host. */
     public enum PaletteKind {
@@ -111,9 +125,21 @@ public class PaletteFilterHostOperations
     volatile dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator parameterRows;
     volatile VerifiedMemberResolver parameterRowsResolver;
     volatile VerifiedMemberResolver controlAppearanceResolver;
-    private volatile ClassLoader hostClassLoader;
-    private volatile long connectionToken;
     private volatile boolean connected;
+    /** Set by {@link #close()} so work queued before the shutdown cannot re-attach a palette. */
+    private volatile boolean closed;
+    /** Host structure demand source; installed once per session by {@link #connect}. */
+    private final AWTEventListener structureWatch = this::onStructureEvent;
+
+    private final PropertyChangeListener appearanceWatch = event -> {
+        if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) requestReconcile();
+    };
+
+    private volatile boolean structureWatching;
+    private final java.util.concurrent.atomic.AtomicBoolean reconcileQueued =
+            new java.util.concurrent.atomic.AtomicBoolean();
+    /** Set while this class mutates the host tree, so its own events are not a demand. */
+    private boolean applying;
 
     long lastParameterReplayMillis;
 
@@ -194,57 +220,81 @@ public class PaletteFilterHostOperations
         this.controlAppearanceResolver = null;
     }
 
-    /** Starts event-driven host palette discovery for the four palette controllers. */
+    /**
+     * Arms the host structure watch and reconciles once.
+     *
+     * <p>Nothing polls for the palette afterwards: a palette that does not exist yet is
+     * discovered by the container/hierarchy/window events {@link #watchStructure} observes, and
+     * a look-and-feel change re-arms the same path.
+     */
     public void connect(final ClassLoader hostClassLoader) {
-        this.hostClassLoader = Objects.requireNonNull(hostClassLoader, "hostClassLoader");
-        final long token = ++connectionToken;
+        Objects.requireNonNull(hostClassLoader, "hostClassLoader");
+        closed = false;
         connected = true;
-        onEdt(() -> {
-            if (token != connectionToken || !connected) {
-                return;
-            }
-            installDiscoveryListener(token);
-            reconcileSafely();
+        watchStructure();
+        requestReconcile();
+    }
+
+    /** Installs the host structure demand sources once per session. */
+    private void watchStructure() {
+        if (structureWatching) return;
+        structureWatching = true;
+        Toolkit.getDefaultToolkit().addAWTEventListener(structureWatch, STRUCTURE_EVENT_MASK);
+        UIManager.addPropertyChangeListener(appearanceWatch);
+    }
+
+    private void unwatchStructure() {
+        if (!structureWatching) return;
+        structureWatching = false;
+        Toolkit.getDefaultToolkit().removeAWTEventListener(structureWatch);
+        UIManager.removePropertyChangeListener(appearanceWatch);
+    }
+
+    /**
+     * Host structure event: a demand unless this class caused it.
+     *
+     * <p>Any container add or remove can create or rebuild a palette, so discovery accepts every
+     * container event; a hierarchy event can only matter when one side of the change is a palette
+     * this session already owns.
+     */
+    private void onStructureEvent(final AWTEvent event) {
+        if (event == null || !connected || applying) return;
+        if (!isStructuralDemand(event)) return;
+        requestReconcile();
+    }
+
+    private boolean isStructuralDemand(final AWTEvent event) {
+        if (event instanceof WindowEvent window) {
+            return window.getID() == WindowEvent.WINDOW_OPENED || window.getID() == WindowEvent.WINDOW_CLOSED;
+        }
+        if (event instanceof ContainerEvent) {
+            return true;
+        }
+        if (!(event instanceof HierarchyEvent)) return false;
+        if (!(event.getSource() instanceof Component source)) return false;
+        for (PaletteKind kind : PaletteKind.values()) {
+            final JComponent root = states.get(kind).root;
+            if (root == null) continue;
+            if (root == source
+                    || SwingUtilities.isDescendingFrom(source, root)
+                    || SwingUtilities.isDescendingFrom(root, source)) return true;
+        }
+        return false;
+    }
+
+    /** Coalesces host structure/appearance demands into one reconcile on the EDT. */
+    private void requestReconcile() {
+        if (closed || !reconcileQueued.compareAndSet(false, true)) return;
+        SwingUtilities.invokeLater(() -> {
+            reconcileQueued.set(false);
+            if (closed) return;
+            reconcileGuarded();
         });
     }
 
-    private void installDiscoveryListener(final long token) {
-        removeDiscoveryListener();
-        final AWTEventListener listener = event -> {
-            if (token != connectionToken || !connected) {
-                return;
-            }
-            if (!reconcileQueued.compareAndSet(false, true)) {
-                return;
-            }
-            SwingUtilities.invokeLater(() -> {
-                reconcileQueued.set(false);
-                if (token == connectionToken && connected) {
-                    reconcileSafely();
-                }
-            });
-        };
-        discoveryListener = listener;
-        try {
-            Toolkit.getDefaultToolkit().addAWTEventListener(listener, DISCOVERY_EVENT_MASK);
-        } catch (HeadlessException | SecurityException ignored) {
-            // Headless unit tests drive reconcileNow() directly.
-        }
-    }
-
-    private void removeDiscoveryListener() {
-        final AWTEventListener active = discoveryListener;
-        discoveryListener = null;
-        if (active != null) {
-            try {
-                Toolkit.getDefaultToolkit().removeAWTEventListener(active);
-            } catch (HeadlessException | SecurityException ignored) {
-                // Nothing to remove in headless mode.
-            }
-        }
-    }
-
-    private void reconcileSafely() {
+    /** Runs one reconcile without letting its own tree mutations become a new demand. */
+    private void reconcileGuarded() {
+        applying = true;
         try {
             reconcilePalettes();
         } catch (Throwable failure) {
@@ -253,6 +303,8 @@ public class PaletteFilterHostOperations
                 lastAttachStatus.put(
                         kind, "reconcile-failed:" + failure.getClass().getSimpleName() + ":" + failure.getMessage());
             }
+        } finally {
+            applying = false;
         }
     }
 
@@ -265,7 +317,7 @@ public class PaletteFilterHostOperations
         } else {
             contributionsByPlugin.put(pluginId, List.copyOf(contributions));
         }
-        onEdt(this::reconcilePalettes);
+        requestReconcile();
     }
 
     /** Replaces the authority-owned filter snapshot for the shared Palette surface. */
@@ -280,7 +332,7 @@ public class PaletteFilterHostOperations
         } else {
             contributionsByPlugin.put("__authority__", requested);
         }
-        onEdt(this::reconcilePalettes);
+        requestReconcile();
     }
 
     @Override
@@ -304,12 +356,12 @@ public class PaletteFilterHostOperations
         for (PaletteKind kind : PaletteKind.values()) {
             toolbarContributions.put(kind, List.copyOf(next.get(kind)));
         }
-        onEdt(this::reconcilePalettes);
+        requestReconcile();
     }
 
     @Override
     public void reconcileNow() {
-        onEdt(this::reconcilePalettes);
+        requestReconcile();
     }
 
     @Override
@@ -317,7 +369,7 @@ public class PaletteFilterHostOperations
         for (PaletteKind kind : PaletteKind.values()) {
             toolbarContributions.put(kind, List.of());
         }
-        onEdt(this::reconcilePalettes);
+        requestReconcile();
     }
 
     @Override
@@ -366,9 +418,9 @@ public class PaletteFilterHostOperations
 
     @Override
     public void close() {
+        closed = true;
         connected = false;
-        connectionToken++;
-        removeDiscoveryListener();
+        unwatchStructure();
         onEdt(() -> {
             for (PaletteKind kind : PaletteKind.values()) {
                 detach(states.get(kind));

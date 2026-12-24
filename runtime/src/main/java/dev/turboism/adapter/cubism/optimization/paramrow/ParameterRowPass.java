@@ -182,6 +182,8 @@ final class ParameterRowPass {
      * @param repaintedRows how many rows repainted or wrote a value
      * @param elidedRows how many rows the pass left untouched
      * @param resizedDoubles how many double rows were resized
+     * @param selectionIdentityChanged whether the host's selected objects differ from the state
+     *     the pass held before, which is the only thing the pass may report as a selection change
      */
     record Outcome(
             ControllerSnapshot snapshot,
@@ -189,7 +191,8 @@ final class ParameterRowPass {
             boolean keyformHashed,
             long repaintedRows,
             long elidedRows,
-            long resizedDoubles) {}
+            long resizedDoubles,
+            boolean selectionIdentityChanged) {}
 
     /**
      * Runs one pass for one controller.
@@ -227,6 +230,14 @@ final class ParameterRowPass {
         final long passId = ++snapshot.passId;
         final boolean selectionChanged =
                 baseline || !ParameterRowVisualSync.sameElements(snapshot.selectedObjects, selectedObjects);
+        // A baseline also drops the cached reference list, so the previous selection has to be read
+        // from the state this pass replaces rather than from the fresh snapshot.
+        final boolean selectionIdentityChanged = baseline
+                ? cached == null
+                        || cached.docRef.get() != doc
+                        || cached.modelRef.get() != model
+                        || !ParameterRowVisualSync.sameElements(cached.selectedObjects, selectedObjects)
+                : selectionChanged;
         if (selectionChanged) {
             snapshot.selectedObjects = ParameterRowVisualSync.copyReferences(selectedObjects);
         }
@@ -257,7 +268,8 @@ final class ParameterRowPass {
         processWidgetList(rootChildren, context);
         syncRemainingFlatRows(flatRows, paramSet, snapshot, passId);
         pruneUnvisitedRows(snapshot, passId);
-        return new Outcome(snapshot, baseline, keyformHashed, repaintedRows, elidedRows, resizedDoubles);
+        return new Outcome(
+                snapshot, baseline, keyformHashed, repaintedRows, elidedRows, resizedDoubles, selectionIdentityChanged);
     }
 
     /**
