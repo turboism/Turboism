@@ -155,7 +155,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.glues.read` | 正確なバージョンでルーティングされた Glue の編集状態を一覧または取得します。 |
 | `turboism.glues.write` | ネイティブ Undo 対応の Glue 変更を 1 件適用します。 |
 | `turboism.textures.read` | 件数を制限したテクスチャライブラリのメタデータと現在の状態を読み取ります。 |
-| `turboism.textures.write` | 状態を検証し、ネイティブ Undo に対応するテクスチャ操作を 1 件実行します（`transactionEligible: true`）。 |
+| `turboism.textures.write` | 状態を検証し、ネイティブ Undo に対応するテクスチャ操作（`resize_texture_atlas` を含む）を 1 件実行します（`transactionEligible: true`）。 |
 | `turboism.assets.binding.read` | authoring snapshot と照合し ArtMesh の画像/atlas 入力と登録済み画像候補を観測します。 |
 | `turboism.assets.binding.bind` | 完全 CAS と独立 SDK transaction で既存の登録済み画像を関連付け、正確に再読します。 |
 | `turboism.assets.binding.result` | host を読まず、session に保持された過去の関連付け結果を返します。 |
@@ -164,7 +164,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.assets.images.cancel` | native transaction 准入前の取消を要求し、准入後は実際の結果を保持します。 |
 | `turboism.atlas.read` | session に束縛した有界 atlas snapshot を読みます。 |
 | `turboism.atlas.plan` | 書込みなしで決定的 shelf plan を生成します。 |
-| `turboism.atlas.apply` | 独立 native Undo の完全矩形 apply job を開始します。 |
+| `turboism.atlas.apply` | 完全なテクスチャアトラス配置（矩形および回転・拡大縮小ポリゴン配置）をネイティブ Undo 対応で適用します（`transactionEligible: true`、トランザクション内は同期実行）。 |
 | `turboism.atlas.result` | host に触れず保持した結果を読みます。 |
 | `turboism.atlas.cancel` | native admission 前の cancel を要求します。 |
 | `turboism.export.moc.plan` | exportせず grant を消費せずに source/settings の session plan を発行します。 |
@@ -537,7 +537,7 @@ tools/list は 50 件ずつなので nextCursor を追ってください。Pi �
 
 `turboism.atlas.read` は documentId/modelId と明示 maxTotalPixels（1..67108864）を受け、opaque native target を session と完全な history/native state に束縛して5分間保持します（最大16 snapshots）。path/target は公開・受付しません。native invocation と polygon layout は非対応です。
 
-`turboism.atlas.plan` は snapshotId/operationId と policy=SHELF_HEIGHT_DESCENDING から applyRequest を返します。書き込み・operation 予約・最適性保証はありません。`turboism.atlas.apply` は完全な矩形 plan のみ：全 image を一度ずつ、元の寸法、回転/拡縮なし、明示的な一意のページ名/サイズ、margin/padding/pixel budget を検証します。最大512 images、32 pages、辺8192、outline合計8192 vertices、projection/request240KiB。outline は CAS に含め、packing には使いません。
+`turboism.atlas.plan` は snapshotId/operationId と policy=SHELF_HEIGHT_DESCENDING から applyRequest を返します。書き込み・operation 予約・最適性保証はありません。`turboism.atlas.apply` は明示的な完全レイアウト（任意の `rotationDegrees`・`scale`、空キャンバス計画、明示的な一意ページ名/サイズ、margin/padding/pixel budget）を検証し、`turboism.transaction.execute` 内では同期実行されます（`transactionEligible: true`）。`turboism.atlas.window` は `add_page`・`delete_page`・`resize_page` もサポートします。最大512 images、32 pages、辺8192、outline合計8192 vertices、projection/request 240KiB。
 
 apply は非同期、`turboism.atlas.result` で照合します。同時1 job、最大256 operation identities、exact replay は再適用しません。`turboism.atlas.cancel` は native admission 前のみ停止可能。切断/終了は admission 後の host cancellation を意味しません。native atlas Undo は独立で SDK transaction に参加せず、receipt/rollback を保証しません。Runtime admission が最終判断です。provider failure/rejection・応答消失は OUTCOME_UNKNOWN、成功後 readback 失敗は APPLIED_WITH_READBACK_WARNING。layout hash/readback は metadata の検証であり、ArtMesh binding、GPU pixels、実 Undo/Redo、保存再読込の証拠ではありません。
 

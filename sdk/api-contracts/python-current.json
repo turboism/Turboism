@@ -35521,6 +35521,33 @@
                 "return_annotation": "SdkFuture[_sdk_cubism_psd.PsdReplaceResult]"
               }
             ],
+            "resize_texture_atlas": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.TextureAtlasId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "sources": [
               {
                 "is_async": false,
@@ -48956,6 +48983,33 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "add_page": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
             "cancel_editor": [
               {
                 "is_async": false,
@@ -48969,6 +49023,21 @@
                 "is_async": false,
                 "kind": "method",
                 "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "delete_page": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
                 "return_annotation": "bool"
               }
             ],
@@ -49002,6 +49071,33 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[TextureAtlasEditorPage]"
+              }
+            ],
+            "resize_page": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "bool"
               }
             ],
             "run_auto_layout": [

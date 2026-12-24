@@ -449,7 +449,10 @@ final class PermissionCheckedModel implements CubismModel {
             public void resizeTextureAtlas(
                     final dev.turboism.sdk.cubism.id.TextureAtlasId id, final int widthPixels, final int heightPixels) {
                 facade.requireModelWrite("model.textures.resizeTextureAtlas");
-                textures.resizeTextureAtlas(id, widthPixels, heightPixels);
+                facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_TEXTURES,
+                        delegate.id().value(),
+                        () -> textures.resizeTextureAtlas(id, widthPixels, heightPixels));
             }
 
             @Override
