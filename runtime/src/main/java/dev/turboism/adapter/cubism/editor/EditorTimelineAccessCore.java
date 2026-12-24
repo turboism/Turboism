@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
@@ -364,21 +365,22 @@ final class EditorTimelineAccessCore {
             try {
                 resolver.invoke("cubism.editor-model.undo.group-undo", edit);
             } catch (Throwable rollbackFailure) {
-                cleanupFailure = rollbackFailure;
+                // @containment-exempt: edit-mode end must run before rethrowing with fatal error prioritized
+                cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, rollbackFailure);
             }
         }
         try {
             resolver.invoke("cubism.editor-model.edit-mode-base.end", editMode, Boolean.valueOf(!completed), null);
         } catch (Throwable endFailure) {
-            if (cleanupFailure == null) {
-                cleanupFailure = endFailure;
-            } else {
-                cleanupFailure.addSuppressed(endFailure);
-            }
+            // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
+            cleanupFailure = FatalErrors.mergeForCleanup(cleanupFailure, endFailure);
         }
         if (cleanupFailure != null) {
             if (primaryFailure != null) {
-                primaryFailure.addSuppressed(cleanupFailure);
+                final Throwable merged = FatalErrors.mergeForCleanup(primaryFailure, cleanupFailure);
+                if (merged != primaryFailure) {
+                    throw FatalErrors.propagate(merged);
+                }
             } else if (cleanupFailure instanceof RuntimeException runtimeException) {
                 throw runtimeException;
             } else if (cleanupFailure instanceof Error error) {

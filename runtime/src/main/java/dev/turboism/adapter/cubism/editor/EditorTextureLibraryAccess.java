@@ -426,8 +426,9 @@ final class EditorTextureLibraryAccess {
     }
 
     private boolean hasRawImage(final Object source, final RawImageId id) {
-        for (Object image : list(RAW_IMAGES, textureManager(source), "raw image")) {
-            final Object guid = resolver.invoke("cubism.editor-model.raw-image.guid", image);
+        for (Object wrapper : list(RAW_IMAGES, textureManager(source), "raw image")) {
+            final Object image = resolver.invoke(WRAPPER_IMAGE, wrapper);
+            final Object guid = resolver.invoke("cubism.editor-model.layered-image.guid", image);
             if (id.value().equals(guidValue(guid, "raw image"))) {
                 return true;
             }
