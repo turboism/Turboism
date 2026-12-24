@@ -392,6 +392,38 @@ final class EditorObjectReadAccess {
         clipMasks.replaceArtMeshClipMasks(identity, modelSource, model, replacements);
     }
 
+    void shiftDrawOrders(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final List<dev.turboism.sdk.cubism.model.DrawOrderShift> shifts) {
+        final List<dev.turboism.sdk.cubism.model.DrawOrderShift> batch =
+                dev.turboism.sdk.cubism.model.DrawOrderShift.requireUnique(shifts);
+        if (batch.isEmpty()) {
+            return;
+        }
+        core.requireAuthorized();
+        currentGuard.requireCurrent(identity, model);
+        final java.util.HashMap<String, ObjectRef> refsById = new java.util.HashMap<>();
+        for (final ObjectRef ref : core.artMeshes(identity, modelSource, model)) {
+            refsById.put(ref.id(), ref);
+        }
+        final ArrayList<EditorObjectWriteAccess.DrawOrderShiftTarget> targets = new ArrayList<>(batch.size());
+        for (final dev.turboism.sdk.cubism.model.DrawOrderShift shift : batch) {
+            final ObjectRef ref = refsById.get(shift.artMeshId().value());
+            if (ref == null) {
+                throw new IllegalArgumentException("Draw-order shift target ArtMesh is outside the active model: "
+                        + shift.artMeshId().value());
+            }
+            final Object form = core.artMeshForm(ref.instance());
+            final int original = integer(
+                    resolver.invoke("cubism.editor-model.drawable-form.draw-order", form), "ArtMesh draw order");
+            final int resolved = shift.resolve(original);
+            targets.add(new EditorObjectWriteAccess.DrawOrderShiftTarget(ref.source(), form, original, resolved));
+        }
+        writes.shiftDrawOrders(modelSource, targets);
+    }
+
     List<ParameterBinding> parameterBindings(
             final String identity, final Object source, final Object model, final ParameterId parameterId) {
         return bindingReads.parameterBindings(identity, source, model, parameterId);
@@ -676,6 +708,37 @@ final class EditorObjectReadAccess {
         public boolean autoGenerateMesh(final String preset) {
             final ObjectRef value = current();
             return writes.autoGenerateArtMesh(modelSource, value, preset);
+        }
+
+        @Override
+        public boolean autoGenerateMesh(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
+            final ObjectRef value = current();
+            return writes.autoGenerateArtMesh(modelSource, value, options);
+        }
+
+        @Override
+        public void resizeWithScale(
+                final float scaleX, final float scaleY, final dev.turboism.sdk.cubism.model.Point2 anchor) {
+            final ObjectRef value = current();
+            writes.resizeArtMeshWithScale(modelSource, value, scaleX, scaleY, anchor);
+        }
+
+        @Override
+        public boolean fitMeshContour() {
+            final ObjectRef value = current();
+            return writes.fitArtMeshContour(modelSource, value);
+        }
+
+        @Override
+        public boolean autoConnectMesh() {
+            final ObjectRef value = current();
+            return writes.autoConnectArtMesh(modelSource, value);
+        }
+
+        @Override
+        public boolean resetMesh() {
+            final ObjectRef value = current();
+            return writes.resetArtMesh(modelSource, value);
         }
 
         @Override

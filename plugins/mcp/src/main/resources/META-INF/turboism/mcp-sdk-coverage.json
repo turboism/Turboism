@@ -3053,74 +3053,74 @@
     "reason": "Editor UI, plugin-extension, or interactive session SPI (MeshEditParticipant); intentionally excluded from stateless MCP authoring tools."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.MeshEditService#addEdges(Ljava/util/List;)Ldev/turboism/sdk/cubism/mesh/MeshEditResult;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (MeshEditService); intentionally excluded from stateless MCP authoring tools."
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.edit_points_edges",
+    "operation": "add_edges",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Applies edge additions via turboism.authoring.meshes.edit_points_edges."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.MeshEditService#addPoints(Ljava/util/List;)Ldev/turboism/sdk/cubism/mesh/MeshEditResult;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (MeshEditService); intentionally excluded from stateless MCP authoring tools."
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.edit_points_edges",
+    "operation": "add_points",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Applies point additions via turboism.authoring.meshes.edit_points_edges."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.MeshEditService#deleteEdges(Ljava/util/List;)Ldev/turboism/sdk/cubism/mesh/MeshEditResult;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (MeshEditService); intentionally excluded from stateless MCP authoring tools."
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.edit_points_edges",
+    "operation": "delete_edges",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Applies edge deletions via turboism.authoring.meshes.edit_points_edges."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.MeshEditService#deletePoints(Ljava/util/List;)Ldev/turboism/sdk/cubism/mesh/MeshEditResult;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (MeshEditService); intentionally excluded from stateless MCP authoring tools."
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.edit_points_edges",
+    "operation": "delete_points",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Applies point deletions via turboism.authoring.meshes.edit_points_edges."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.MeshEditService#isAvailable()Z",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.edit_snapshot",
+    "operation": "mesh_edit_snapshot",
     "effect": "READ",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (MeshEditService); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed via turboism.authoring.meshes.edit_snapshot availability reporting."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.MeshEditService#movePoints(Ljava/util/List;)Ldev/turboism/sdk/cubism/mesh/MeshEditResult;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (MeshEditService); intentionally excluded from stateless MCP authoring tools."
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.edit_points_edges",
+    "operation": "move_points",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Applies point moves via turboism.authoring.meshes.edit_points_edges."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.MeshEditService#snapshot()Ldev/turboism/sdk/cubism/mesh/MeshSnapshot;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.edit_snapshot",
+    "operation": "mesh_edit_snapshot",
+    "effect": "READ",
+    "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (MeshEditService); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads point and edge topology via turboism.authoring.meshes.edit_snapshot."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.MeshEditor#mesh()Ldev/turboism/sdk/cubism/model/Drawable;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -3543,14 +3543,14 @@
     "reason": "Editor UI, plugin-extension, or interactive session SPI (AlgorithmParameterDescriptor); intentionally excluded from stateless MCP authoring tools."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#algorithms()Ljava/util/List;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.algorithms_inspect",
+    "operation": "inspect_automesh_algorithms",
+    "effect": "READ",
+    "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Lists registered AutoMesh algorithms via turboism.authoring.meshes.algorithms_inspect."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#close()V",
     "classification": "EXCLUDED_WITH_REASON",
@@ -3560,47 +3560,47 @@
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "reason": "Plugin lifecycle resource teardown hook for AutoMeshAlgorithmRegistry; intentionally excluded from stateless MCP tools."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#find(Ljava/lang/String;)Ljava/util/Optional;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.algorithms_inspect",
+    "operation": "inspect_automesh_algorithms",
     "effect": "READ",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Looks up a registered AutoMesh algorithm via turboism.authoring.meshes.algorithms_inspect and turboism.authoring.meshes.auto_mesh."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#isAvailable()Z",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.algorithms_inspect",
+    "operation": "inspect_automesh_algorithms",
     "effect": "READ",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reports AutoMeshAlgorithmRegistry availability through turboism.authoring.meshes.algorithms_inspect."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#parameterValues(Ljava/lang/String;)Ljava/util/Map;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.algorithms_inspect",
+    "operation": "inspect_automesh_algorithms",
+    "effect": "READ",
+    "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads AutoMesh algorithm parameter values via turboism.authoring.meshes.algorithms_inspect."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#presets(Ljava/lang/String;)Ljava/util/List;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.algorithms_inspect",
+    "operation": "inspect_automesh_algorithms",
+    "effect": "READ",
+    "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads AutoMesh algorithm presets via turboism.authoring.meshes.algorithms_inspect."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#register(Ldev/turboism/sdk/cubism/mesh/automesh/AutoMeshAlgorithm;)Ldev/turboism/sdk/plugin/Registration;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -3610,67 +3610,67 @@
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "reason": "In-process plugin-extension SPI for registering JVM AutoMeshAlgorithm callbacks; intentionally excluded from stateless MCP tools."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#select(Ljava/lang/String;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.algorithms_configure",
+    "operation": "select",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Selects the active AutoMesh algorithm in session state via turboism.authoring.meshes.algorithms_configure."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#selectPreset(Ljava/lang/String;Ljava/lang/String;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.algorithms_configure",
+    "operation": "select_preset",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Selects a preset for a registered AutoMesh algorithm via turboism.authoring.meshes.algorithms_configure."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#selectedAlgorithmId()Ljava/util/Optional;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.algorithms_inspect",
+    "operation": "inspect_automesh_algorithms",
+    "effect": "READ",
+    "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads the selected AutoMesh algorithm ID via turboism.authoring.meshes.algorithms_inspect."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#selectedPresetName(Ljava/lang/String;)Ljava/util/Optional;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "EXTERNAL_SIDE_EFFECT",
-    "transactionEligible": false,
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.meshes.algorithms_inspect",
+    "operation": "inspect_automesh_algorithms",
+    "effect": "READ",
+    "transactionEligible": true,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads the selected AutoMesh algorithm preset via turboism.authoring.meshes.algorithms_inspect."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#setParameterValue(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.algorithms_configure",
+    "operation": "set_parameter",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Updates a single AutoMesh algorithm parameter value via turboism.authoring.meshes.algorithms_configure."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry#setParameterValues(Ljava/lang/String;Ljava/util/Map;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.algorithms_configure",
+    "operation": "set_parameters",
     "effect": "EXTERNAL_SIDE_EFFECT",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Editor UI, plugin-extension, or interactive session SPI (AutoMeshAlgorithmRegistry); intentionally excluded from stateless MCP authoring tools."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Updates multiple AutoMesh algorithm parameter values via turboism.authoring.meshes.algorithms_configure."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshCompute#compute(Ldev/turboism/sdk/cubism/mesh/automesh/AutoMeshRequest;Ldev/turboism/sdk/plugin/CancellationToken;)Ldev/turboism/sdk/cubism/mesh/automesh/AutoMeshResult;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -7093,14 +7093,14 @@
     "reason": "Reads Drawable#authoringSnapshot through MCP drawable, geometry, mask, keyform, and source-properties read tools."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoGenerateMesh(Ljava/lang/String;)Z",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "UNDOABLE_WRITE",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.meshes.auto_mesh",
+    "operation": "auto_mesh_batch",
+    "effect": "TRANSACTION_CONTROL",
     "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "Direct low-level mesh/morph mutation; MCP uses guarded higher-level authoring workflows (mesh creation and blend-shape tools)."
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executes preset-based native AutoMesh generation via turboism.authoring.meshes.auto_mesh across batched authoring transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#blendMode()Ldev/turboism/sdk/cubism/model/BlendMode;",
     "classification": "MCP_READ",
@@ -13151,6 +13151,66 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "Not exposed by grant bridge. Requires separate session grant consumer, bounded binary/content transfer, mode checks and operation outcome contract; no raw paths or serialized native handles."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoGenerateMesh(Ldev/turboism/sdk/cubism/model/NativeAutoMeshOptions;)Z",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.meshes.auto_mesh",
+    "operation": "auto_mesh_batch",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executes typed NativeAutoMeshOptions native AutoMesh generation via turboism.authoring.meshes.auto_mesh across batched authoring transactions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#resizeWithScale(FFLdev/turboism/sdk/cubism/model/Point2;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.resize_with_scale",
+    "operation": "resize_artmesh_with_scale",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Scales an ArtMesh's source geometry and all stored keyforms around an anchor point in one Undo group via turboism.authoring.meshes.resize_with_scale."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#fitMeshContour()Z",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.topology_op",
+    "operation": "fit_contour",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Runs target-addressed native contour-fit via turboism.authoring.meshes.topology_op without UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoConnectMesh()Z",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.topology_op",
+    "operation": "auto_connect",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Runs target-addressed native auto-connect triangulation via turboism.authoring.meshes.topology_op without UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#resetMesh()Z",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.topology_op",
+    "operation": "reset",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Resets an ArtMesh to its texture-rect quad via turboism.authoring.meshes.topology_op without UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#shiftDrawOrders(Ljava/util/List;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.shift_draw_orders",
+    "operation": "shift_artmesh_draw_orders",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Applies relative delta or absolute draw-order updates clamped to [0, 1000] across ArtMeshes in one Undo step via turboism.authoring.meshes.shift_draw_orders."
   } ],
   "temporaryPublicExceptions": [ ]
 }

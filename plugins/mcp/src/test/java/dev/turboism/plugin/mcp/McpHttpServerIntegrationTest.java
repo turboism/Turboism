@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(150, toolDefinitions.size());
+            assertEquals(157, toolDefinitions.size());
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -246,7 +246,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(150, toolDefinitions.size());
+            assertEquals(157, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -254,6 +254,14 @@ final class McpHttpServerIntegrationTest {
                     .map(McpHttpServerIntegrationTest::object)
                     .map(definition -> definition.get("name"))
                     .collect(java.util.stream.Collectors.toSet());
+            assertTrue(toolNames.containsAll(Set.of(
+                    McpArtMeshGeometryDomain.RESIZE_WITH_SCALE,
+                    McpArtMeshGeometryDomain.SHIFT_DRAW_ORDERS,
+                    McpArtMeshGeometryDomain.TOPOLOGY_OP,
+                    McpAutoMeshAlgorithmDomain.ALGORITHMS_INSPECT,
+                    McpAutoMeshAlgorithmDomain.ALGORITHMS_CONFIGURE,
+                    McpMeshEditDomain.EDIT_SNAPSHOT,
+                    McpMeshEditDomain.EDIT_POINTS_EDGES)));
             assertTrue(toolNames.containsAll(Set.of(
                     McpArtPathDomain.ART_PATHS_READ,
                     McpArtPathDomain.ART_PATHS_WRITE,

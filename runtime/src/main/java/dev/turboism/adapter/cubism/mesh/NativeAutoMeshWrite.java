@@ -150,6 +150,24 @@ final class NativeAutoMeshWrite {
     }
 
     /**
+     * Applies an already-mutated editable mesh (e.g. after {@code autoConnect}) back to its ArtMesh source
+     * through the Editor's source-update action.
+     *
+     * @param source the ArtMesh source to rebuild
+     * @param editableMesh the mutated editable mesh
+     * @throws ReflectiveOperationException when the host carries no source-update action
+     */
+    static void applyEditableMeshToSource(final Object source, final Object editableMesh)
+            throws ReflectiveOperationException {
+        if (editableMesh == null) throw new NoSuchMethodException("editable mesh");
+        invoke(editableMesh, "setEdgeUpdated");
+        final Method action = sourceUpdateAction(source.getClass(), editableMesh.getClass());
+        final Object owner =
+                action.getParameterTypes()[0].getField(SINGLETON_FIELD).get(null);
+        action.invoke(null, owner, source, editableMesh, null, null, null, SOURCE_UPDATE_DEFAULTS_MASK, null);
+    }
+
+    /**
      * Returns the source base positions, the space the editable mesh shares.
      *
      * @param source the ArtMesh source

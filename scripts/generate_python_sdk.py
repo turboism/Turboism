@@ -1197,6 +1197,8 @@ _READ_ONLY_OVERRIDES = frozenset({
 
 _MUTATING_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
+    ("dev/turboism/sdk/cubism/model/Drawable", "autoConnectMesh"),
+    ("dev/turboism/sdk/cubism/model/Drawable", "fitMeshContour"),
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
