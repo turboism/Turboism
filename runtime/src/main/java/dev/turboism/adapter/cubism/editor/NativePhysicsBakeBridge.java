@@ -494,12 +494,15 @@ final class NativePhysicsBakeBridge {
                 inputs.add(new PreSampledInput(nativeParam, defaultVal, null));
                 continue;
             }
-            final FloatAttrBinding binding = trackAttrs.get(paramId);
+            final FloatAttrBinding binding =
+                    AnimationBakingBridge.resolveParameterTrack(trackAttrs, paramId, () -> trackAttrs.get(paramId));
             if (binding != null) {
+                final Object sequence =
+                        AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
                 final float[] samples = new float[frameCount];
                 for (int i = 0; i < frameCount; i++) {
                     final double evaluated = doubleValue(
-                            resolver.invoke(ALIAS_SEQ_DOUBLE_VALUE, binding.sequence, fromFrame + i), "param value");
+                            resolver.invoke(ALIAS_SEQ_DOUBLE_VALUE, sequence, fromFrame + i), "param value");
                     samples[i] = (float) evaluated;
                 }
                 inputs.add(new PreSampledInput(nativeParam, 0.0f, samples));
@@ -626,6 +629,9 @@ final class NativePhysicsBakeBridge {
             null
         };
         final Object[] setValueArg = new Object[1];
+        final List<PreSampledInput> inputs = snapshot.preSampledInputs();
+        final float[] inputValues = new float[inputs.size()];
+        final boolean[] alwaysApply = buildAlwaysApplyMask(inputs, snapshot.outputParams(), snapshot.paramIndex());
 
         // Pass 1: settle pass (matches Cubism Editor native physics baker).
         final int settleEnd = snapshot.loopMotion() ? toFrame : toFrame + NON_LOOP_SETTLE_TAIL_FRAMES;
@@ -633,7 +639,14 @@ final class NativePhysicsBakeBridge {
         float tPhysics = 0.0f;
         for (int frame = fromFrame; frame <= settleEnd; frame++) {
             final int sampleOffset = (!snapshot.loopMotion() && frame > toFrame) ? 0 : frame - fromFrame;
-            applyPreSampledInputs(paramSetValueSite, setValueArg, snapshot.preSampledInputs(), sampleOffset);
+            applyPreSampledInputs(
+                    paramSetValueSite,
+                    setValueArg,
+                    snapshot.simModel(),
+                    inputs,
+                    inputValues,
+                    alwaysApply,
+                    sampleOffset);
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
@@ -646,7 +659,8 @@ final class NativePhysicsBakeBridge {
         tPhysics = 0.0f;
         for (int frame = fromFrame; frame <= toFrame; frame++) {
             final int index = frame - fromFrame;
-            applyPreSampledInputs(paramSetValueSite, setValueArg, snapshot.preSampledInputs(), index);
+            applyPreSampledInputs(
+                    paramSetValueSite, setValueArg, snapshot.simModel(), inputs, inputValues, alwaysApply, index);
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
@@ -663,16 +677,69 @@ final class NativePhysicsBakeBridge {
         return recorded;
     }
 
+    private static boolean[] buildAlwaysApplyMask(
+            final List<PreSampledInput> inputs, final List<ParameterId> outputParams, final ParamIndex paramIndex) {
+        final boolean[] mask = new boolean[inputs.size()];
+        if (inputs.isEmpty() || outputParams.isEmpty()) {
+            return mask;
+        }
+        final java.util.Set<Object> outputNativeParams =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (final ParameterId outputParam : outputParams) {
+            final Object nativeParam = paramIndex.byId.get(outputParam);
+            if (nativeParam != null) {
+                outputNativeParams.add(nativeParam);
+            }
+        }
+        for (int i = 0; i < inputs.size(); i++) {
+            mask[i] = outputNativeParams.contains(inputs.get(i).nativeParam());
+        }
+        return mask;
+    }
+
     private static void applyPreSampledInputs(
             final VerifiedMethodCallSite paramSetValueSite,
             final Object[] setValueArg,
+            final Object modelKey,
             final List<PreSampledInput> inputs,
+            final float[] inputValues,
+            final boolean[] alwaysApply,
             final int frameOffset) {
-        for (final PreSampledInput input : inputs) {
-            final float value = input.samples() == null ? input.constantValue() : input.samples()[frameOffset];
-            setValueArg[0] = value;
-            paramSetValueSite.invoke(input.nativeParam(), setValueArg);
+        final int count = inputs.size();
+        if (count == 0) {
+            return;
         }
+        for (int i = 0; i < count; i++) {
+            final PreSampledInput input = inputs.get(i);
+            inputValues[i] = input.samples() == null ? input.constantValue() : input.samples()[frameOffset];
+        }
+        final int[] dirty = AnimationBakingBridge.computeDirtyFloatParameters(modelKey, inputValues, 0L, false);
+        if (dirty == null) {
+            for (int i = 0; i < count; i++) {
+                setValueArg[0] = inputValues[i];
+                paramSetValueSite.invoke(inputs.get(i).nativeParam(), setValueArg);
+            }
+            return;
+        }
+        for (final int idx : dirty) {
+            setValueArg[0] = inputValues[idx];
+            paramSetValueSite.invoke(inputs.get(idx).nativeParam(), setValueArg);
+        }
+        for (int i = 0; i < count; i++) {
+            if (alwaysApply[i] && !containsIndex(dirty, i)) {
+                setValueArg[0] = inputValues[i];
+                paramSetValueSite.invoke(inputs.get(i).nativeParam(), setValueArg);
+            }
+        }
+    }
+
+    private static boolean containsIndex(final int[] indices, final int target) {
+        for (final int index : indices) {
+            if (index == target) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static PhysicsSettings.PhysicsBakeResult commitSingleUndo(
@@ -731,7 +798,8 @@ final class NativePhysicsBakeBridge {
 
             // Snapshot every mutated output attribute into the same GroupUndo before mutating.
             for (final ParameterId paramId : outputParams) {
-                final FloatAttrBinding binding = trackAttrs.get(paramId);
+                final FloatAttrBinding binding =
+                        AnimationBakingBridge.resolveParameterTrack(trackAttrs, paramId, () -> trackAttrs.get(paramId));
                 final Object attrUndo = resolver.construct(ALIAS_SIMPLE_UNDO_CREATE, UNDO_LABEL, binding.attr, null);
                 addUndoEntry(resolver, edit, attrUndo, completePack);
             }
@@ -741,7 +809,9 @@ final class NativePhysicsBakeBridge {
                     : null;
 
             for (final ParameterId paramId : outputParams) {
-                final FloatAttrBinding binding = trackAttrs.get(paramId);
+                final FloatAttrBinding binding =
+                        AnimationBakingBridge.resolveParameterTrack(trackAttrs, paramId, () -> trackAttrs.get(paramId));
+                AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
                 final double[] values = simulated.get(paramId);
                 final int pointCount = writeParameterRange(
                         resolver, binding, values, fromFrame, toFrame, partialRange, request.curveMode(), seqCompanion);

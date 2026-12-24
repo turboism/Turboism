@@ -305,6 +305,7 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                     last = failure;
                     if (attempt < COPY_ATTEMPTS) {
                         try {
+                            // ast-grep-ignore: no-sleep-polling-loop (bounded retry wait for native save file release)
                             Thread.sleep(COPY_RETRY_DELAY_MILLIS);
                         } catch (InterruptedException interrupted) {
                             Thread.currentThread().interrupt();

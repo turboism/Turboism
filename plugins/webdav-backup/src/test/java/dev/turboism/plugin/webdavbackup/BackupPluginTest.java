@@ -320,6 +320,135 @@ final class BackupPluginTest {
     }
 
     @Test
+    void autoBackupWatchesNearestAncestorAndPromotesWhenBackupDirCreatedPostStartup() throws Exception {
+        FakeContext context = new FakeContext();
+        java.nio.file.Path existingParent = java.nio.file.Files.createTempDirectory("host-backup-ancestor-");
+        java.nio.file.Path missingBackupDir = existingParent.resolve("cubism").resolve("auto-backup");
+        context.hostBackupDir = missingBackupDir;
+        BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, autoConfig());
+        assertTrue(
+                context.awaitLog("WEBDAV_TRIGGER_MODE mode=AUTO_BACKUP_SYNC", Duration.ofSeconds(2)),
+                "AUTO_BACKUP_SYNC must start even when backupDir does not exist yet");
+        assertFalse(
+                context.hasLog("WEBDAV_AUTO_WATCH_FAILED"),
+                "missing backupDir must watch the nearest existing ancestor instead of failing");
+
+        // Simulate Cubism creating the auto-backup directory after plugin startup and writing a backup.
+        java.nio.file.Files.createDirectories(missingBackupDir);
+        java.nio.file.Files.writeString(
+                missingBackupDir.resolve("model_backup2026_08_08_120004.cmo3"), "post-startup-artifact");
+
+        assertTrue(
+                context.awaitLog("WEBDAV_SYNC_UPLOAD file=model_backup2026_08_08_120004.cmo3", Duration.ofSeconds(5)),
+                "ancestor watcher must promote to backupDir and upload new backup files created post-startup");
+    }
+
+    @Test
+    void registerWatchDirectoryClosesWatchServiceWhenRegistrationFails() throws Exception {
+        FakeContext context = new FakeContext();
+        BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        final java.util.concurrent.atomic.AtomicBoolean closed = new java.util.concurrent.atomic.AtomicBoolean();
+        final java.nio.file.WatchService spyWatchService =
+                (java.nio.file.WatchService) java.lang.reflect.Proxy.newProxyInstance(
+                        java.nio.file.WatchService.class.getClassLoader(),
+                        new Class<?>[] {java.nio.file.WatchService.class},
+                        (proxy, method, args) -> {
+                            if ("close".equals(method.getName())) {
+                                closed.set(true);
+                                return null;
+                            }
+                            throw new UnsupportedOperationException(method.getName());
+                        });
+        final java.nio.file.FileSystem fakeFs = new java.nio.file.FileSystem() {
+            @Override
+            public java.nio.file.spi.FileSystemProvider provider() {
+                return null;
+            }
+
+            @Override
+            public void close() {}
+
+            @Override
+            public boolean isOpen() {
+                return true;
+            }
+
+            @Override
+            public boolean isReadOnly() {
+                return false;
+            }
+
+            @Override
+            public String getSeparator() {
+                return "/";
+            }
+
+            @Override
+            public Iterable<java.nio.file.Path> getRootDirectories() {
+                return List.of();
+            }
+
+            @Override
+            public Iterable<java.nio.file.FileStore> getFileStores() {
+                return List.of();
+            }
+
+            @Override
+            public java.util.Set<String> supportedFileAttributeViews() {
+                return java.util.Set.of();
+            }
+
+            @Override
+            public java.nio.file.Path getPath(final String first, final String... more) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public java.nio.file.PathMatcher getPathMatcher(final String syntaxAndPattern) {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public java.nio.file.attribute.UserPrincipalLookupService getUserPrincipalLookupService() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public java.nio.file.WatchService newWatchService() {
+                return spyWatchService;
+            }
+        };
+        final java.nio.file.Path failingPath = (java.nio.file.Path) java.lang.reflect.Proxy.newProxyInstance(
+                java.nio.file.Path.class.getClassLoader(),
+                new Class<?>[] {java.nio.file.Path.class},
+                (proxy, method, args) -> {
+                    if ("getFileSystem".equals(method.getName())) {
+                        return fakeFs;
+                    }
+                    if ("register".equals(method.getName())) {
+                        throw new java.nio.file.NoSuchFileException("/missing/auto-backup");
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        final BackupPlugin.WatchRegistration registration = plugin.registerWatchDirectory(failingPath);
+
+        assertEquals(null, registration);
+        assertTrue(closed.get(), "WatchService must be closed when directory registration throws IOException");
+        assertTrue(
+                context.hasLog("WEBDAV_AUTO_WATCH_FAILED NoSuchFileException"),
+                "registration failure must still log a warning");
+    }
+
+    @Test
     void autoBackupStartupReconciliationUploadsPreExistingFile() throws Exception {
         FakeContext context = new FakeContext();
         java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-startup-");

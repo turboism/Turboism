@@ -225,7 +225,7 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String OVERLAY_VIEW_OWNER = OptimizationHostNames.OVERLAY_VIEW_OWNER;
 
     /** Internal name of overlay loop helper in Cubism 5.1+ builds. */
-    public static final String OVERLAY_HELPER_OWNER = OptimizationHostNames.OVERLAY_HELPER_OWNER;
+    public static final String OVERLAY_HELPER_OWNER = OptimizationHostNames.overlayHelperOwnerDefault();
 
     /** Constant-pool key identifying {@code updateSelectionDraw} across Cubism 5.0–5.3. */
     public static final String SELECTION_DRAW_KEY = "selectionDraw@updateSelectionDraw";
@@ -372,36 +372,37 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     public static final String SET_MESH_DESCRIPTOR = "(L" + MESH_BASE_OWNER + ";)V";
 
     /** Host internal name for Cubism 5.3+ Bezier drag helper {@code extension/a/d}. */
-    public static final String EXTENSION_BEZIER_EVAL_OWNER = OptimizationHostNames.EXTENSION_BEZIER_EVAL_OWNER;
+    public static final String EXTENSION_BEZIER_EVAL_OWNER = OptimizationHostNames.extensionBezierEvalOwnerDefault();
 
     /** Host internal name for Cubism 5.3+ Bezier surface math {@code extension/a/f}. */
-    public static final String EXTENSION_BEZIER_MATH_OWNER = OptimizationHostNames.EXTENSION_BEZIER_MATH_OWNER;
+    public static final String EXTENSION_BEZIER_MATH_OWNER = OptimizationHostNames.extensionBezierMathOwnerDefault();
 
     /** Method name of {@code extension.a.d} control-point drag batch evaluator and {@code extension.a.f} solvers. */
     public static final String EXTENSION_METHOD_A = OptimizationHostNames.EXTENSION_METHOD_A;
 
     /** Method descriptor of {@code extension.a.d.a(d, i, i, int, int, float[])}. */
     public static final String EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR =
-            OptimizationHostNames.EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR1
-                    + OptimizationHostNames.EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR2
-                    + OptimizationHostNames.EXTENSION_BEZIER_DRAG_EVAL_DESCRIPTOR2
+            OptimizationHostNames.extensionBezierDragEvalDescriptor1Default()
+                    + OptimizationHostNames.extensionBezierDragEvalDescriptor2Default()
+                    + OptimizationHostNames.extensionBezierDragEvalDescriptor2Default()
                     + "II[F)Ljava/util/List;";
 
     /** Method descriptor of {@code extension.a.f.a(c, c, c, c, float, float)}. */
-    public static final String EXTENSION_COONS_EVAL_DESCRIPTOR = OptimizationHostNames.EXTENSION_COONS_EVAL_DESCRIPTOR1
-            + OptimizationHostNames.EXTENSION_COONS_EVAL_DESCRIPTOR2
-            + OptimizationHostNames.EXTENSION_COONS_EVAL_DESCRIPTOR2
-            + OptimizationHostNames.EXTENSION_COONS_EVAL_DESCRIPTOR2
-            + "FF)Lcom/live2d/graphics3d/type/GVector2;";
+    public static final String EXTENSION_COONS_EVAL_DESCRIPTOR =
+            OptimizationHostNames.extensionCoonsEvalDescriptor1Default()
+                    + OptimizationHostNames.extensionCoonsEvalDescriptor2Default()
+                    + OptimizationHostNames.extensionCoonsEvalDescriptor2Default()
+                    + OptimizationHostNames.extensionCoonsEvalDescriptor2Default()
+                    + "FF)Lcom/live2d/graphics3d/type/GVector2;";
 
     /** Method descriptor of {@code extension.a.f.a(c, c, c, c, GVector2, float, float)}. */
     public static final String EXTENSION_COONS_INVERT_DESCRIPTOR =
-            OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR1
-                    + OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR2
-                    + OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR2
-                    + OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR2
+            OptimizationHostNames.extensionCoonsInvertDescriptor1Default()
+                    + OptimizationHostNames.extensionCoonsInvertDescriptor2Default()
+                    + OptimizationHostNames.extensionCoonsInvertDescriptor2Default()
+                    + OptimizationHostNames.extensionCoonsInvertDescriptor2Default()
                     + "Lcom/live2d/graphics3d/type/GVector2;"
-                    + OptimizationHostNames.EXTENSION_COONS_INVERT_DESCRIPTOR3;
+                    + OptimizationHostNames.extensionCoonsInvertDescriptor3Default();
 
     /** Method descriptor of {@code extension.a.f.a(float[], int, int, float, float)}. */
     public static final String EXTENSION_BICUBIC_EVAL_DESCRIPTOR = "([FIIFF)Lcom/live2d/graphics3d/type/GVector2;";

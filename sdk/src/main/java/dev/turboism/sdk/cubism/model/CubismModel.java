@@ -667,12 +667,12 @@ public interface CubismModel {
     }
 
     /**
-     * Performs non-dialog programmatic physics-to-animation baking asynchronously without blocking
-     * the Swing EDT.
+     * Performs event-driven asynchronous non-dialog physics-to-animation baking using Cubism's
+     * native two-loop physics simulation and optional curve reduction hooks.
      *
-     * <p>Stage 1 captures the model and timeline snapshot on the host thread, Stage 2 executes the
-     * two-loop physics simulation on a background worker lane, and Stage 3 commits the baked curves
-     * in a single native Undo step on the host thread.</p>
+     * <p>Stage 1 snapshots the model and timeline briefly on the Swing EDT, Stage 2 executes the
+     * two-pass physics simulation off-EDT, and Stage 3 commits the baked keyframes in one native
+     * Undo step on the EDT without blocking the UI thread during simulation.</p>
      *
      * @param request baking request specifying target animation track, frame range, physics group
      *     or output parameter filters, FPS, {@code ParamBreath} inclusion, curve mode, and optional

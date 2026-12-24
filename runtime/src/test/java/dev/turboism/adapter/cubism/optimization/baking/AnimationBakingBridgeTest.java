@@ -249,4 +249,97 @@ final class AnimationBakingBridgeTest {
         assertEquals(1L, AnimationBakingBridge.snapshot().get("sessionsExited"));
         assertEquals(1, flushed.size());
     }
+
+    @Test
+    void publishAndUnpublishManageAllDirtyParameterAndLookupCacheSlots() throws Throwable {
+        final List<String> expectedSlots = List.of(
+                AnimationBakingBridge.SLOT_ENTER_SESSION,
+                AnimationBakingBridge.SLOT_EXIT_SESSION,
+                AnimationBakingBridge.SLOT_SUPPRESS_REPAINT,
+                AnimationBakingBridge.SLOT_INVALIDATE_STRUCTURE,
+                AnimationBakingBridge.SLOT_IS_BAKING_ACTIVE,
+                AnimationBakingBridge.SLOT_COMPUTE_DIRTY_PARAMETERS,
+                AnimationBakingBridge.SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS,
+                AnimationBakingBridge.SLOT_RESOLVE_PARAMETER_TRACK,
+                AnimationBakingBridge.SLOT_RESOLVE_CURVE_BUILDER,
+                AnimationBakingBridge.SLOT_LOOKUP_PARAMETER_TRACK,
+                AnimationBakingBridge.SLOT_CACHE_PARAMETER_TRACK,
+                AnimationBakingBridge.SLOT_LOOKUP_CURVE_BUILDER,
+                AnimationBakingBridge.SLOT_CACHE_CURVE_BUILDER);
+        for (final String slot : expectedSlots) {
+            assertTrue(System.getProperties().containsKey(slot), "Expected published slot: " + slot);
+        }
+
+        final var isActive = (java.util.function.BooleanSupplier)
+                System.getProperties().get(AnimationBakingBridge.SLOT_IS_BAKING_ACTIVE);
+        final var dirtyDoubleMh = (java.lang.invoke.MethodHandle)
+                System.getProperties().get(AnimationBakingBridge.SLOT_COMPUTE_DIRTY_PARAMETERS);
+        final var dirtyFloatMh = (java.lang.invoke.MethodHandle)
+                System.getProperties().get(AnimationBakingBridge.SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS);
+        final var resolveTrackMh = (java.lang.invoke.MethodHandle)
+                System.getProperties().get(AnimationBakingBridge.SLOT_RESOLVE_PARAMETER_TRACK);
+        final var resolveCurveMh = (java.lang.invoke.MethodHandle)
+                System.getProperties().get(AnimationBakingBridge.SLOT_RESOLVE_CURVE_BUILDER);
+        final var lookupTrackMh = (java.lang.invoke.MethodHandle)
+                System.getProperties().get(AnimationBakingBridge.SLOT_LOOKUP_PARAMETER_TRACK);
+        final var cacheTrackMh = (java.lang.invoke.MethodHandle)
+                System.getProperties().get(AnimationBakingBridge.SLOT_CACHE_PARAMETER_TRACK);
+        final var lookupCurveMh = (java.lang.invoke.MethodHandle)
+                System.getProperties().get(AnimationBakingBridge.SLOT_LOOKUP_CURVE_BUILDER);
+        final var cacheCurveMh = (java.lang.invoke.MethodHandle)
+                System.getProperties().get(AnimationBakingBridge.SLOT_CACHE_CURVE_BUILDER);
+
+        assertFalse(isActive.getAsBoolean());
+        final Object model = new Object();
+        final Object sentinel = new Object();
+        final Object trackObj = new Object();
+        final Object curveObj = new Object();
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(model, AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        try {
+            assertTrue(isActive.getAsBoolean());
+            assertNull((int[]) dirtyDoubleMh.invokeExact(model, new double[] {1.0d, -0.0d}, 1L, false));
+            assertArrayEquals(
+                    new int[] {1}, (int[]) dirtyDoubleMh.invokeExact(model, new double[] {1.0d, +0.0d}, 1L, false));
+
+            final Object floatModel = new Object();
+            assertNull((int[]) dirtyFloatMh.invokeExact(floatModel, new float[] {1.0f, -0.0f}, 1L, false));
+            assertArrayEquals(
+                    new int[] {1}, (int[]) dirtyFloatMh.invokeExact(floatModel, new float[] {1.0f, +0.0f}, 1L, false));
+
+            // Supplier-based resolve slots
+            final AtomicInteger scans = new AtomicInteger(0);
+            final java.util.function.Supplier<Object> trackSupplier = () -> {
+                scans.incrementAndGet();
+                return trackObj;
+            };
+            assertSame(trackObj, (Object) resolveTrackMh.invokeExact(model, (Object) "ParamA", trackSupplier));
+            assertSame(trackObj, (Object) resolveTrackMh.invokeExact(model, (Object) "ParamA", trackSupplier));
+            assertEquals(1, scans.get());
+
+            final java.util.function.Supplier<Object> curveSupplier = () -> {
+                scans.incrementAndGet();
+                return curveObj;
+            };
+            assertSame(curveObj, (Object) resolveCurveMh.invokeExact(model, trackObj, curveSupplier));
+            assertSame(curveObj, (Object) resolveCurveMh.invokeExact(model, trackObj, curveSupplier));
+            assertEquals(2, scans.get());
+
+            // Zero-allocation lookup/cache slots (including caching null values accurately)
+            assertSame(sentinel, (Object) lookupTrackMh.invokeExact(model, (Object) "Missing", sentinel));
+            cacheTrackMh.invokeExact(model, (Object) "Missing", (Object) null);
+            assertNull((Object) lookupTrackMh.invokeExact(model, (Object) "Missing", sentinel));
+
+            assertSame(sentinel, (Object) lookupCurveMh.invokeExact(model, (Object) "CurveKey", sentinel));
+            cacheCurveMh.invokeExact(model, (Object) "CurveKey", curveObj);
+            assertSame(curveObj, (Object) lookupCurveMh.invokeExact(model, (Object) "CurveKey", sentinel));
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+
+        AnimationBakingBridge.unpublish();
+        for (final String slot : expectedSlots) {
+            assertFalse(System.getProperties().containsKey(slot), "Expected unpublished slot removed: " + slot);
+        }
+    }
 }

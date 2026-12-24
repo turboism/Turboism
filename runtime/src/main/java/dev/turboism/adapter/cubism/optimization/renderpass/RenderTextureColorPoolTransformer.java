@@ -71,7 +71,7 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
             "(Ljava/lang/invoke/MethodHandles$Lookup;Ljava/lang/String;Ljava/lang/Class;Ljava/lang/invoke/MethodHandle;[Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CONDY_NAME = "presetColorTypes";
 
-    private static final String POOL_ENTRY_OWNER = OptimizationHostNames.POOL_ENTRY_OWNER;
+    private static final String POOL_ENTRY_OWNER = OptimizationHostNames.poolEntryOwnerDefault();
     private static final String LEASE_OWNER = OptimizationHostNames.LEASE_OWNER;
     private static final String HASH_SET_OWNER = "java/util/HashSet";
     private static final String ITERATOR_OWNER = "java/util/Iterator";

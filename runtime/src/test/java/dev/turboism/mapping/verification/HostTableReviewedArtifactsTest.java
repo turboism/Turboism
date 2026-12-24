@@ -9,7 +9,6 @@ import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
@@ -25,32 +24,39 @@ final class HostTableReviewedArtifactsTest {
         assumeTrue(!root.isBlank(), "Run :runtime:hostTableArtifactTest with TURBOISM_CUBISM_REF_ROOT set");
 
         final Path refRoot = Path.of(root);
-        final Map<String, Set<String>> jarClassesByVersion = new LinkedHashMap<>();
-        for (var artifact : ReviewedHostArtifacts.all()) {
-            final String version =
-                    ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
-            final Path jarPath = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
-            assertTrue(Files.isRegularFile(jarPath), "Missing reviewed Cubism JAR: " + jarPath);
-            jarClassesByVersion.put(version, HostTableJarVerifier.readJarClasses(jarPath));
+        final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = new LinkedHashMap<>();
+        try {
+            for (var artifact : ReviewedHostArtifacts.all()) {
+                final String version =
+                        ReviewedHostArtifacts.cubismVersionOf(artifact).orElseThrow();
+                final Path jarPath = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
+                assertTrue(Files.isRegularFile(jarPath), "Missing reviewed Cubism JAR: " + jarPath);
+                inventoriesByVersion.put(version, HostTableJarVerifier.JarInventory.fromJar(jarPath));
+            }
+            assertEquals(ReviewedHostArtifacts.all().size(), inventoriesByVersion.size());
+
+            final Path resourcesRoot =
+                    EditorSelectorContractTestPaths.projectRoot().resolve("runtime/src/main/resources/dev/turboism");
+            final Path catalogPath = resourcesRoot.resolve("mapping/host-class-catalog.json");
+            final Path hostSymbolsPath = resourcesRoot.resolve("mapping/host-symbols.json");
+            final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
+
+            final List<Path> targetClassTables;
+            try (Stream<Path> stream = Files.list(targetClassesDir)) {
+                targetClassTables = stream.filter(
+                                p -> p.getFileName().toString().endsWith(".json"))
+                        .sorted()
+                        .toList();
+            }
+            assertTrue(!targetClassTables.isEmpty(), "Expected target-classes JSON tables under " + targetClassesDir);
+
+            final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifyInventories(
+                    inventoriesByVersion, catalogPath, hostSymbolsPath, targetClassTables);
+            assertTrue(result.isSuccess(), result.formatFailureSummary());
+        } finally {
+            for (HostTableJarVerifier.JarInventory inventory : inventoriesByVersion.values()) {
+                inventory.close();
+            }
         }
-        assertEquals(ReviewedHostArtifacts.all().size(), jarClassesByVersion.size());
-
-        final Path resourcesRoot =
-                EditorSelectorContractTestPaths.projectRoot().resolve("runtime/src/main/resources/dev/turboism");
-        final Path catalogPath = resourcesRoot.resolve("mapping/host-class-catalog.json");
-        final Path hostSymbolsPath = resourcesRoot.resolve("mapping/host-symbols.json");
-        final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
-
-        final List<Path> targetClassTables;
-        try (Stream<Path> stream = Files.list(targetClassesDir)) {
-            targetClassTables = stream.filter(p -> p.getFileName().toString().endsWith(".json"))
-                    .sorted()
-                    .toList();
-        }
-        assertTrue(!targetClassTables.isEmpty(), "Expected target-classes JSON tables under " + targetClassesDir);
-
-        final HostTableJarVerifier.VerificationResult result =
-                HostTableJarVerifier.verify(jarClassesByVersion, catalogPath, hostSymbolsPath, targetClassTables);
-        assertTrue(result.isSuccess(), result.formatFailureSummary());
     }
 }

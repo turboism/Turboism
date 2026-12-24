@@ -5,8 +5,8 @@ import static org.objectweb.asm.Opcodes.*;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -20,7 +20,7 @@ import org.objectweb.asm.MethodVisitor;
  * ({@code TriangleList}, {@code k}, {@code h}, and {@code a}) across Cubism 5.0–5.3 without
  * requiring dynamic attach or retransformation.
  */
-public final class TriangulationSpatialIndexTransformer implements ClassFileTransformer {
+public final class TriangulationSpatialIndexTransformer implements TargetedClassFileTransformer {
     private static final String TRIANGULATION_PKG = "com/live2d/graphics3d/editableMesh/triangulation/";
     public static final String TARGET_LIST_INTERNAL_NAME = TRIANGULATION_PKG + "TriangleList";
     public static final String TARGET_EDGE_SET_INTERNAL_NAME =
@@ -71,6 +71,12 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
             Set.of(OptimizationHostNames.EDGE_ITERATOR_METHODS_B, OptimizationHostNames.EDGE_ITERATOR_METHODS_C);
     private static final int PROLOGUE_MAX_INDEX = 4;
 
+    private static final Set<String> TARGET_INTERNAL_NAMES = Set.of(
+            TARGET_LIST_INTERNAL_NAME,
+            TARGET_EDGE_SET_INTERNAL_NAME,
+            TARGET_SOLVER_INTERNAL_NAME,
+            TARGET_BASE_SOLVER_INTERNAL_NAME);
+
     private final TransformOutcome<Outcome> lastOutcome = new TransformOutcome<>(Outcome.NONE);
 
     /** Result of the most recent transform invocation for diagnostics and testing. */
@@ -83,6 +89,11 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
     /** Returns the most recent transformation outcome for diagnostics and tests. */
     public Outcome outcome() {
         return lastOutcome.outcome();
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return TARGET_INTERNAL_NAMES;
     }
 
     @Override

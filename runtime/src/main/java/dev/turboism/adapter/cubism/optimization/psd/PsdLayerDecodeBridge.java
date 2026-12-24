@@ -43,8 +43,8 @@ public final class PsdLayerDecodeBridge {
     private static final String CHANNEL_DECODER_COMPANION = OptimizationHostNames.CHANNEL_DECODER_COMPANION;
     private static final String LAYER_CLASS_MODERN = OptimizationHostNames.LAYER_CLASS_MODERN;
     private static final String LAYER_CLASS_LEGACY = OptimizationHostNames.LAYER_CLASS_LEGACY;
-    private static final String LAYER_ENUM_CLASS_MODERN = OptimizationHostNames.LAYER_ENUM_CLASS_MODERN;
-    private static final String LAYER_ENUM_CLASS_LEGACY = OptimizationHostNames.LAYER_ENUM_CLASS_LEGACY;
+    private static final String LAYER_ENUM_CLASS_MODERN = OptimizationHostNames.layerEnumClassModernDefault();
+    private static final String LAYER_ENUM_CLASS_LEGACY = OptimizationHostNames.layerEnumClassLegacyDefault();
     private static final String LDIMAGE_CLASS = OptimizationHostNames.LDIMAGE_CLASS;
     private static final String WRITABLE_IMAGE_CLASS = "com.live2d.graphics.CWritableImage";
     private static final String COLOR_TYPE_CLASS = OptimizationHostNames.COLOR_TYPE_CLASS3;

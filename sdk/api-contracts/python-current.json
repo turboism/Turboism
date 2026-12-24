@@ -15023,6 +15023,16 @@
               "has_default": false,
               "order": 103
             },
+            "BAKE_PARAMETER_CONTROLLERS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 111
+            },
+            "BAKE_PHYSICS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 109
+            },
             "BIND_MODEL_IMAGE": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -15157,6 +15167,11 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 85
+            },
+            "MANAGE_PARAMETER_CONTROLLERS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 110
             },
             "MANAGE_PARAMETER_GROUPS": {
               "annotation": "CubismOperation",
