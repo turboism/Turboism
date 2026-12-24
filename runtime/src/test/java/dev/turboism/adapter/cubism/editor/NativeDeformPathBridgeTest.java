@@ -1229,6 +1229,70 @@ final class NativeDeformPathBridgeTest {
         throw new AssertionError("Mesh not found: " + meshId);
     }
 
+    @Test
+    void repeatedCreateTargetCallsReuseCachedHandlesWithoutAdditionalClassLoads() throws Exception {
+        final AtomicInteger hostClassLoads = new AtomicInteger();
+        final ClassLoader countingLoader = new ClassLoader(hostLoader) {
+            @Override
+            protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+                if (name.startsWith("com.live2d.") || name.startsWith("kotlin.")) {
+                    hostClassLoads.incrementAndGet();
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+        final Object app = fixtureClass.getMethod("resetFixture").invoke(null);
+        final SyntheticTransactionHost txHost = new SyntheticTransactionHost(app);
+        final EditorAuthoringTransactionCoordinator localCoordinator =
+                new EditorAuthoringTransactionCoordinator(txHost);
+        final NativeDeformPathBridge countingBridge =
+                new NativeDeformPathBridge(countingLoader, writerFor(localCoordinator), localCoordinator);
+
+        onEdt(() -> {
+            final DeformPathService.Target target =
+                    new DeformPathService.Target(DeformPathService.TargetType.ART_MESH, "ArtMesh1");
+            final DeformPathService.TargetCreatedCurve first =
+                    countingBridge.createTarget(new DeformPathService.TargetCreateRequest(
+                            target,
+                            List.of(new Point2(0, 0), new Point2(20, 40)),
+                            true,
+                            50.0f,
+                            50.0f,
+                            0,
+                            "LINE_AND_DIRECTION"));
+            assertNotNull(first.curveId());
+            final int loadsAfterFirst = hostClassLoads.get();
+            assertTrue(loadsAfterFirst > 0, "First createTarget call should resolve host classes");
+
+            final DeformPathService.TargetCreatedCurve second =
+                    countingBridge.createTarget(new DeformPathService.TargetCreateRequest(
+                            target,
+                            List.of(new Point2(10, 10), new Point2(30, 50)),
+                            true,
+                            50.0f,
+                            50.0f,
+                            0,
+                            "LINE_AND_DIRECTION"));
+            assertNotNull(second.curveId());
+            final int loadsAfterSecond = hostClassLoads.get();
+
+            final DeformPathService.TargetCreatedCurve third =
+                    countingBridge.createTarget(new DeformPathService.TargetCreateRequest(
+                            target,
+                            List.of(new Point2(20, 20), new Point2(40, 60)),
+                            true,
+                            50.0f,
+                            50.0f,
+                            0,
+                            "LINE_AND_DIRECTION"));
+            assertNotNull(third.curveId());
+            assertEquals(
+                    loadsAfterSecond,
+                    hostClassLoads.get(),
+                    "Steady-state createTarget calls must reuse cached handles without additional ClassLoader lookups");
+        });
+    }
+
     private static final class SyntheticTransactionHost implements EditorAuthoringTransactionCoordinator.Host {
         private final Object app;
         private final List<HistoryEntry> historyEntries = new ArrayList<>();

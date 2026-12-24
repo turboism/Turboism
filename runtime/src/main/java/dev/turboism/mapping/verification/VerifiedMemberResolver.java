@@ -5,6 +5,7 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -37,6 +38,8 @@ public final class VerifiedMemberResolver {
     private final java.util.concurrent.ConcurrentMap<String, Constructor<?>> invocationConstructors =
             new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.concurrent.ConcurrentMap<String, Class<?>> ownerClasses =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.util.concurrent.ConcurrentMap<CallbackProxyKey, CallbackProxyMetadata> callbackProxies =
             new java.util.concurrent.ConcurrentHashMap<>();
 
     VerifiedMemberResolver(final VerifiedAccessPlan accessPlan, final ClassLoader hostClassLoader) {
@@ -491,6 +494,45 @@ public final class VerifiedMemberResolver {
 
     private Object createCallbackProxy(
             final String alias, final Class<?> type, final int arity, final Function<Object[], Object> callback) {
+        final CallbackProxyMetadata metadata = resolveCallbackProxyMetadata(alias, type, arity);
+        final Method functionalMethod = metadata.functionalMethod();
+        final InvocationHandler handler = (proxy, method, arguments) -> {
+            if (method.getDeclaringClass() == Object.class) {
+                return switch (method.getName()) {
+                    case "toString" -> "VerifiedFunctionalProxy[" + alias + ']';
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == (arguments == null ? null : arguments[0]);
+                    default ->
+                        throw resolutionFailure(alias, "Unsupported Object method on verified host callback proxy.");
+                };
+            }
+            if (!method.equals(functionalMethod)) {
+                throw resolutionFailure(alias, "Verified host callback invoked an unexpected method.");
+            }
+            final Object result = callback.apply(arguments);
+            return method.getReturnType() == void.class ? null : result;
+        };
+        final Constructor<?> proxyConstructor = metadata.proxyConstructor();
+        if (proxyConstructor != null) {
+            try {
+                return proxyConstructor.newInstance(handler);
+            } catch (InvocationTargetException failure) {
+                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure.getCause());
+                throw resolutionFailure(alias, "Verified host callback proxy instantiation failed safely.");
+            } catch (InstantiationException | IllegalAccessException | IllegalArgumentException failure) {
+                throw resolutionFailure(alias, "Verified host callback proxy instantiation failed safely.");
+            }
+        }
+        return Proxy.newProxyInstance(hostClassLoader, new Class<?>[] {type}, handler);
+    }
+
+    private CallbackProxyMetadata resolveCallbackProxyMetadata(
+            final String alias, final Class<?> type, final int arity) {
+        final CallbackProxyKey key = new CallbackProxyKey(type, arity);
+        final CallbackProxyMetadata cached = callbackProxies.get(key);
+        if (cached != null) {
+            return cached;
+        }
         if (arity == 1 && type.getClassLoader() != hostClassLoader) {
             throw resolutionFailure(alias, "Verified host classloader attestation no longer matches.");
         }
@@ -515,23 +557,30 @@ public final class VerifiedMemberResolver {
         if (functionalMethod.getParameterCount() > arity || (arity == 2 && functionalMethod.getParameterCount() != 2)) {
             throw resolutionFailure(alias, "Verified host callback method accepts too many arguments.");
         }
-        return Proxy.newProxyInstance(hostClassLoader, new Class<?>[] {type}, (proxy, method, arguments) -> {
-            if (method.getDeclaringClass() == Object.class) {
-                return switch (method.getName()) {
-                    case "toString" -> "VerifiedFunctionalProxy[" + alias + ']';
-                    case "hashCode" -> System.identityHashCode(proxy);
-                    case "equals" -> proxy == (arguments == null ? null : arguments[0]);
-                    default ->
-                        throw resolutionFailure(alias, "Unsupported Object method on verified host callback proxy.");
-                };
-            }
-            if (!method.equals(functionalMethod)) {
-                throw resolutionFailure(alias, "Verified host callback invoked an unexpected method.");
-            }
-            final Object result = callback.apply(arguments);
-            return method.getReturnType() == void.class ? null : result;
-        });
+        final Constructor<?> proxyConstructor = resolveCallbackProxyConstructor(type);
+        final CallbackProxyMetadata resolved = new CallbackProxyMetadata(functionalMethod, proxyConstructor);
+        final CallbackProxyMetadata existing = callbackProxies.putIfAbsent(key, resolved);
+        return existing == null ? resolved : existing;
     }
+
+    private Constructor<?> resolveCallbackProxyConstructor(final Class<?> type) {
+        try {
+            final Class<?> proxyClass = Proxy.newProxyInstance(
+                            hostClassLoader, new Class<?>[] {type}, (proxy, method, arguments) -> null)
+                    .getClass();
+            final Constructor<?> constructor = proxyClass.getConstructor(InvocationHandler.class);
+            if (!constructor.canAccess(null) && !constructor.trySetAccessible()) {
+                return null;
+            }
+            return constructor;
+        } catch (NoSuchMethodException | SecurityException | IllegalArgumentException unavailable) {
+            return null;
+        }
+    }
+
+    private record CallbackProxyKey(Class<?> type, int arity) {}
+
+    private record CallbackProxyMetadata(Method functionalMethod, Constructor<?> proxyConstructor) {}
 
     /** Checks a value only against the exact owner named by a verified class alias. */
     public boolean isInstance(final String alias, final Object value) {
