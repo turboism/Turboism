@@ -499,6 +499,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | `cubism.editor-history.read` | Reads native Undo history. |
 | `cubism.editor-history.move` | Moves native Undo history with generation and revision guards. |
 | `cubism.editor-commands.execute` | Executes the bounded supported Editor-command surface. |
+| `cubism.mesh.automesh-algorithms` | Inspects, selects, configures, and invokes registered AutoMesh algorithms. |
 | `ui.appearance.modify` | Applies optional palette label text color overrides for ArtMeshes, Deformers, Parts, ParameterGroups, and Parameters. |
 
 ## Permissions
@@ -510,6 +511,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | `turboism.cubism.project.read` | `application` | Reads active project, workspace, layout, and theme state. |
 | `turboism.cubism.model.write` | `application` | Applies typed model, parameter, binding, history, and model-setting writes. |
 | `turboism.cubism.edit` | `application` | Executes native Undo-wrapped Deform Path and Skinning authoring mutations requested through MCP. |
+| `turboism.cubism.mesh.automesh.contribute` | `application` | Inspects, selects, configures, and executes registered AutoMesh algorithms through `AutoMeshAlgorithmRegistry`. |
 | `turboism.ui.file-chooser.request` | `application` | Requests user approval through the file chooser before issuing session-scoped file grants. |
 | `turboism.file.read` | `application` | Verifies MCP connection-file metadata (existence, ownership, symlink checks) before publishing the loopback endpoint. |
 | `turboism.file.write` | `application` | Allows the direct Editor `SAVE` command and writes the owner-only loopback connection file under the MCP state directory. |

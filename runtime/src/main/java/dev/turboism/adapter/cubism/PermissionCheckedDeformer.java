@@ -247,6 +247,33 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
                 delegate.id().value(),
                 () -> delegate.setTargetDeformer(targetDeformer));
     }
+
+    @Override
+    public boolean hasOriginalShape() {
+        facade.requireModelRead("deformer.hasOriginalShape");
+        return delegate.hasOriginalShape();
+    }
+
+    @Override
+    public void restoreOriginalShape() {
+        facade.requireModelWrite("deformer.restoreOriginalShape");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), delegate::restoreOriginalShape);
+    }
+
+    @Override
+    public void updateOriginalShape() {
+        facade.requireModelWrite("deformer.updateOriginalShape");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), delegate::updateOriginalShape);
+    }
+
+    @Override
+    public void deleteOriginalShape() {
+        facade.requireModelWrite("deformer.deleteOriginalShape");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), delegate::deleteOriginalShape);
+    }
 }
 
 final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
@@ -399,6 +426,26 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
                 warp::grid,
                 () -> facade.editorObjectLifecycle.deformer().replaceGrid(this, grid, warp::replaceGrid));
     }
+
+    @Override
+    public void smartExpand() {
+        facade.requireModelWrite("warpDeformer.smartExpand");
+        facade.runSemanticConfirmed(
+                CubismOperation.REPLACE_WARP_DEFORMER_GRID, warp.id().value(), warp::smartExpand);
+    }
+
+    @Override
+    public void reshape(final int editLevel) {
+        facade.requireModelWrite("warpDeformer.reshape");
+        facade.runSemanticConfirmed(
+                CubismOperation.REPLACE_WARP_DEFORMER_GRID, warp.id().value(), () -> warp.reshape(editLevel));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.DeformerContainmentReport validateContainment() {
+        facade.requireModelRead("warpDeformer.validateContainment");
+        return warp.validateContainment();
+    }
 }
 
 final class PermissionCheckedRotationDeformer extends PermissionCheckedDeformer
@@ -521,5 +568,17 @@ final class PermissionCheckedRotationDeformer extends PermissionCheckedDeformer
                 id().value(),
                 rotation::form,
                 () -> facade.editorObjectLifecycle.deformer().replaceForm(this, form, rotation::replaceForm));
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.id.ParameterId addRotationParameter(
+            final String parameterName,
+            final dev.turboism.sdk.cubism.id.ParameterId parameterId,
+            final float maxAngle) {
+        facade.requireModelWrite("rotationDeformer.addRotationParameter");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.MANAGE_DEFORMERS,
+                rotation.id().value(),
+                () -> rotation.addRotationParameter(parameterName, parameterId, maxAngle));
     }
 }
