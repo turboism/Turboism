@@ -236,7 +236,12 @@ public final class HistoryPanelService {
         return PanelView.column(children.toArray(PanelView[]::new));
     }
 
-    /** Returns the localized action label for a navigable history entry. */
+    /**
+     * Returns the localized action label for a navigable history entry.
+     *
+     * @param entry history entry to describe
+     * @return localized plain-text label for the entry's move action
+     */
     public String entryActionLabel(final HistoryEntry entry) {
         Objects.requireNonNull(entry, "entry");
         final RowPresentation presentation = rowPresentation(entry.detail(), "");
