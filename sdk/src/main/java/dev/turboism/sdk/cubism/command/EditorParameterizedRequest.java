@@ -10,6 +10,7 @@ public sealed interface EditorParameterizedRequest
                 EditorCanvasSettingsRequest,
                 EditorModelingStatisticsRequest,
                 EditorExternalAppSettingsRequest,
+                EditorCreateSceneFromSoundsRequest,
                 EditorModelingReflectionRequest,
                 EditorNewAnimationRequest,
                 EditorExportModelAsPngRequest,

@@ -1,11 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/util/f/g" ],
-  "overrides": {
-    "5.0.00..5.0.02": [ "com/live2d/util/d/g" ],
-    "5.0.03..5.2.03": [ "com/live2d/util/e/g" ]
-  },
+  "default": [ "@util.tileHelper" ],
   "values": {
     "default": {
       "poolOwner": "jp/noids/util/UtCache",

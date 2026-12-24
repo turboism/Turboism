@@ -243,24 +243,25 @@ class CubismFacadeAvailabilityTest {
             final RuntimeTextureAtlasEditorUi editorUi,
             final RuntimeTextureAtlasEditorSession editorSession,
             final RuntimeTextureAtlasLayoutAlgorithmRegistry algorithms) {
-        return new CubismFacadeImpl(
-                RecordingHostSnapshotSource.empty(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                modelAccess,
-                coreRuntime,
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                layouts,
-                nativeInvocations,
-                new EditorObjectLifecycleCoordinator(),
-                activeScope,
-                editorUi,
-                editorSession,
-                algorithms);
+        return CubismFacadeImpl.builder(
+                        RecordingHostSnapshotSource.empty(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(modelAccess)
+                .coreRuntime(coreRuntime)
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new PartLifecycleCoordinator())
+                .textureAtlasLayouts(layouts)
+                .nativeInvocations(nativeInvocations)
+                .editorObjectLifecycle(new EditorObjectLifecycleCoordinator())
+                .activeScope(activeScope)
+                .textureAtlasEditorUi(editorUi)
+                .textureAtlasEditorSession(editorSession)
+                .textureAtlasAlgorithms(algorithms)
+                .build();
     }
 
     private static CubismPermissionGate permissionGate() {

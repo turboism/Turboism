@@ -270,6 +270,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.animation.keyframe.write` | Edits animation keyframes, curve types, Bezier handles, and `setAttributeProperties` (`active`/`editable`). |
 | `turboism.animation.playback` | Controls animation timeline playhead, playback state, and preview range across Cubism 5.0.00–5.3.05. |
 | `turboism.animation.bake` | Runs native animation bake workflows: `mode: "evaluated"` (default, 5.2.00–5.3.05) for single-attribute evaluated curve baking, or `mode: "physics"` (5.0.00–5.3.05) for non-dialog native multi-output physics-to-animation baking with two-loop settle pass, `OPTIMAL_CURVE`/`EVERY_FRAME` fitting, `ParamBreath` exclusion, optional `_COPY` scene backup, and single native Undo step. |
+| `turboism.animation.form.read` | Reads Form Animation object tracks and keyframes on a Live2D model animation track (`GLOBAL` / `LOCAL` scopes). |
+| `turboism.animation.form.write` | Creates, updates, or removes Form Animation keyframes on a Live2D model animation track with native Undo. |
 | `turboism.effect_parameter_groups.read` | Reads Eye Blink and Lip Sync effect parameter groups across Cubism 5.0.00–5.3.05. |
 | `turboism.effect_parameter_groups.apply` | Replaces Eye Blink and Lip Sync effect parameter groups with CAS validation and native Undo. |
 | `turboism.motion_sync.read` | Reads active model MotionSync settings across Cubism 5.1.00–5.3.05. |
@@ -284,6 +286,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.export.animation.execute` | Executes a planned animation export to an authorized WRITE grant. |
 | `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |
 | `turboism.export.animation.cancel` | Requests cooperative cancellation before file-write admission. |
+| `turboism.export.media.plan` | Plans an authorized scene media export (`VIDEO`, `ANIMATED_GIF`, or `PNG_SEQUENCE`) without writing files. |
+| `turboism.export.media.execute` | Executes a planned scene media export asynchronously (`PNG_SEQUENCE` requires `bundleScoped: true` WRITE grant; `VIDEO` encodes off-EDT via `ffmpeg`, `includeAudio: true` fails closed). |
+| `turboism.export.media.result` | Reads retained scene media export outcomes without host reads. |
+| `turboism.export.media.cancel` | Requests cooperative cancellation of a scene media export before write admission. |
 
 The complete batch is checked against its input schema before the first write. A malformed later entry rejects the request without applying earlier entries. Valid-shaped batches can still partially succeed when a runtime operation fails; completed results are preserved and `stopOnError` controls subsequent execution. A native atomic sub-operation does not make the whole MCP batch a transaction.
 

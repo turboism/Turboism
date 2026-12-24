@@ -187,21 +187,22 @@ class CubismFacadeImplTest {
                 return snapshot.equals(expected);
             }
         };
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                () -> emptyModel("history-model"),
-                new ParameterLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(),
-                () -> true,
-                history);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(() -> emptyModel("history-model"))
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .editorObjectLifecycle(new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator())
+                .activeScope(() -> true)
+                .history(history)
+                .build();
 
         final CubismHistory wrapped = facade.history();
 
@@ -255,20 +256,21 @@ class CubismFacadeImplTest {
                         };
                     }
                 };
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                emptySource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                new ImmutableSnapshotFactory(),
-                () -> emptyModel("core-model"),
-                backend,
-                new ParameterLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(),
-                active::get);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        emptySource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .snapshotFactory(new ImmutableSnapshotFactory())
+                .modelAccess(() -> emptyModel("core-model"))
+                .coreRuntime(backend)
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .editorObjectLifecycle(new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator())
+                .activeScope(active::get)
+                .build();
         final var runtime = facade.coreRuntime();
         assertEquals(new dev.turboism.sdk.cubism.core.CoreVersion(5, 3, 2), runtime.version());
         assertTrue(runtime.capabilities().mocInspection());
@@ -309,20 +311,21 @@ class CubismFacadeImplTest {
                                 dev.turboism.adapter.cubism.core.CoreVersionExpectation.exact(11, 12, 13))
                         .value()
                         .orElseThrow()) {
-            final CubismFacadeImpl facade = new CubismFacadeImpl(
-                    emptySource(),
-                    new CubismPermissionGate(
-                            "plugin.demo",
-                            List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                            ignored -> {},
-                            Clock.systemUTC()),
-                    new dev.turboism.adapter.cubism.ImmutableSnapshotFactory(),
-                    backend.modelAccess(),
-                    backend.coreRuntimeInfo(),
-                    new dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator(),
-                    new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                    new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(),
-                    active::get);
+            final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                            emptySource(),
+                            new CubismPermissionGate(
+                                    "plugin.demo",
+                                    List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                    ignored -> {},
+                                    Clock.systemUTC()))
+                    .snapshotFactory(new dev.turboism.adapter.cubism.ImmutableSnapshotFactory())
+                    .modelAccess(backend.modelAccess())
+                    .coreRuntime(backend.coreRuntimeInfo())
+                    .parameterLifecycle(new dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator())
+                    .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                    .editorObjectLifecycle(new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator())
+                    .activeScope(active::get)
+                    .build();
             final var runtime = facade.coreRuntime();
             final var loader = runtime.mocLoader();
             final var data = dev.turboism.sdk.cubism.core.MocData.copyOf(new byte[] {6, 1});
@@ -474,22 +477,23 @@ class CubismFacadeImplTest {
                 throw new UnsupportedOperationException();
             }
         };
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                emptySource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                new ImmutableSnapshotFactory(),
-                () -> {
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        emptySource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .snapshotFactory(new ImmutableSnapshotFactory())
+                .modelAccess(() -> {
                     activeCalls[0]++;
                     return backendModel;
-                },
-                new ParameterLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(),
-                active::get);
+                })
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .editorObjectLifecycle(new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator())
+                .activeScope(active::get)
+                .build();
         final CubismModelAccess retainedAccess = facade.model();
         final CubismModel retainedModel = retainedAccess.active();
         final dev.turboism.sdk.cubism.model.Canvas retainedCanvas = retainedModel.canvas();
@@ -537,19 +541,19 @@ class CubismFacadeImplTest {
         final var ui = new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi();
         final var algorithms =
                 new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry();
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                emptySource(),
-                new CubismPermissionGate("plugin.demo", List.of(), ignored -> {}, FIXED_CLOCK),
-                new ImmutableSnapshotFactory(),
-                () -> emptyModel("texture-model"),
-                new ParameterLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                layout,
-                new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(),
-                active::get,
-                ui,
-                session,
-                algorithms);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        emptySource(), new CubismPermissionGate("plugin.demo", List.of(), ignored -> {}, FIXED_CLOCK))
+                .snapshotFactory(new ImmutableSnapshotFactory())
+                .modelAccess(() -> emptyModel("texture-model"))
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .textureAtlasLayoutService(layout)
+                .editorObjectLifecycle(new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator())
+                .activeScope(active::get)
+                .textureAtlasEditorUi(ui)
+                .textureAtlasEditorSession(session)
+                .textureAtlasAlgorithms(algorithms)
+                .build();
         final var retainedLayouts = facade.textureAtlasLayouts();
         final var retainedSession = facade.textureAtlasEditorSession();
         final var retainedAlgorithms = facade.textureAtlasAlgorithms();
@@ -639,16 +643,17 @@ class CubismFacadeImplTest {
                 throw new UnsupportedOperationException();
             }
         };
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                emptySource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                () -> backendModel);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        emptySource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(() -> backendModel)
+                .build();
         final CubismModel model = facade.model().active();
         final dev.turboism.sdk.cubism.model.Part part = model.parts().all().get(0);
 
@@ -663,14 +668,15 @@ class CubismFacadeImplTest {
     void modelDelegatesToRuntimeOwnedAccessAfterPermissionCheck() {
         final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
         final CubismModelAccess expected = () -> emptyModel("core-model");
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        auditEvents::add,
-                        FIXED_CLOCK),
-                expected);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .modelAccess(expected)
+                .build();
 
         assertEquals(new ModelId("core-model"), facade.model().active().id());
         assertTrue(auditEvents.isEmpty());
@@ -682,30 +688,32 @@ class CubismFacadeImplTest {
         final CubismModelAccess backend = () -> emptyModel("model-a", calls::add);
         final ClipMaskReplacement replacement = new ClipMaskReplacement(
                 new ArtMeshId("target"), List.of(), false, List.of(new ArtMeshId("mask")), false);
-        final CubismFacadeImpl denied = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl denied = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
 
         assertThrows(
                 CubismPermissionException.class,
                 () -> denied.model().active().replaceArtMeshClipMasks(List.of(replacement)));
         assertEquals(List.of(), calls);
 
-        final CubismFacadeImpl allowed = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl allowed = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
         allowed.model().active().replaceArtMeshClipMasks(List.of(replacement));
         assertEquals(List.of(List.of(replacement)), calls);
     }
@@ -714,13 +722,14 @@ class CubismFacadeImplTest {
     void modelPermissionDenialDoesNotInvokeRuntimeAccess() {
         final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
         final boolean[] invoked = {false};
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate("plugin.demo", List.of(), auditEvents::add, FIXED_CLOCK),
-                () -> {
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate("plugin.demo", List.of(), auditEvents::add, FIXED_CLOCK))
+                .modelAccess(() -> {
                     invoked[0] = true;
                     return emptyModel("unexpected");
-                });
+                })
+                .build();
 
         assertThrows(CubismPermissionException.class, facade::model);
         assertFalse(invoked[0]);
@@ -729,14 +738,15 @@ class CubismFacadeImplTest {
 
     @Test
     void pluginPermissionWrapperPreservesParameterMetadata() {
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                () -> modelWithParameter(new float[] {1.0F}));
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(() -> modelWithParameter(new float[] {1.0F}))
+                .build();
 
         final var parameter = facade.model().active().parameters().find(new ParameterId("ParamA"));
         assertEquals(3, parameter.index());
@@ -814,14 +824,15 @@ class CubismFacadeImplTest {
             }
         };
 
-        final CubismFacadeImpl denied = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        auditEvents::add,
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl denied = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
 
         if (isKeyform) {
             assertThrows(
@@ -837,16 +848,17 @@ class CubismFacadeImplTest {
             assertEquals("model.setEditLevel", auditEvents.get(0).operationId());
         }
 
-        final CubismFacadeImpl allowed = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl allowed = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
         if (isKeyform) {
             allowed.model().active().setDefaultKeyformLocked(true);
             assertTrue(lockedWrites[0]);
@@ -861,14 +873,15 @@ class CubismFacadeImplTest {
         final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
         final List<String> calls = new ArrayList<>();
         final CubismModelAccess backend = () -> modelWithCombinedCalls(calls);
-        final CubismFacadeImpl denied = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        auditEvents::add,
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl denied = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
         final var deniedParameter = denied.model().active().parameters().find(new ParameterId("ParamA"));
 
         assertThrows(CubismPermissionException.class, () -> deniedParameter.combineWith(new ParameterId("ParamB")));
@@ -881,16 +894,17 @@ class CubismFacadeImplTest {
                 List.of("parameter.combineWith", "parameter.uncombine"),
                 auditEvents.stream().map(CubismFacadeAuditEvent::operationId).toList());
 
-        final CubismFacadeImpl allowed = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl allowed = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
         final var allowedParameter = allowed.model().active().parameters().find(new ParameterId("ParamA"));
         allowedParameter.combineWith(new ParameterId("ParamB"));
         allowedParameter.uncombine();
@@ -903,14 +917,15 @@ class CubismFacadeImplTest {
         final List<CubismFacadeAuditEvent> auditEvents = new ArrayList<>();
         final float[] value = {1.0F};
         final CubismModelAccess backend = () -> modelWithParameter(value);
-        final CubismFacadeImpl denied = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        auditEvents::add,
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl denied = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
         final dev.turboism.sdk.cubism.model.Parameter deniedParameter =
                 denied.model().active().parameters().find(new ParameterId("ParamA"));
 
@@ -924,16 +939,17 @@ class CubismFacadeImplTest {
         assertEquals(1.0F, value[0]);
         assertEquals(CubismFacadeImpl.MODEL_WRITE_PERMISSION, auditEvents.get(0).permissionId());
 
-        final CubismFacadeImpl allowed = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        auditEvents::add,
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl allowed = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
         final dev.turboism.sdk.cubism.model.Parameter allowedParameter =
                 allowed.model().active().parameters().find(new ParameterId("ParamA"));
         if ("setValue".equals(operation)) {
@@ -951,14 +967,15 @@ class CubismFacadeImplTest {
         final float[] value = {1.0F};
         final ParameterDefinition[] updated = {null};
         final CubismModelAccess backend = () -> modelWithParameter(value, updated);
-        final CubismFacadeImpl denied = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        auditEvents::add,
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl denied = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
         final ParameterDefinition definition = new ParameterDefinition(
                 new ParameterId("ParamRenamed"), "Renamed", -2.0F, 0.0F, 2.0F, ParameterType.NORMAL, true);
 
@@ -973,16 +990,17 @@ class CubismFacadeImplTest {
         assertEquals(CubismFacadeImpl.MODEL_WRITE_PERMISSION, auditEvents.get(0).permissionId());
         assertEquals("parameter.updateDefinition", auditEvents.get(0).operationId());
 
-        final CubismFacadeImpl allowed = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        auditEvents::add,
-                        FIXED_CLOCK),
-                backend);
+        final CubismFacadeImpl allowed = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .modelAccess(backend)
+                .build();
         allowed.model().active().parameters().find(new ParameterId("ParamA")).updateDefinition(definition);
         assertEquals(definition, updated[0]);
     }
@@ -1312,19 +1330,20 @@ class CubismFacadeImplTest {
                 return List.of();
             }
         };
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                () -> editorObjectModel(drawable, backendWarp, backendRotation),
-                new ParameterLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                active::get);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(() -> editorObjectModel(drawable, backendWarp, backendRotation))
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .activeScope(active::get)
+                .build();
         final CubismModel model = facade.model().active();
         final Drawable mesh = model.drawables().all().get(0);
         final WarpDeformer warp = model.warpDeformers().all().get(0);
@@ -1391,23 +1410,24 @@ class CubismFacadeImplTest {
                     }
                 }),
                 logger()));
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.caller",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                () -> modelWithParameter(value),
-                lifecycle,
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.caller",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(() -> modelWithParameter(value))
+                .parameterLifecycle(lifecycle)
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .editorObjectLifecycle(new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(
                         new dev.turboism.adapter.cubism.lifecycle.DrawableLifecycleCoordinator(),
                         new dev.turboism.adapter.cubism.lifecycle.DeformerLifecycleCoordinator(),
-                        semantic),
-                () -> true);
+                        semantic))
+                .activeScope(() -> true)
+                .build();
 
         facade.model().active().parameters().find(new ParameterId("ParamA")).setValue(10.0F);
         lifecycle.awaitIdle();
@@ -1438,18 +1458,20 @@ class CubismFacadeImplTest {
                             }
                         }),
                         logger()));
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.caller",
-                        List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                () -> editorObjectModel(drawable, new MockWarpDeformer("WarpA"), new MockRotationDeformer("RotationA")),
-                new ParameterLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                lifecycle,
-                () -> true);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.caller",
+                                List.of(permission(CubismFacadeImpl.MODEL_READ_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(() -> editorObjectModel(
+                        drawable, new MockWarpDeformer("WarpA"), new MockRotationDeformer("RotationA")))
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .editorObjectLifecycle(lifecycle)
+                .activeScope(() -> true)
+                .build();
 
         assertThrows(
                 CubismPermissionException.class,
@@ -1670,20 +1692,21 @@ class CubismFacadeImplTest {
                 },
                 backendWarp,
                 backendRotation);
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                sampleSource(),
-                new CubismPermissionGate(
-                        "plugin.caller",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                () -> backendModel,
-                new ParameterLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                lifecycle,
-                () -> true);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        sampleSource(),
+                        new CubismPermissionGate(
+                                "plugin.caller",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess(() -> backendModel)
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .editorObjectLifecycle(lifecycle)
+                .activeScope(() -> true)
+                .build();
         final List<Deformer> generic = facade.model().active().deformers().all();
         final WarpDeformer warp = assertInstanceOf(WarpDeformer.class, generic.get(0));
         final RotationDeformer rotation = assertInstanceOf(
@@ -1824,21 +1847,22 @@ class CubismFacadeImplTest {
     void retainedAnimationReferencesFailClosedAfterPluginScopeCloses() {
         final AtomicBoolean active = new AtomicBoolean(true);
         final List<String> calls = new ArrayList<>();
-        final CubismFacadeImpl facade = new CubismFacadeImpl(
-                emptySource(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                new ImmutableSnapshotFactory(),
-                () -> animationGraphModel(calls),
-                new ParameterLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator(),
-                active::get);
+        final CubismFacadeImpl facade = CubismFacadeImpl.builder(
+                        emptySource(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .snapshotFactory(new ImmutableSnapshotFactory())
+                .modelAccess(() -> animationGraphModel(calls))
+                .parameterLifecycle(new ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .editorObjectLifecycle(new dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator())
+                .activeScope(active::get)
+                .build();
         final CubismModel model = facade.model().active();
         final List<AnimationDocument> documents = model.animationDocuments();
         final AnimationDocument document = documents.get(0);
@@ -1931,8 +1955,9 @@ class CubismFacadeImplTest {
             final HostSnapshotSource source,
             final List<CubismFacadeAuditEvent> auditEvents,
             final List<PluginPermission> permissions) {
-        return new CubismFacadeImpl(
-                source, new CubismPermissionGate("plugin.demo", permissions, auditEvents::add, FIXED_CLOCK));
+        return CubismFacadeImpl.builder(
+                        source, new CubismPermissionGate("plugin.demo", permissions, auditEvents::add, FIXED_CLOCK))
+                .build();
     }
 
     private CubismFacadeImpl facadeWith(
@@ -1940,9 +1965,9 @@ class CubismFacadeImplTest {
             final List<CubismFacadeAuditEvent> auditEvents,
             final List<PluginPermission> permissions,
             final CubismModelAccess modelAccess) {
-        return new CubismFacadeImpl(
-                source,
-                new CubismPermissionGate("plugin.demo", permissions, auditEvents::add, FIXED_CLOCK),
-                modelAccess);
+        return CubismFacadeImpl.builder(
+                        source, new CubismPermissionGate("plugin.demo", permissions, auditEvents::add, FIXED_CLOCK))
+                .modelAccess(modelAccess)
+                .build();
     }
 }

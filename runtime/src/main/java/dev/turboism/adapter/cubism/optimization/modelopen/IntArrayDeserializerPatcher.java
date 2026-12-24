@@ -8,6 +8,7 @@ import static org.objectweb.asm.Opcodes.GETSTATIC;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
@@ -45,7 +46,7 @@ final class IntArrayDeserializerPatcher {
         if (!TARGET_INTERNAL_NAME.equals(internalName)) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.hasDeclaredMethod(reader, CREATE_INSTANCE_NAME, CREATE_INSTANCE_DESC)) {
             return null;
         }

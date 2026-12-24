@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.camera;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -101,7 +102,7 @@ public final class CameraMatrixCacheTransformer implements ClassFileTransformer 
             return null;
         }
         try {
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] returnSites = {0};
             reader.accept(

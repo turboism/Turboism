@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -127,9 +128,9 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
     }
 
     static byte[] patch(byte[] bytes) {
-        ClassReader reader = new ClassReader(StructureLookupPatch.patch(bytes));
+        ClassReader reader = AdapterBytecode.newClassReader(StructureLookupPatch.patch(bytes));
         if (!reader.getClassName().equals(OWNER)) throw new IllegalArgumentException("owner");
-        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         int[] matches = {0}, inspections = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {

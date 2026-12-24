@@ -1259,12 +1259,27 @@ def collect_sdk_model(
     return admitted_classes, members, constants_by_owner, by_name
 
 
+def canonical_member_key(member: AdmittedMember) -> str:
+    """Return the canonical signature key for one admitted SDK callable or static field getter."""
+    kind = "F" if member.is_field_getter else "M"
+    return f"{member.owner_binary}#{member.name}:{member.descriptor}:{kind}"
+
+
+def compute_dispatch_table_hash(members: list[AdmittedMember]) -> str:
+    """Compute a deterministic SHA-256 hex digest over the ordered canonical member keys."""
+    import hashlib
+
+    payload = "\n".join(canonical_member_key(m) for m in members).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
 def render_java_dispatcher(
     admitted_classes: list[ClassInfo],
     members: list[AdmittedMember],
     output_file: Path,
 ) -> None:
     CHUNK_SIZE = 200
+    table_hash = compute_dispatch_table_hash(members)
     lines: list[str] = []
     lines.append("package dev.turboism.script.gateway;")
     lines.append("")
@@ -1284,6 +1299,9 @@ def render_java_dispatcher(
     lines.append("")
     lines.append("    /** Total admitted SDK callable members. */")
     lines.append(f"    public static final int MEMBER_COUNT = {len(members)};")
+    lines.append("")
+    lines.append("    /** Deterministic SHA-256 hex digest of the ordered canonical member keys. */")
+    lines.append(f'    public static final String TABLE_HASH = "{table_hash}";')
     lines.append("")
     lines.append("    private record Candidate(int methodId, Class<?>[] paramTypes) {}")
     lines.append("")
@@ -1324,6 +1342,7 @@ def render_java_dispatcher(
         record_comp_descriptors[rc.name] = resolved_comps
 
     lines.append("    private static final Map<String, Candidate[]> OVERLOAD_INDEX = buildOverloadIndex();")
+    lines.append("    private static final Map<String, Integer> SIGNATURE_INDEX = buildSignatureIndex();")
     lines.append("    private static final Map<String, Class<?>> SDK_CLASSES = buildClassIndex();")
     lines.append("    private static final SdkTypeDescriptor[] TYPE_DESCRIPTORS = buildTypeDescriptors();")
     lines.append("")
@@ -1568,6 +1587,36 @@ def render_java_dispatcher(
                 for c in cand_list
             )
             lines.append(f"        map.put(\"{key}\", new Candidate[] {{{cands_src}}});")
+        lines.append("    }")
+        lines.append("")
+
+    lines.append("    @Override")
+    lines.append("    public String tableHash() {")
+    lines.append("        return TABLE_HASH;")
+    lines.append("    }")
+    lines.append("")
+    lines.append("    @Override")
+    lines.append("    public int resolveMethodIdByKey(final String memberKey) {")
+    lines.append("        if (memberKey == null) {")
+    lines.append("            return -1;")
+    lines.append("        }")
+    lines.append("        return SIGNATURE_INDEX.getOrDefault(memberKey, -1);")
+    lines.append("    }")
+    lines.append("")
+    SIG_CHUNK = 250
+    num_sig_chunks = (len(members) + SIG_CHUNK - 1) // SIG_CHUNK
+    lines.append("    private static Map<String, Integer> buildSignatureIndex() {")
+    lines.append(f"        final Map<String, Integer> map = new LinkedHashMap<>({len(members) * 2 + 16});")
+    for idx in range(num_sig_chunks):
+        lines.append(f"        populateSignatureChunk{idx}(map);")
+    lines.append("        return Map.copyOf(map);")
+    lines.append("    }")
+    lines.append("")
+    for idx in range(num_sig_chunks):
+        sub = members[idx * SIG_CHUNK:(idx + 1) * SIG_CHUNK]
+        lines.append(f"    private static void populateSignatureChunk{idx}(final Map<String, Integer> map) {{")
+        for m in sub:
+            lines.append(f'        map.put("{canonical_member_key(m)}", {m.method_id});')
         lines.append("    }")
         lines.append("")
 
@@ -2667,6 +2716,20 @@ def render_python_sdk_package(
         )
         (mod_dir / "__init__.py").write_text(py_code, encoding="utf-8")
         (mod_dir / "__init__.pyi").write_text(pyi_code, encoding="utf-8")
+
+    # Emit compact dispatch-table fingerprint and ordered canonical member keys for handshake verification
+    table_hash = compute_dispatch_table_hash(members)
+    dispatch_table_lines = [
+        '"""Build-time generated dispatch table fingerprint and canonical member keys."""',
+        "from __future__ import annotations",
+        "",
+        f"TABLE_HASH: str = {table_hash!r}",
+        "MEMBER_KEYS: tuple[str, ...] = (",
+        *[f"    {canonical_member_key(m)!r}," for m in members],
+        ")",
+        "",
+    ]
+    (pkg_root / "_dispatch_table.py").write_text("\n".join(dispatch_table_lines), encoding="utf-8")
 
     # Copy pure-Python runtime core and emit deterministic sdk-files.txt index
     runtime_src = ROOT / "scripts/python_sdk_template/_runtime.py"

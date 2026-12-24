@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.hittest;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -122,7 +123,7 @@ public final class MeshHitTestTransformer implements ClassFileTransformer {
     public static String resolveBoundsHelperOwner(final byte[] boundsReference) {
         Objects.requireNonNull(boundsReference, "boundsReference");
         final String[] found = new String[1];
-        new ClassReader(boundsReference)
+        AdapterBytecode.newClassReader(boundsReference)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -202,7 +203,7 @@ public final class MeshHitTestTransformer implements ClassFileTransformer {
             return null;
         }
         try {
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] localSites = {0};
             reader.accept(
@@ -243,7 +244,7 @@ public final class MeshHitTestTransformer implements ClassFileTransformer {
         final boolean[] sawBoundsInit = {false};
         final int[] capturedStride = {-1};
         final int[] extraCalls = {0};
-        new ClassReader(classBytes)
+        AdapterBytecode.newClassReader(classBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -307,7 +308,7 @@ public final class MeshHitTestTransformer implements ClassFileTransformer {
     private static float verifyBoundsMarginConstant(final byte[] helperBytes, final String helperOwner) {
         final String[] fieldName = new String[1];
         final Float[] clinitValue = new Float[1];
-        new ClassReader(helperBytes)
+        AdapterBytecode.newClassReader(helperBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -339,7 +340,7 @@ public final class MeshHitTestTransformer implements ClassFileTransformer {
         if (fieldName[0] == null) {
             throw new IllegalArgumentException(ERROR_BOUNDS_MARGIN);
         }
-        new ClassReader(helperBytes)
+        AdapterBytecode.newClassReader(helperBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

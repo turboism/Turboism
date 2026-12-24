@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.filechooser;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -73,13 +73,13 @@ public final class FileChooserHistoryNativeMethodTransformer implements ClassFil
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesOptionalLoaderTarget(
+        if (!AdapterBytecode.matchesOptionalLoaderTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final boolean[] transformed = {false};
         final List<FileChooserHistoryHostProfile.SaveDialogMethod> matched = new ArrayList<>();
-        final byte[] transformedBytes = HostClassWriters.rewriteClass(
+        final byte[] transformedBytes = AdapterBytecode.rewriteClass(
                 classfileBuffer,
                 loader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {

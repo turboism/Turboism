@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.integration;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
@@ -112,7 +112,7 @@ public final class EditApiDispatchTransformer implements ModuleClassFileTransfor
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesOptionalLoaderTarget(
+        if (!AdapterBytecode.matchesOptionalLoaderTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
@@ -130,7 +130,7 @@ public final class EditApiDispatchTransformer implements ModuleClassFileTransfor
         final int[] matches = {0};
         final boolean[] hasCode = {false};
         final boolean[] rejected = {false};
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (!ownerInternalName.equals(reader.getClassName())) {
             return reject("class bytes do not belong to target owner");
         }
@@ -165,7 +165,7 @@ public final class EditApiDispatchTransformer implements ModuleClassFileTransfor
         if (matches[0] != 1 || !hasCode[0] || rejected[0]) {
             return reject("target shape or existing callback marker rejected: matches=" + matches[0]);
         }
-        final byte[] result = HostClassWriters.rewriteMethod(
+        final byte[] result = AdapterBytecode.rewriteMethod(
                 reader,
                 expectedClassLoader,
                 methodName,

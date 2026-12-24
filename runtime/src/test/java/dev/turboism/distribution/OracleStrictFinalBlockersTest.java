@@ -10,7 +10,6 @@ import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Duration;
 import java.util.Arrays;
-import java.util.List;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import org.junit.jupiter.api.Test;
@@ -27,13 +26,13 @@ class OracleStrictFinalBlockersTest {
     @Test
     void acceptsStoredAndDeflatedPayloadsContainingEocdSignature() throws Exception {
         byte[] payload = new byte[] {'P', 'K', 0x05, 0x06};
-        assertEquals(
-                List.of("dev/turboism/bootstrap/Agent.class"),
-                NestedZipDirectory.parse(storedJarBytes("dev/turboism/bootstrap/Agent.class", payload), "stored"));
-        assertEquals(
-                List.of("dev/turboism/bootstrap/Agent.class"),
-                NestedZipDirectory.parse(
-                        PackageTestFixtures.jarBytes("dev/turboism/bootstrap/Agent.class", payload), "deflated"));
+        new NestedJarInspector()
+                .inspect("runtime", storedJarBytes("dev/turboism/bootstrap/Agent.class", payload), "stored");
+        new NestedJarInspector()
+                .inspect(
+                        "runtime",
+                        PackageTestFixtures.jarBytes("dev/turboism/bootstrap/Agent.class", payload),
+                        "deflated");
     }
 
     @Test
@@ -133,7 +132,7 @@ class OracleStrictFinalBlockersTest {
 
     private static void assertJarRejected(byte[] bytes) throws Exception {
         try {
-            NestedZipDirectory.parse(bytes, "artifact");
+            new NestedJarInspector().inspect("runtime", bytes, "artifact");
         } catch (DistributionValidationException expected) {
             assertEquals(DistributionErrors.JAR_INVALID, expected.code());
             return;

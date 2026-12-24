@@ -1486,6 +1486,74 @@ class GeneratePythonSdkTest(unittest.TestCase):
             self.assertEqual(cls_doc, cls_total, "Every generated Python class/.pyi should have a docstring")
             self.assertGreater(fn_doc / max(fn_total, 1), 0.95)
 
+    def test_dispatch_table_hash_and_canonical_keys_emitted_in_java_and_python(self) -> None:
+        m_ctor = _make_member(0, "dev/turboism/sdk/Sample", "<init>", "()V", is_constructor=True)
+        m_inst = _make_member(1, "dev/turboism/sdk/Sample", "getValue", "()I")
+        m_field = gen.AdmittedMember(
+            method_id=2,
+            owner_internal="dev/turboism/sdk/Sample",
+            owner_binary="dev.turboism.sdk.Sample",
+            owner_java="dev.turboism.sdk.Sample",
+            owner_is_interface=False,
+            name="ITEMS",
+            snake_name="ITEMS",
+            descriptor="Ljava/util/List;",
+            is_static=True,
+            is_constructor=False,
+            params=[],
+            param_names=[],
+            return_type=gen.parse_type("Ljava/util/List;")[0],
+            requires_ui_thread=False,
+            is_field_getter=True,
+            is_read_only=True,
+        )
+        members = [m_ctor, m_inst, m_field]
+        self.assertEqual(gen.canonical_member_key(m_ctor), "dev.turboism.sdk.Sample#<init>:()V:M")
+        self.assertEqual(gen.canonical_member_key(m_inst), "dev.turboism.sdk.Sample#getValue:()I:M")
+        self.assertEqual(gen.canonical_member_key(m_field), "dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F")
+
+        h1 = gen.compute_dispatch_table_hash(members)
+        h2 = gen.compute_dispatch_table_hash(members)
+        self.assertEqual(h1, h2)
+        self.assertEqual(len(h1), 64)
+
+        # Inserting an earlier alphabetical method shifts indices and changes the hash
+        m_added = _make_member(0, "dev/turboism/sdk/Alpha", "ping", "()V")
+        shifted_hash = gen.compute_dispatch_table_hash([m_added, *members])
+        self.assertNotEqual(h1, shifted_hash)
+
+        cls = _make_class("dev/turboism/sdk/Sample")
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            java_out = tmp_path / "GeneratedSdkDispatcher.java"
+            pkg_out = tmp_path / "pkg"
+            gen.render_java_dispatcher([cls], members, java_out)
+            gen.render_python_sdk_package([cls], members, {}, pkg_out)
+
+            java_src = java_out.read_text(encoding="utf-8")
+            self.assertIn(f'public static final String TABLE_HASH = "{h1}";', java_src)
+            self.assertIn("public String tableHash()", java_src)
+            self.assertIn("public int resolveMethodIdByKey(final String memberKey)", java_src)
+            self.assertIn('map.put("dev.turboism.sdk.Sample#<init>:()V:M", 0);', java_src)
+            self.assertIn('map.put("dev.turboism.sdk.Sample#getValue:()I:M", 1);', java_src)
+            self.assertIn('map.put("dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F", 2);', java_src)
+
+            dispatch_mod_path = pkg_out / "turboism" / "_dispatch_table.py"
+            self.assertTrue(dispatch_mod_path.is_file())
+            ns: dict[str, object] = {}
+            exec(dispatch_mod_path.read_text(encoding="utf-8"), ns, ns)  # noqa: S102
+            self.assertEqual(ns["TABLE_HASH"], h1)
+            self.assertEqual(
+                ns["MEMBER_KEYS"],
+                (
+                    "dev.turboism.sdk.Sample#<init>:()V:M",
+                    "dev.turboism.sdk.Sample#getValue:()I:M",
+                    "dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F",
+                ),
+            )
+            sdk_files = (pkg_out / "sdk-files.txt").read_text(encoding="utf-8").splitlines()
+            self.assertIn("turboism/_dispatch_table.py", sdk_files)
+
 
 if __name__ == "__main__":
     unittest.main()

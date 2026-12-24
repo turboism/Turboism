@@ -37,6 +37,8 @@ from typing import Any, ClassVar, Generic, TypeVar
 _T = TypeVar("_T")
 
 PROTOCOL_VERSION = 2
+MIN_PROTOCOL_VERSION = 2
+MAX_PROTOCOL_VERSION = 3
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
 _RESERVED_WIRE_TAGS = frozenset(
@@ -2051,6 +2053,7 @@ class BridgeConnection:
         run_handler: Callable[[dict[str, Any]], None],
         plugin_handler: Callable[[dict[str, Any]], None] | None = None,
         cancel_handler: Callable[[str], None] | None = None,
+        hello_ack_handler: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
         """Continuously read host frames and dispatch replies, callbacks, runs, and lifecycle events."""
         try:
@@ -2067,6 +2070,9 @@ class BridgeConnection:
                         evt, box, _eid = entry
                         box.append(frame)
                         evt.set()
+                elif ftype == "HELLO_ACK":
+                    if hello_ack_handler is not None:
+                        hello_ack_handler(frame)
                 elif ftype == "RUN":
                     threading.Thread(target=run_handler, args=(frame,), daemon=True).start()
                 elif ftype == "CANCEL":
@@ -2212,6 +2218,18 @@ class _ThreadIsolatedStream(io.TextIOBase):
             buf.flush()
 
 
+def _load_dispatch_table_metadata() -> tuple[str, tuple[str, ...]]:
+    try:
+        from turboism import _dispatch_table  # type: ignore[attr-defined]
+
+        table_hash = str(getattr(_dispatch_table, "TABLE_HASH", "") or "")
+        raw_keys = getattr(_dispatch_table, "MEMBER_KEYS", ())
+        keys = tuple(str(k) for k in raw_keys) if raw_keys else ()
+        return table_hash, keys
+    except ImportError:
+        return "", ()
+
+
 def run_worker_main(endpoint: str, auth_token: str) -> int:
     # Pop sandbox policy environment variables before any user code runs.
     """Connect to the host bridge endpoint, enforce the sandbox, and run the worker dispatch loop."""
@@ -2247,10 +2265,15 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             worker_perms=worker_perms,
         )
 
+        table_hash, member_keys = _load_dispatch_table_metadata()
+
         conn.send_frame(
             {
                 "t": "HELLO",
                 "v": PROTOCOL_VERSION,
+                "minV": MIN_PROTOCOL_VERSION,
+                "maxV": MAX_PROTOCOL_VERSION,
+                "tableHash": table_hash,
                 "tok": auth_token,
                 "py": sys.version.split()[0],
                 "np": _np is not None,
@@ -2258,6 +2281,11 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 "osBackend": active_os_backend,
             }
         )
+
+        def handle_hello_ack(ack_frame: dict[str, Any]) -> None:
+            """Send the local dispatch-table member keys when the host requests a method-ID sync."""
+            if bool(ack_frame.get("syncRequired")):
+                conn.send_frame({"t": "SYNC_TABLE", "keys": list(member_keys)})
 
         active_exec_threads: dict[str, int] = {}
         active_exec_lock = threading.Lock()
@@ -2637,7 +2665,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 _THREAD_STATE.permissions = frozenset()
                 _THREAD_STATE.plugin_write_root = None
 
-        conn.dispatch_loop(execute_run, execute_plugin_lifecycle, cancel_run)
+        conn.dispatch_loop(execute_run, execute_plugin_lifecycle, cancel_run, handle_hello_ack)
     finally:
         _SHM_CACHE.close_all()
         with contextlib.suppress(Exception):
