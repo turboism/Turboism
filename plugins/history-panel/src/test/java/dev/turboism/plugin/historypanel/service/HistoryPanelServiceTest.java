@@ -1591,6 +1591,102 @@ class HistoryPanelServiceTest {
         assertFalse(label.contains("Raw host"), label);
     }
 
+    @Test
+    void rendersSubEditorSnapshotsAsReadOnlySectionsWithLocalizedLabelsAndFingerprintUpdates() {
+        final HistorySnapshot primary = available(1, 1, 0, List.of(), false, false);
+        final HistoryEntry physicsEntry = new HistoryEntry(
+                0,
+                "SWING.PHYSICS",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("swing-phys-0")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "SWING.PHYSICS",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget("PHYSICS_SETTINGS", Optional.of("PhysHair1"), Optional.of("Hair"))),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("physicsSettings"),
+                                Optional.of("HairOld"),
+                                Optional.of("HairNew"),
+                                context(HistoryEditContext.Kind.OBJECT))),
+                        Optional.empty(),
+                        Optional.empty()));
+        final HistorySnapshot subSnapshot1 = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                1L,
+                1L,
+                1,
+                List.of(physicsEntry),
+                true,
+                false,
+                "swing-history-scope-1",
+                "swing-history-manager-1");
+
+        final FakeHistory fakeHistory = new FakeHistory(primary, List.of(subSnapshot1));
+        final RecordingUiHost uiHost = new RecordingUiHost();
+        final HistoryPanelService panelService = service(fakeHistory, uiHost, bundleLocalization("en"));
+
+        assertEquals(
+                Optional.of("Physics settings(PhysHair1)"),
+                panelService.target(new HistoryTarget("PHYSICS_SETTINGS", Optional.of("PhysHair1"), Optional.empty())));
+        assertEquals(Optional.of("physics settings"), panelService.property("physicsSettings"));
+        assertEquals(Optional.of("scene blending settings"), panelService.property("sceneBlendingSettings"));
+        assertTrue(panelService.property("textureIndex").isPresent());
+        assertTrue(panelService.property("tableCell").isPresent());
+
+        final PanelView view = panelService.render(primary, List.of(subSnapshot1));
+        final String text = flatten(view);
+        assertTrue(text.contains("Sub-editor History"), text);
+        assertTrue(text.contains("Hair"), text);
+        assertTrue(text.contains("physics settings"), text);
+        assertFalse(text.contains("SWING.PHYSICS"), text);
+
+        // Sub-editor rows are read-only and must not expose clickable moveTo toggles
+        final List<PanelView.Toggle> renderedToggles = toggles(view);
+        assertTrue(
+                renderedToggles.stream().noneMatch(t -> t.actionId().startsWith("history.panel.move.")),
+                "sub-editor rows must not expose moveTo actions: " + renderedToggles);
+
+        // Fingerprinting detects sub-editor snapshot changes even when primary snapshot is unchanged
+        final Registration registration = panelService.enable();
+        try {
+            assertEquals(1, uiHost.panels().size());
+            final PanelView firstRendered = uiHost.panels().get(0).content();
+            panelService.refreshNow();
+            assertEquals(firstRendered, uiHost.panels().get(0).content(), "identical sub-editor state must keep view");
+
+            final HistoryEntry physicsEntry2 = new HistoryEntry(
+                    1,
+                    "SWING.PHYSICS",
+                    true,
+                    Optional.empty(),
+                    Optional.of(new HistoryEntryId("swing-phys-1")),
+                    Optional.empty(),
+                    physicsEntry.detail());
+            final HistorySnapshot subSnapshot2 = new HistorySnapshot(
+                    HistorySnapshot.Availability.AVAILABLE,
+                    1L,
+                    2L,
+                    2,
+                    List.of(physicsEntry, physicsEntry2),
+                    true,
+                    false,
+                    "swing-history-scope-1",
+                    "swing-history-manager-1");
+            fakeHistory.pushSubEditors(List.of(subSnapshot2));
+            panelService.refreshNow();
+            assertFalse(
+                    firstRendered.equals(uiHost.panels().get(0).content()),
+                    "sub-editor snapshot change must trigger a panel re-render");
+        } finally {
+            registration.close();
+        }
+    }
+
     @ParameterizedTest(name = "{0}.{1} -> {2} / {3}")
     @CsvSource({
         "PHYSICS_SETTINGS, settings, Physics settings, settings",

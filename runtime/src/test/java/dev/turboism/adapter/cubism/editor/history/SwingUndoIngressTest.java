@@ -10,7 +10,13 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -142,6 +148,8 @@ final class SwingUndoIngressTest {
             assertEquals(1L, ingress.publishedCount());
             assertEquals(1, published.size());
             assertEquals(
+                    CubismOperation.UPDATE_EDITOR_UI_STATE, published.get(0).operation());
+            assertNotEquals(
                     CubismOperation.EXECUTE_EDITOR_COMMAND, published.get(0).operation());
             assertEquals(CubismOperationOrigin.HOST_UI, published.get(0).origin());
             assertEquals(Optional.of("SWING.BRIDGE"), published.get(0).subjectId());
@@ -212,7 +220,10 @@ final class SwingUndoIngressTest {
             assertEquals(1, physicsSnap.position());
             assertTrue(physicsSnap.canUndo());
             assertFalse(physicsSnap.canRedo());
-            assertEquals("Adjust Pendulum", physicsSnap.entries().get(0).label());
+            assertEquals("SWING.UNKNOWN", physicsSnap.entries().get(0).label());
+            assertFalse(
+                    physicsSnap.entries().get(0).label().contains("Adjust Pendulum"),
+                    "raw getPresentationName() must not leak into snapshot labels");
 
             // Perform undo on physicsManager and verify snapshot updates
             physicsManager.undo();
@@ -237,6 +248,145 @@ final class SwingUndoIngressTest {
             assertFalse(afterRedo.canRedo());
             assertEquals(
                     CubismOperation.REDO, published.get(published.size() - 1).operation());
+        }
+    }
+
+    @Test
+    void resolveOperationMapsEverySwingDomainSemanticallyWithoutExecuteEditorCommand() {
+        assertEquals(CubismOperation.UPDATE_PHYSICS_SETTINGS, SwingUndoIngress.resolveOperation("SWING.PHYSICS", null));
+        assertEquals(
+                CubismOperation.UPDATE_MODEL_TEXTURES, SwingUndoIngress.resolveOperation("SWING.ATLAS_EDITOR", null));
+        assertEquals(
+                CubismOperation.APPLY_TEMPLATE_TRANSFORM, SwingUndoIngress.resolveOperation("SWING.TEMPLATE", null));
+        assertEquals(
+                CubismOperation.UPDATE_SCENE_BLENDING_SETTINGS,
+                SwingUndoIngress.resolveOperation("SWING.SCENE_BLENDING", null));
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_TRACK, SwingUndoIngress.resolveOperation("SWING.MOVIE_TRACK", null));
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                SwingUndoIngress.resolveOperation("SWING.MOVIE_EDITOR", detailWithTarget("MOVIE_ATTR")));
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                SwingUndoIngress.resolveOperation("SWING.MOVIE_EDITOR", detailWithTarget("MOVIE_SCENE")));
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                SwingUndoIngress.resolveOperation("SWING.MOVIE_EDITOR", detailWithTarget("MOVIE_EFFECT")));
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                SwingUndoIngress.resolveOperation("SWING.ANIME", detailWithTarget("ANIME_ATTR")));
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                SwingUndoIngress.resolveOperation("SWING.ANIME", detailWithTarget("ANIME_SCENE")));
+        assertEquals(CubismOperation.UPDATE_ANIMATION_TRACK, SwingUndoIngress.resolveOperation("SWING.ANIME", null));
+        assertEquals(
+                CubismOperation.UPDATE_MORPH_EDITOR, SwingUndoIngress.resolveOperation("SWING.MORPH_EDITOR", null));
+        assertEquals(
+                CubismOperation.UPDATE_DESIGN_LAYER, SwingUndoIngress.resolveOperation("SWING.DESIGN_LAYER", null));
+        assertEquals(
+                CubismOperation.UPDATE_EDITOR_UI_STATE, SwingUndoIngress.resolveOperation("SWING.LEGACY_UI", null));
+        assertEquals(CubismOperation.UPDATE_EDITOR_UI_STATE, SwingUndoIngress.resolveOperation("SWING.SWING_UI", null));
+        assertEquals(
+                CubismOperation.UPDATE_EDITOR_UI_STATE, SwingUndoIngress.resolveOperation("SWING.SWING_CORE", null));
+        assertEquals(CubismOperation.UPDATE_EDITOR_UI_STATE, SwingUndoIngress.resolveOperation("SWING.BRIDGE", null));
+        assertEquals(CubismOperation.UPDATE_EDITOR_UI_STATE, SwingUndoIngress.resolveOperation("SWING.UNKNOWN", null));
+
+        // Compound edit resolves semantic operation from its child target
+        final HistoryEntryDetail compoundPhysics = new HistoryEntryDetail(
+                "SWING.COMPOUND",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(
+                        new HistoryGroup(Optional.empty(), 1, List.of(detailWithTarget("PHYSICS_SETTINGS")), false)),
+                Optional.empty());
+        assertEquals(
+                CubismOperation.UPDATE_PHYSICS_SETTINGS,
+                SwingUndoIngress.resolveOperation("SWING.COMPOUND", compoundPhysics));
+        assertEquals(CubismOperation.UPDATE_EDITOR_UI_STATE, SwingUndoIngress.resolveOperation("SWING.COMPOUND", null));
+
+        for (final String domain : List.of(
+                "SWING.PHYSICS",
+                "SWING.ATLAS_EDITOR",
+                "SWING.TEMPLATE",
+                "SWING.SCENE_BLENDING",
+                "SWING.MOVIE_TRACK",
+                "SWING.MOVIE_EDITOR",
+                "SWING.ANIME",
+                "SWING.MORPH_EDITOR",
+                "SWING.DESIGN_LAYER",
+                "SWING.LEGACY_UI",
+                "SWING.SWING_UI",
+                "SWING.SWING_CORE",
+                "SWING.COMPOUND",
+                "SWING.BRIDGE",
+                "SWING.UNKNOWN")) {
+            assertNotEquals(
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    SwingUndoIngress.resolveOperation(domain, null),
+                    "domain " + domain + " must never emit EXECUTE_EDITOR_COMMAND");
+        }
+    }
+
+    @Test
+    void undoOrRedoDetectsDirectionAndSubEditorSnapshotsUsesResolverSupplier() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final String managerInternal = swingResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final Class<?> managerClass = loader.define(
+                managerInternal.replace('/', '.'),
+                SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal));
+        final UndoManager manager =
+                (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+
+        final EditorHistorySnapshotProvider providerWithResolver =
+                new EditorHistorySnapshotProvider(Optional::empty, () -> 7L, () -> Optional.of(swingResolver));
+        final EditorHistorySnapshotProvider providerWithoutResolver =
+                new EditorHistorySnapshotProvider(Optional::empty, () -> 7L);
+
+        final List<PublishedCall> published = new ArrayList<>();
+        final List<Runnable> drains = new ArrayList<>();
+
+        try (SwingUndoIngress ingress = new SwingUndoIngress(
+                swingResolver,
+                providerWithResolver,
+                (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                drains::add)) {
+            ingress.attach();
+
+            final UndoableEdit edit = new AbstractUndoableEdit() {};
+            manager.addEdit(edit);
+            SwingUndoBridge.ingress().accept(manager, edit);
+            drains.remove(0).run();
+
+            assertEquals(1, providerWithResolver.subEditorSnapshots().size());
+            assertTrue(providerWithoutResolver.subEditorSnapshots().isEmpty());
+
+            // undoOrRedo() moving position 1 -> 0 must publish UNDO
+            manager.undoOrRedo();
+            SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+            drains.remove(0).run();
+            assertEquals(
+                    CubismOperation.UNDO, published.get(published.size() - 1).operation());
+            assertEquals(
+                    CubismOperationOrigin.UNDO,
+                    published.get(published.size() - 1).origin());
+
+            // undoOrRedo() moving position 0 -> 1 must publish REDO
+            manager.undoOrRedo();
+            SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+            drains.remove(0).run();
+            assertEquals(
+                    CubismOperation.REDO, published.get(published.size() - 1).operation());
+            assertEquals(
+                    CubismOperationOrigin.REDO,
+                    published.get(published.size() - 1).origin());
+
+            assertTrue(published.stream().noneMatch(c -> c.operation() == CubismOperation.EXECUTE_EDITOR_COMMAND));
         }
     }
 
@@ -296,8 +446,8 @@ final class SwingUndoIngressTest {
 
             final HistorySnapshot physicsSnap = provider.swingSnapshot(physicsManager, swingResolver);
             assertEquals(5, physicsSnap.entries().size());
-            assertEquals("Physics Step 1", physicsSnap.entries().get(0).label());
-            assertEquals("Physics Step 5", physicsSnap.entries().get(4).label());
+            assertEquals("SWING.UNKNOWN", physicsSnap.entries().get(0).label());
+            assertEquals("SWING.UNKNOWN", physicsSnap.entries().get(4).label());
             assertEquals(0L, provider.swingDecodeCount());
 
             // Multi-manager batch: 2 events for physicsManager + 2 events for atlasManager -> 2 observations
@@ -362,6 +512,17 @@ final class SwingUndoIngressTest {
         SwingUndoBridge.unbind();
         assertEquals(0, SwingUndoBridge.pendingCount());
         assertFalse(SwingUndoBridge.hasPending());
+    }
+
+    private static HistoryEntryDetail detailWithTarget(final String targetType) {
+        return new HistoryEntryDetail(
+                "SWING.TEST",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of("id-1"), Optional.empty())),
+                List.of(HistoryChange.set(0, "state", "before", "after")),
+                Optional.empty(),
+                Optional.empty());
     }
 
     private static Class<?> defineEmptyClass(final DynamicLoader loader, final String internalName) {

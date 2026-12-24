@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.history;
 
 import dev.turboism.sdk.CubismEditor;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -17,6 +18,21 @@ public interface CubismHistory {
      * @return the snapshot
      */
     HistorySnapshot snapshot();
+
+    /**
+     * Returns immutable read-only history snapshots for currently live sub-editor Swing
+     * {@code UndoManager} instances (such as Physics, Texture Atlas, Template, Scene Blending,
+     * Movie, Morph, and Design Layer editors).
+     *
+     * <p>Sub-editor snapshots are strictly read-only and carry binding identities isolated from the
+     * primary document snapshot returned by {@link #snapshot()}.</p>
+     *
+     * @return immutable list of available sub-editor snapshots, or an empty list when none are
+     *     observed or supported
+     */
+    default List<HistorySnapshot> subEditorSnapshots() {
+        return List.of();
+    }
 
     /**
      * Moves the history cursor to {@code position} when the observed generation and revision

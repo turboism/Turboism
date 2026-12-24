@@ -27,18 +27,33 @@ final class HistoryPanelTestFixtures {
     static final class FakeHistory implements CubismHistory {
 
         HistorySnapshot snapshot;
+        List<HistorySnapshot> subEditorSnapshots = List.of();
 
         FakeHistory(final HistorySnapshot snapshot) {
             this.snapshot = snapshot;
+        }
+
+        FakeHistory(final HistorySnapshot snapshot, final List<HistorySnapshot> subEditorSnapshots) {
+            this.snapshot = snapshot;
+            this.subEditorSnapshots = List.copyOf(subEditorSnapshots);
         }
 
         void push(final HistorySnapshot snapshot) {
             this.snapshot = snapshot;
         }
 
+        void pushSubEditors(final List<HistorySnapshot> subEditorSnapshots) {
+            this.subEditorSnapshots = List.copyOf(subEditorSnapshots);
+        }
+
         @Override
         public HistorySnapshot snapshot() {
             return snapshot;
+        }
+
+        @Override
+        public List<HistorySnapshot> subEditorSnapshots() {
+            return subEditorSnapshots;
         }
 
         @Override

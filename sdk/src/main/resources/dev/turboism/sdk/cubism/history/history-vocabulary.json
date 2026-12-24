@@ -282,6 +282,66 @@
     "operations": [ "SET" ],
     "i18nKey": "history.target.template-transform"
   }, {
+    "type": "MOVIE_EFFECT",
+    "category": "SWING_TIER2",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.movie-effect"
+  }, {
+    "type": "MOVIE_SCENE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.movie-scene"
+  }, {
+    "type": "MORPH_TEXTURE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET", "ADD" ],
+    "i18nKey": "history.target.morph-texture"
+  }, {
+    "type": "MORPH_RELOCATOR",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD" ],
+    "i18nKey": "history.target.morph-relocator"
+  }, {
+    "type": "MORPH_TAB",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.morph-tab"
+  }, {
+    "type": "DESIGN_LAYER",
+    "category": "SWING_TIER2",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.design-layer"
+  }, {
+    "type": "ANIME_ATTR",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.anime-attr"
+  }, {
+    "type": "ANIME_SCENE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.anime-scene"
+  }, {
+    "type": "SWING_TABLE_CELL",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.swing-table-cell"
+  }, {
+    "type": "SWING_TABLE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.swing-table"
+  }, {
+    "type": "SWING_STATE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.swing-state"
+  }, {
+    "type": "LEGACY_UI_EDIT",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.legacy-ui-edit"
+  }, {
     "type": "SWING.ANIME",
     "category": "SWING_TIER1",
     "operations": [ ],
@@ -795,7 +855,7 @@
   }, {
     "name": "layerIndex",
     "category": "SWING_TIER2",
-    "operations": [ "MOVE" ],
+    "operations": [ "ADD", "REMOVE", "MOVE" ],
     "i18nKey": "history.property.layer-index"
   }, {
     "name": "movieAttr",
@@ -857,6 +917,96 @@
     "category": "SWING_TIER2",
     "operations": [ "MOVE" ],
     "i18nKey": "history.property.track-start"
+  }, {
+    "name": "effectIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.property.effect-index"
+  }, {
+    "name": "sceneBounds",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-bounds"
+  }, {
+    "name": "effectSettings",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.effect-settings"
+  }, {
+    "name": "trackOrder",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.track-order"
+  }, {
+    "name": "textLayer",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.text-layer"
+  }, {
+    "name": "movieEditorState",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.movie-editor-state"
+  }, {
+    "name": "textureIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD" ],
+    "i18nKey": "history.property.texture-index"
+  }, {
+    "name": "textureOrder",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.texture-order"
+  }, {
+    "name": "relocatorIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD" ],
+    "i18nKey": "history.property.relocator-index"
+  }, {
+    "name": "morphEditorState",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.morph-editor-state"
+  }, {
+    "name": "layerOrder",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.layer-order"
+  }, {
+    "name": "layerState",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.layer-state"
+  }, {
+    "name": "attrValue",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.attr-value"
+  }, {
+    "name": "frameRange",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.frame-range"
+  }, {
+    "name": "tableCell",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.table-cell"
+  }, {
+    "name": "tableEdits",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.table-edits"
+  }, {
+    "name": "state",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.state"
+  }, {
+    "name": "legacyUiState",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.legacy-ui-state"
   } ],
   "degradations": [ {
     "code": "history.detail.group-truncated",
@@ -1138,6 +1288,132 @@
     "code": "history.swing.template.transform-partial",
     "category": "SWING",
     "i18nKey": "history.entry.fallback.swing.template.transform-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.effect-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.effect-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.scene-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.scene-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.group-member-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.group-member-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.effect-settings-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.effect-settings-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.reorder-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.reorder-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.text-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.text-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.texture-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.texture-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.create-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.create-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.reorder-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.reorder-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.relocator-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.relocator-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.tab-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.tab-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.design-layer.reorder-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.design-layer.reorder-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.design-layer.membership-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.design-layer.membership-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.design-layer.state-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.design-layer.state-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.anime.attr-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.anime.attr-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.anime.scene-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.anime.scene-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.swing-ui.cell-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.swing-ui.cell-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.swing-ui.batch-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.swing-ui.batch-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.swing-core.state-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.swing-core.state-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.legacy-ui.before-unavailable",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.legacy-ui.before-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.legacy-ui.fields-unavailable",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.legacy-ui.fields-unavailable",
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   } ]
