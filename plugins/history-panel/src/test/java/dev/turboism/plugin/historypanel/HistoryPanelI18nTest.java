@@ -1,20 +1,37 @@
 package dev.turboism.plugin.historypanel;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.sdk.cubism.history.HistoryAction;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.MessageFormat;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
-/** Relation-phrase placeholder coverage for every History Panel locale catalog. */
+/** Relation-phrase, key-parity, kana-leakage, and semantic-catalog coverage for every History Panel locale catalog. */
 class HistoryPanelI18nTest {
+    private static final String BASELINE_KEYS_RESOURCE = "META-INF/turboism/i18n/baseline-keys.txt";
+    private static final Pattern JAPANESE_KANA_OR_ESCAPE =
+            Pattern.compile("[\\u3040-\\u30FF\\uFF65-\\uFF9F]|\\\\u30[4-9a-fA-F][0-9a-fA-F]");
+    private static final Pattern CATALOG_ENTRY_PATTERN =
+            Pattern.compile("(?:form|object|document|new\\s+Key)\\(\\s*\"([A-Z_]+)\"\\s*,\\s*\"([A-Za-z0-9]+)\"");
+
     private static final Map<String, String> CATALOGS = Map.of(
             "messages", "META-INF/turboism/i18n/messages.properties",
             "en", "META-INF/turboism/i18n/messages_en.properties",
@@ -22,6 +39,135 @@ class HistoryPanelI18nTest {
             "ko", "META-INF/turboism/i18n/messages_ko.properties",
             "zh_Hans", "META-INF/turboism/i18n/messages_zh_Hans.properties",
             "zh_Hant", "META-INF/turboism/i18n/messages_zh_Hant.properties");
+
+    private static final Map<String, String> TARGET_KEYS = Map.ofEntries(
+            Map.entry("ART_MESH", "history.target.art-mesh"),
+            Map.entry("ART_PATH", "history.target.art-path"),
+            Map.entry("PARAMETER", "history.target.parameter"),
+            Map.entry("PARAMETER_GROUP", "history.target.parameter-group"),
+            Map.entry("PART", "history.target.part"),
+            Map.entry("GLUE", "history.target.glue"),
+            Map.entry("WARP_DEFORMER", "history.target.warp-deformer"),
+            Map.entry("ROTATION_DEFORMER", "history.target.rotation-deformer"),
+            Map.entry("DOCUMENT", "history.target.document"));
+
+    private static final Map<String, String> PROPERTY_KEYS = Map.ofEntries(
+            Map.entry("opacity", "history.property.opacity"),
+            Map.entry("drawOrder", "history.property.draw-order"),
+            Map.entry("multiplyColor", "history.property.multiply-color"),
+            Map.entry("screenColor", "history.property.screen-color"),
+            Map.entry("vertexPositions", "history.property.vertex-positions"),
+            Map.entry("translation", "history.property.translation"),
+            Map.entry("name", "history.property.name"),
+            Map.entry("id", "history.property.id"),
+            Map.entry("visible", "history.property.visible"),
+            Map.entry("locked", "history.property.locked"),
+            Map.entry("culling", "history.property.culling"),
+            Map.entry("meshTopology", "history.property.mesh-topology"),
+            Map.entry("keyforms", "history.property.keyforms"),
+            Map.entry("labelColor", "history.property.label-color"),
+            Map.entry("controlPointPositions", "history.property.control-point-positions"),
+            Map.entry("brushGuid", "history.property.brush-guid"),
+            Map.entry("curveType", "history.property.curve-type"),
+            Map.entry("value", "history.property.value"),
+            Map.entry("intensity", "history.property.intensity"),
+            Map.entry("drawableA", "history.property.drawable-a"),
+            Map.entry("drawableB", "history.property.drawable-b"),
+            Map.entry("col", "history.property.col"),
+            Map.entry("row", "history.property.row"),
+            Map.entry("angle", "history.property.angle"),
+            Map.entry("origin", "history.property.origin"),
+            Map.entry("scale", "history.property.scale"),
+            Map.entry("reflectX", "history.property.reflect-x"),
+            Map.entry("reflectY", "history.property.reflect-y"),
+            Map.entry("selection", "history.property.selection"));
+
+    @Test
+    void allSixCatalogsMatchBaselineKeysExactly() throws IOException {
+        final Set<String> baseline = readBaselineKeys();
+        assertFalse(baseline.isEmpty(), "baseline-keys.txt must not be empty");
+        for (final String id : CATALOGS.keySet()) {
+            final Properties properties = readCatalog(id);
+            final Set<String> actual = new TreeSet<>(properties.stringPropertyNames());
+            assertEquals(baseline, actual, "catalog " + id + " drifted from baseline-keys.txt");
+            for (final String key : actual) {
+                assertFalse(
+                        properties.getProperty(key, "").isBlank(), "catalog " + id + " has blank value for key " + key);
+            }
+        }
+    }
+
+    @Test
+    void nonJapaneseCatalogsAndHistoryJavaSourcesContainNoHiraganaOrKatakana() throws IOException {
+        for (final String id : CATALOGS.keySet()) {
+            if ("ja".equals(id)) {
+                continue;
+            }
+            final String raw = readResourceText(CATALOGS.get(id));
+            assertFalse(
+                    JAPANESE_KANA_OR_ESCAPE.matcher(raw).find(),
+                    "non-Japanese catalog " + id + " must not contain Hiragana, Katakana, or Japanese escapes");
+        }
+        final List<Path> sourceRoots = List.of(
+                Path.of("src/main/java"),
+                Path.of("../../runtime/src/main/java/dev/turboism/adapter/cubism/editor/history"));
+        for (final Path root : sourceRoots) {
+            if (!Files.isDirectory(root)) {
+                continue;
+            }
+            try (Stream<Path> files = Files.walk(root)) {
+                for (final Path file :
+                        files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                    final String source = Files.readString(file, StandardCharsets.UTF_8);
+                    assertFalse(
+                            JAPANESE_KANA_OR_ESCAPE.matcher(source).find(),
+                            "history Java source must not contain Hiragana, Katakana, or Japanese escapes: " + file);
+                }
+            }
+        }
+    }
+
+    @Test
+    void allCatalogsCoverEveryDetailLevelAndSemanticCatalogTargetAndProperty() throws IOException {
+        final Set<String> requiredKeys = new LinkedHashSet<>();
+        for (final HistoryAction.DetailLevel level : HistoryAction.DetailLevel.values()) {
+            requiredKeys.add("history.entry.level." + level.name().toLowerCase(Locale.ROOT));
+        }
+        requiredKeys.addAll(TARGET_KEYS.values());
+        requiredKeys.addAll(PROPERTY_KEYS.values());
+
+        final Path catalogSource =
+                Path.of("../../runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/decoder/"
+                        + "SemanticHistoryOperationCatalog.java");
+        if (Files.isRegularFile(catalogSource)) {
+            final String content = Files.readString(catalogSource, StandardCharsets.UTF_8);
+            final Matcher matcher = CATALOG_ENTRY_PATTERN.matcher(content);
+            while (matcher.find()) {
+                final String targetType = matcher.group(1);
+                final String property = matcher.group(2);
+                assertTrue(
+                        TARGET_KEYS.containsKey(targetType),
+                        "SemanticHistoryOperationCatalog target missing i18n mapping: " + targetType);
+                assertTrue(
+                        PROPERTY_KEYS.containsKey(property),
+                        "SemanticHistoryOperationCatalog property missing i18n mapping: " + property);
+            }
+        }
+
+        final Set<String> baseline = readBaselineKeys();
+        for (final String key : requiredKeys) {
+            assertTrue(baseline.contains(key), "baseline-keys.txt missing required key: " + key);
+        }
+        for (final String id : CATALOGS.keySet()) {
+            final Properties properties = readCatalog(id);
+            for (final String key : requiredKeys) {
+                assertTrue(
+                        properties.containsKey(key)
+                                && !properties.getProperty(key).isBlank(),
+                        "catalog " + id + " missing required key: " + key);
+            }
+        }
+    }
 
     @Test
     void relationPhrasesCarryBothPatternMarkersInEveryLocale() throws IOException {
@@ -50,13 +196,27 @@ class HistoryPanelI18nTest {
         assertEquals("203 条", chinese.format(new Object[] {203}));
     }
 
+    private static Set<String> readBaselineKeys() throws IOException {
+        final Set<String> keys = new TreeSet<>();
+        for (final String line : readResourceText(BASELINE_KEYS_RESOURCE).split("\\R")) {
+            final String trimmed = line.strip();
+            if (!trimmed.isEmpty()) {
+                keys.add(trimmed);
+            }
+        }
+        return keys;
+    }
+
     private static Properties readCatalog(final String id) throws IOException {
-        final String resource = CATALOGS.get(id);
+        final Properties properties = new Properties();
+        properties.load(new StringReader(readResourceText(CATALOGS.get(id))));
+        return properties;
+    }
+
+    private static String readResourceText(final String resource) throws IOException {
         try (InputStream stream = HistoryPanelI18nTest.class.getClassLoader().getResourceAsStream(resource)) {
-            assertTrue(stream != null, "missing catalog resource " + resource);
-            final Properties properties = new Properties();
-            properties.load(new StringReader(new String(stream.readAllBytes(), StandardCharsets.UTF_8)));
-            return properties;
+            assertTrue(stream != null, "missing resource " + resource);
+            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         }
     }
 }

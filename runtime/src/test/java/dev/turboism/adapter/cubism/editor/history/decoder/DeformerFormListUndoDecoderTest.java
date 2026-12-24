@@ -87,6 +87,29 @@ class DeformerFormListUndoDecoderTest {
     }
 
     @Test
+    void nestedGroupWarpControlPointEditDecodesToStructuredWarpControlPointPositions() {
+        final Source source = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
+        final float[] dragged = {0.5F, 0.0F, 1.5F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
+        final GroupEntry inner = new GroupEntry(List.of(
+                new SimpleEntry(warp(source, "form-a", 1.0F, dragged), warp(source, "form-a", 1.0F, QUAD), null),
+                new SimpleEntry(warp(source, "form-b", 1.0F, QUAD), warp(source, "form-b", 1.0F, QUAD), null)));
+        final GroupEntry outer = new GroupEntry(List.of(inner));
+
+        final var detail = new NativeHistoryDecoderRegistry()
+                .decode(resolver(), outer, "modify control", true)
+                .detail()
+                .orElseThrow();
+
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals(1, detail.targets().size());
+        assertEquals("WARP_DEFORMER", detail.targets().get(0).type());
+        assertEquals("Warp1", detail.targets().get(0).id().orElseThrow());
+        assertEquals(1, detail.changes().size());
+        assertEquals(HistoryChange.Operation.SET, detail.changes().get(0).operation());
+        assertEquals("controlPointPositions", detail.changes().get(0).property().orElseThrow());
+    }
+
+    @Test
     void translatingOnlySomeWarpPointsStaysAControlPointEdit() {
         final Source source = new Source("Warp1", "Body warp", new Grid(List.of(), Map.of()));
         final WarpForm before = warp(source, "form-default", 1.0F, QUAD);
