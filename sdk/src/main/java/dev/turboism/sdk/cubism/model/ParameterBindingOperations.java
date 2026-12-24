@@ -28,6 +28,18 @@ public interface ParameterBindingOperations {
     }
 
     /**
+     * Reads native extended interpolation diagnostics for one binding; implementations without
+     * verified support fail closed.
+     *
+     * @param target the target
+     * @return the interpolation diagnostics
+     */
+    @CubismEditor(from = "5.0.00")
+    default ParameterInterpolationDiagnostics interpolationDiagnostics(ParameterBindingTarget target) {
+        throw new UnsupportedOperationException("Native interpolation diagnostics are unavailable.");
+    }
+
+    /**
      * Changes one existing binding and rebuilds its native cache in the authoring transaction.
      * The verified 5.3.02 backend currently supports ordinary ArtMesh LINEAR/ELLIPSE
      * bindings without morph targets, subject to the complete generated-cache budget.

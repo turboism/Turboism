@@ -74,7 +74,25 @@ public final class EditorParameterInterpolationSelectorContract {
         "cubism.editor-model.morph-target-set.morph-targets",
         "cubism.editor-model.morph-target.parameter-guid",
         "cubism.editor-model.morph-target.keyform-guid",
-        "cubism.editor-model.morph-target.key-value"
+        "cubism.editor-model.morph-target.key-value",
+        "cubism.editor-model.extended-interpolation.morph-set",
+        "cubism.editor-model.extended-interpolation.morph-forms",
+        "cubism.editor-model.extended-morph-set.class",
+        "cubism.editor-model.extended-morph-set.enabled",
+        "cubism.editor-model.extended-morph-set.needs-setup",
+        "cubism.editor-model.extended-morph-set.contains-illegal",
+        "cubism.editor-model.extended-morph-set.all-settings",
+        "cubism.editor-model.extended-morph-set.setting",
+        "cubism.editor-model.extended-morph-set.set-setting",
+        "cubism.editor-model.extended-morph-set.remove-setting",
+        "cubism.editor-model.extended-morph-set.extended-keys",
+        "cubism.editor-model.extended-morph-set.bake",
+        "cubism.editor-model.extended-morph-setting.class",
+        "cubism.editor-model.extended-morph-setting.type",
+        "cubism.editor-model.extended-morph-setting.insert-count",
+        "cubism.editor-model.extended-morph-setting.scale",
+        "cubism.editor-model.extended-morph-setting.illegal",
+        "cubism.editor-model.simple-undo.create"
     );
 
     /** Target-specific aliases required to inspect and write ArtMesh extended interpolation. */

@@ -33,6 +33,7 @@ abstract class EditorDeformerMorphState<F, P> {
     final Map<String, Stored<F>> stored;
     final Map<String, Parameter> parameters;
     final List<Key> keys;
+    final EditorExtendedMorphSnapshot extendedMorphSnapshot;
 
     private final Object deformerMetadata;
     private final Supplier<UnsupportedOperationException> unsupported;
@@ -84,9 +85,12 @@ abstract class EditorDeformerMorphState<F, P> {
         this.unsupported = contract.unsupported();
         this.source = source;
         if (!Boolean.FALSE.equals(
-                        call(r, "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", source))
-                || call(r, "cubism.editor-model.parameter-controllable-source.extended-morph-set", source) != null)
+                call(r, "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", source)))
             throw failUnsupported();
+        final Object extendedMorphSet =
+                call(r, "cubism.editor-model.parameter-controllable-source.extended-morph-set", source);
+        if (extendedMorphSet != null && !ExtendedInterpolationSync.isSupported(r, source)) throw failUnsupported();
+        this.extendedMorphSnapshot = EditorExtendedMorphSnapshot.capture(r, source, extendedMorphSet);
         parent = call(r, "cubism.editor-model.parameter-controllable-source.target-deformer-source", source);
         extensions = list(call(r, "cubism.editor-model.parameter-controllable-source.extensions", source));
         sourceGuid = guid(r, call(r, "cubism.editor-model.deformer-source.guid", source));
@@ -240,7 +244,8 @@ abstract class EditorDeformerMorphState<F, P> {
                 || !identities(extensions, other.extensions)
                 || !identities(bindingRefs, other.bindingRefs)
                 || !identities(constraintEntries, other.constraintEntries)
-                || !parameters.equals(other.parameters)) return false;
+                || !parameters.equals(other.parameters)
+                || !extendedMorphSnapshot.settingsEqual(other.extendedMorphSnapshot)) return false;
         for (String oid : ordinaryGuids) {
             if (ordinaryFormRefs.get(oid) != other.ordinaryFormRefs.get(oid)
                     || !stored.get(oid).equals(other.stored.get(oid))) return false;
@@ -253,7 +258,10 @@ abstract class EditorDeformerMorphState<F, P> {
     }
 
     boolean same(EditorDeformerMorphState<F, P> other) {
-        return sameValues(other) && identities(formRefs, other.formRefs) && identities(targetRefs, other.targetRefs);
+        return sameValues(other)
+                && extendedMorphSnapshot.equals(other.extendedMorphSnapshot)
+                && identities(formRefs, other.formRefs)
+                && identities(targetRefs, other.targetRefs);
     }
 
     boolean created(

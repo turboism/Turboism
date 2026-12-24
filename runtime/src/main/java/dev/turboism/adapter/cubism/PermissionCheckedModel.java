@@ -1070,6 +1070,43 @@ final class PermissionCheckedModel implements CubismModel {
                                 blendSubject,
                                 () -> blend.setWeightLimits(limits));
                     }
+
+                    @Override
+                    public dev.turboism.sdk.cubism.model.ParameterInterpolation interpolation() {
+                        facade.requireModelRead("model.parameterBindings.blendShapes.interpolation");
+                        return blend.interpolation();
+                    }
+
+                    @Override
+                    public dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics interpolationDiagnostics() {
+                        facade.requireModelRead("model.parameterBindings.blendShapes.interpolationDiagnostics");
+                        return blend.interpolationDiagnostics();
+                    }
+
+                    @Override
+                    public void setInterpolation(final dev.turboism.sdk.cubism.model.ParameterInterpolation settings) {
+                        facade.requireModelWrite("model.parameterBindings.blendShapes.setInterpolation");
+                        facade.runSemanticConfirmed(
+                                CubismOperation.SET_PARAMETER_INTERPOLATION,
+                                blendSubject,
+                                () -> blend.setInterpolation(settings));
+                    }
+
+                    @Override
+                    public void removeInterpolation() {
+                        facade.requireModelWrite("model.parameterBindings.blendShapes.removeInterpolation");
+                        facade.runSemanticConfirmed(
+                                CubismOperation.SET_PARAMETER_INTERPOLATION, blendSubject, blend::removeInterpolation);
+                    }
+
+                    @Override
+                    public void bakeExtendedInterpolation() {
+                        facade.requireModelWrite("model.parameterBindings.blendShapes.bakeExtendedInterpolation");
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                blend::bakeExtendedInterpolation);
+                    }
                 };
             }
 
@@ -1078,6 +1115,13 @@ final class PermissionCheckedModel implements CubismModel {
                     final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
                 facade.requireModelRead("model.parameterBindings.interpolation");
                 return operations.interpolation(target);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics interpolationDiagnostics(
+                    final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
+                facade.requireModelRead("model.parameterBindings.interpolationDiagnostics");
+                return operations.interpolationDiagnostics(target);
             }
 
             @Override

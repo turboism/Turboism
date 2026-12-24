@@ -1,21 +1,53 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.transaction.*;
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.*;
-import java.lang.reflect.Method;
 import java.util.*;
 import java.util.function.Supplier;
 import javax.swing.SwingUtilities;
 
-/** Native extended interpolation authoring across ArtMesh, WarpDeformer, and RotationDeformer. */
+/** Native extended interpolation authoring across ArtMesh, WarpDeformer, RotationDeformer, and ArtPath. */
 final class EditorParameterInterpolationAccess {
     private static final long MAX_POSITION_SAMPLES = 32_000_000;
     private static final int MAX_GRID_FORMS = 4096;
+    private static final ParameterInterpolation DEFAULT_LINEAR =
+            new ParameterInterpolation(ParameterInterpolation.Method.LINEAR, 0, 1.0f);
+    private static final Set<String> DIAGNOSTIC_READ_ALIASES = Set.of(
+            "cubism.editor-model.parameter-controllable.keyform-grid",
+            "cubism.editor-model.keyform-grid.find-binding",
+            "cubism.editor-model.keyform-grid.bindings",
+            "cubism.editor-model.keyform-binding.extended-type",
+            "cubism.editor-model.keyform-binding.insert-count",
+            "cubism.editor-model.keyform-binding.extended-scale",
+            "cubism.editor-model.keyform-binding.illegal-extended",
+            "cubism.editor-model.keyform-binding.keys",
+            "cubism.editor-model.extended-type.linear",
+            "cubism.editor-model.extended-type.ellipse",
+            "cubism.editor-model.extended-type.sns-curve",
+            "cubism.editor-model.parameter-controllable-source.extensions",
+            "cubism.editor-model.extended-interpolation.class",
+            "cubism.editor-model.extended-interpolation.enabled",
+            "cubism.editor-model.extended-interpolation.grid");
+    private static final Set<String> BLEND_SHAPE_READ_ALIASES = Set.of(
+            "cubism.editor-model.extended-type.linear",
+            "cubism.editor-model.extended-type.ellipse",
+            "cubism.editor-model.extended-type.sns-curve",
+            "cubism.editor-model.parameter-controllable-source.extensions",
+            "cubism.editor-model.parameter-controllable-source.extended-morph-set",
+            "cubism.editor-model.extended-interpolation.class",
+            "cubism.editor-model.extended-interpolation.morph-set",
+            "cubism.editor-model.extended-morph-set.enabled",
+            "cubism.editor-model.extended-morph-set.contains-illegal",
+            "cubism.editor-model.extended-morph-set.setting",
+            "cubism.editor-model.extended-morph-set.extended-keys",
+            "cubism.editor-model.extended-morph-setting.type",
+            "cubism.editor-model.extended-morph-setting.insert-count",
+            "cubism.editor-model.extended-morph-setting.scale",
+            "cubism.editor-model.extended-morph-setting.illegal");
     private final VerifiedMemberResolver resolver;
     private final EditorAuthoringWriter writer;
 
@@ -28,6 +60,444 @@ final class EditorParameterInterpolationAccess {
         Objects.requireNonNull(target, "target");
         requireReadAuthorized();
         return settings(requireBinding(source, parameterGuid));
+    }
+
+    ParameterInterpolationDiagnostics readDiagnostics(
+            ParameterBindingTarget target, Object source, Object parameterGuid) {
+        Objects.requireNonNull(target, "target");
+        requireReadAliasesAuthorized(DIAGNOSTIC_READ_ALIASES);
+        Object grid = call("cubism.editor-model.parameter-controllable.keyform-grid", source);
+        Object binding = Objects.requireNonNull(
+                call("cubism.editor-model.keyform-grid.find-binding", grid, parameterGuid),
+                "The target is not bound to this parameter.");
+        ParameterInterpolation settings = settings(binding);
+        boolean illegal = flag(call("cubism.editor-model.keyform-binding.illegal-extended", binding));
+        boolean containsIllegal = illegal;
+        if (!containsIllegal) {
+            for (Object candidate : list(call("cubism.editor-model.keyform-grid.bindings", grid))) {
+                if (flag(call("cubism.editor-model.keyform-binding.illegal-extended", candidate))) {
+                    containsIllegal = true;
+                    break;
+                }
+            }
+        }
+        Object ext = extension(source);
+        boolean extEnabled = ext != null && flag(call("cubism.editor-model.extended-interpolation.enabled", ext));
+        boolean enabled = extEnabled
+                && settings.method() != ParameterInterpolation.Method.LINEAR
+                && settings.insertPointCount() > 0;
+        List<Float> extendedKeys = List.of();
+        if (ext != null) {
+            Object extGrid = call("cubism.editor-model.extended-interpolation.grid", ext);
+            if (extGrid != null) {
+                Object extBinding = call("cubism.editor-model.keyform-grid.find-binding", extGrid, parameterGuid);
+                if (extBinding != null) {
+                    extendedKeys = list(call("cubism.editor-model.keyform-binding.keys", extBinding)).stream()
+                            .map(EditorParameterInterpolationAccess::number)
+                            .toList();
+                }
+            }
+        }
+        return new ParameterInterpolationDiagnostics(settings, enabled, illegal, containsIllegal, extendedKeys);
+    }
+
+    ParameterInterpolation readBlendShape(Object source, Object parameterGuid) {
+        return readBlendShapeDiagnostics(source, parameterGuid).settings();
+    }
+
+    ParameterInterpolationDiagnostics readBlendShapeDiagnostics(Object source, Object parameterGuid) {
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(parameterGuid, "parameterGuid");
+        requireReadAliasesAuthorized(BLEND_SHAPE_READ_ALIASES);
+        return readBlendShapeDiagnosticsUnchecked(source, parameterGuid);
+    }
+
+    private ParameterInterpolationDiagnostics readBlendShapeDiagnosticsUnchecked(Object source, Object parameterGuid) {
+        Object ext = extension(source);
+        Object morphSet = extendedMorphSet(source, ext);
+        if (morphSet == null) {
+            return new ParameterInterpolationDiagnostics(DEFAULT_LINEAR, false, false, false, List.of());
+        }
+        boolean containsIllegal = flag(call("cubism.editor-model.extended-morph-set.contains-illegal", morphSet));
+        boolean setEnabled = flag(call("cubism.editor-model.extended-morph-set.enabled", morphSet));
+        Object setting = call("cubism.editor-model.extended-morph-set.setting", morphSet, parameterGuid);
+        if (setting == null) {
+            return new ParameterInterpolationDiagnostics(DEFAULT_LINEAR, false, false, containsIllegal, List.of());
+        }
+        ParameterInterpolation parsed = morphSettings(setting);
+        boolean illegal = flag(call("cubism.editor-model.extended-morph-setting.illegal", setting));
+        boolean enabled =
+                setEnabled && parsed.method() != ParameterInterpolation.Method.LINEAR && parsed.insertPointCount() > 0;
+        List<Float> extendedKeys = readExtendedMorphKeys(morphSet, parameterGuid);
+        return new ParameterInterpolationDiagnostics(parsed, enabled, illegal, containsIllegal, extendedKeys);
+    }
+
+    void writeBlendShape(
+            Object source,
+            Object modelSource,
+            ParameterBindingTarget target,
+            Object parameterGuid,
+            ParameterInterpolation requested,
+            Runnable requireCurrent,
+            EditorAuthoringTransactionCoordinator coordinator,
+            EditorAuthoringTransactionCoordinator.Binding authoringBinding) {
+        Objects.requireNonNull(requested, "settings");
+        mutateBlendShapeInterpolation(
+                source, modelSource, target, parameterGuid, requested, requireCurrent, coordinator, authoringBinding);
+    }
+
+    void removeBlendShape(
+            Object source,
+            Object modelSource,
+            ParameterBindingTarget target,
+            Object parameterGuid,
+            Runnable requireCurrent,
+            EditorAuthoringTransactionCoordinator coordinator,
+            EditorAuthoringTransactionCoordinator.Binding authoringBinding) {
+        mutateBlendShapeInterpolation(
+                source, modelSource, target, parameterGuid, null, requireCurrent, coordinator, authoringBinding);
+    }
+
+    private void mutateBlendShapeInterpolation(
+            Object source,
+            Object modelSource,
+            ParameterBindingTarget target,
+            Object parameterGuid,
+            ParameterInterpolation requested,
+            Runnable requireCurrent,
+            EditorAuthoringTransactionCoordinator coordinator,
+            EditorAuthoringTransactionCoordinator.Binding authoringBinding) {
+        Objects.requireNonNull(target, "target");
+        Objects.requireNonNull(parameterGuid, "parameterGuid");
+        requireAuthorized(target.type());
+        requireCurrent.run();
+        String paramGuidText = guid(parameterGuid);
+        Snapshot before = snapshot(target, source);
+        long nonzeroKeyCount = before.target().morphKeys().stream()
+                .filter(key -> key.parameterGuid().equals(paramGuidText))
+                .count();
+        if (requested != null && nonzeroKeyCount == 0) {
+            throw new IllegalArgumentException("The target has no BlendShape morph targets for this parameter.");
+        }
+        Object existingExt = extension(source);
+        Object existingMorphSet = extendedMorphSet(source, existingExt);
+        if (requested == null) {
+            if (existingMorphSet == null
+                    || call("cubism.editor-model.extended-morph-set.setting", existingMorphSet, parameterGuid)
+                            == null) {
+                return;
+            }
+        } else {
+            if (existingMorphSet != null) {
+                Object existingSetting =
+                        call("cubism.editor-model.extended-morph-set.setting", existingMorphSet, parameterGuid);
+                if (existingSetting != null && morphSettings(existingSetting).equals(requested)) {
+                    return;
+                }
+            }
+            if (requested.method() != ParameterInterpolation.Method.LINEAR && requested.insertPointCount() > 0) {
+                long totalKeys = Math.addExact(nonzeroKeyCount, 1L);
+                long generatedForParam;
+                try {
+                    generatedForParam = Math.multiplyExact(Math.max(0L, totalKeys - 1L), requested.insertPointCount());
+                } catch (ArithmeticException overflow) {
+                    throw new IllegalArgumentException(
+                            "Native interpolation cache exceeds the form/position budget.", overflow);
+                }
+                long existingMorphForms =
+                        before.cache().map(Cache::morphExtendedForms).orElse(0);
+                long existingParamKeys = existingMorphSet == null
+                        ? 0L
+                        : readExtendedMorphKeys(existingMorphSet, parameterGuid).size();
+                long projectedMorphForms;
+                try {
+                    projectedMorphForms =
+                            Math.addExact(Math.max(0L, existingMorphForms - existingParamKeys), generatedForParam);
+                } catch (ArithmeticException overflow) {
+                    throw new IllegalArgumentException(
+                            "Native interpolation cache exceeds the form/position budget.", overflow);
+                }
+                if (exceedsBudget(projectedMorphForms, before.target().samplesPerForm())) {
+                    throw new IllegalArgumentException("Native interpolation cache exceeds the form/position budget.");
+                }
+            }
+        }
+        Supplier<Snapshot> reader = () -> {
+            requireCurrent.run();
+            return snapshot(target, source);
+        };
+        String family = targetFamily(target.type());
+        String operationId = requested != null
+                ? "cubism." + family + ".blend-shape-interpolation"
+                : "cubism." + family + ".blend-shape-interpolation.remove";
+        String undoLabel = requested != null
+                ? "Turboism: Set BlendShape Interpolation"
+                : "Turboism: Remove BlendShape Interpolation";
+        Object[] undo = new Object[1];
+        Object[] structuralUndo = new Object[1];
+        Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        writer.apply(EditorAuthoringWrite.of(operationId, undoLabel)
+                .subject(authoringBinding.modelIdentity() + ":" + family + ":" + target.id())
+                .admit((edit, label) -> {
+                    undo[0] = resolver.construct("cubism.editor-model.group-undo.create", label);
+                    Object ext = extension(source);
+                    if (ext == null) {
+                        ext = resolver.construct("cubism.editor-model.extended-interpolation.create", source);
+                        if (!resolver.isInstance("cubism.editor-model.extended-interpolation.class", ext)
+                                || call("cubism.editor-model.extended-interpolation.owner", ext) != source) {
+                            throw new IllegalStateException("Invalid native interpolation extension.");
+                        }
+                        structuralUndo[0] = resolver.construct(
+                                "cubism.editor-model.undo-add-remove-extension.create", source, ext, -1, true);
+                        resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], structuralUndo[0]);
+                    } else {
+                        Object extUndo = resolver.construct("cubism.editor-model.simple-undo.create", label, ext, null);
+                        resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], extUndo);
+                    }
+                    admitUndoAndListeners(
+                            undo[0], edit, source, modelSource, target, app, coordinator, authoringBinding);
+                })
+                .mutate(() -> {
+                    if (!reader.get().equals(before)) {
+                        throw new IllegalStateException("Interpolation source changed before mutation.");
+                    }
+                    if (structuralUndo[0] != null) {
+                        resolver.invoke("cubism.texture-atlas.undo.force-redo", structuralUndo[0]);
+                    }
+                    Object ext = extension(source);
+                    Object morphSet = Objects.requireNonNull(
+                            extendedMorphSet(source, ext), "Native extended morph target set is unavailable.");
+                    if (requested != null) {
+                        call(
+                                "cubism.editor-model.extended-morph-set.set-setting",
+                                morphSet,
+                                parameterGuid,
+                                nativeType(requested.method()),
+                                requested.insertPointCount(),
+                                requested.angleScale());
+                    } else {
+                        call("cubism.editor-model.extended-morph-set.remove-setting", morphSet, parameterGuid);
+                    }
+                    rebuild(source);
+                })
+                .verifyApplied(() -> {
+                    Snapshot after = reader.get();
+                    if (!before.target().equals(after.target())
+                            || !before.otherExtensions().equals(after.otherExtensions())
+                            || !before.axes().equals(after.axes())) {
+                        return false;
+                    }
+                    Object ext = extension(source);
+                    Object morphSet = extendedMorphSet(source, ext);
+                    if (requested == null) {
+                        return morphSet == null
+                                || call("cubism.editor-model.extended-morph-set.setting", morphSet, parameterGuid)
+                                        == null;
+                    }
+                    if (morphSet == null || after.cache().isEmpty()) {
+                        return false;
+                    }
+                    Object setting = call("cubism.editor-model.extended-morph-set.setting", morphSet, parameterGuid);
+                    return setting != null && morphSettings(setting).equals(requested);
+                })
+                .compensate(() -> {
+                    requireCurrent.run();
+                    if (undo[0] != null) call("cubism.editor-model.undo.execute-undo", undo[0]);
+                    call("cubism.editor-model.model-source.update-instances", modelSource);
+                })
+                .restored(() -> {
+                    if (coordinator.isCreatedTargetRestored(authoringBinding, source)) return true;
+                    try {
+                        return reader.get().equals(before);
+                    } catch (RuntimeException unreadable) {
+                        return false;
+                    }
+                })
+                .refresh(refreshRequirements(target.type()))
+                .build());
+    }
+
+    @SuppressWarnings("unchecked")
+    void bakeBlendShape(
+            Object source,
+            Object modelSource,
+            ParameterBindingTarget target,
+            Runnable requireCurrent,
+            EditorAuthoringTransactionCoordinator coordinator,
+            EditorAuthoringTransactionCoordinator.Binding authoringBinding) {
+        Objects.requireNonNull(target, "target");
+        requireAuthorized(target.type());
+        requireCurrent.run();
+        Object ext = extension(source);
+        Object morphSet = extendedMorphSet(source, ext);
+        if (ext == null || morphSet == null || !morphExtendedEnabled(morphSet)) {
+            return;
+        }
+        if (flag(call("cubism.editor-model.extended-morph-set.contains-illegal", morphSet))) {
+            throw new IllegalStateException(
+                    "Cannot bake BlendShape extended interpolation while illegal settings exist.");
+        }
+        Snapshot before = snapshot(target, source);
+        List<?> previewMorphForms = morphTargetExtendedKeyforms(ext);
+        long totalAfterBake = Math.addExact(before.target().sourceFormGuids().size(), previewMorphForms.size());
+        if (exceedsBudget(totalAfterBake, before.target().samplesPerForm())) {
+            throw new IllegalArgumentException("Baked BlendShape forms exceed the form/position budget.");
+        }
+        Supplier<Snapshot> reader = () -> {
+            requireCurrent.run();
+            return snapshot(target, source);
+        };
+        String family = targetFamily(target.type());
+        String operationId = "cubism." + family + ".blend-shape-interpolation.bake";
+        Object[] undo = new Object[1];
+        int[] bakedFormCount = new int[1];
+        Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        writer.apply(EditorAuthoringWrite.of(operationId, "Turboism: Bake BlendShape Extended Interpolation")
+                .subject(authoringBinding.modelIdentity() + ":" + family + ":" + target.id())
+                .admit((edit, label) -> {
+                    undo[0] = resolver.construct("cubism.editor-model.group-undo.create", label);
+                    Object allEdit = call(
+                            "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
+                            call("cubism.editor-model.parameter-controllable-source.handler", source),
+                            label);
+                    resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], allEdit);
+                    Object extUndo = resolver.construct("cubism.editor-model.simple-undo.create", label, ext, null);
+                    resolver.invoke("cubism.texture-atlas.group-undo.add", undo[0], extUndo);
+                    admitUndoAndListeners(
+                            undo[0], edit, source, modelSource, target, app, coordinator, authoringBinding);
+                })
+                .mutate(() -> {
+                    if (!reader.get().equals(before)) {
+                        throw new IllegalStateException("Interpolation source changed before bake.");
+                    }
+                    rebuild(source);
+                    List<?> generatedForms = new ArrayList<>(morphTargetExtendedKeyforms(ext));
+                    bakedFormCount[0] = generatedForms.size();
+                    Collection<Object> keyforms = (Collection<Object>) sourceKeyforms(target.type(), source);
+                    keyforms.addAll(generatedForms);
+                    Object targetMorphSet = call("cubism.editor-model.parameter-controllable.morph-target-set", source);
+                    if (targetMorphSet == null) {
+                        throw new IllegalStateException("Native morph target set is unavailable for bake.");
+                    }
+                    call("cubism.editor-model.extended-morph-set.bake", morphSet, targetMorphSet);
+                    Map<String, Object> morphParamGuids = new LinkedHashMap<>();
+                    for (Object morphTarget :
+                            list(call("cubism.editor-model.morph-target-set.morph-targets", targetMorphSet))) {
+                        Object pGuid = call("cubism.editor-model.morph-target.parameter-guid", morphTarget);
+                        morphParamGuids.putIfAbsent(guid(pGuid), pGuid);
+                    }
+                    for (Object pGuid : morphParamGuids.values()) {
+                        call("cubism.editor-model.extended-morph-set.remove-setting", morphSet, pGuid);
+                    }
+                    rebuild(source);
+                })
+                .verifyApplied(() -> {
+                    Snapshot after = reader.get();
+                    if (!before.otherExtensions().equals(after.otherExtensions())
+                            || !before.axes().equals(after.axes())) {
+                        return false;
+                    }
+                    Object currentExt = extension(source);
+                    Object currentMorphSet = extendedMorphSet(source, currentExt);
+                    if (morphExtendedEnabled(currentMorphSet)) {
+                        return false;
+                    }
+                    if (currentExt != null
+                            && !morphTargetExtendedKeyforms(currentExt).isEmpty()) {
+                        return false;
+                    }
+                    return after.target().sourceFormGuids().size()
+                                    == before.target().sourceFormGuids().size() + bakedFormCount[0]
+                            && after.target().morphKeys().size()
+                                    >= before.target().morphKeys().size() + bakedFormCount[0];
+                })
+                .compensate(() -> {
+                    requireCurrent.run();
+                    if (undo[0] != null) call("cubism.editor-model.undo.execute-undo", undo[0]);
+                    call("cubism.editor-model.model-source.update-instances", modelSource);
+                })
+                .restored(() -> {
+                    if (coordinator.isCreatedTargetRestored(authoringBinding, source)) return true;
+                    try {
+                        return reader.get().equals(before);
+                    } catch (RuntimeException unreadable) {
+                        return false;
+                    }
+                })
+                .refresh(refreshRequirements(target.type()))
+                .build());
+    }
+
+    private void admitUndoAndListeners(
+            Object groupUndo,
+            Object edit,
+            Object source,
+            Object modelSource,
+            ParameterBindingTarget target,
+            Object app,
+            EditorAuthoringTransactionCoordinator coordinator,
+            EditorAuthoringTransactionCoordinator.Binding authoringBinding) {
+        if (!Boolean.TRUE.equals(call("cubism.editor-model.undo.add", edit, groupUndo, true))) {
+            throw new IllegalStateException("Cubism rejected interpolation Undo admission.");
+        }
+        var listener = resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+            rebuild(source);
+            return null;
+        });
+        if (Boolean.FALSE.equals(call("cubism.editor-model.undo.add-listener", groupUndo, listener))) {
+            throw new IllegalStateException("Cubism rejected interpolation Undo listener.");
+        }
+        if (coordinator.claimRootUndoListener(authoringBinding, edit, "parameter-interpolation.model-refresh")) {
+            var rootListener = resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+                call("cubism.editor-model.model-source.update-instances", modelSource);
+                Object pack = call("cubism.editor-model.app-controller.complete-pack", app);
+                call("cubism.editor-model.complete-pack.update-parameter", pack, true);
+                call("cubism.editor-model.complete-pack.repaint-canvas", pack, true);
+                return null;
+            });
+            if (Boolean.FALSE.equals(call("cubism.editor-model.undo.add-listener", edit, rootListener))) {
+                throw new IllegalStateException("Cubism rejected interpolation root Undo listener.");
+            }
+        }
+        if (coordinator.claimRootUndoListener(
+                authoringBinding, edit, "parameter-interpolation.palette-refresh:" + target.type())) {
+            var paletteListener = resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+                Object pack = call("cubism.editor-model.app-controller.complete-pack", app);
+                if (target.type() == ParameterBindingTargetType.ART_MESH
+                        || target.type() == ParameterBindingTargetType.ART_PATH) {
+                    call("cubism.editor-model.complete-pack.update-part-palette", pack, true);
+                } else {
+                    call("cubism.editor-model.complete-pack.update-deformer-palette", pack, true);
+                }
+                return null;
+            });
+            if (Boolean.FALSE.equals(call("cubism.editor-model.undo.add-listener", edit, paletteListener))) {
+                throw new IllegalStateException("Cubism rejected interpolation palette Undo listener.");
+            }
+        }
+    }
+
+    private static Set<EditorRefreshRequirement> refreshRequirements(ParameterBindingTargetType type) {
+        return Set.of(
+                EditorRefreshRequirement.MODEL_INSTANCES,
+                EditorRefreshRequirement.PARAMETER_PALETTE,
+                type == ParameterBindingTargetType.ART_MESH || type == ParameterBindingTargetType.ART_PATH
+                        ? EditorRefreshRequirement.PART_PALETTE
+                        : EditorRefreshRequirement.DEFORMER_PALETTE,
+                EditorRefreshRequirement.CANVAS,
+                EditorRefreshRequirement.MARK_DIRTY);
+    }
+
+    private Object sourceKeyforms(ParameterBindingTargetType type, Object source) {
+        return switch (type) {
+            case ART_MESH -> call("cubism.editor-model.art-mesh-source.keyforms", source);
+            case ART_PATH -> call("cubism.editor-model.art-path-source.keyforms", source);
+            case WARP_DEFORMER -> call("cubism.editor-model.warp-source.keyforms", source);
+            case ROTATION_DEFORMER -> call("cubism.editor-model.rotation-source.keyforms", source);
+            case GLUE ->
+                throw new UnsupportedOperationException(
+                        "Extended parameter interpolation is not supported for Glue targets.");
+        };
     }
 
     void write(
@@ -517,8 +987,11 @@ final class EditorParameterInterpolationAccess {
 
         boolean morphExtendedEnabled = morphExtendedEnabled(extendedMorphSet);
         boolean morphNeedsSetup = morphNeedsSetup(extendedMorphSet);
+        boolean morphContainsIllegal = morphContainsIllegal(extendedMorphSet);
         fingerprint.integer(morphExtendedEnabled ? 1 : 0);
         fingerprint.integer(morphNeedsSetup ? 1 : 0);
+        fingerprint.integer(morphContainsIllegal ? 1 : 0);
+        fingerprintMorphSettings(extendedMorphSet, owner, fingerprint);
         List<?> morphForms = morphTargetExtendedKeyforms(extension);
         if (morphForms.size() > MAX_GRID_FORMS)
             throw new IllegalStateException("Stored morph interpolation cache exceeds budget.");
@@ -618,41 +1091,86 @@ final class EditorParameterInterpolationAccess {
     private Object extendedMorphSet(Object source, Object extension) {
         Object set = call("cubism.editor-model.parameter-controllable-source.extended-morph-set", source);
         if (set != null || extension == null) return set;
-        return invokeOptionalNoArg(extension, "getExtendedKeyformMorphTargetSet");
+        return call("cubism.editor-model.extended-interpolation.morph-set", extension);
     }
 
-    private static boolean morphExtendedEnabled(Object extendedMorphSet) {
+    private boolean morphExtendedEnabled(Object extendedMorphSet) {
         if (extendedMorphSet == null) return false;
-        Object result = invokeOptionalNoArg(extendedMorphSet, "isExtendedInterpolationEnabled");
-        if (result == null) return false;
+        Object result = call("cubism.editor-model.extended-morph-set.enabled", extendedMorphSet);
         if (result instanceof Boolean enabled) return enabled;
         throw new IllegalStateException("Invalid morph extended interpolation enabled flag.");
     }
 
-    private static boolean morphNeedsSetup(Object extendedMorphSet) {
+    private boolean morphNeedsSetup(Object extendedMorphSet) {
         if (extendedMorphSet == null) return false;
-        Object result = invokeOptionalNoArg(extendedMorphSet, "isNeedSetupFormStructure");
-        if (result == null) return false;
+        Object result = call("cubism.editor-model.extended-morph-set.needs-setup", extendedMorphSet);
         if (result instanceof Boolean needsSetup) return needsSetup;
         throw new IllegalStateException("Invalid morph extended interpolation setup flag.");
     }
 
-    private static List<?> morphTargetExtendedKeyforms(Object extension) {
-        Object result = invokeOptionalNoArg(extension, "getMorphTargetExtendedKeyforms");
-        if (result == null) return List.of();
-        return list(result);
+    private boolean morphContainsIllegal(Object extendedMorphSet) {
+        if (extendedMorphSet == null) return false;
+        Object result = call("cubism.editor-model.extended-morph-set.contains-illegal", extendedMorphSet);
+        if (result instanceof Boolean containsIllegal) return containsIllegal;
+        throw new IllegalStateException("Invalid morph extended interpolation illegal flag.");
     }
 
-    private static Object invokeOptionalNoArg(Object target, String methodName) {
-        try {
-            Method method = target.getClass().getMethod(methodName);
-            return method.invoke(target);
-        } catch (NoSuchMethodException absent) {
-            return null;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw new IllegalStateException("Failed to inspect extended interpolation member " + methodName, failure);
+    private void fingerprintMorphSettings(Object extendedMorphSet, Object source, Fingerprint fingerprint) {
+        if (extendedMorphSet == null) {
+            fingerprint.integer(0);
+            return;
         }
+        Object targetMorphSet = call("cubism.editor-model.parameter-controllable.morph-target-set", source);
+        if (targetMorphSet == null) {
+            fingerprint.integer(0);
+            return;
+        }
+        Map<String, Object> distinctParamGuids = new LinkedHashMap<>();
+        for (Object morphTarget : list(call("cubism.editor-model.morph-target-set.morph-targets", targetMorphSet))) {
+            Object pGuid = call("cubism.editor-model.morph-target.parameter-guid", morphTarget);
+            distinctParamGuids.putIfAbsent(guid(pGuid), pGuid);
+        }
+        fingerprint.integer(distinctParamGuids.size());
+        for (var entry : distinctParamGuids.entrySet()) {
+            fingerprint.text(entry.getKey());
+            Object setting = call("cubism.editor-model.extended-morph-set.setting", extendedMorphSet, entry.getValue());
+            if (setting == null) {
+                fingerprint.integer(0);
+            } else {
+                fingerprint.integer(1);
+                ParameterInterpolation parsed = morphSettings(setting);
+                fingerprint.integer(parsed.method().ordinal());
+                fingerprint.integer(parsed.insertPointCount());
+                fingerprint.integer(Float.floatToIntBits(parsed.angleScale()));
+                fingerprint.integer(flag(call("cubism.editor-model.extended-morph-setting.illegal", setting)) ? 1 : 0);
+            }
+        }
+    }
+
+    private List<?> morphTargetExtendedKeyforms(Object extension) {
+        Object result = call("cubism.editor-model.extended-interpolation.morph-forms", extension);
+        return result == null ? List.of() : list(result);
+    }
+
+    private List<Float> readExtendedMorphKeys(Object morphSet, Object parameterGuid) {
+        Object keys = call("cubism.editor-model.extended-morph-set.extended-keys", morphSet, parameterGuid);
+        if (keys == null) return List.of();
+        return list(keys).stream()
+                .map(EditorParameterInterpolationAccess::number)
+                .toList();
+    }
+
+    private ParameterInterpolation morphSettings(Object setting) {
+        Object value = call("cubism.editor-model.extended-morph-setting.type", setting);
+        for (ParameterInterpolation.Method method : ParameterInterpolation.Method.values()) {
+            if (value == nativeType(method)) {
+                return new ParameterInterpolation(
+                        method,
+                        (Integer) call("cubism.editor-model.extended-morph-setting.insert-count", setting),
+                        number(call("cubism.editor-model.extended-morph-setting.scale", setting)));
+            }
+        }
+        throw new IllegalStateException("Unknown native morph interpolation type.");
     }
 
     private List<Axis> axes(Object grid) {
@@ -742,6 +1260,10 @@ final class EditorParameterInterpolationAccess {
     }
 
     private void requireReadAuthorized() {
+        requireReadAliasesAuthorized(EditorParameterInterpolationSelectorContract.READ_REQUIRED_ALIASES);
+    }
+
+    private void requireReadAliasesAuthorized(Set<String> requiredAliases) {
         if (!SwingUtilities.isEventDispatchThread())
             throw new IllegalStateException("Interpolation requires the Editor thread.");
         if (EditorParameterInterpolationSelectorContract.SUPPORTED_CUBISM_VERSIONS.stream()
@@ -749,7 +1271,7 @@ final class EditorParameterInterpolationAccess {
                 || !resolver.authorizesFeature(
                         EditorParameterInterpolationSelectorContract.ADAPTER_SLICE_ID,
                         EditorParameterInterpolationSelectorContract.READ_CAPABILITY_ID,
-                        EditorParameterInterpolationSelectorContract.READ_REQUIRED_ALIASES)) {
+                        requiredAliases)) {
             throw new UnsupportedOperationException("Native interpolation requires exact verified evidence; Cubism "
                     + resolver.cubismVersion() + " does not carry it.");
         }
