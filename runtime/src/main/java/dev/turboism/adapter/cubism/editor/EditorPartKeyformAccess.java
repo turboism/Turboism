@@ -161,9 +161,8 @@ final class EditorPartKeyformAccess implements PartKeyform {
                     before,
                     expected,
                     "Set Part keyform opacity",
-                    () -> resolver.invoke("cubism.editor-model.part-form.set-opacity", form, Float.valueOf(opacity)),
-                    () -> resolver.invoke(
-                            "cubism.editor-model.part-form.set-opacity", form, Float.valueOf(old.opacity())));
+                    () -> applyOpacity(form, opacity),
+                    () -> applyOpacity(form, old.opacity()));
             return null;
         });
     }
@@ -193,11 +192,8 @@ final class EditorPartKeyformAccess implements PartKeyform {
                     before,
                     expected,
                     "Set Part keyform draw order",
-                    () -> resolver.invoke(
-                            "cubism.editor-model.part-form.set-draw-order", form, Integer.valueOf(drawOrder)),
-                    () -> old.drawOrder()
-                            .ifPresent(prev -> resolver.invoke(
-                                    "cubism.editor-model.part-form.set-draw-order", form, Integer.valueOf(prev))));
+                    () -> applyDrawOrder(form, drawOrder),
+                    () -> old.drawOrder().ifPresent(prev -> applyDrawOrder(form, prev)));
             return null;
         });
     }
@@ -317,18 +313,8 @@ final class EditorPartKeyformAccess implements PartKeyform {
                 "Set Part keyform values batch",
                 () -> {
                     for (final PlannedEdit item : planned) {
-                        item.edit()
-                                .opacity()
-                                .ifPresent(v -> resolver.invoke(
-                                        "cubism.editor-model.part-form.set-opacity",
-                                        item.nativeForm(),
-                                        Float.valueOf(v)));
-                        item.edit()
-                                .drawOrder()
-                                .ifPresent(v -> resolver.invoke(
-                                        "cubism.editor-model.part-form.set-draw-order",
-                                        item.nativeForm(),
-                                        Integer.valueOf(v)));
+                        item.edit().opacity().ifPresent(v -> applyOpacity(item.nativeForm(), v));
+                        item.edit().drawOrder().ifPresent(v -> applyDrawOrder(item.nativeForm(), v));
                         item.edit()
                                 .multiplyColor()
                                 .ifPresent(c -> applyFormColor(
@@ -342,16 +328,8 @@ final class EditorPartKeyformAccess implements PartKeyform {
                 () -> read().equals(expected),
                 () -> {
                     for (final PlannedEdit item : planned) {
-                        resolver.invoke(
-                                "cubism.editor-model.part-form.set-opacity",
-                                item.nativeForm(),
-                                Float.valueOf(item.before().opacity()));
-                        item.before()
-                                .drawOrder()
-                                .ifPresent(v -> resolver.invoke(
-                                        "cubism.editor-model.part-form.set-draw-order",
-                                        item.nativeForm(),
-                                        Integer.valueOf(v)));
+                        applyOpacity(item.nativeForm(), item.before().opacity());
+                        item.before().drawOrder().ifPresent(v -> applyDrawOrder(item.nativeForm(), v));
                         item.before()
                                 .multiplyColor()
                                 .ifPresent(c -> applyFormColor(
@@ -363,6 +341,14 @@ final class EditorPartKeyformAccess implements PartKeyform {
                     }
                 },
                 () -> read().equals(before));
+    }
+
+    private void applyOpacity(final Object targetForm, final float opacity) {
+        resolver.invoke("cubism.editor-model.part-form.set-opacity", targetForm, Float.valueOf(opacity));
+    }
+
+    private void applyDrawOrder(final Object targetForm, final int drawOrder) {
+        resolver.invoke("cubism.editor-model.part-form.set-draw-order", targetForm, Integer.valueOf(drawOrder));
     }
 
     private void applyFormColor(final Object targetForm, final String getterAlias, final Color color) {
