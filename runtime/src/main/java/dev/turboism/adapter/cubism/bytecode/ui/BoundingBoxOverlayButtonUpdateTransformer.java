@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
@@ -100,7 +100,7 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         final String setupOwner = setupButtonSelector.ownerInternalName();
         final String helperName = setupButtonSelector.memberName();
         final String helperDescriptor = setupButtonSelector.descriptor();
-        final ClassReader classReader = new ClassReader(classfileBuffer);
+        final ClassReader classReader = AdapterBytecode.newClassReader(classfileBuffer);
         if (!owner.equals(classReader.getClassName())) {
             return null;
         }
@@ -188,8 +188,8 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
     }
 
     private byte[] augment(final byte[] classfileBuffer, final Analysis analysis) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedLoader);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, expectedLoader);
         final int[] slots = analysis.slots();
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
@@ -287,7 +287,7 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         final String setupOwner = setupButtonSelector.ownerInternalName();
         final String helperName = setupButtonSelector.memberName();
         final String helperDescriptor = setupButtonSelector.descriptor();
-        final ClassReader classReader = new ClassReader(candidate);
+        final ClassReader classReader = AdapterBytecode.newClassReader(candidate);
         if (!owner.equals(classReader.getClassName())) {
             return false;
         }

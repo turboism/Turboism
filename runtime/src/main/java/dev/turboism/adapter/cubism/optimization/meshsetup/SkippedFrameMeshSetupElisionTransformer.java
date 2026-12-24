@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshsetup;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -115,7 +116,7 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
                 failure = "GMesh2.setup shape changed: " + name;
                 return null;
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final SetupVisitor[] applied = {null};
             reader.accept(

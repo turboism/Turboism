@@ -1,11 +1,11 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/view/palette/inspector/editPalette/properties/am", "com/live2d/cubism/view/palette/inspector/editPalette/properties/am$c", "com/live2d/cubism/view/palette/inspector/editPalette/properties/an" ],
+  "default": [ "com/live2d/cubism/view/palette/inspector/editPalette/properties/W", "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c", "com/live2d/cubism/view/palette/inspector/editPalette/properties/X" ],
   "overrides": {
-    "5.0.00..5.1.03": [ "com/live2d/cubism/view/palette/inspector/editPalette/properties/W", "com/live2d/cubism/view/palette/inspector/editPalette/properties/W$c", "com/live2d/cubism/view/palette/inspector/editPalette/properties/X" ],
     "5.2.00..5.2.03": [ "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai", "com/live2d/cubism/view/palette/inspector/editPalette/properties/ai$c", "com/live2d/cubism/view/palette/inspector/editPalette/properties/aj" ],
-    "5.3.00..5.3.02": [ "com/live2d/cubism/view/palette/inspector/editPalette/properties/al", "com/live2d/cubism/view/palette/inspector/editPalette/properties/al$c", "com/live2d/cubism/view/palette/inspector/editPalette/properties/am" ]
+    "5.3.00..5.3.02": [ "com/live2d/cubism/view/palette/inspector/editPalette/properties/al", "com/live2d/cubism/view/palette/inspector/editPalette/properties/al$c", "com/live2d/cubism/view/palette/inspector/editPalette/properties/am" ],
+    "5.3.03..5.3.05": [ "com/live2d/cubism/view/palette/inspector/editPalette/properties/am", "com/live2d/cubism/view/palette/inspector/editPalette/properties/am$c", "com/live2d/cubism/view/palette/inspector/editPalette/properties/an" ]
   },
   "values": {
     "default": {

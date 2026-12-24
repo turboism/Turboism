@@ -234,17 +234,19 @@ class MeshToolCrossPluginLifecycleTest {
             final DisposableScope scope)
             throws Exception {
         final PluginDescriptor descriptor = jarPlugin.descriptor();
-        final CorePluginContext context = new CorePluginContext(new CorePluginContext.Dependencies(
-                descriptor,
-                Stubs.noopLogger(),
-                FakePluginPaths.of(tempDir.resolve(descriptor.id())),
-                FakeDirectUiScheduler.immediateOnly(),
-                scheduler,
-                Stubs.diagnostics(FIXED_CLOCK.instant()),
-                scope,
-                RecordingHostSnapshotSource.builder().hostPresent(true).build(),
-                ignored -> {},
-                FIXED_CLOCK));
+        final CorePluginContext context = new CorePluginContext(CorePluginContext.Dependencies.builder(
+                        descriptor,
+                        Stubs.noopLogger(),
+                        FakePluginPaths.of(tempDir.resolve(descriptor.id())),
+                        FakeDirectUiScheduler.immediateOnly(),
+                        scheduler,
+                        Stubs.diagnostics(FIXED_CLOCK.instant()),
+                        scope)
+                .hostSnapshotSource(
+                        RecordingHostSnapshotSource.builder().hostPresent(true).build())
+                .cubismAuditSink(ignored -> {})
+                .clock(FIXED_CLOCK)
+                .build());
         final RuntimeMeshToolRegistry registry = createRegistry(
                 descriptor.id(), coordinator.allocateGeneration(), pointAndEdgeLayout, coordinator, authority, scope);
         context.installMeshTools(registry);

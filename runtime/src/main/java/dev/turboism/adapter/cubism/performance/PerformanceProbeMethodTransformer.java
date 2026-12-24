@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.performance;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.URI;
 import java.nio.file.Path;
@@ -68,10 +68,10 @@ public final class PerformanceProbeMethodTransformer implements ClassFileTransfo
                 .toList();
         if (classTargets.isEmpty()) return null;
 
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         final Map<Target, Integer> locals = findMaxLocals(reader, classTargets);
         final boolean[] changed = {false};
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedLoader);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, expectedLoader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

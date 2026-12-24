@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.partstree;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -117,8 +117,8 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
     }
 
     private byte[] transformPartsPanel(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, hostLoader);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, hostLoader);
         final int[] sites = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
@@ -158,8 +158,8 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
     }
 
     private byte[] transformTableModel(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, hostLoader);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, hostLoader);
         final boolean[] matched = {false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
@@ -192,8 +192,8 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
     }
 
     private byte[] transformInspectorController(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, hostLoader);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, hostLoader);
         final boolean[] matched = {false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
@@ -226,8 +226,8 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
     }
 
     private byte[] transformTreeCellRenderer(final String className, final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, hostLoader);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, hostLoader);
         final boolean[] matched = {false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {

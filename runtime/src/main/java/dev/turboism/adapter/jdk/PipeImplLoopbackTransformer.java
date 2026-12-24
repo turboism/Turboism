@@ -1,5 +1,6 @@
 package dev.turboism.adapter.jdk;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -32,10 +33,10 @@ final class PipeImplLoopbackTransformer {
         Objects.requireNonNull(original, "original");
         requireExactShape(inspect(original));
 
-        final ClassReader reader = new ClassReader(original);
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassReader reader = AdapterBytecode.newClassReader(original);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
-                new ClassVisitor(Opcodes.ASM9, writer) {
+                new ClassVisitor(Opcodes.ASM9, AdapterBytecode.preservingClassVersion(original, writer)) {
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -72,7 +73,7 @@ final class PipeImplLoopbackTransformer {
 
     private static Shape inspect(final byte[] original) {
         final Shape shape = new Shape();
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

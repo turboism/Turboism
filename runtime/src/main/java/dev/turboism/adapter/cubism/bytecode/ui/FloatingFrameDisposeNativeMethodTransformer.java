@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -37,12 +37,12 @@ public final class FloatingFrameDisposeNativeMethodTransformer implements ClassF
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesExactTarget(
+        if (!AdapterBytecode.matchesExactTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final int[] exits = {0};
-        return HostClassWriters.rewriteMethod(
+        return AdapterBytecode.rewriteMethod(
                 classfileBuffer,
                 expectedClassLoader,
                 methodName,

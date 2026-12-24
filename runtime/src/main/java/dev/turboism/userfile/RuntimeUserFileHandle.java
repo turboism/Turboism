@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference;
 final class RuntimeUserFileHandle implements UserFileHandle {
 
     private final Object ownerToken;
+    private final String ownerPluginId;
     private final String id;
     private final String displayName;
     private final UserFileMode mode;
@@ -27,17 +28,19 @@ final class RuntimeUserFileHandle implements UserFileHandle {
             final UserFileMode mode,
             final UserFileLifetime lifetime,
             final Path target) {
-        this(ownerToken, displayName, mode, lifetime, target, false);
+        this(ownerToken, "", displayName, mode, lifetime, target, false);
     }
 
     RuntimeUserFileHandle(
             final Object ownerToken,
+            final String ownerPluginId,
             final String displayName,
             final UserFileMode mode,
             final UserFileLifetime lifetime,
             final Path target,
             final boolean bundleGrant) {
         this.ownerToken = Objects.requireNonNull(ownerToken, "ownerToken");
+        this.ownerPluginId = Objects.requireNonNull(ownerPluginId, "ownerPluginId");
         this.id = UUID.randomUUID().toString();
         this.displayName = requireDisplayName(displayName);
         this.mode = Objects.requireNonNull(mode, "mode");
@@ -92,6 +95,10 @@ final class RuntimeUserFileHandle implements UserFileHandle {
 
     boolean ownedBy(final Object token) {
         return ownerToken == token;
+    }
+
+    boolean ownedByPlugin(final String pluginId) {
+        return !ownerPluginId.isBlank() && ownerPluginId.equals(pluginId);
     }
 
     Path target() {

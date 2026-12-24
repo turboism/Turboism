@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.POP;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
@@ -73,7 +74,7 @@ public final class PrimitiveArraySerializerPatcher {
         final String bridgeMethodName = isFloat ? FORMAT_FLOAT_NAME : FORMAT_INT_NAME;
         final String bridgeMethodDesc = isFloat ? FORMAT_FLOAT_DESC : FORMAT_INT_DESC;
 
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)
                 || !hasTargetCreateElementCall(reader, expectedJoinDesc)) {
             return null;

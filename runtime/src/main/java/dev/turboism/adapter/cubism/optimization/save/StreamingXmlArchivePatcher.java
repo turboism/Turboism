@@ -8,6 +8,7 @@ import static org.objectweb.asm.Opcodes.F_NEW;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
@@ -73,7 +74,7 @@ public final class StreamingXmlArchivePatcher {
         if (!TARGET.equals(internalName) || classfileBuffer == null) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, STREAMING_BRIDGE_OWNER)
                 || HostClassWriters.callsOwner(reader, PRE_ENCODER_OWNER)) {
             return null;

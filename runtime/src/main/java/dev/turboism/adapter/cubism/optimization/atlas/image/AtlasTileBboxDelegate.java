@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.image;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.atlas.DirectArgbTileBlitter;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Graphics;
@@ -99,7 +100,7 @@ public final class AtlasTileBboxDelegate {
                 return MISSING_HELPER_PREFIX + internalName;
             }
             final Set<String> remaining = new HashSet<>(required);
-            new ClassReader(stream.readAllBytes())
+            AdapterBytecode.newClassReader(stream.readAllBytes())
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override

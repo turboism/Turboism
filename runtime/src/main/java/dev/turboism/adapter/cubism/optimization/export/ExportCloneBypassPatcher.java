@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
@@ -198,7 +199,7 @@ final class ExportCloneBypassPatcher {
     }
 
     private static byte[] patchImageResource(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!IMAGE_RESOURCE_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -207,7 +208,7 @@ final class ExportCloneBypassPatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -240,7 +241,7 @@ final class ExportCloneBypassPatcher {
     }
 
     private static byte[] patchWritableImage(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!WRITABLE_IMAGE_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -249,7 +250,7 @@ final class ExportCloneBypassPatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -291,7 +292,7 @@ final class ExportCloneBypassPatcher {
     }
 
     private static byte[] patchTextureAtlas(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!TEXTURE_ATLAS_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -300,7 +301,7 @@ final class ExportCloneBypassPatcher {
         if (scan.alreadyPatched || !scan.hasOnDeserialized) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -343,7 +344,7 @@ final class ExportCloneBypassPatcher {
     }
 
     private static byte[] patchUuSerialize(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!UU_SERIALIZE_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -352,7 +353,7 @@ final class ExportCloneBypassPatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -377,7 +378,7 @@ final class ExportCloneBypassPatcher {
     }
 
     private static byte[] patchPrimitiveArraySerializer(final byte[] classBytes, final PrimitiveArraySpec spec) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!spec.targetInternal.equals(reader.getClassName())) {
             return null;
         }
@@ -386,7 +387,7 @@ final class ExportCloneBypassPatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -411,7 +412,7 @@ final class ExportCloneBypassPatcher {
     }
 
     private static byte[] patchDeformerReparent(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!DEFORMER_REPARENT_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -420,7 +421,7 @@ final class ExportCloneBypassPatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -679,13 +680,13 @@ final class ExportCloneBypassPatcher {
     }
 
     private static byte[] patchExporterCloner(final String internalName, final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         final ClonerScan scan = new ClonerScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (!scan.hookFastClone() && !scan.scopeOriginReparent()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override

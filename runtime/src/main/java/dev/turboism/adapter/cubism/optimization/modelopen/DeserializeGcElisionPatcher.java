@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelopen;
 import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
@@ -59,7 +60,7 @@ final class DeserializeGcElisionPatcher {
             return null;
         }
         final boolean serializeTarget = TARGET_INTERNAL_NAME.equals(internalName);
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         final GcCallScan scan = new GcCallScan(serializeTarget);
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.gcCallCount == 0) {

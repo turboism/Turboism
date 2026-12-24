@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -218,7 +219,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
         }
         int[] errorCalls = {0};
         int[] receiver = {-1};
-        new ClassReader(reference)
+        AdapterBytecode.newClassReader(reference)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -359,7 +360,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
                 bytes = input.readAllBytes();
             }
             String owner = entry.getName().substring(0, entry.getName().length() - 6);
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override
@@ -433,7 +434,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
                 throw new IllegalArgumentException(
                         "lifecycle composed body without a derivable error receiver: " + owner);
             }
-            ClassReader reader = new ClassReader(bytes);
+            ClassReader reader = AdapterBytecode.newClassReader(bytes);
             ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final boolean elidedError = composed && role == Role.ERROR;
             final Observer[] observer = {null};

@@ -17,10 +17,19 @@ class VerifiedHostAdapterConnectorTest {
         HostVerificationEvidence evidence = HostVerificationEvidence.projectOnly(slice("project"));
         AtomicReference<HostVerificationEvidence> seenEvidence = new AtomicReference<>();
         RuntimeHostAdapters expected = RuntimeHostAdapters.safeMode();
-        VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(seen -> {
-            seenEvidence.set(seen);
-            return expected;
-        });
+        VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(seen -> {
+                    seenEvidence.set(seen);
+                    return expected;
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(ignored -> null)
+                .build();
 
         HostAdapterConnection connection = connector.connect(new HostInstanceDescriptor("session-a", evidence));
 
@@ -38,10 +47,19 @@ class VerifiedHostAdapterConnectorTest {
                 slice("clip", "host/./Live2D_Cubism.jar", hostClassLoader));
         AtomicReference<HostVerificationEvidence> seenEvidence = new AtomicReference<>();
         RuntimeHostAdapters expected = RuntimeHostAdapters.safeMode();
-        VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(seen -> {
-            seenEvidence.set(seen);
-            return expected;
-        });
+        VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(seen -> {
+                    seenEvidence.set(seen);
+                    return expected;
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(ignored -> null)
+                .build();
 
         HostAdapterConnection connection = connector.connect(new HostInstanceDescriptor("session-a", evidence));
 
@@ -123,24 +141,26 @@ class VerifiedHostAdapterConnectorTest {
                         return RuntimeHostAdapters.safeMode();
                     }
                 };
-        final VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                adapterFactory,
-                ignored -> fakeEditorResolver,
-                (resolver, sessionId, core) -> UnavailableCubismModelAccess.INSTANCE,
-                null,
-                ignored -> {
+        final VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(adapterFactory)
+                .editorResolverFactory(ignored -> fakeEditorResolver)
+                .editorAccessFactory((resolver, sessionId, core) -> UnavailableCubismModelAccess.INSTANCE)
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(ignored -> {
                     panelResolverBuilds.incrementAndGet();
                     return fakePanelResolver;
-                },
-                null,
-                new dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry(),
-                new dev.turboism.ui.action.RuntimeEditorUiActionRouter(),
-                new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator(),
-                null,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider(),
-                ignored -> fakeEditorResolver,
-                ignored -> null);
+                })
+                .boundingBoxOverlayResolverFactory(null)
+                .editorUiPluginResources(new dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry())
+                .editorUiActionRouter(new dev.turboism.ui.action.RuntimeEditorUiActionRouter())
+                .embeddedPanelActivation(new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator())
+                .topMenuResolverFactory(null)
+                .dockMaintenance(new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator())
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .workspaceResolverFactory(ignored -> fakeEditorResolver)
+                .coreBackendFactory(ignored -> null)
+                .build();
 
         // Panel material will try to read slice.verifiedArtifact() for admission evidence (non-existent path),
         // which fails cleanly AFTER the single panel resolver build was shared with adapterFactory.
@@ -159,16 +179,24 @@ class VerifiedHostAdapterConnectorTest {
                         slice("project", "host/Live2D_Cubism.jar", hostClassLoader))
                 .addingEditorModel(slice("editor", "host/Live2D_Cubism.jar", hostClassLoader));
         final java.util.concurrent.CountDownLatch editorFailed = new java.util.concurrent.CountDownLatch(1);
-        final VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                ignored -> {
+        final VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> {
                     editorFailed.await(5, java.util.concurrent.TimeUnit.SECONDS);
                     throw new IllegalStateException("adapters failed");
-                },
-                ignored -> {
+                })
+                .editorResolverFactory(ignored -> {
                     editorFailed.countDown();
                     throw new OutOfMemoryError("fatal test error");
-                },
-                (resolver, sessionId, core) -> UnavailableCubismModelAccess.INSTANCE);
+                })
+                .editorAccessFactory((resolver, sessionId, core) -> UnavailableCubismModelAccess.INSTANCE)
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(ignored -> null)
+                .build();
 
         assertThrows(
                 OutOfMemoryError.class, () -> connector.connect(new HostInstanceDescriptor("session-fatal", evidence)));
