@@ -10,7 +10,10 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public sealed interface EditorFileCommandOptions
-        permits EditorEmbeddedModelExportOptions, EditorMotionExportOptions, EditorModelTrackSelectionOptions {
+        permits EditorEmbeddedModelExportOptions,
+                EditorMotionExportOptions,
+                EditorModelTrackSelectionOptions,
+                EditorPsdReimportOptions {
 
     /**
      * Reports whether this option payload is valid for {@code command}.

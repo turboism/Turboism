@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.command.*;
+import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.ui.UserFileMode;
@@ -14,6 +15,7 @@ final class McpDocumentFileDomain {
     static final String SAVE_AS = "turboism.documents.save_as";
     static final String OPEN = "turboism.documents.open";
     static final String IMPORT_PSD = "turboism.documents.import_psd";
+    static final String REIMPORT_PSD = "turboism.documents.reimport_psd";
     static final String RESULT = "turboism.documents.file_result";
     static final String CSV_IMPORT_MODEL_IDS = "turboism.documents.csv_import_model_ids";
     static final String CSV_IMPORT_PARAMETERS = "turboism.documents.csv_import_parameters";
@@ -101,6 +103,12 @@ final class McpDocumentFileDomain {
                 PSD_EXTENSIONS,
                 "authorized_psd_import",
                 "Typed READ grant PSD-to-model import without blocking modal dialogs.");
+        var reimportPsd = fileTool(
+                REIMPORT_PSD,
+                EditorFileCommand.REIMPORT_PSD,
+                PSD_EXTENSIONS,
+                "authorized_psd_reimport",
+                "Typed READ grant PSD re-import into the active model (replace matched raw images or add as new layered image) without blocking modal dialogs.");
         var csvImportModelIds = fileTool(
                 CSV_IMPORT_MODEL_IDS,
                 EditorFileCommand.CSV_IMPORT_MODEL_IDS,
@@ -179,6 +187,7 @@ final class McpDocumentFileDomain {
                 saveInPlace,
                 open,
                 importPsd,
+                reimportPsd,
                 csvImportModelIds,
                 csvImportParameters,
                 csvExportModelIds,
@@ -390,6 +399,17 @@ final class McpDocumentFileDomain {
                 }
                 yield Optional.of(new EditorModelTrackSelectionOptions(
                         parseTrackTarget((Map<String, Object>) args.get("targetTrack"))));
+            }
+            case REIMPORT_PSD -> {
+                var mode = EditorPsdReimportOptions.Mode.valueOf((String) args.get("mode"));
+                List<RawImageId> rawImageIds = List.of();
+                if (args.containsKey("rawImageIds") && args.get("rawImageIds") != null) {
+                    var rawList = (List<Object>) args.get("rawImageIds");
+                    rawImageIds = rawList.stream()
+                            .map(id -> new RawImageId((String) id))
+                            .toList();
+                }
+                yield Optional.of(new EditorPsdReimportOptions(mode, rawImageIds));
             }
             default -> Optional.empty();
         };

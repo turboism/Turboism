@@ -7584,6 +7584,11 @@
               "has_default": false,
               "order": 0
             },
+            "REIMPORT_PSD": {
+              "annotation": "EditorFileCommand",
+              "has_default": false,
+              "order": 14
+            },
             "REPLACE_MODEL": {
               "annotation": "EditorFileCommand",
               "has_default": false,
@@ -8478,6 +8483,83 @@
             ]
           }
         },
+        "EditorPsdReimportOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "mode": {
+              "annotation": "EditorPsdReimportOptions.Mode",
+              "has_default": true,
+              "order": 0
+            },
+            "target_raw_image_ids": {
+              "annotation": "list[_sdk_cubism_id.RawImageId]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "add_as_new_layered_image": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorPsdReimportOptions"
+              }
+            ],
+            "replace_raw_images": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_id.RawImageId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "EditorPsdReimportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorPsdReimportOptions.Mode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADD_AS_NEW_LAYERED_IMAGE": {
+              "annotation": "EditorPsdReimportOptions.Mode",
+              "has_default": false,
+              "order": 1
+            },
+            "REPLACE_RAW_IMAGES": {
+              "annotation": "EditorPsdReimportOptions.Mode",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "EditorResizeModelRequest": {
           "bases": [
             "SdkRecord"
@@ -8517,6 +8599,9 @@
         "Axis": {
           "annotation": null
         },
+        "Mode": {
+          "annotation": null
+        },
         "Status": {
           "annotation": null
         }
@@ -8545,7 +8630,9 @@
         "EditorOverwritePolicy",
         "EditorParameterizedCommand",
         "EditorParameterizedRequest",
+        "EditorPsdReimportOptions",
         "EditorResizeModelRequest",
+        "Mode",
         "SdkEnum",
         "SdkEnumValue",
         "SdkException",

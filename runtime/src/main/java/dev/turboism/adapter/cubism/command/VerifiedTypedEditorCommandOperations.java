@@ -1,13 +1,16 @@
 package dev.turboism.adapter.cubism.command;
 
+import dev.turboism.adapter.cubism.editor.EditorRawImagePsdReimportAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -127,6 +130,11 @@ final class VerifiedTypedEditorCommandOperations {
     }
 
     private static final String APP_INSTANCE = "cubism.ui-top-menu.app-controller.instance";
+    private static final String MODEL_DOC_EDIT_MODE = "cubism.editor-model.modeling-document.edit-mode";
+    private static final String MODEL_EDIT_MODE_BEGIN = "cubism.editor-model.edit-mode.begin";
+    private static final String MODEL_EDIT_MODE_END = "cubism.editor-model.edit-mode.end";
+    private static final String MODEL_DOC_MARK_DIRTY = "cubism.editor-model.modeling-document.mark-dirty";
+    private static final String PSD_REIMPORT_UNDO_LABEL = "Import PSD";
     static final String EXTERNAL_APP_REMOTE_CONFIG_KEY = "CExternalAppSettingDialog.RemoteConnect";
     static final String CANVAS_EDIT_LABEL = "Change Canvas Size";
 
@@ -257,6 +265,7 @@ final class VerifiedTypedEditorCommandOperations {
         return switch (command.command()) {
             case SAVE_AS -> saveAs(command);
             case OPEN -> openModel(command);
+            case REIMPORT_PSD -> reimportPsd(command);
             case CSV_IMPORT_MODEL_IDS -> fileOps.csvImportModelIds(command);
             case CSV_IMPORT_MODEL_IDS_PARAMETER -> fileOps.csvImportModelIdsParameter(command);
             case CSV_EXPORT_MODEL_IDS -> fileOps.csvExportModelIds(command);
@@ -300,6 +309,145 @@ final class VerifiedTypedEditorCommandOperations {
             }
         }
         resolver.invoke(Aliases.FILE_OPEN_MODEL, app, targetFile, false);
+        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
+    }
+
+    private EditorCommandResult reimportPsd(final ResolvedEditorFileCommand command) {
+        if (!(command.options().orElse(null) instanceof EditorPsdReimportOptions options)) {
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
+        }
+        final Path fileName = command.file().getFileName();
+        final String lowerFileName = fileName == null ? "" : fileName.toString().toLowerCase(Locale.ROOT);
+        if (!lowerFileName.endsWith(".psd")) {
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
+        }
+        if (!EditorFileUsePointGuard.admit(command).allowed()) {
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.commandId());
+        }
+        if (!resolver.hasAlias(appInstanceAlias)
+                || !resolver.hasAlias(Aliases.CANVAS_CURRENT_VIEW_CONTEXT)
+                || !resolver.hasAlias(Aliases.CANVAS_MODELING_VIEW)
+                || !resolver.hasAlias(Aliases.CANVAS_MODELING_DOC)
+                || !resolver.hasAlias(Aliases.CANVAS_MODEL_SOURCE)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+        }
+        support.requireResolvable(
+                appInstanceAlias,
+                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                Aliases.CANVAS_MODELING_VIEW,
+                Aliases.CANVAS_MODELING_DOC,
+                Aliases.CANVAS_MODEL_SOURCE);
+        final Object app = support.appInstance();
+        if (app == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
+        }
+        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app);
+        final Object document = support.modelingDocument(viewContext);
+        if (document == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
+        }
+        final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
+        if (modelSource == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
+        }
+        return switch (options.mode()) {
+            case REPLACE_RAW_IMAGES -> reimportPsdReplace(command, options, app, document, modelSource);
+            case ADD_AS_NEW_LAYERED_IMAGE -> reimportPsdAddLayeredImage(command, app, document, modelSource);
+        };
+    }
+
+    private EditorCommandResult reimportPsdReplace(
+            final ResolvedEditorFileCommand command,
+            final EditorPsdReimportOptions options,
+            final Object app,
+            final Object document,
+            final Object modelSource) {
+        if (editorModelResolver == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+        }
+        final EditorCommandResult result = EditorRawImagePsdReimportAccess.replaceRawImages(
+                editorModelResolver,
+                app,
+                document,
+                modelSource,
+                options.targetRawImageIds(),
+                command.file(),
+                command.commandId());
+        if (result.executed()) {
+            PsdModelImporter.refreshEditorPalettes(app);
+        }
+        return result;
+    }
+
+    private EditorCommandResult reimportPsdAddLayeredImage(
+            final ResolvedEditorFileCommand command,
+            final Object app,
+            final Object document,
+            final Object modelSource) {
+        final boolean useEditorModelTx = editorModelResolver != null
+                && (editorModelResolver.hasAlias(MODEL_DOC_EDIT_MODE)
+                        || editorModelResolver.hasAlias(Aliases.CANVAS_EDIT_MODE))
+                && editorModelResolver.hasAlias(Aliases.CANVAS_IS_EDITING)
+                && editorModelResolver.hasAlias(MODEL_EDIT_MODE_BEGIN)
+                && editorModelResolver.hasAlias(MODEL_EDIT_MODE_END)
+                && editorModelResolver.hasAlias(MODEL_DOC_MARK_DIRTY);
+        final boolean useCanvasTx = resolver.hasAlias(Aliases.CANVAS_EDIT_MODE)
+                && resolver.hasAlias(Aliases.CANVAS_IS_EDITING)
+                && resolver.hasAlias(Aliases.CANVAS_BEGIN_EDIT)
+                && resolver.hasAlias(Aliases.CANVAS_END_EDIT_DEFAULT)
+                && resolver.hasAlias(Aliases.CANVAS_MARK_DIRTY);
+        if (!useEditorModelTx && !useCanvasTx) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+        }
+        final VerifiedMemberResolver txResolver = useEditorModelTx ? editorModelResolver : resolver;
+        final String editModeAlias = useEditorModelTx
+                ? (editorModelResolver.hasAlias(MODEL_DOC_EDIT_MODE) ? MODEL_DOC_EDIT_MODE : Aliases.CANVAS_EDIT_MODE)
+                : Aliases.CANVAS_EDIT_MODE;
+        final Object editMode = txResolver.invoke(editModeAlias, document);
+        if (editMode == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
+        }
+        if (resolver.hasAlias(Aliases.CANVAS_EDIT_MODE_MAIN)
+                && !resolver.isInstance(Aliases.CANVAS_EDIT_MODE_MAIN, editMode)) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
+        }
+        final Object editingValue = txResolver.invoke(Aliases.CANVAS_IS_EDITING, editMode);
+        if (!(editingValue instanceof Boolean editing)) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+        }
+        if (editing) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
+        }
+
+        final Object groupUndo = useEditorModelTx
+                ? editorModelResolver.invoke(MODEL_EDIT_MODE_BEGIN, editMode, PSD_REIMPORT_UNDO_LABEL)
+                : resolver.invoke(Aliases.CANVAS_BEGIN_EDIT, editMode, PSD_REIMPORT_UNDO_LABEL);
+        if (groupUndo == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
+        }
+        boolean completed = false;
+        try {
+            final boolean imported = PsdModelImporter.importIntoExistingModel(
+                    app, modelSource, groupUndo, command.file().toFile());
+            if (!imported) {
+                return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
+            }
+            completed = true;
+        } catch (Exception failure) {
+            return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
+        } finally {
+            if (useEditorModelTx) {
+                editorModelResolver.invoke(MODEL_EDIT_MODE_END, editMode, Boolean.valueOf(!completed), null);
+            } else {
+                resolver.invokeStatic(
+                        Aliases.CANVAS_END_EDIT_DEFAULT, editMode, Boolean.valueOf(!completed), null, 1, null);
+            }
+        }
+        if (useEditorModelTx) {
+            editorModelResolver.invoke(MODEL_DOC_MARK_DIRTY, document);
+        } else {
+            resolver.invoke(Aliases.CANVAS_MARK_DIRTY, document);
+        }
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, command.commandId());
     }
 

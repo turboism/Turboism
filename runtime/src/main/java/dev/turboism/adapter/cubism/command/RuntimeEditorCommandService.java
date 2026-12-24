@@ -138,6 +138,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         try {
             if (request.command() == EditorFileCommand.OPEN)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command.open");
+            else if (request.command() == EditorFileCommand.REIMPORT_PSD)
+                permissions.require(WRITE_PERMISSION, "cubism.editor-command." + request.commandId());
             permissions.require(
                     request.command().mode() == UserFileMode.READ ? READ_PERMISSION : WRITE_PERMISSION,
                     "cubism.editor-command." + request.commandId());
@@ -211,7 +213,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         return switch (request.command()) {
             case SAVE_AS -> CubismOperation.SAVE_DOCUMENT_AS;
             case OPEN -> isPsdTarget(request, resolved) ? CubismOperation.IMPORT_PROJECT : null;
-            case IMPORT_SCENE_FROM_ANIMATION, MODELING_TEMPLATE -> CubismOperation.IMPORT_PROJECT;
+            case IMPORT_SCENE_FROM_ANIMATION, MODELING_TEMPLATE, REIMPORT_PSD -> CubismOperation.IMPORT_PROJECT;
             case EXPORT_EMBEDDED_MODEL, EXPORT_AS_TEMPLATE, EXPORT_MOTION, EXPORT_PHYSICS_SETTINGS ->
                 CubismOperation.EXPORT_PROJECT;
             case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
