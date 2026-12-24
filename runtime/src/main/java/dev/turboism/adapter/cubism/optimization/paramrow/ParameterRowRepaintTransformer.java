@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -181,7 +182,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
             return null;
         }
         try {
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] localSites = {0};
             reader.accept(

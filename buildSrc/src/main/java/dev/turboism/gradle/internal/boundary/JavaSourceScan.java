@@ -239,30 +239,30 @@ public final class JavaSourceScan {
         return violations;
     }
 
-    private static final String RUNTIME_HOST_CLASS_WRITERS =
-            RUNTIME_JAVA + "adapter/cubism/optimization/HostClassWriters.java";
+    private static final String RUNTIME_ADAPTER_BYTECODE = RUNTIME_JAVA + "adapter/bytecode/AdapterBytecode.java";
     private static final Pattern EXTENDS_CLASS_WRITER =
             Pattern.compile("\\bextends\\s+(?:org\\s*\\.\\s*objectweb\\s*\\.\\s*asm\\s*\\.\\s*)?ClassWriter\\b");
     private static final Pattern NEW_CLASS_WRITER =
             Pattern.compile("\\bnew\\s+(?:org\\s*\\.\\s*objectweb\\s*\\.\\s*asm\\s*\\.\\s*)?ClassWriter\\s*\\(");
+    private static final Pattern NEW_CLASS_READER =
+            Pattern.compile("\\bnew\\s+(?:org\\s*\\.\\s*objectweb\\s*\\.\\s*asm\\s*\\.\\s*)?ClassReader\\s*\\(");
     private static final Pattern GET_COMMON_SUPER_CLASS = Pattern.compile("\\bgetCommonSuperClass\\s*\\(");
     private static final String CLASS_WRITER_BOUNDARY_NOTE =
-            "route custom ClassWriter subclasses and getCommonSuperClass resolvers through HostClassWriters";
+            "route ClassReader/ClassWriter construction and getCommonSuperClass resolvers through AdapterBytecode";
 
     /**
-     * Rejects custom {@code ClassWriter} subclasses and {@code getCommonSuperClass} overrides
-     * anywhere in {@code :runtime} main sources except {@code HostClassWriters.java}.
+     * Rejects direct {@code ClassReader} and {@code ClassWriter} construction, custom
+     * {@code ClassWriter} subclasses, and {@code getCommonSuperClass} overrides anywhere in
+     * {@code :runtime} main sources except {@code AdapterBytecode.java}.
      *
-     * <p>Plain {@code new ClassWriter(...)} instantiations without an anonymous class body are
-     * allowed, and comments and string literals are stripped first so Javadoc mentions do not fail
-     * the check.
+     * <p>Comments and string literals are stripped first so Javadoc mentions do not fail the check.
      *
      * @param file a source file already read from disk
      * @return one message per violation, in scan order
      */
     public static List<String> runtimeClassWriterBoundaries(SourceFile file) {
         String path = file.relativePath().replace('\\', '/');
-        if (!path.startsWith(RUNTIME_MAIN) || RUNTIME_HOST_CLASS_WRITERS.equals(path)) {
+        if (!path.startsWith(RUNTIME_MAIN) || RUNTIME_ADAPTER_BYTECODE.equals(path)) {
             return List.of();
         }
         String source = stripCommentsAndStrings(String.join("\n", file.lines()));
@@ -277,18 +277,31 @@ public final class JavaSourceScan {
             violations.add("Runtime bytecode boundary violation in " + path + ":" + line
                     + ": forbidden 'extends ClassWriter' (" + CLASS_WRITER_BOUNDARY_NOTE + ")");
         }
-        Matcher newMatch = NEW_CLASS_WRITER.matcher(source);
-        while (newMatch.find()) {
-            if (isAnonymousClassBody(source, newMatch.end())) {
-                long line = source.substring(0, newMatch.start())
-                                .chars()
-                                .filter(c -> c == '\n')
-                                .count()
-                        + 1;
+        Matcher newWriterMatch = NEW_CLASS_WRITER.matcher(source);
+        while (newWriterMatch.find()) {
+            long line = source.substring(0, newWriterMatch.start())
+                            .chars()
+                            .filter(c -> c == '\n')
+                            .count()
+                    + 1;
+            if (isAnonymousClassBody(source, newWriterMatch.end())) {
                 violations.add("Runtime bytecode boundary violation in " + path + ":" + line
                         + ": forbidden anonymous 'new ClassWriter(...) {' subclass ("
                         + CLASS_WRITER_BOUNDARY_NOTE + ")");
+            } else {
+                violations.add("Runtime bytecode boundary violation in " + path + ":" + line
+                        + ": forbidden direct 'new ClassWriter(...)' (" + CLASS_WRITER_BOUNDARY_NOTE + ")");
             }
+        }
+        Matcher newReaderMatch = NEW_CLASS_READER.matcher(source);
+        while (newReaderMatch.find()) {
+            long line = source.substring(0, newReaderMatch.start())
+                            .chars()
+                            .filter(c -> c == '\n')
+                            .count()
+                    + 1;
+            violations.add("Runtime bytecode boundary violation in " + path + ":" + line
+                    + ": forbidden direct 'new ClassReader(...)' (" + CLASS_WRITER_BOUNDARY_NOTE + ")");
         }
         Matcher commonSuperMatch = GET_COMMON_SUPER_CLASS.matcher(source);
         while (commonSuperMatch.find()) {

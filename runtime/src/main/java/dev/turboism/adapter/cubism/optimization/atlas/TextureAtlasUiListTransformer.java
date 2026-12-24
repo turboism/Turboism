@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.security.ProtectionDomain;
@@ -95,56 +96,56 @@ public final class TextureAtlasUiListTransformer implements ModuleClassFileTrans
     }
 
     static byte[] patchEditLayerModelImage(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!EDIT_LAYER_MODEL_IMAGE.equals(reader.getClassName())) return null;
         final PreviewScan scan = new PreviewScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.matches()) return null;
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(new PreviewPatchVisitor(writer, scan.ctorDesc), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }
 
     static byte[] patchModelImageList(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!MODEL_IMAGE_LIST.equals(reader.getClassName())) return null;
         final UiListScan scan = new UiListScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || scan.updateMethods != 1) return null;
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(new UiListPatchVisitor(writer), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }
 
     static byte[] patchPathWrapper(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!PATH_WRAPPER.equals(reader.getClassName())) return null;
         final PathScan scan = new PathScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadySized || scan.pathDefaultInits != 1) return null;
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(new PathPatchVisitor(writer), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }
 
     static byte[] patchConfirmTaskGc(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!CONFIRM_TASK.equals(reader.getClassName())) return null;
         final GcScan scan = new GcScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.gcCalls != 1) return null;
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(new GcPatchVisitor(writer), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }
 
     static byte[] patchConfirmBridgeMap(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!CONFIRM_BRIDGE.equals(reader.getClassName())) return null;
         final ConfirmMapScan scan = new ConfirmMapScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.matches()) return null;
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(new ConfirmMapPatchVisitor(writer), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }

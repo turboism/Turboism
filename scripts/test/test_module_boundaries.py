@@ -282,26 +282,40 @@ def main() -> None:
             expected="Runtime bytecode boundary violation in runtime/src/main/java/dev/turboism/adapter/cubism/Fixture.java:7",
         ),
         lambda: run_gradle(
-            "adapter-plain-class-writer-and-host-class-writers-ok",
+            "adapter-bytecode-canonical-owner-ok",
             "class Fixture {}\n",
             runtime_sources=(
                 (
-                    "adapter/cubism/optimization/HostClassWriters.java",
-                    "package dev.turboism.adapter.cubism.optimization;\n\n"
+                    "adapter/bytecode/AdapterBytecode.java",
+                    "package dev.turboism.adapter.bytecode;\n\n"
+                    "import org.objectweb.asm.ClassReader;\n"
                     "import org.objectweb.asm.ClassWriter;\n\n"
-                    "public final class HostClassWriters {\n"
+                    "public final class AdapterBytecode {\n"
                     "    static final class Custom extends ClassWriter {\n"
                     "        Custom() { super(0); }\n"
                     "        @Override protected String getCommonSuperClass(String a, String b) { return a; }\n"
                     "    }\n"
+                    "    public static ClassReader newClassReader(byte[] raw) { return new ClassReader(raw); }\n"
+                    "    public static ClassWriter newRawWriter(ClassReader r) { return new ClassWriter(r, 0); }\n"
                     "}\n",
                 ),
+                (
+                    "adapter/cubism/CommentOnly.java",
+                    "package dev.turboism.adapter.cubism;\n\n"
+                    "/** Mentions new ClassReader(raw), new ClassWriter(0), getCommonSuperClass, extends ClassWriter. */\n"
+                    "final class CommentOnly {}\n",
+                ),
+            ),
+        ),
+        lambda: run_gradle(
+            "adapter-plain-class-writer-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
                 (
                     "adapter/cubism/PlainWriter.java",
                     "package dev.turboism.adapter.cubism;\n\n"
                     "import org.objectweb.asm.ClassReader;\n"
                     "import org.objectweb.asm.ClassWriter;\n\n"
-                    "/** Mentions getCommonSuperClass and extends ClassWriter in Javadoc only. */\n"
                     "final class PlainWriter {\n"
                     "    ClassWriter writer(ClassReader reader) {\n"
                     "        return new ClassWriter(reader, 0);\n"
@@ -309,6 +323,37 @@ def main() -> None:
                     "}\n",
                 ),
             ),
+            expected="Runtime bytecode boundary violation in runtime/src/main/java/dev/turboism/adapter/cubism/PlainWriter.java:8",
+        ),
+        lambda: run_gradle(
+            "adapter-direct-class-reader-rejected",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/jdk/DirectReader.java",
+                    "package dev.turboism.adapter.jdk;\n\n"
+                    "import org.objectweb.asm.ClassReader;\n\n"
+                    "final class DirectReader {\n"
+                    "    ClassReader reader(byte[] raw) {\n"
+                    "        return new ClassReader(raw);\n"
+                    "    }\n"
+                    "}\n",
+                ),
+            ),
+            expected="Runtime bytecode boundary violation in runtime/src/main/java/dev/turboism/adapter/jdk/DirectReader.java:7",
+        ),
+        lambda: run_gradle(
+            "adapter-bytecode-leaf-forbids-cubism-import",
+            "class Fixture {}\n",
+            runtime_sources=(
+                (
+                    "adapter/bytecode/Leak.java",
+                    "package dev.turboism.adapter.bytecode;\n\n"
+                    "import dev.turboism.adapter.cubism.optimization.HostClassWriters;\n\n"
+                    "final class Leak {}\n",
+                ),
+            ),
+            expected="Runtime sub-package violation in runtime/.../adapter/bytecode/Leak.java",
         ),
         # Six documented intra-package contracts enforced by ``runtimeSubPackageRules``:
         lambda: run_gradle(

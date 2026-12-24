@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.profile.CubismPaletteHostProfile;
@@ -67,8 +67,8 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
 
     private byte[] transformMatched(final String className, final byte[] bytes) {
         final int[] matches = {0};
-        final ClassReader reader = new ClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
