@@ -168,7 +168,11 @@ final class ExportDiskWritePatcherTest {
     }
 
     @Test
-    void repeatedParallelExportsReuseSharedDaemonWorkers(@TempDir final Path root) throws IOException {
+    void repeatedParallelExportsReuseSharedDaemonWorkers(@TempDir final Path root)
+            throws IOException, InterruptedException {
+        final ThreadPoolExecutor lane = ExportDiskWriterSupport.sharedWriterLane();
+        final long completedBeforeFirst = lane.getCompletedTaskCount();
+
         final Path firstDir = root.resolve("run-0");
         Files.createDirectories(firstDir);
         ExportDiskWriterSupport.writeFiles(
@@ -176,12 +180,12 @@ final class ExportDiskWritePatcherTest {
                 artifacts(WIDE_BATCH_FILES, WIDE_PAYLOAD_BYTES),
                 new ArrayList<>());
 
-        final ThreadPoolExecutor lane = ExportDiskWriterSupport.sharedWriterLane();
         assertFalse(lane.isShutdown(), "Shared writer lane must stay open across exports");
         assertFalse(lane.isTerminated(), "Shared writer lane must stay alive across exports");
-        final long completedAfterFirst = lane.getCompletedTaskCount();
+        final long expectedAfterFirst = completedBeforeFirst + WIDE_BATCH_FILES;
+        final long completedAfterFirst = awaitCompletedTaskCount(lane, expectedAfterFirst);
         assertTrue(
-                completedAfterFirst >= WIDE_BATCH_FILES,
+                completedAfterFirst >= expectedAfterFirst,
                 "First parallel export must execute through the shared writer lane");
 
         final Set<Thread> firstWorkers = liveExportWriterThreads();
@@ -205,8 +209,9 @@ final class ExportDiskWritePatcherTest {
 
         assertSame(lane, ExportDiskWriterSupport.sharedWriterLane(), "Repeated exports must reuse one shared lane");
         assertFalse(lane.isShutdown(), "Repeated exports must never shut down the shared lane");
+        final long expectedAfterRepeats = completedAfterFirst + ((long) repeatCount * WIDE_BATCH_FILES);
         assertTrue(
-                lane.getCompletedTaskCount() >= completedAfterFirst + ((long) repeatCount * WIDE_BATCH_FILES),
+                awaitCompletedTaskCount(lane, expectedAfterRepeats) >= expectedAfterRepeats,
                 "Subsequent parallel exports must dispatch tasks onto the shared lane");
 
         final Set<Thread> afterWorkers = liveExportWriterThreads();
@@ -219,6 +224,17 @@ final class ExportDiskWritePatcherTest {
         for (final Thread worker : afterWorkers) {
             assertTrue(worker.isDaemon(), "Shared writer worker must remain a daemon thread: " + worker.getName());
         }
+    }
+
+    private static long awaitCompletedTaskCount(final ThreadPoolExecutor lane, final long expectedMinimum)
+            throws InterruptedException {
+        final long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5L);
+        long completed = lane.getCompletedTaskCount();
+        while (completed < expectedMinimum && System.nanoTime() < deadlineNanos) {
+            Thread.sleep(5L);
+            completed = lane.getCompletedTaskCount();
+        }
+        return completed;
     }
 
     @Test

@@ -239,6 +239,9 @@ public final class ExportDiskWriterSupport {
             Throwable failure = null;
             for (final Future<?> write : writes) {
                 try {
+                    if (Thread.interrupted()) {
+                        throw new InterruptedException("Export disk writer interrupted");
+                    }
                     write.get();
                 } catch (ExecutionException failed) {
                     failure = FatalErrors.mergeForCleanup(failure, failed.getCause());
