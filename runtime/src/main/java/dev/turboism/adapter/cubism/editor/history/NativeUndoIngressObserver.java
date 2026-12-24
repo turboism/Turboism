@@ -296,6 +296,7 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
             return Optional.empty();
         }
         final Optional<Object> entry = entryAt(values, position);
+        entry.ifPresent(EditorHistoryMetadataRegistry::markNativeIngressObserved);
         record(values, size, position);
         if (kind == Kind.COMMITTED) {
             return Optional.of(new Event(Kind.COMMITTED, labelAfter(values, position), entry));
