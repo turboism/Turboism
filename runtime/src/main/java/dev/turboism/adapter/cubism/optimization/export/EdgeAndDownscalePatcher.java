@@ -19,8 +19,9 @@ final class EdgeAndDownscalePatcher {
 
     static final String EDGE_EXTEND_TARGET = OptimizationHostNames.EDGE_EXTEND_TARGET;
     static final String EDGE_CLEAN_TARGET = OptimizationHostNames.EDGE_CLEAN_TARGET;
-    private static final String EDGE_CLEAN_UTIL_C = OptimizationHostNames.EDGE_CLEAN_UTIL_C;
-    private static final String EDGE_CLEAN_UTIL_D = OptimizationHostNames.EDGE_CLEAN_UTIL_D;
+    static final String EDGE_CLEAN_UTIL_C = OptimizationHostNames.EDGE_CLEAN_UTIL_C;
+    static final String EDGE_CLEAN_UTIL_D = OptimizationHostNames.EDGE_CLEAN_UTIL_D;
+    static final String UTIL_PACKAGE_PREFIX = "com/live2d/util/";
 
     private static final String EXTEND_PUBLIC_METHOD = OptimizationHostNames.EXTEND_PUBLIC_METHOD;
     private static final String EXTEND_PUBLIC_DESC =

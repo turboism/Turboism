@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.psd.PsdOptimizationTransformer;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * Coordinates JVMTI classfile transformations that accelerate Cubism model open and texture loading.
@@ -19,7 +21,7 @@ import java.security.ProtectionDomain;
  * patcher releases the class when its shape gate declines, and the PSD family is the tail that
  * accepts every remaining class.</p>
  */
-public final class ModelOpenAccelerationTransformer implements ClassFileTransformer {
+public final class ModelOpenAccelerationTransformer implements TargetedClassFileTransformer {
 
     /**
      * Dispatches one class to its reviewed model-open patchers.
@@ -60,10 +62,41 @@ public final class ModelOpenAccelerationTransformer implements ClassFileTransfor
                     PsdOptimizationTransformer.tryTransform(loader, internalName, classfileBuffer))
             .build();
 
+    private static final Set<String> TARGET_INTERNAL_NAMES = buildTargetInternalNames();
+    private static final Set<String> TARGET_PACKAGE_PREFIXES = buildTargetPackagePrefixes();
+
+    private static Set<String> buildTargetInternalNames() {
+        final Set<String> names = new LinkedHashSet<>(ROUTER.exactInternalNames());
+        names.add(ExtendedInterpolationParallelPatcher.GAME_MOTION_SET);
+        names.add(ExtendedInterpolationParallelPatcher.EXT_INTERP_EXTENSION);
+        names.add(ParameterPaletteCoalescePatcher.UPDATE_MANAGER);
+        names.add(ParameterPaletteCoalescePatcher.DOC_LOAD_CONTROLLER);
+        names.addAll(PsdOptimizationTransformer.ALL_TARGETS);
+        return Set.copyOf(names);
+    }
+
+    private static Set<String> buildTargetPackagePrefixes() {
+        final Set<String> prefixes = new LinkedHashSet<>(ROUTER.prefixInternalNames());
+        prefixes.add(DeserializeGcElisionPatcher.APP_CTRL_IMPL_PREFIX);
+        prefixes.add(ParameterPaletteCoalescePatcher.PARAM_PALETTE_PREFIX);
+        prefixes.add(SaxBuilderFastPatcher.UTIL_PACKAGE_PREFIX);
+        return Set.copyOf(prefixes);
+    }
+
     /**
      * Constructs the model-open acceleration transformer for agent registration.
      */
     public ModelOpenAccelerationTransformer() {}
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return TARGET_INTERNAL_NAMES;
+    }
+
+    @Override
+    public Set<String> targetPackagePrefixes() {
+        return TARGET_PACKAGE_PREFIXES;
+    }
 
     @Override
     public byte[] transform(
