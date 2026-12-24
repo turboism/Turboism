@@ -134,16 +134,24 @@ class PsdReimportCommandTest {
                             .status());
 
             final Path symlinkPsd = tempDir.resolve("link.psd");
-            Files.createSymbolicLink(symlinkPsd, psd);
-            assertEquals(
-                    EditorCommandResult.Status.REJECTED,
-                    ops.execute(new ResolvedEditorFileCommand(
-                                    EditorFileCommand.REIMPORT_PSD,
-                                    symlinkPsd,
-                                    EditorOverwritePolicy.REJECT_EXISTING,
-                                    false,
-                                    Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())))
-                            .status());
+            boolean symlinkCreated = false;
+            try {
+                Files.createSymbolicLink(symlinkPsd, psd);
+                symlinkCreated = true;
+            } catch (UnsupportedOperationException | java.io.IOException ignoredOnUnprivilegedHost) {
+                // Unprivileged Windows hosts without Developer Mode cannot create symlinks.
+            }
+            if (symlinkCreated) {
+                assertEquals(
+                        EditorCommandResult.Status.REJECTED,
+                        ops.execute(new ResolvedEditorFileCommand(
+                                        EditorFileCommand.REIMPORT_PSD,
+                                        symlinkPsd,
+                                        EditorOverwritePolicy.REJECT_EXISTING,
+                                        false,
+                                        Optional.of(EditorPsdReimportOptions.addAsNewLayeredImage())))
+                                .status());
+            }
 
             assertEquals(0, host.beginEditCount());
             assertEquals(0, host.importCallCount());

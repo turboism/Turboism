@@ -350,6 +350,7 @@ A reference snapshot does not track manual edits. MCP write protection ends when
 1. **Import PSD, clipping masks, ArtMesh blending and mesh geometry**
    - Check `turboism.documents.read` first. Reuse an open target. For a new import, request a one-use PSD READ grant with `turboism.files.request_grant`.
    - Poll `turboism.files.grant_status`. Call `turboism.documents.import_psd` once with the grant and a fresh document snapshot.
+   - To update an existing active model from a revised PSD without creating a new document, use `turboism.documents.reimport_psd` with a one-use PSD READ grant, `expectedState`, and `mode` (`REPLACE_RAW_IMAGES` with target `rawImageIds`, or `ADD_AS_NEW_LAYERED_IMAGE`).
    - Native PSD opening can prompt for an import version. If the target stays absent, ask the user to check Cubism.
    - Never repeat the import to check progress. After confirmation, refresh `turboism.documents.read` and verify the target identity.
    - Poll `turboism.documents.wait_ready` with the target document and model IDs. Stop on timeout. Use both IDs throughout.
