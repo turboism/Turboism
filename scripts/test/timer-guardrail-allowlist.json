@@ -161,11 +161,6 @@
       "max_matches": 6,
       "rationale": "Shared runtime thread factory implementing bounded scheduledLane and serialTimer executors."
     },
-    "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java": {
-      "category": "host-boundary",
-      "max_matches": 3,
-      "rationale": "Subprocess cancellation grace window, socket accept wait, and bounded sandbox directory cleanup retry backoff for external Python host process."
-    },
     "runtime/src/main/java/dev/turboism/shell/CoreLogWindow.java": {
       "category": "ui-debounce",
       "max_matches": 2,

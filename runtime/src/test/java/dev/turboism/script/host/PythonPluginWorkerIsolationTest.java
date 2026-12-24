@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -16,9 +19,15 @@ import dev.turboism.sdk.script.ScriptLanguage;
 import dev.turboism.test.action.RecordingActionRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.io.IOException;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.nio.channels.ServerSocketChannel;
+import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -383,6 +392,127 @@ final class PythonPluginWorkerIsolationTest {
         } finally {
             failScope.close();
             okScope.close();
+        }
+    }
+
+    @Test
+    void acceptWithTimeoutAcceptsImmediateConnectionAndWakesImmediatelyOnPrematureExit() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for selector accept tests");
+        final String pythonExe = config.pythonExecutable().orElseThrow().toString();
+
+        // 1. Immediate accept via Selector without sleep polling
+        final Process liveProc = new ProcessBuilder(pythonExe, "-c", "import time; time.sleep(10)").start();
+        try (ServerSocketChannel server = ServerSocketChannel.open()) {
+            server.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+            final InetSocketAddress address = (InetSocketAddress) server.getLocalAddress();
+            final Thread connector = new Thread(() -> {
+                try (SocketChannel client = SocketChannel.open(address)) {
+                    assertTrue(client.isConnected());
+                } catch (IOException ignored) {
+                    // Closed after accept
+                }
+            });
+            connector.setDaemon(true);
+            connector.start();
+            try (SocketChannel accepted = PythonHostManager.acceptWithTimeout(
+                    server, liveProc, Duration.ofSeconds(5), new PythonHostManager.StderrTailBuffer(8, 256))) {
+                assertTrue(accepted.isOpen());
+                assertTrue(accepted.isBlocking());
+            }
+            connector.join(5_000L);
+        } finally {
+            liveProc.destroyForcibly();
+            liveProc.waitFor(5, TimeUnit.SECONDS);
+        }
+
+        // 2. Premature child process exit wakes Selector immediately via Process.onExit()
+        final Process exitingProc = new ProcessBuilder(pythonExe, "-c", "import sys; sys.exit(42)").start();
+        final PythonHostManager.StderrTailBuffer stderrTail = new PythonHostManager.StderrTailBuffer(8, 256);
+        stderrTail.append("worker failed during boot");
+        try (ServerSocketChannel server = ServerSocketChannel.open()) {
+            server.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
+            final long startNanos = System.nanoTime();
+            final IOException error = assertThrows(
+                    IOException.class,
+                    () -> PythonHostManager.acceptWithTimeout(server, exitingProc, Duration.ofSeconds(10), stderrTail));
+            final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+            assertTrue(error.getMessage().contains("42"), error.getMessage());
+            assertTrue(error.getMessage().contains("worker failed during boot"), error.getMessage());
+            assertTrue(
+                    elapsedMs < 3_000L,
+                    "Expected Process.onExit() to wake Selector immediately, but took " + elapsedMs + "ms");
+        } finally {
+            exitingProc.destroyForcibly();
+            exitingProc.waitFor(5, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    void fastScriptCancellationCancelsDeadlineHandleWithoutSpawningWatchdogThread() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for cancellation lifecycle tests");
+
+        final RuntimeScheduler scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(),
+                new PluginWorkExecutorRegistry(5_000L, 1, 16, ignored -> {}, Clock.systemUTC()),
+                ignored -> {});
+        final DisposableScope scriptScope = new DisposableScope();
+        final PluginContext scriptCtx =
+                FakePluginContext.builder().disposableScope(scriptScope).build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {}, scheduler)) {
+            final ScriptDescriptor descriptor = new ScriptDescriptor(
+                    new ScriptId("test.cancel.fast"),
+                    "Fast cancel",
+                    "Stops promptly when cancelled",
+                    ScriptLanguage.PYTHON,
+                    "fast_cancel.py",
+                    List.of());
+            final String script = """
+                    import time
+                    from pathlib import Path
+                    (Path.cwd() / "fast-cancel-ready.txt").write_text("ready", encoding="utf-8")
+                    while True:
+                        time.sleep(0.02)
+                    """;
+            final PythonHostManager.Execution exec =
+                    host.submitScript(descriptor, script, null, Map.of(), scriptCtx, scriptScope);
+
+            final Path workersRoot = config.pythonWorkspaceRoot().resolve("workers");
+            final long startDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            boolean ready = false;
+            while (!ready && System.nanoTime() < startDeadline) {
+                if (Files.isDirectory(workersRoot)) {
+                    try (var stream = Files.list(workersRoot)) {
+                        ready = stream.anyMatch(dir -> Files.exists(dir.resolve("fast-cancel-ready.txt")));
+                    }
+                }
+                if (!ready) {
+                    Thread.sleep(20L);
+                }
+            }
+            assertTrue(ready, "Script did not reach ready state before cancellation");
+
+            assertTrue(exec.cancel(), "Expected cancellation to succeed");
+            final PythonHostManager.TransportResult result =
+                    exec.completion().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            assertEquals(PythonHostManager.Status.CANCELLED, result.status(), result.toString());
+
+            // No per-cancellation OS watchdog thread should exist
+            final boolean hasWatchdogThread = Thread.getAllStackTraces().keySet().stream()
+                    .anyMatch(t -> t.getName().contains("python-cancel-watchdog"));
+            assertFalse(hasWatchdogThread, "Cancellation must not spawn dedicated python-cancel-watchdog threads");
+
+            // Once DONE arrives from worker, pending cancel entry and its deadline handle are released
+            final long cleanupDeadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (host.pendingCancelCount() > 0 && System.nanoTime() < cleanupDeadline) {
+                Thread.sleep(20L);
+            }
+            assertEquals(0, host.pendingCancelCount(), "Pending cancel deadline must be released on DONE");
+        } finally {
+            scriptScope.close();
+            scheduler.shutdown();
         }
     }
 
