@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.json.Json;
 import java.util.Map;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /** Public MCP contract for the expanded tool/resource/prompt surface. */
@@ -411,6 +412,21 @@ final class McpExpandedProtocolTest {
         assertTrue(pluginGuideText.contains("Python script"));
         assertTrue(pluginGuideText.contains("script.json"));
         assertTrue(pluginGuideText.contains("https://turboism.dev/plugins/submit"));
+        assertTrue(pluginGuideText.contains("ActionRegistry.Action.of"));
+        assertTrue(pluginGuideText.contains("find_by_id"));
+        assertTrue(pluginGuideText.contains("turboism.cubism.model.write"));
+        final int scriptExampleIndex = pluginGuideText.indexOf("\"id\": \"demo.batch-angle-check\"");
+        assertTrue(scriptExampleIndex >= 0);
+        assertTrue(pluginGuideText.substring(scriptExampleIndex).contains("\"turboism.cubism.model.write\""));
+        assertTrue(pluginGuideText.contains("32 MiB"));
+        assertTrue(pluginGuideText.contains("128 MiB"));
+        assertTrue(pluginGuideText.contains("2048"));
+        assertTrue(pluginGuideText.contains("requiresPython"));
+        assertTrue(pluginGuideText.contains("vendorDir"));
+        assertFalse(Pattern.compile("\\bfrom turboism\\.action import Action\\b")
+                .matcher(pluginGuideText)
+                .find());
+        assertFalse(pluginGuideText.contains("parameters().find("));
 
         final Map<String, Object> animationRead = result(guideProtocol.handle(
                 request(68, "resources/read", Map.of("uri", McpGuideResources.LIVE2D_ANIMATION_REFERENCE))));
