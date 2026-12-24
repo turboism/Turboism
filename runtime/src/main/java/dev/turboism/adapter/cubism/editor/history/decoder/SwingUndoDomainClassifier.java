@@ -18,15 +18,15 @@ import java.util.WeakHashMap;
  */
 public final class SwingUndoDomainClassifier {
 
+    /** Fallback domain token for unrecognized Swing {@code UndoableEdit} classes. */
     public static final String UNKNOWN_DOMAIN = "SWING.UNKNOWN";
+    /** Domain token for Swing compound edits. */
     public static final String COMPOUND_DOMAIN = "SWING.COMPOUND";
+    /** Domain token for native-to-Swing bridge wrapper edits. */
     public static final String BRIDGE_DOMAIN = "SWING.BRIDGE";
 
-    private static final String PHYSICS_PREFIX = "cubism.editor-swing-history.physics.";
-    private static final String TEMPLATE_PREFIX = "cubism.editor-swing-history.template.";
-    private static final String SCENE_BLENDING_PREFIX = "cubism.editor-swing-history.scene-blending.";
-    private static final String ATLAS_PREFIX = "cubism.editor-swing-history.atlas.";
-    private static final String MOVIE_PREFIX = "cubism.editor-swing-history.movie-track.";
+    private static final String FAMILY_PREFIX = EditorSwingHistorySliceLoader.DOMAIN_ALIAS_PREFIX.substring(
+            0, EditorSwingHistorySliceLoader.DOMAIN_ALIAS_PREFIX.indexOf("domain."));
 
     private static final Map<VerifiedMemberResolver, Map<String, String>> CACHE = new WeakHashMap<>();
 
@@ -67,6 +67,9 @@ public final class SwingUndoDomainClassifier {
     /**
      * Returns the immutable {@code ownerInternalName -> domainToken} map derived from the verified
      * selectors of {@code resolver}.
+     *
+     * @param resolver verified {@code editor-swing-history} resolver
+     * @return immutable map from JVM internal class name to normalized domain token
      */
     public static Map<String, String> domainIndex(final VerifiedMemberResolver resolver) {
         Objects.requireNonNull(resolver, "resolver");
@@ -107,26 +110,25 @@ public final class SwingUndoDomainClassifier {
             }
             return null;
         }
-        if (alias.startsWith(PHYSICS_PREFIX)) {
-            return "SWING.PHYSICS";
-        }
-        if (alias.startsWith(TEMPLATE_PREFIX)) {
-            return "SWING.TEMPLATE";
-        }
-        if (alias.startsWith(SCENE_BLENDING_PREFIX)) {
-            return "SWING.SCENE_BLENDING";
-        }
-        if (alias.startsWith(ATLAS_PREFIX)) {
-            return "SWING.ATLAS_EDITOR";
-        }
-        if (alias.startsWith(MOVIE_PREFIX)) {
-            return "SWING.MOVIE_TRACK";
-        }
         if (EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS.equals(alias)) {
             return COMPOUND_DOMAIN;
         }
         if (EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS.equals(alias)) {
             return BRIDGE_DOMAIN;
+        }
+        if (alias.startsWith(FAMILY_PREFIX)) {
+            final String rest = alias.substring(FAMILY_PREFIX.length());
+            final int dot = rest.indexOf('.');
+            if (dot > 0) {
+                return switch (rest.substring(0, dot)) {
+                    case "physics" -> "SWING.PHYSICS";
+                    case "template" -> "SWING.TEMPLATE";
+                    case "scene-blending" -> "SWING.SCENE_BLENDING";
+                    case "atlas" -> "SWING.ATLAS_EDITOR";
+                    case "movie-track" -> "SWING.MOVIE_TRACK";
+                    default -> null;
+                };
+            }
         }
         return null;
     }

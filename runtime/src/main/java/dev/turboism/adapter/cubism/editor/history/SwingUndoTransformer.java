@@ -36,8 +36,21 @@ public final class SwingUndoTransformer implements ClassFileTransformer {
     private static final String ADD_EDIT_METHOD = "addEdit";
     private static final String ADD_EDIT_DESCRIPTOR = "(Ljavax/swing/undo/UndoableEdit;)Z";
 
-    /** One verified method target on the Swing {@code UndoManager} owner. */
+    /**
+     * One verified method target on the Swing {@code UndoManager} owner.
+     *
+     * @param methodName verified JVM method name
+     * @param descriptor verified JVM method descriptor
+     * @param operationToken operation token emitted to the bridge callback
+     */
     public record MethodTarget(String methodName, String descriptor, String operationToken) {
+        /**
+         * Validates non-blank method target components.
+         *
+         * @param methodName verified JVM method name
+         * @param descriptor verified JVM method descriptor
+         * @param operationToken operation token emitted to the bridge callback
+         */
         public MethodTarget {
             methodName = Requirements.text(methodName, "methodName");
             descriptor = Requirements.text(descriptor, "descriptor");

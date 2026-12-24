@@ -44,9 +44,26 @@ public final class SwingUndoDecoderRegistry {
     static final int MAX_CHILDREN = 64;
     static final int MAX_NODES = 128;
 
-    /** Projected result for one Swing {@link UndoableEdit}. */
+    /**
+     * Projected result for one Swing {@link UndoableEdit}.
+     *
+     * @param label presentation label for the edit
+     * @param significant whether the edit is marked significant
+     * @param domain normalized domain token
+     * @param detail structured history entry detail
+     * @param tier2 whether a Tier-2 semantic decoder handled the edit
+     */
     public record SwingDecodeResult(
             String label, boolean significant, String domain, HistoryEntryDetail detail, boolean tier2) {
+        /**
+         * Validates non-null components of a decoded Swing undo result.
+         *
+         * @param label presentation label for the edit
+         * @param significant whether the edit is marked significant
+         * @param domain normalized domain token
+         * @param detail structured history entry detail
+         * @param tier2 whether a Tier-2 semantic decoder handled the edit
+         */
         public SwingDecodeResult {
             label = Objects.requireNonNull(label, "label");
             domain = Objects.requireNonNull(domain, "domain");

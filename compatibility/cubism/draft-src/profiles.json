@@ -36,6 +36,7 @@
   "startup-suppression",
   "protected-export",
   "deformer-lifecycle",
+  "editor-swing-history",
   "core-model-read"
  ],
  "overrides": {
@@ -65,7 +66,8 @@
     "cubism-${version}-autobackup",
     "cubism-${version}-protected-export",
     "cubism-${version}-startup-suppression",
-    "cubism-${version}-deformer-lifecycle"
+    "cubism-${version}-deformer-lifecycle",
+    "cubism-${version}-editor-swing-history"
    ]
   },
   "5.3.02": {
@@ -95,7 +97,8 @@
     "cubism-${version}-editor-command-modeling",
     "cubism-${version}-workspace-control",
     "cubism-${version}-startup-suppression",
-    "cubism-${version}-deformer-lifecycle"
+    "cubism-${version}-deformer-lifecycle",
+    "cubism-${version}-editor-swing-history"
    ]
   },
   "5.3.03": {
@@ -121,7 +124,8 @@
     "cubism-${version}-startup-suppression",
     "cubism-5.3.02-core-model-read",
     "cubism-${version}-protected-export",
-    "cubism-${version}-deformer-lifecycle"
+    "cubism-${version}-deformer-lifecycle",
+    "cubism-${version}-editor-swing-history"
    ]
   }
  }

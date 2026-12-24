@@ -35,10 +35,15 @@ public final class SwingUndoBridge {
 
     /** Classified Swing {@code UndoManager} hook operation. */
     public enum Operation {
+        /** An edit was appended via {@code UndoManager.addEdit(UndoableEdit)}. */
         ADD_EDIT,
+        /** An undo step was executed via {@code UndoManager.undo()}. */
         UNDO,
+        /** A redo step was executed via {@code UndoManager.redo()}. */
         REDO,
+        /** An undo-or-redo toggle was executed via {@code UndoManager.undoOrRedo()}. */
         UNDO_OR_REDO,
+        /** All edits were cleared via {@code UndoManager.discardAllEdits()}. */
         DISCARD_ALL_EDITS
     }
 
@@ -47,8 +52,19 @@ public final class SwingUndoBridge {
      *
      * <p>The consumer must not strongly retain {@code manager} or {@code edit} beyond the drain
      * call.</p>
+     *
+     * @param manager Swing {@code UndoManager} instance that emitted the event
+     * @param operation classified hook operation
+     * @param edit optional {@code UndoableEdit} passed to {@code addEdit}
      */
     public record DrainedEvent(Object manager, Operation operation, Optional<Object> edit) {
+        /**
+         * Validates non-null components of a drained Swing undo event.
+         *
+         * @param manager Swing {@code UndoManager} instance
+         * @param operation classified hook operation
+         * @param edit optional {@code UndoableEdit} argument
+         */
         public DrainedEvent {
             Objects.requireNonNull(manager, "manager");
             Objects.requireNonNull(operation, "operation");
@@ -78,7 +94,11 @@ public final class SwingUndoBridge {
         return INGRESS;
     }
 
-    /** Binds the enqueue-only drain scheduler for the active runtime session. */
+    /**
+     * Binds the enqueue-only drain scheduler for the active runtime session.
+     *
+     * @param drainRequest callback invoked to schedule draining queued events
+     */
     public static void bind(final Runnable drainRequest) {
         DRAIN_REQUEST.set(Objects.requireNonNull(drainRequest, "drainRequest"));
     }

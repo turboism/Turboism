@@ -184,18 +184,38 @@ public final class SwingUndoIngress implements AutoCloseable {
         published.increment();
     }
 
+    /**
+     * Returns the number of Swing undo operations published to the runtime broker.
+     *
+     * @return published operation count
+     */
     public long publishedCount() {
         return published.sum();
     }
 
+    /**
+     * Returns the number of native-bridge wrapper edits suppressed as duplicates.
+     *
+     * @return suppressed duplicate count
+     */
     public long suppressedDuplicateCount() {
         return suppressedDuplicates.sum();
     }
 
+    /**
+     * Returns the number of ingress processing failures isolated during drain.
+     *
+     * @return isolated failure count
+     */
     public long failureCount() {
         return failures.sum();
     }
 
+    /**
+     * Returns the total number of queued Swing undo events drained from the bridge.
+     *
+     * @return drained event count
+     */
     public long drainedCount() {
         return drained.sum();
     }

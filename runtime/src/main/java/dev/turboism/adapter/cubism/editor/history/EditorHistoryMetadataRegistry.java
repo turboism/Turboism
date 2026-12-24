@@ -195,6 +195,8 @@ public final class EditorHistoryMetadataRegistry {
      * Weakly records that a native {@code ACUndoable} entry was observed through
      * {@link NativeUndoIngressObserver}. Used by {@link SwingUndoIngress} to suppress duplicate
      * emission when a Swing bridge wrapper carries the same underlying native edit.
+     *
+     * @param nativeEntry native {@code ACUndoable} instance observed by native ingress
      */
     public static synchronized void markNativeIngressObserved(final Object nativeEntry) {
         final Object entry = Objects.requireNonNull(nativeEntry, "nativeEntry");
@@ -205,6 +207,9 @@ public final class EditorHistoryMetadataRegistry {
     /**
      * Reports whether {@code nativeEntry} was already observed through
      * {@link NativeUndoIngressObserver} without creating a record or retaining a strong reference.
+     *
+     * @param nativeEntry native {@code ACUndoable} instance to query
+     * @return {@code true} if {@code nativeEntry} was already recorded by native ingress
      */
     public static synchronized boolean wasNativeIngressObserved(final Object nativeEntry) {
         final Object entry = Objects.requireNonNull(nativeEntry, "nativeEntry");

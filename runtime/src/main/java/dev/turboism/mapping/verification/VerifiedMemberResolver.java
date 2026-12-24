@@ -215,7 +215,11 @@ public final class VerifiedMemberResolver {
         return selector(alias);
     }
 
-    /** Returns an immutable snapshot of all verified selectors in this access plan. */
+    /**
+     * Returns an immutable snapshot of all verified selectors in this access plan.
+     *
+     * @return immutable list of verified selectors
+     */
     public java.util.List<StaticSelector> verifiedSelectors() {
         return accessPlan.selectors();
     }
