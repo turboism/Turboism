@@ -2755,22 +2755,14 @@ final class EditorTimelineProjections {
             this.invalidateFormAnimationOnMutation = invalidateFormAnimationOnMutation;
         }
 
-        private void writeAttribute(
-                final Object sceneDocument,
-                final String label,
-                final Runnable mutation,
-                final BooleanSupplier verification) {
-            core.write(
-                    sceneDocument,
-                    attribute,
-                    label,
-                    () -> {
-                        mutation.run();
-                        if (invalidateFormAnimationOnMutation) {
-                            AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
-                        }
-                    },
-                    verification);
+        private Runnable attributeMutation(final Runnable mutation) {
+            if (!invalidateFormAnimationOnMutation) {
+                return mutation;
+            }
+            return () -> {
+                mutation.run();
+                AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+            };
         }
 
         @Override
@@ -2818,10 +2810,12 @@ final class EditorTimelineProjections {
             core.requireWriteAuthorization();
             EditorHostThread.dispatch("Cubism animation attribute active write", () -> {
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-                writeAttribute(
+                core.write(
                         sceneDocument,
+                        attribute,
                         "Turboism: Set Animation Attribute Active",
-                        () -> core.resolver.invoke("cubism.editor-model.attr.set-active", attribute, active),
+                        attributeMutation(
+                                () -> core.resolver.invoke("cubism.editor-model.attr.set-active", attribute, active)),
                         () -> core.flag(
                                         core.resolver.invoke("cubism.editor-model.attr.active", attribute),
                                         "Editor animation attribute active")
@@ -2840,10 +2834,12 @@ final class EditorTimelineProjections {
             core.requireWriteAuthorization();
             EditorHostThread.dispatch("Cubism animation attribute editable write", () -> {
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-                writeAttribute(
+                core.write(
                         sceneDocument,
+                        attribute,
                         "Turboism: Set Animation Attribute Editable",
-                        () -> core.resolver.invoke("cubism.editor-model.attr.set-freeze-mode", attribute, !editable),
+                        attributeMutation(() ->
+                                core.resolver.invoke("cubism.editor-model.attr.set-freeze-mode", attribute, !editable)),
                         () -> core.flag(
                                         core.resolver.invoke("cubism.editor-model.attr.editable", attribute),
                                         "Editor animation attribute editable")
@@ -2871,10 +2867,12 @@ final class EditorTimelineProjections {
             }
             validateScalarWritable();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Set Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.attr.set-value-auto", attribute, frame, value),
+                    attributeMutation(() ->
+                            core.resolver.invoke("cubism.editor-model.attr.set-value-auto", attribute, frame, value)),
                     () -> matchesScalarKeyframe(frame, value));
         }
 
@@ -2900,10 +2898,11 @@ final class EditorTimelineProjections {
                 return 0;
             }
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Set Animation Keyframes",
-                    () -> {
+                    attributeMutation(() -> {
                         for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
                             core.resolver.invoke(
                                     "cubism.editor-model.attr.set-value-auto",
@@ -2911,7 +2910,7 @@ final class EditorTimelineProjections {
                                     entry.getKey(),
                                     entry.getValue());
                         }
-                    },
+                    }),
                     () -> {
                         for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
                             if (!matchesScalarKeyframe(entry.getKey(), entry.getValue())) {
@@ -2956,10 +2955,11 @@ final class EditorTimelineProjections {
             }
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object curveConstant = core.curveTypeConstant(curveType);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Set Animation Keyframe",
-                    () -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant),
+                    attributeMutation(() -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
                     () -> matchesScalarKeyframe(frame, value) && matchesCurveType(frame, curveConstant));
         }
 
@@ -2980,10 +2980,12 @@ final class EditorTimelineProjections {
             }
             requireWritableAttribute();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Set Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.attr-pt.set-value-auto", attribute, frame, x, y),
+                    attributeMutation(() ->
+                            core.resolver.invoke("cubism.editor-model.attr-pt.set-value-auto", attribute, frame, x, y)),
                     () -> matchesPointKeyframe(frame, x, y));
         }
 
@@ -3001,10 +3003,12 @@ final class EditorTimelineProjections {
             }
             requireWritableAttribute();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Remove Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, frame),
+                    attributeMutation(
+                            () -> core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, frame)),
                     () -> !core.keyframeFrames(attribute).contains(frame));
         }
 
@@ -3066,10 +3070,11 @@ final class EditorTimelineProjections {
                 return 0;
             }
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Copy Animation Keyframes",
-                    () -> replaceKeys(sourceKeys, replace),
+                    attributeMutation(() -> replaceKeys(sourceKeys, replace)),
                     () -> matchesKeyFrames(sourceKeys, replace));
             return sourceKeys.size();
         }
@@ -3110,10 +3115,11 @@ final class EditorTimelineProjections {
             }
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object curveConstant = core.curveTypeConstant(curveType);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Apply Animation Curve Type",
-                    () -> {
+                    attributeMutation(() -> {
                         for (int frame : targets) {
                             core.resolver.invoke(
                                     "cubism.editor-model.mutable-sequence.set-curve-type",
@@ -3121,7 +3127,7 @@ final class EditorTimelineProjections {
                                     frame,
                                     curveConstant);
                         }
-                    },
+                    }),
                     () -> {
                         for (int frame : targets) {
                             if (!matchesCurveType(sequence, frame, curveConstant)) {
@@ -3165,10 +3171,11 @@ final class EditorTimelineProjections {
                     existingPoint,
                     "Editor animation bezier point is invalid.");
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Set Animation Bezier Handles",
-                    () -> {
+                    attributeMutation(() -> {
                         final Object point =
                                 core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
                         if (point == null) {
@@ -3190,7 +3197,7 @@ final class EditorTimelineProjections {
                                     new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
                         }
                         core.resolver.invoke("cubism.editor-model.mutable-sequence.force-update", sequence);
-                    },
+                    }),
                     () -> matchesBezierHandles(sequence, frame, inHandle, outHandle));
         }
 
@@ -3210,10 +3217,11 @@ final class EditorTimelineProjections {
             final double value = evaluatedParameterValue(parameterSet);
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object curveConstant = core.curveTypeConstant(curveType);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Record Animation Keyframe",
-                    () -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant),
+                    attributeMutation(() -> core.setFloatKeyframeWithCurveType(attribute, frame, value, curveConstant)),
                     () -> matchesScalarKeyframe(frame, value) && matchesCurveType(frame, curveConstant));
         }
 
@@ -3258,15 +3266,16 @@ final class EditorTimelineProjections {
                 core.resolver.invoke("cubism.editor-model.scene-time.set-frame", time, originalFrame);
             }
             final Object curveConstant = core.curveTypeConstant(curveType);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     "Turboism: Bake Evaluated Keyframes",
-                    () -> {
+                    attributeMutation(() -> {
                         for (BakedSample sample : samples) {
                             core.setFloatKeyframeWithCurveType(
                                     attribute, sample.frame(), sample.value(), curveConstant);
                         }
-                    },
+                    }),
                     () -> {
                         for (BakedSample sample : samples) {
                             if (!matchesScalarKeyframe(sample.frame(), sample.value())) {
@@ -3373,15 +3382,16 @@ final class EditorTimelineProjections {
             }
             mapped.sort(Comparator.comparingInt(KeyData::frame));
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-            writeAttribute(
+            core.write(
                     sceneDocument,
+                    attribute,
                     label,
-                    () -> {
+                    attributeMutation(() -> {
                         for (KeyData key : source) {
                             core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, key.frame());
                         }
                         insertKeys(mapped);
-                    },
+                    }),
                     () -> matchesKeyFrames(mapped, true));
             return mapped.size();
         }
@@ -3624,13 +3634,14 @@ final class EditorTimelineProjections {
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final String inKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-in-msec");
                 final String outKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-out-msec");
-                writeAttribute(
+                core.write(
                         sceneDocument,
+                        attribute,
                         "Turboism: Set Attribute Fade",
-                        () -> {
+                        attributeMutation(() -> {
                             writeFadeOptionOnEdt(inKey, fadeInMillis);
                             writeFadeOptionOnEdt(outKey, fadeOutMillis);
-                        },
+                        }),
                         () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey))
                                 && fadeOutMillis.equals(readFadeOptionOnEdt(outKey)));
                 return null;
@@ -3645,10 +3656,11 @@ final class EditorTimelineProjections {
                 requireWritableAttribute();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final String inKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-in-msec");
-                writeAttribute(
+                core.write(
                         sceneDocument,
+                        attribute,
                         "Turboism: Set Attribute Fade-In",
-                        () -> writeFadeOptionOnEdt(inKey, fadeInMillis),
+                        attributeMutation(() -> writeFadeOptionOnEdt(inKey, fadeInMillis)),
                         () -> fadeInMillis.equals(readFadeOptionOnEdt(inKey)));
                 return null;
             });
@@ -3662,10 +3674,11 @@ final class EditorTimelineProjections {
                 requireWritableAttribute();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final String outKey = fadeOptionKey("cubism.editor-model.attr.option-key-fade-out-msec");
-                writeAttribute(
+                core.write(
                         sceneDocument,
+                        attribute,
                         "Turboism: Set Attribute Fade-Out",
-                        () -> writeFadeOptionOnEdt(outKey, fadeOutMillis),
+                        attributeMutation(() -> writeFadeOptionOnEdt(outKey, fadeOutMillis)),
                         () -> fadeOutMillis.equals(readFadeOptionOnEdt(outKey)));
                 return null;
             });
