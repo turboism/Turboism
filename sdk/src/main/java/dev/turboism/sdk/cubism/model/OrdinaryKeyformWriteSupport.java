@@ -48,7 +48,11 @@ public record OrdinaryKeyformWriteSupport(
         /** Rotation values option. */
         ROTATION_VALUES,
         /** Rotation values with opacity option. */
-        ROTATION_VALUES_WITH_OPACITY
+        ROTATION_VALUES_WITH_OPACITY,
+        /** Sparse ordinary ArtPath keyform control-point and draw-order batch writes. */
+        ART_PATH_VALUES,
+        /** Sparse ordinary ArtPath keyform control-point, draw-order, and opacity batch writes. */
+        ART_PATH_VALUES_WITH_OPACITY
     }
 
     /**
