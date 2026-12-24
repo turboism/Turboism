@@ -2284,6 +2284,448 @@
         "version": "5.2.00",
         "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
       }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Part#blendMode",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Part color composition (blend mode) was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Part#setColorComposition",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Part color composition editing was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Part#getParameterBindings",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Offscreen Part parameter keyform binding was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Part#ordinaryKeyformWriteSupport",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Offscreen Part ordinary keyform authoring was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Part#authoringSnapshot",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Offscreen Part stored keyform authoring snapshot was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Part#ordinaryKeyform",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Offscreen Part ordinary keyform lookup was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Part#setOrdinaryKeyformValues",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Offscreen Part ordinary keyform batch editing was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.PartAuthoringSnapshot",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Offscreen Part stored keyform authoring snapshot was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.PartKeyform",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Offscreen Part ordinary keyform handle was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.PartKeyformValues",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Offscreen Part ordinary keyform batch values were introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.CubismModel#aliases",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Model Alias objects (CAliasSource/CAliasForm) were introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Alias",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Model Alias objects (CAliasSource/CAliasForm) were introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Aliases",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Model Alias collection access was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.AliasId",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Model Alias identity (CAliasId) was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Model Alias stored keyform authoring snapshot was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.AliasKeyform",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Model Alias ordinary keyform handle was introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.AliasKeyformValues",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Model Alias ordinary keyform batch values were introduced in Cubism 5.3.",
+      "source": "feature-gap audit class (a)",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
     }
   ],
   "knownLimitations": [

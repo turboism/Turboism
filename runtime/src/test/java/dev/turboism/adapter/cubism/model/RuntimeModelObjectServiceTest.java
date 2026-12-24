@@ -386,6 +386,7 @@ final class RuntimeModelObjectServiceTest {
                 case ART_PATH ->
                     artPaths.values.stream()
                             .anyMatch(value -> value.id().value().equals(reference.id()));
+                case ALIAS -> false;
             };
         }
 

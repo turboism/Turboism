@@ -534,6 +534,11 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.Aliases aliases() {
+        return new SessionAliases(host, generation, host.current(generation, CubismModel::aliases, delegate));
+    }
+
+    @Override
     public void update() {
         host.guardedVoid(generation, delegate::update);
     }

@@ -1884,6 +1884,68 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.Aliases aliases() {
+        facade.requireModelRead("model.aliases");
+        final dev.turboism.sdk.cubism.model.Aliases values = delegate.aliases();
+        return new dev.turboism.sdk.cubism.model.Aliases() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.Alias> all() {
+                facade.requireModelRead("model.aliases.all");
+                return values.all().stream()
+                        .map(value -> (dev.turboism.sdk.cubism.model.Alias)
+                                new PermissionCheckedAlias(facade, wrapperOwner, value))
+                        .toList();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Alias find(final dev.turboism.sdk.cubism.model.AliasId id) {
+                facade.requireModelRead("model.aliases.find");
+                return new PermissionCheckedAlias(facade, wrapperOwner, values.find(Objects.requireNonNull(id, "id")));
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.Alias create(
+                    final String name,
+                    final java.util.Optional<dev.turboism.sdk.cubism.model.PartId> parentPartId,
+                    final dev.turboism.sdk.cubism.model.ModelObjectReference referenceObject) {
+                facade.requireModelWrite("model.aliases.create");
+                final String targetName = Objects.requireNonNull(name, "name");
+                final dev.turboism.sdk.cubism.model.Alias created = facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_ALIASES,
+                        targetName,
+                        () -> values.create(targetName, parentPartId, referenceObject),
+                        Objects::nonNull);
+                return new PermissionCheckedAlias(facade, wrapperOwner, created);
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.model.Alias alias) {
+                facade.requireModelWrite("model.aliases.remove");
+                final dev.turboism.sdk.cubism.model.Alias target =
+                        Objects.requireNonNull(alias, "alias") instanceof PermissionCheckedAlias wrapped
+                                ? wrapped.delegate
+                                : alias;
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_ALIASES, target.id().value(), () -> values.remove(target));
+            }
+
+            @Override
+            public void remove(final dev.turboism.sdk.cubism.model.AliasId id) {
+                facade.requireModelWrite("model.aliases.remove");
+                final dev.turboism.sdk.cubism.model.AliasId targetId = Objects.requireNonNull(id, "id");
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_ALIASES, targetId.value(), () -> values.remove(targetId));
+            }
+
+            @Override
+            public java.util.Optional<String> providerVersion() {
+                facade.requireModelRead("model.aliases.providerVersion");
+                return values.providerVersion();
+            }
+        };
+    }
+
+    @Override
     public void update() {
         facade.requireModelWrite("model.update");
         facade.runSemanticConfirmed(CubismOperation.UPDATE_MODEL, id().value(), delegate::update);
@@ -1907,6 +1969,26 @@ final class PermissionCheckedModel implements CubismModel {
             return delegate
                     .artPaths()
                     .find(new dev.turboism.sdk.cubism.id.ArtPathId(target.id()))
+                    .getParameterBindings()
+                    .stream()
+                    .filter(binding -> parameterId.equals(binding.parameterId()))
+                    .toList();
+        }
+        if (CubismFacadeAdapters.inSourceBatch(facade)
+                && target.type() == dev.turboism.sdk.cubism.model.ParameterBindingTargetType.PART) {
+            return delegate
+                    .parts()
+                    .find(new dev.turboism.sdk.cubism.model.PartId(target.id()))
+                    .getParameterBindings()
+                    .stream()
+                    .filter(binding -> parameterId.equals(binding.parameterId()))
+                    .toList();
+        }
+        if (CubismFacadeAdapters.inSourceBatch(facade)
+                && target.type() == dev.turboism.sdk.cubism.model.ParameterBindingTargetType.ALIAS) {
+            return delegate
+                    .aliases()
+                    .find(new dev.turboism.sdk.cubism.model.AliasId(target.id()))
                     .getParameterBindings()
                     .stream()
                     .filter(binding -> parameterId.equals(binding.parameterId()))

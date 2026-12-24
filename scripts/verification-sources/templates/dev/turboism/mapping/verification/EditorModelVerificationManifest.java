@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.mapping.verification.selector.EditorAliasSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
@@ -62,6 +63,7 @@ import dev.turboism.mapping.verification.selector.EditorParameterValueWriteSelec
 import dev.turboism.mapping.verification.selector.EditorPartBasicSettingsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartInspectorIdWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorPartKeyformSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartNameSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartOpacityReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartOpacitySelectorContract;
@@ -1560,7 +1562,9 @@ public final class EditorModelVerificationManifest {
     private static Set<String> cubism5_3_00Capabilities() {
         return union(cubism5_2_00Capabilities(), Set.of(
             "cubism.editor-model.part-inspector.write",
-            "cubism.editor-model.part-opacity.write"
+            "cubism.editor-model.part-opacity.write",
+            EditorPartKeyformSelectorContract.CAPABILITY_ID,
+            EditorAliasSelectorContract.CAPABILITY_ID
         ));
     }
 
@@ -3397,6 +3401,8 @@ public final class EditorModelVerificationManifest {
             cubism5_2_00Aliases(),
             EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES,
+            EditorPartKeyformSelectorContract.REQUIRED_ALIASES,
+            EditorAliasSelectorContract.REQUIRED_ALIASES,
             Set.of(
             "cubism.editor-model.alpha-composition.atop",
             "cubism.editor-model.alpha-composition.class",
@@ -3642,7 +3648,9 @@ public final class EditorModelVerificationManifest {
             EditorRenderPixelsSelectorContract.CAPABILITY_ID,
             EditorMocExportSelectorContract.CAPABILITY_ID,
             EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID,
-            EditorTextureSelectorContract.REGISTER_BIND_CAPABILITY_ID));
+            EditorTextureSelectorContract.REGISTER_BIND_CAPABILITY_ID,
+            EditorPartKeyformSelectorContract.CAPABILITY_ID,
+            EditorAliasSelectorContract.CAPABILITY_ID));
     }
 
     private static final Set<String> CUBISM_5303_ONLY_ALIASES = Set.of(
@@ -3710,6 +3718,8 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
+        values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
+        values.addAll(EditorAliasSelectorContract.REQUIRED_ALIASES);
         return Set.copyOf(values);
     }
 
@@ -3762,6 +3772,8 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
+        values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
+        values.addAll(EditorAliasSelectorContract.REQUIRED_ALIASES);
         return Set.copyOf(values);
     }
 

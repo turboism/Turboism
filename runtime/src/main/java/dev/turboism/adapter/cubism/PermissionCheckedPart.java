@@ -310,4 +310,120 @@ final class PermissionCheckedPart implements dev.turboism.sdk.cubism.model.Part 
                 delegate::getOpacity,
                 () -> facade.partLifecycle.setOpacity(this, opacity, delegate::setOpacity));
     }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.BlendMode blendMode() {
+        facade.requireModelRead("part.blendMode");
+        return delegate.blendMode();
+    }
+
+    @Override
+    public void setColorComposition(final dev.turboism.sdk.cubism.model.ColorComposition composition) {
+        facade.requireModelWrite("part.setColorComposition");
+        final dev.turboism.sdk.cubism.model.ColorComposition checked =
+                Objects.requireNonNull(composition, "composition");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_PART_COMPOSITING,
+                delegate.id().value(),
+                () -> delegate.setColorComposition(checked));
+    }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getParameterBindings() {
+        facade.requireModelRead("part.getParameterBindings");
+        return delegate.getParameterBindings();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+        facade.requireModelRead("part.ordinaryKeyformWriteSupport");
+        return delegate.ordinaryKeyformWriteSupport();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.PartAuthoringSnapshot authoringSnapshot() {
+        facade.requireModelRead("part.authoringSnapshot");
+        return delegate.authoringSnapshot();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.PartKeyform ordinaryKeyform(
+            final List<dev.turboism.sdk.cubism.model.PartAuthoringSnapshot.Coordinate> coordinates) {
+        facade.requireModelRead("part.ordinaryKeyform");
+        final dev.turboism.sdk.cubism.model.PartKeyform target = delegate.ordinaryKeyform(coordinates);
+        return new dev.turboism.sdk.cubism.model.PartKeyform() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.PartAuthoringSnapshot.Coordinate> coordinates() {
+                facade.requireModelRead("part.ordinaryKeyform.coordinates");
+                return target.coordinates();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.PartAuthoringSnapshot.Form snapshot() {
+                facade.requireModelRead("part.ordinaryKeyform.snapshot");
+                return target.snapshot();
+            }
+
+            @Override
+            public boolean defaultKeyform() {
+                facade.requireModelRead("part.ordinaryKeyform.defaultKeyform");
+                return target.defaultKeyform();
+            }
+
+            @Override
+            public void setOpacity(final float opacity) {
+                facade.requireModelWrite("part.ordinaryKeyform.setOpacity");
+                facade.runSemantic(
+                        CubismOperation.UPDATE_PART_COMPOSITING,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setOpacity(opacity));
+            }
+
+            @Override
+            public void setDrawOrder(final int drawOrder) {
+                facade.requireModelWrite("part.ordinaryKeyform.setDrawOrder");
+                facade.runSemantic(
+                        CubismOperation.UPDATE_PART_COMPOSITING,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setDrawOrder(drawOrder));
+            }
+
+            @Override
+            public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
+                facade.requireModelWrite("part.ordinaryKeyform.setMultiplyColor");
+                final dev.turboism.sdk.cubism.model.Color checked = Objects.requireNonNull(color, "color");
+                facade.runSemantic(
+                        CubismOperation.UPDATE_PART_COMPOSITING,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setMultiplyColor(checked));
+            }
+
+            @Override
+            public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
+                facade.requireModelWrite("part.ordinaryKeyform.setScreenColor");
+                final dev.turboism.sdk.cubism.model.Color checked = Objects.requireNonNull(color, "color");
+                facade.runSemantic(
+                        CubismOperation.UPDATE_PART_COMPOSITING,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setScreenColor(checked));
+            }
+        };
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            final dev.turboism.sdk.cubism.model.PartAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.PartKeyformValues> edits) {
+        facade.requireModelWrite("part.setOrdinaryKeyformValues");
+        final var input = List.copyOf(edits);
+        facade.runSemantic(
+                CubismOperation.UPDATE_PART_COMPOSITING,
+                delegate.id().value(),
+                delegate::authoringSnapshot,
+                () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
 }

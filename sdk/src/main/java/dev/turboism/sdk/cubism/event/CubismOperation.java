@@ -252,7 +252,11 @@ public enum CubismOperation {
     /** Updates Design Layer entries, ordering, or properties. */
     UPDATE_DESIGN_LAYER("cubism.editor.design-layer.update"),
     /** Updates Swing or legacy sub-editor UI state. */
-    UPDATE_EDITOR_UI_STATE("cubism.editor.ui-state.update");
+    UPDATE_EDITOR_UI_STATE("cubism.editor.ui-state.update"),
+    /** Creates or removes Cubism 5.3+ Model Aliases. */
+    MANAGE_ALIASES("cubism.model.alias.manage"),
+    /** Updates Cubism 5.3+ Model Alias properties, compositing, or keyforms. */
+    UPDATE_ALIAS_PROPERTIES("cubism.model.alias.update-properties");
 
     private final String id;
 

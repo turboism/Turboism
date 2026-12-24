@@ -2491,6 +2491,8 @@ final class McpKeyformWriteDomain {
             case "art_path" -> ParameterBindingTarget.artPath(new ArtPathId(id));
             case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
+            case "part" -> ParameterBindingTarget.part(new PartId(id));
+            case "alias" -> ParameterBindingTarget.alias(new AliasId(id));
             case "glue" -> ParameterBindingTarget.glue(new GlueId(id));
             default -> throw new IllegalArgumentException("Unsupported objectKind: " + kind);
         };
@@ -2502,6 +2504,8 @@ final class McpKeyformWriteDomain {
                 switch (kind) {
                     case "art_mesh" -> model.drawables().find(new ArtMeshId(id)).getParameterBindings();
                     case "art_path" -> model.artPaths().find(new ArtPathId(id)).getParameterBindings();
+                    case "part" -> model.parts().find(new PartId(id)).getParameterBindings();
+                    case "alias" -> model.aliases().find(new AliasId(id)).getParameterBindings();
                     case "glue" -> model.glues().find(new GlueId(id)).getParameterBindings();
                     default -> model.deformers().find(new DeformerId(id)).getParameterBindings();
                 };

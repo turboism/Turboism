@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterBindingPointId;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.Parameter;
@@ -24,6 +25,7 @@ import dev.turboism.sdk.cubism.model.ParameterBindingTransferPlan;
 import dev.turboism.sdk.cubism.model.ParameterDefinition;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
 import dev.turboism.sdk.cubism.model.ParameterType;
+import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
@@ -1058,6 +1060,8 @@ final class McpParameterDomain {
                         model.artPaths().find(new ArtPathId(target.id())).getParameterBindings();
                     case WARP_DEFORMER, ROTATION_DEFORMER ->
                         model.deformers().find(new DeformerId(target.id())).getParameterBindings();
+                    case PART -> model.parts().find(new PartId(target.id())).getParameterBindings();
+                    case ALIAS -> model.aliases().find(new AliasId(target.id())).getParameterBindings();
                     case GLUE ->
                         model.parameters().all().stream()
                                 .flatMap(parameter -> parameter.getParameterBindings().stream())
@@ -1207,10 +1211,12 @@ final class McpParameterDomain {
             case "art_path" -> ParameterBindingTarget.artPath(new ArtPathId(id));
             case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
+            case "part" -> ParameterBindingTarget.part(new PartId(id));
+            case "alias" -> ParameterBindingTarget.alias(new AliasId(id));
             case "glue" -> ParameterBindingTarget.glue(new GlueId(id));
             default ->
                 throw new InputException(
-                        "target.type must be art_mesh, art_path, warp_deformer, rotation_deformer, or glue");
+                        "target.type must be art_mesh, art_path, warp_deformer, rotation_deformer, part, alias, or glue");
         };
     }
 
@@ -1684,8 +1690,14 @@ final class McpParameterDomain {
                 properties(
                         entry(
                                 TYPE,
-                                enumSchema(
-                                        List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer", "glue"))),
+                                enumSchema(List.of(
+                                        "art_mesh",
+                                        "art_path",
+                                        "warp_deformer",
+                                        "rotation_deformer",
+                                        "part",
+                                        "alias",
+                                        "glue"))),
                         entry(ID, stringSchema())),
                 List.of(TYPE, ID));
     }

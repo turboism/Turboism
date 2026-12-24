@@ -175,6 +175,10 @@ final class EditorObjectReadAccess {
         return core.openReadSnapshotScope();
     }
 
+    EditorObjectBindingReadAccess bindingReads() {
+        return bindingReads;
+    }
+
     Drawables drawables(final String identity, final Object source, final Object model) {
         core.requireAuthorized();
         return new EditorDrawables(identity, source, model);

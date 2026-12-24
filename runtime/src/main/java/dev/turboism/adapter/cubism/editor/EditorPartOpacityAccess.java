@@ -10,16 +10,25 @@ import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContra
 import dev.turboism.mapping.verification.selector.EditorPartBasicSettingsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartInspectorIdWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorPartKeyformSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartNameSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartOpacityReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartOpacitySelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartTreeSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.AlphaComposition;
+import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.MorphTargets;
+import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
+import dev.turboism.sdk.cubism.model.ParameterBinding;
+import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.PartKeyform;
+import dev.turboism.sdk.cubism.model.PartKeyformValues;
 import dev.turboism.sdk.cubism.model.Parts;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -47,6 +56,7 @@ final class EditorPartOpacityAccess {
     private static final String ID_ACTION_NAME = "Turboism: Set Part ID";
     private static final String MASK_ACTION_NAME = "Turboism: Set Part Clipping Masks";
     private static final String ALPHA_ACTION_NAME = "Turboism: Set Part Alpha Composition";
+    private static final String COLOR_COMPOSITION_ACTION_NAME = "Turboism: Set Part Color Composition";
     private static final String MULTIPLY_COLOR_ACTION_NAME = "Turboism: Set Part Multiply Color";
     private static final String SCREEN_COLOR_ACTION_NAME = "Turboism: Set Part Screen Color";
     private static final String USE_OFFSCREEN_ACTION_NAME = "Turboism: Set Part Use Offscreen";
@@ -60,6 +70,7 @@ final class EditorPartOpacityAccess {
     private final EditorMorphTargetAccess morphTargetAccess;
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
     private final EditorAuthoringWriter authoringWriter;
+    private final EditorObjectBindingReadAccess bindingReads;
 
     EditorPartOpacityAccess(
             final VerifiedMemberResolver resolver,
@@ -68,12 +79,24 @@ final class EditorPartOpacityAccess {
             final EditorMorphTargetAccess morphTargetAccess,
             final EditorObjectHierarchyEditAccess hierarchyEditAccess,
             final EditorAuthoringWriter authoringWriter) {
+        this(resolver, modelGuard, structureAccess, morphTargetAccess, hierarchyEditAccess, authoringWriter, null);
+    }
+
+    EditorPartOpacityAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorPartStructureAccess structureAccess,
+            final EditorMorphTargetAccess morphTargetAccess,
+            final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorAuthoringWriter authoringWriter,
+            final EditorObjectBindingReadAccess bindingReads) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.structureAccess = Objects.requireNonNull(structureAccess, "structureAccess");
         this.morphTargetAccess = Objects.requireNonNull(morphTargetAccess, "morphTargetAccess");
         this.hierarchyEditAccess = Objects.requireNonNull(hierarchyEditAccess, "hierarchyEditAccess");
         this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
+        this.bindingReads = bindingReads;
     }
 
     Parts parts(final String identity, final Object source, final Object model) {
@@ -1745,6 +1768,213 @@ final class EditorPartOpacityAccess {
         public void setScreenColor(final Color color) {
             setPartFormColor(identity, source, model, id, expectedSource, expectedPart, color, false);
         }
+
+        @Override
+        public BlendMode blendMode() {
+            return partBlendMode(current());
+        }
+
+        @Override
+        public void setColorComposition(final ColorComposition composition) {
+            setPartColorComposition(identity, source, model, id, expectedSource, expectedPart, composition);
+        }
+
+        @Override
+        public List<ParameterBinding> getParameterBindings() {
+            final PartBinding current = current();
+            if (!partKeyformReadAuthorized()) {
+                throw new UnsupportedOperationException(
+                        "Part parameter bindings require Cubism 5.3+ verified host evidence.");
+            }
+            if (bindingReads == null) {
+                throw new UnsupportedOperationException("Part parameter binding read access is unavailable.");
+            }
+            return bindingReads.parameterBindings(
+                    identity, source, model, current.source(), ParameterBindingTarget.part(current.id()));
+        }
+
+        @Override
+        public OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+            current();
+            final boolean reviewed = EditorReviewedGeneration.admits(resolver);
+            final boolean writerReady = partKeyformWriteAuthorized();
+            return new OrdinaryKeyformWriteSupport(
+                    resolver.cubismVersion(),
+                    reviewed ? OrdinaryKeyformWriteSupport.Check.PRESENT : OrdinaryKeyformWriteSupport.Check.ABSENT,
+                    writerReady ? OrdinaryKeyformWriteSupport.Check.PRESENT : OrdinaryKeyformWriteSupport.Check.ABSENT,
+                    OrdinaryKeyformWriteSupport.Check.UNKNOWN,
+                    authoringWriter != null
+                            ? OrdinaryKeyformWriteSupport.Check.PRESENT
+                            : OrdinaryKeyformWriteSupport.Check.ABSENT,
+                    OrdinaryKeyformWriteSupport.Check.UNKNOWN);
+        }
+
+        @Override
+        public PartAuthoringSnapshot authoringSnapshot() {
+            return EditorHostThread.dispatch("Part authoring snapshot read", () -> {
+                final PartBinding current = current();
+                if (!partKeyformReadAuthorized()) {
+                    throw new UnsupportedOperationException(
+                            "Part authoring snapshots require Cubism 5.3+ verified host evidence.");
+                }
+                return new EditorPartAuthoringReadAccess(resolver).read(current.id(), current.source());
+            });
+        }
+
+        @Override
+        public PartKeyform ordinaryKeyform(final List<PartAuthoringSnapshot.Coordinate> coordinates) {
+            return EditorPartKeyformAccess.open(
+                    resolver, id, () -> current().source(), coordinates, partKeyformWriter(source, () -> current()));
+        }
+
+        @Override
+        public void setOrdinaryKeyformValues(
+                final PartAuthoringSnapshot expected, final List<PartKeyformValues> edits) {
+            EditorPartKeyformAccess.writeValues(
+                    resolver,
+                    id,
+                    () -> current().source(),
+                    expected,
+                    edits,
+                    partKeyformWriter(source, () -> current()));
+        }
+    }
+
+    private boolean partKeyformReadAuthorized() {
+        return EditorReviewedGeneration.admits(resolver)
+                && resolver.authorizesFeature(
+                        EditorPartKeyformSelectorContract.ADAPTER_SLICE_ID,
+                        EditorPartKeyformSelectorContract.CAPABILITY_ID,
+                        EditorPartKeyformSelectorContract.READ_ALIASES);
+    }
+
+    private boolean partKeyformWriteAuthorized() {
+        return EditorReviewedGeneration.admits(resolver)
+                && resolver.authorizesFeature(
+                        EditorPartKeyformSelectorContract.ADAPTER_SLICE_ID,
+                        EditorPartKeyformSelectorContract.CAPABILITY_ID,
+                        EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
+    }
+
+    private BlendMode partBlendMode(final PartBinding binding) {
+        if (!resolver.hasAlias("cubism.editor-model.part-source.color-composition")) {
+            throw new UnsupportedOperationException("Part blend mode requires Cubism 5.3+ verified host evidence.");
+        }
+        final Object raw = resolver.invoke("cubism.editor-model.part-source.color-composition", binding.source());
+        if (!(raw instanceof Enum<?> mode)) {
+            throw unavailable("Editor Part color composition is invalid.");
+        }
+        return switch (mode.name()) {
+            case "NORMAL" -> BlendMode.NORMAL;
+            case "ADD" -> BlendMode.ADDITIVE;
+            case "MULTIPLY" -> BlendMode.MULTIPLICATIVE;
+            default -> BlendMode.ADVANCED;
+        };
+    }
+
+    private void setPartColorComposition(
+            final String identity,
+            final Object source,
+            final Object model,
+            final PartId id,
+            final Object expectedSource,
+            final Object expectedPart,
+            final ColorComposition composition) {
+        EditorHostThread.dispatch("Cubism Part color-composition write", () -> {
+            setPartColorCompositionOnEdt(identity, source, model, id, expectedSource, expectedPart, composition);
+            return null;
+        });
+    }
+
+    private void setPartColorCompositionOnEdt(
+            final String identity,
+            final Object source,
+            final Object model,
+            final PartId id,
+            final Object expectedSource,
+            final Object expectedPart,
+            final ColorComposition composition) {
+        final ColorComposition requested = Objects.requireNonNull(composition, "composition");
+        if (!resolver.hasAlias("cubism.editor-model.part-source.color-composition")
+                || !resolver.hasAlias("cubism.editor-model.part-source.set-color-composition")
+                || !resolver.hasAlias("cubism.editor-model.color-composition.values")) {
+            throw new UnsupportedOperationException(
+                    "Part color composition editing requires Cubism 5.3+ verified host evidence.");
+        }
+        requirePartInspector5302Authorization();
+        final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
+        final Object hostMode = resolveHostColorComposition(requested);
+        if (hostMode.equals(resolver.invoke("cubism.editor-model.part-source.color-composition", current.source()))) {
+            return;
+        }
+        writePartInspector(
+                source,
+                current,
+                COLOR_COMPOSITION_ACTION_NAME,
+                () -> resolver.invoke(
+                        "cubism.editor-model.part-source.set-color-composition", current.source(), hostMode),
+                () -> hostMode.equals(
+                        resolver.invoke("cubism.editor-model.part-source.color-composition", current.source())));
+        requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
+    }
+
+    private Object resolveHostColorComposition(final ColorComposition composition) {
+        final Object rawValues = resolver.invokeStatic("cubism.editor-model.color-composition.values");
+        if (!(rawValues instanceof Object[] values)) {
+            throw unavailable("Editor color composition enum values are unavailable.");
+        }
+        final String targetName = composition.name();
+        for (Object value : values) {
+            if (value instanceof Enum<?> constant && targetName.equals(constant.name())) {
+                return value;
+            }
+        }
+        throw unavailable("Editor color composition enum value is absent: " + targetName);
+    }
+
+    private EditorPartKeyformAccess.Writer partKeyformWriter(
+            final Object modelSource, final java.util.function.Supplier<PartBinding> currentSupplier) {
+        return (label, mutation, applied, compensation, restored) -> {
+            final PartBinding current = currentSupplier.get();
+            final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+            authoringWriter.apply(EditorAuthoringWrite.of("cubism.part.keyform-write", label)
+                    .subject("part:" + current.id().value() + ":keyform")
+                    .refusalLabel(label)
+                    .admit((edit, transactionLabel) -> {
+                        final Object handler = resolver.invoke(
+                                "cubism.editor-model.parameter-controllable-source.handler", current.source());
+                        final Object undo = resolver.invoke(
+                                "cubism.editor-model.parameter-controllable-handler.create-undo-for-all-edit",
+                                handler,
+                                transactionLabel);
+                        EditorAuthoringWrite.requireUndoAccepted(
+                                resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE),
+                                "Part keyform authoring");
+                        final Object listener =
+                                resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+                                    resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                                    refresh(app);
+                                    return null;
+                                });
+                        resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+                    })
+                    .mutate(() -> {
+                        mutation.run();
+                        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                    })
+                    .verifyApplied(applied)
+                    .compensate(() -> {
+                        compensation.run();
+                        resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+                    })
+                    .restored(restored)
+                    .refresh(EnumSet.of(
+                            EditorRefreshRequirement.MODEL_INSTANCES,
+                            EditorRefreshRequirement.PART_PALETTE,
+                            EditorRefreshRequirement.CANVAS,
+                            EditorRefreshRequirement.MARK_DIRTY))
+                    .build());
+        };
     }
 
     private record PartBinding(PartId id, Object source, Object part) {}
