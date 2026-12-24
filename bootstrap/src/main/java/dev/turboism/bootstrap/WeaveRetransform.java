@@ -49,23 +49,26 @@ interface WeaveRetransform {
 
         @Override
         public Optional<Gateway> gatewayFor(final List<DeferredWeave> weaves) {
-            Instrumentation shared = null;
+            Instrumentation sharedBase = null;
+            Instrumentation gateway = null;
             for (final DeferredWeave weave : weaves) {
                 final Instrumentation candidate = weave.instrumentation();
                 if (candidate == null) {
                     return Optional.empty();
                 }
-                if (shared == null) {
-                    shared = candidate;
-                } else if (shared != candidate) {
+                final Instrumentation candidateBase = HookInstrumentation.unwrapBase(candidate);
+                if (sharedBase == null) {
+                    sharedBase = candidateBase;
+                    gateway = candidate;
+                } else if (sharedBase != candidateBase) {
                     return Optional.empty();
                 }
             }
-            if (shared == null || !shared.isRetransformClassesSupported()) {
+            if (sharedBase == null || !sharedBase.isRetransformClassesSupported()) {
                 return Optional.empty();
             }
-            final Instrumentation gateway = shared;
-            return Optional.of(targets -> gateway.retransformClasses(targets.toArray(Class<?>[]::new)));
+            final Instrumentation invokeGateway = gateway;
+            return Optional.of(targets -> invokeGateway.retransformClasses(targets.toArray(Class<?>[]::new)));
         }
     }
 }
