@@ -106,6 +106,72 @@ final class RuntimeModelGuideImageServiceTest {
                 () -> NativeModelGuideImageBridge.decodeImageDimensions(new byte[] {0, 1, 2, 3}));
     }
 
+    @Test
+    void decodeAndNormalizePngAcceptsPngAndJpegAndRejectsCorruptBytes() throws IOException {
+        final byte[] png = createTinyPng(24, 18);
+        final NativeModelGuideImageBridge.DecodedGuideImage fromPng =
+                NativeModelGuideImageBridge.decodeAndNormalizePng(png);
+        assertEquals(24, fromPng.width());
+        assertEquals(18, fromPng.height());
+        assertTrue(fromPng.pngBytes().length > 8);
+        assertEquals((byte) 0x89, fromPng.pngBytes()[0]);
+        assertEquals((byte) 'P', fromPng.pngBytes()[1]);
+
+        final BufferedImage rgb = new BufferedImage(32, 16, BufferedImage.TYPE_INT_RGB);
+        final ByteArrayOutputStream jpgOut = new ByteArrayOutputStream();
+        ImageIO.write(rgb, "jpg", jpgOut);
+        final NativeModelGuideImageBridge.DecodedGuideImage fromJpg =
+                NativeModelGuideImageBridge.decodeAndNormalizePng(jpgOut.toByteArray());
+        assertEquals(32, fromJpg.width());
+        assertEquals(16, fromJpg.height());
+        assertEquals((byte) 0x89, fromJpg.pngBytes()[0]);
+        assertEquals((byte) 'P', fromJpg.pngBytes()[1]);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> NativeModelGuideImageBridge.decodeAndNormalizePng(new byte[] {1, 2, 3, 4}));
+        assertThrows(
+                IllegalArgumentException.class, () -> NativeModelGuideImageBridge.decodeAndNormalizePng(new byte[0]));
+    }
+
+    @Test
+    void quadTransformBuildAndExtractRoundTripsAccurately() {
+        final List<ModelGuideImageTransform> cases = List.of(
+                ModelGuideImageTransform.identity(),
+                new ModelGuideImageTransform(125.5f, -42.25f, 1.5f, 0.75f, 0.0f),
+                new ModelGuideImageTransform(-10.0f, 20.0f, 2.0f, 1.25f, 30.0f),
+                new ModelGuideImageTransform(0.0f, 0.0f, 1.0f, 1.0f, 90.0f),
+                new ModelGuideImageTransform(50.0f, -80.0f, 0.5f, 2.5f, -45.0f));
+        for (final ModelGuideImageTransform expected : cases) {
+            final float[] positions = NativeModelGuideImageBridge.buildQuadPositions(200, 100, expected);
+            assertEquals(8, positions.length);
+            final ModelGuideImageTransform actual =
+                    NativeModelGuideImageBridge.extractTransformFromQuad(positions, 200, 100);
+            assertEquals(expected.translateX(), actual.translateX(), 1e-3f);
+            assertEquals(expected.translateY(), actual.translateY(), 1e-3f);
+            assertEquals(expected.scaleX(), actual.scaleX(), 1e-3f);
+            assertEquals(expected.scaleY(), actual.scaleY(), 1e-3f);
+            assertEquals(expected.rotationDegrees(), actual.rotationDegrees(), 1e-3f);
+        }
+    }
+
+    @Test
+    void resetSessionDetachesHostCallbacks() {
+        final UndoableFakeBackend backend = new UndoableFakeBackend(true);
+        final RuntimeModelGuideImageState state = new RuntimeModelGuideImageState();
+        final NativeModelGuideImageBridge bridge = new NativeModelGuideImageBridge(backend, state);
+        final RuntimeModelGuideImageService service = new RuntimeModelGuideImageService(bridge, state);
+
+        final List<List<ModelGuideImage>> observed = new CopyOnWriteArrayList<>();
+        service.observe(observed::add);
+        assertNotNull(backend.callback);
+        assertEquals(0, backend.detachCount);
+
+        service.resetSession();
+        assertNull(backend.callback);
+        assertEquals(1, backend.detachCount);
+    }
+
     private static byte[] createTinyPng(final int width, final int height) throws IOException {
         final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         final ByteArrayOutputStream out = new ByteArrayOutputStream();
@@ -120,6 +186,7 @@ final class RuntimeModelGuideImageServiceTest {
         private final Deque<Map<GuideImageId, ModelGuideImage>> redoStack = new ArrayDeque<>();
         private int sequence = 1;
         private Runnable callback;
+        private int detachCount;
 
         UndoableFakeBackend(final boolean available) {
             this.available = available;
@@ -218,6 +285,12 @@ final class RuntimeModelGuideImageServiceTest {
         @Override
         public void attachChangeCallback(final Runnable onHostChange) {
             this.callback = onHostChange;
+        }
+
+        @Override
+        public void detachCallbacks() {
+            this.detachCount++;
+            this.callback = null;
         }
     }
 }

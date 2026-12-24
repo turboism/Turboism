@@ -113,6 +113,14 @@ public final class RuntimeOnionSkinService implements OnionSkinService {
         return bridge.isAvailable();
     }
 
+    /** Detaches host change callbacks and resets cached Onion Skin session state. */
+    public void resetSession() {
+        EdtDispatch.call("onionSkin resetSession", () -> {
+            bridge.resetSession();
+            return null;
+        });
+    }
+
     private void requireAvailable() {
         if (!isAvailable()) {
             throw new UnsupportedOperationException("onionSkin service is not available");

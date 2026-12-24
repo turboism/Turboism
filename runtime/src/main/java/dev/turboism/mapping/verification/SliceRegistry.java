@@ -74,6 +74,14 @@ public final class SliceRegistry {
     public static final SliceDescriptor MAIN_TOOLBAR = new SliceDescriptor(
             MainToolbarVerificationManifest.ADAPTER_SLICE_ID, MainToolbarVerificationManifest::forArtifact);
 
+    /** Model guide image slice descriptor (Cubism 5.2.00+). */
+    public static final SliceDescriptor MODEL_GUIDE_IMAGE = new SliceDescriptor(
+            ModelGuideImageVerificationManifest.ADAPTER_SLICE_ID, ModelGuideImageVerificationManifest::forArtifact);
+
+    /** Onion skin slice descriptor (Cubism 5.0.00+). */
+    public static final SliceDescriptor ONION_SKIN = new SliceDescriptor(
+            OnionSkinVerificationManifest.ADAPTER_SLICE_ID, OnionSkinVerificationManifest::forArtifact);
+
     /** Project workspace slice descriptor. */
     public static final SliceDescriptor PROJECT_WORKSPACE = new SliceDescriptor(
             ProjectWorkspaceVerificationManifest.ADAPTER_SLICE_ID, ProjectWorkspaceVerificationManifest::forArtifact);
@@ -108,6 +116,8 @@ public final class SliceRegistry {
             EMBEDDED_PANEL,
             EXTERNAL_APP_INTEGRATION,
             MAIN_TOOLBAR,
+            MODEL_GUIDE_IMAGE,
+            ONION_SKIN,
             PROJECT_WORKSPACE,
             PROTECTED_EXPORT,
             STATUS_BAR,

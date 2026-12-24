@@ -2125,6 +2125,366 @@
           "id": "cubism.mapping.onionskin.70"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.animation.after-update.field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/setting/OnionskinSetting$e",
+        "memberName": "i",
+        "descriptor": "Lkotlin/jvm/functions/Function0;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.71"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.frame-side.after-update.field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/setting/OnionskinSetting$f",
+        "memberName": "d",
+        "descriptor": "Lkotlin/jvm/functions/Function0;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.72"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.form-animation.after-update.field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/setting/OnionskinSetting$g",
+        "memberName": "g",
+        "descriptor": "Lkotlin/jvm/functions/Function0;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.73"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.modeling.after-update.field",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/setting/OnionskinSetting$h",
+        "memberName": "f",
+        "descriptor": "Lkotlin/jvm/functions/Function0;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.74"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.app-ctrl.instance",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/CEAppCtrl",
+        "memberName": "access$get_instance$cp",
+        "descriptor": "()Lcom/live2d/cubism/CEAppCtrl;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.75"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.app-ctrl.current-document",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/CEAppCtrl",
+        "memberName": "getCurrentDoc",
+        "descriptor": "()Lcom/live2d/cubism/doc/IDocument;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.76"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.scene-document.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.77"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.scene-document.scene-source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberName": "getSceneSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.78"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.scene-source.scene-instances",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberName": "getSceneInstances",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.79"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.scene-instance.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneInstance",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC",
+        "memberName": null,
+        "descriptor": null
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.80"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.scene-instance.current-time",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneInstance",
+        "memberName": "getCurrentTime",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/core/a;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.81"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.onionskin.scene-time.frame",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/a",
+        "memberName": "a",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.onionskin.82"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -2200,7 +2560,19 @@
         66,
         67,
         68,
-        69
+        69,
+        70,
+        71,
+        72,
+        73,
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81
       ]
     }
   ],

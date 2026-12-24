@@ -33,6 +33,8 @@ class VerifiedSliceResolverFactoryTest {
             Map.entry(SliceRegistry.EMBEDDED_PANEL, "ui-embedded-panel"),
             Map.entry(SliceRegistry.EXTERNAL_APP_INTEGRATION, "integration-external-app"),
             Map.entry(SliceRegistry.MAIN_TOOLBAR, "ui-main-toolbar"),
+            Map.entry(SliceRegistry.MODEL_GUIDE_IMAGE, "model-guide-image"),
+            Map.entry(SliceRegistry.ONION_SKIN, "onionskin"),
             Map.entry(SliceRegistry.PROJECT_WORKSPACE, "project-workspace"),
             Map.entry(SliceRegistry.PROTECTED_EXPORT, "protected-export"),
             Map.entry(SliceRegistry.STATUS_BAR, "ui-status-bar"),

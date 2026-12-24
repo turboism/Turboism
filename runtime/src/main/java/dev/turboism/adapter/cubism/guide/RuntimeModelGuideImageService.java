@@ -87,6 +87,14 @@ public final class RuntimeModelGuideImageService implements ModelGuideImageServi
         return bridge.isAvailable();
     }
 
+    /** Detaches host change callbacks and resets cached Model Guide Image session state. */
+    public void resetSession() {
+        EdtDispatch.call("modelGuideImage resetSession", () -> {
+            bridge.resetSession();
+            return null;
+        });
+    }
+
     private void requireAvailable() {
         if (!isAvailable()) {
             throw new UnsupportedOperationException("modelGuideImageService is not available");

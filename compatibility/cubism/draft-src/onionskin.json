@@ -56,6 +56,12 @@
         "template": 1
       }
     ],
+    "cubism.onionskin.animation.after-update.field": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.onionskin.animation.after-update.set": [
       {
         "versions": "5.0.00-5.3.05",
@@ -146,6 +152,18 @@
         "template": 1
       }
     ],
+    "cubism.onionskin.app-ctrl.current-document": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.onionskin.app-ctrl.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.onionskin.app-ctrl.next-marker": [
       {
         "versions": "5.0.00-5.3.05",
@@ -171,6 +189,12 @@
       }
     ],
     "cubism.onionskin.form-animation.after-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.onionskin.form-animation.after-update.field": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -236,6 +260,12 @@
         "template": 1
       }
     ],
+    "cubism.onionskin.frame-side.after-update.field": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.onionskin.frame-side.after-update.set": [
       {
         "versions": "5.0.00-5.3.05",
@@ -273,6 +303,12 @@
       }
     ],
     "cubism.onionskin.frame-side.count.set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.onionskin.modeling.after-update.field": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -398,6 +434,30 @@
         "template": 1
       }
     ],
+    "cubism.onionskin.scene-document.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.onionskin.scene-document.scene-source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.onionskin.scene-instance.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.onionskin.scene-instance.current-time": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.onionskin.scene-source.front-back-marker": [
       {
         "versions": "5.0.00-5.3.05",
@@ -423,6 +483,18 @@
       }
     ],
     "cubism.onionskin.scene-source.markers.set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.onionskin.scene-source.scene-instances": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.onionskin.scene-time.frame": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

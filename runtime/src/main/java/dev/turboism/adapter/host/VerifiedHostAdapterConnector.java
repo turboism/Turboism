@@ -91,10 +91,21 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
 
     static CubismModelAccess productionEditorAccess(
             final VerifiedMemberResolver resolver, final String sessionId, final RuntimeCoreModelBackend coreBackend) {
+        return productionEditorAccess(resolver, sessionId, coreBackend, null, null);
+    }
+
+    static CubismModelAccess productionEditorAccess(
+            final VerifiedMemberResolver resolver,
+            final String sessionId,
+            final RuntimeCoreModelBackend coreBackend,
+            final VerifiedMemberResolver onionSkinResolver,
+            final VerifiedMemberResolver modelGuideImageResolver) {
         return new EditorBackedCubismModelAccess(
                 resolver,
                 sessionId,
-                coreBackend == null || !coreBackend.completeGeometryAvailable() ? null : coreBackend.evaluatedJoin());
+                coreBackend == null || !coreBackend.completeGeometryAvailable() ? null : coreBackend.evaluatedJoin(),
+                onionSkinResolver,
+                modelGuideImageResolver);
     }
 
     private VerifiedHostAdapterConnector(final Builder builder) {
@@ -141,7 +152,26 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         private VerifiedAdapterFactory factory = verifiedAdapterFactory(new VerifiedRuntimeHostAdaptersFactory());
         private EditorResolverFactory editorResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.EDITOR_MODEL.resolverFactory());
-        private EditorAccessFactory editorAccessFactory = VerifiedHostAdapterConnector::productionEditorAccess;
+        private EditorAccessFactory editorAccessFactory = new EditorAccessFactory() {
+            @Override
+            public CubismModelAccess create(
+                    final VerifiedMemberResolver resolver,
+                    final String sessionId,
+                    final RuntimeCoreModelBackend coreBackend) {
+                return productionEditorAccess(resolver, sessionId, coreBackend);
+            }
+
+            @Override
+            public CubismModelAccess create(
+                    final VerifiedMemberResolver resolver,
+                    final String sessionId,
+                    final RuntimeCoreModelBackend coreBackend,
+                    final VerifiedMemberResolver onionSkinResolver,
+                    final VerifiedMemberResolver modelGuideImageResolver) {
+                return productionEditorAccess(
+                        resolver, sessionId, coreBackend, onionSkinResolver, modelGuideImageResolver);
+            }
+        };
         private MainToolbarResolverFactory mainToolbarResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.MAIN_TOOLBAR.resolverFactory());
         private EmbeddedPanelResolverFactory embeddedPanelResolverFactory =
@@ -454,10 +484,16 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 // Editor CModel is not Core CubismModel. Keep the Core source empty until a
                 // separately verified acquisition path supplies an actual Core model.
                 final long editorAccessStartedAt = System.nanoTime();
+                final HostVerificationEvidence.Slice editorSlice =
+                        evidence.editorModel().orElseThrow();
                 final dev.turboism.mapping.verification.EditorModelAdmissionEvidence editorAdmission =
-                        editorAdmission(evidence.editorModel().orElseThrow(), resolver);
-                final CubismModelAccess modelAccess =
-                        editorAccessFactory.create(resolver, descriptor.sessionId(), core);
+                        editorAdmission(editorSlice, resolver);
+                final VerifiedMemberResolver onionSkinResolver = optionalSiblingSliceResolver(
+                        editorSlice, "-onionskin.json", SliceRegistry.ONION_SKIN.resolverFactory());
+                final VerifiedMemberResolver modelGuideImageResolver = optionalSiblingSliceResolver(
+                        editorSlice, "-model-guide-image.json", SliceRegistry.MODEL_GUIDE_IMAGE.resolverFactory());
+                final CubismModelAccess modelAccess = editorAccessFactory.create(
+                        resolver, descriptor.sessionId(), core, onionSkinResolver, modelGuideImageResolver);
                 final long textureAtlasStartedAt = wiringStep(wiringTimeline, "editorAccess", editorAccessStartedAt);
                 final TextureAtlasDataModelCapture textureAtlasCapture = new TextureAtlasDataModelCapture();
                 final TextureAtlasLayoutProvider textureAtlasProvider = textureAtlasProvider(
@@ -896,6 +932,30 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         }
         return externalAppIntegrationResolverFactory.create(
                 evidence.externalAppIntegration().orElseThrow());
+    }
+
+    private static VerifiedMemberResolver optionalSiblingSliceResolver(
+            final HostVerificationEvidence.Slice editorSlice, final String suffix, final SliceResolverFactory factory) {
+        final java.nio.file.Path editorRecord = editorSlice.reviewedRecord();
+        if (editorRecord == null || editorRecord.getFileName() == null || editorRecord.getParent() == null) {
+            return null;
+        }
+        final String fileName = editorRecord.getFileName().toString();
+        if (!fileName.endsWith("-editor-model.json")) {
+            return null;
+        }
+        final java.nio.file.Path siblingRecord = editorRecord
+                .getParent()
+                .resolve(fileName.substring(0, fileName.length() - "-editor-model.json".length()) + suffix);
+        if (!java.nio.file.Files.isRegularFile(siblingRecord)) {
+            return null;
+        }
+        try {
+            return factory.create(siblingRecord, editorSlice.verifiedArtifact(), editorSlice.hostClassLoader());
+        } catch (IllegalArgumentException | java.io.IOException unsupported) {
+            // Optional slice (for example model-guide-image on Cubism 5.0.00-5.1.03) degrades to unavailable.
+            return null;
+        }
     }
 
     private OverlayMaterial overlayMaterial(final HostVerificationEvidence evidence) throws Exception {
@@ -1518,6 +1578,16 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
          */
         CubismModelAccess create(
                 VerifiedMemberResolver resolver, String sessionId, RuntimeCoreModelBackend coreBackend);
+
+        /** Creates the Editor model access with optional per-slice Onion Skin and Model Guide Image resolvers. */
+        default CubismModelAccess create(
+                final VerifiedMemberResolver resolver,
+                final String sessionId,
+                final RuntimeCoreModelBackend coreBackend,
+                final VerifiedMemberResolver onionSkinResolver,
+                final VerifiedMemberResolver modelGuideImageResolver) {
+            return create(resolver, sessionId, coreBackend);
+        }
 
         /** Creates the Editor model access without a Core evaluated join. */
         default CubismModelAccess create(final VerifiedMemberResolver resolver, final String sessionId) {

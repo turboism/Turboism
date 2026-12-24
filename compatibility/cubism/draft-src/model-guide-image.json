@@ -39,7 +39,85 @@
     }
   ],
   "entries": {
+    "cubism.model-guide-image.app-ctrl.current-document": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.app-ctrl.instance": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.app-ctrl.view-change-listeners": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.art-mesh-form.positions": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.art-mesh-form.set-positions": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.art-mesh-handler.keyform-undo": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.art-mesh-source.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.model-guide-image.art-mesh-source.default-keyform": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.art-mesh-source.handler": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.art-mesh-source.positions": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.art-mesh-source.set-positions": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.art-mesh-source.texture": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.model-guide-image.controllable-source.get-local-name": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.controllable-source.id": [
       {
         "versions": "5.2.00-5.3.05",
         "template": 1
@@ -63,7 +141,85 @@
         "template": 1
       }
     ],
+    "cubism.model-guide-image.drawable-form.opacity": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.drawable-form.set-opacity": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.id.value": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.model-handler.remove-objects": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.model-source.current-instance": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.model-source.handler": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.model-guide-image.model-source.root-part": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.modeling-document.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.model-guide-image.modeling-document.model-source": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.part-guid.create": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.part-handler.add-part-child": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.part-id.create": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.part-source.art-meshes": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.part-source.basic-undo": [
       {
         "versions": "5.2.00-5.3.05",
         "template": 1
@@ -75,13 +231,85 @@
         "template": 1
       }
     ],
+    "cubism.model-guide-image.part-source.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.model-guide-image.part-source.create": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.part-source.handler": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.part-source.id": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.model-guide-image.part-source.is-sketch": [
       {
         "versions": "5.2.00-5.3.05",
         "template": 1
       }
     ],
+    "cubism.model-guide-image.part-source.set-default-order": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.part-source.set-guid": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.part-source.set-id": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.model-guide-image.part-source.set-sketch": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.texture.height": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.texture.width": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.undo-listener.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.model-guide-image.undo.add": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.model-guide-image.undo.add-listener": [
       {
         "versions": "5.2.00-5.3.05",
         "template": 1

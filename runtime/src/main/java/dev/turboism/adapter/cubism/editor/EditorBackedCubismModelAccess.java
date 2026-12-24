@@ -154,13 +154,32 @@ public final class EditorBackedCubismModelAccess
     private final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin;
 
     public EditorBackedCubismModelAccess(final VerifiedMemberResolver resolver, final String sessionIdentity) {
-        this(resolver, sessionIdentity, null);
+        this(resolver, sessionIdentity, null, null, null);
     }
 
     public EditorBackedCubismModelAccess(
             final VerifiedMemberResolver resolver,
             final String sessionIdentity,
             final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin) {
+        this(resolver, sessionIdentity, evaluatedJoin, null, null);
+    }
+
+    /**
+     * Creates an Editor-backed model access with optional Core evaluated join and per-slice
+     * verified resolvers for Onion Skin and Model Guide Image services.
+     *
+     * @param resolver verified Editor model member resolver
+     * @param sessionIdentity host session identity
+     * @param evaluatedJoin optional Core evaluated geometry join
+     * @param onionSkinResolver optional verified resolver for the {@code onionskin} slice
+     * @param modelGuideImageResolver optional verified resolver for the {@code model-guide-image} slice
+     */
+    public EditorBackedCubismModelAccess(
+            final VerifiedMemberResolver resolver,
+            final String sessionIdentity,
+            final dev.turboism.adapter.cubism.core.CoreEvaluatedJoin evaluatedJoin,
+            final VerifiedMemberResolver onionSkinResolver,
+            final VerifiedMemberResolver modelGuideImageResolver) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGeneration = new EditorModelGeneration(
                 resolver, Requirements.text(sessionIdentity, "sessionIdentity"), this::releaseUnboundBorrowedModel);
@@ -237,13 +256,63 @@ public final class EditorBackedCubismModelAccess
         this.deformPathBridge =
                 new NativeDeformPathBridge(resolver.hostClassLoader(), this.authoringWriter, this.authoringCoordinator);
         final RuntimeOnionSkinState onionSkinState = new RuntimeOnionSkinState();
+        final VerifiedMemberResolver effectiveOnionSkinResolver =
+                onionSkinResolver != null ? onionSkinResolver : resolver;
         this.onionSkinService = new RuntimeOnionSkinService(
-                new NativeOnionSkinBridge(resolver.hostClassLoader(), resolver, onionSkinState), onionSkinState);
+                new NativeOnionSkinBridge(
+                        effectiveOnionSkinResolver.hostClassLoader(), effectiveOnionSkinResolver, onionSkinState),
+                onionSkinState);
         final RuntimeModelGuideImageState guideImageState = new RuntimeModelGuideImageState();
+        final VerifiedMemberResolver effectiveGuideImageResolver =
+                modelGuideImageResolver != null ? modelGuideImageResolver : resolver;
         this.modelGuideImageService = new RuntimeModelGuideImageService(
                 new NativeModelGuideImageBridge(
-                        resolver.hostClassLoader(), resolver, this.authoringWriter, guideImageState),
+                        effectiveGuideImageResolver.hostClassLoader(),
+                        effectiveGuideImageResolver,
+                        this.authoringWriter,
+                        this::createAndBindGuideArtMesh,
+                        guideImageState),
                 guideImageState);
+    }
+
+    /** Detaches host-bound callbacks and resets session-scoped runtime bridge state. */
+    public void resetSession() {
+        onionSkinService.resetSession();
+        modelGuideImageService.resetSession();
+    }
+
+    private String createAndBindGuideArtMesh(
+            final Object modelSource,
+            final Object sketchPart,
+            final String name,
+            final byte[] pngBytes,
+            final int width,
+            final int height,
+            final float opacity,
+            final dev.turboism.sdk.cubism.guide.ModelGuideImageTransform transform) {
+        final BoundModel bound = modelGeneration.mint();
+        final float[] coords = NativeModelGuideImageBridge.buildQuadPositions(width, height, transform);
+        final List<dev.turboism.sdk.cubism.model.Point2> positions = List.of(
+                new dev.turboism.sdk.cubism.model.Point2(coords[0], coords[1]),
+                new dev.turboism.sdk.cubism.model.Point2(coords[2], coords[3]),
+                new dev.turboism.sdk.cubism.model.Point2(coords[4], coords[5]),
+                new dev.turboism.sdk.cubism.model.Point2(coords[6], coords[7]));
+        final List<dev.turboism.sdk.cubism.model.Point2> uvs = List.of(
+                new dev.turboism.sdk.cubism.model.Point2(0.0f, 0.0f),
+                new dev.turboism.sdk.cubism.model.Point2(1.0f, 0.0f),
+                new dev.turboism.sdk.cubism.model.Point2(1.0f, 1.0f),
+                new dev.turboism.sdk.cubism.model.Point2(0.0f, 1.0f));
+        final dev.turboism.sdk.cubism.model.ArtMeshGeometry geometry =
+                new dev.turboism.sdk.cubism.model.ArtMeshGeometry(positions, uvs, List.of(0, 1, 2, 0, 2, 3));
+        final EditorObjectHierarchyEditAccess.CreatedSource created = hierarchyEditAccess.createArtMeshSource(
+                bound.identity(), bound.source(), bound.model(), name, sketchPart, false, -1, geometry);
+        textureAccess
+                .textures(bound.identity(), bound.source(), bound.model())
+                .registerImageAndBind(
+                        dev.turboism.sdk.cubism.model.AuthorizedImageContent.ofDimensionsBounded(
+                                pngBytes, name, width, height),
+                        new dev.turboism.sdk.cubism.id.ArtMeshId(created.id()));
+        return created.id();
     }
 
     @Override

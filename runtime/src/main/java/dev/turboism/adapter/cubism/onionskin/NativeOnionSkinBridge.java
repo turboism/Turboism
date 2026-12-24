@@ -11,7 +11,6 @@ import dev.turboism.sdk.cubism.onionskin.OnionSkinSnapshot;
 import dev.turboism.sdk.cubism.onionskin.OnionSkinView;
 import dev.turboism.sdk.cubism.onionskin.OnionSkinViewSettings;
 import java.awt.Color;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -19,6 +18,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -71,6 +71,7 @@ public final class NativeOnionSkinBridge {
             "cubism.onionskin.animation.offset-y.get",
             "cubism.onionskin.animation.offset-y.set",
             "cubism.onionskin.animation.after-update.set",
+            "cubism.onionskin.animation.after-update.field",
             "cubism.onionskin.animation.target-enum.values",
             "cubism.onionskin.frame-side.count.get",
             "cubism.onionskin.frame-side.count.set",
@@ -79,6 +80,7 @@ public final class NativeOnionSkinBridge {
             "cubism.onionskin.frame-side.alpha-level.get",
             "cubism.onionskin.frame-side.alpha-level.set",
             "cubism.onionskin.frame-side.after-update.set",
+            "cubism.onionskin.frame-side.after-update.field",
             "cubism.onionskin.form-animation.show-while-playing.get",
             "cubism.onionskin.form-animation.show-while-playing.set",
             "cubism.onionskin.form-animation.show-in-front.get",
@@ -90,6 +92,7 @@ public final class NativeOnionSkinBridge {
             "cubism.onionskin.form-animation.offset-y.get",
             "cubism.onionskin.form-animation.offset-y.set",
             "cubism.onionskin.form-animation.after-update.set",
+            "cubism.onionskin.form-animation.after-update.field",
             "cubism.onionskin.modeling.model-image-enabled.get",
             "cubism.onionskin.modeling.model-image-enabled.set",
             "cubism.onionskin.modeling.show-in-front.get",
@@ -100,9 +103,18 @@ public final class NativeOnionSkinBridge {
             "cubism.onionskin.modeling.line-enabled.set",
             "cubism.onionskin.modeling.color.get",
             "cubism.onionskin.modeling.color.set",
-            "cubism.onionskin.modeling.after-update.set");
+            "cubism.onionskin.modeling.after-update.set",
+            "cubism.onionskin.modeling.after-update.field");
 
     private static final Set<String> MARKERS_ALIASES = Set.of(
+            "cubism.onionskin.app-ctrl.instance",
+            "cubism.onionskin.app-ctrl.current-document",
+            "cubism.onionskin.scene-document.class",
+            "cubism.onionskin.scene-document.scene-source",
+            "cubism.onionskin.scene-source.scene-instances",
+            "cubism.onionskin.scene-instance.class",
+            "cubism.onionskin.scene-instance.current-time",
+            "cubism.onionskin.scene-time.frame",
             "cubism.onionskin.scene-source.markers.get",
             "cubism.onionskin.scene-source.markers.set",
             "cubism.onionskin.scene-source.markers-locked.get",
@@ -132,6 +144,8 @@ public final class NativeOnionSkinBridge {
         Optional<Integer> navigateMarker(OnionSkinMarkerDirection direction);
 
         void attachChangeCallback(Runnable onHostChange);
+
+        default void detachCallbacks() {}
     }
 
     private final HostBackend backend;
@@ -173,9 +187,22 @@ public final class NativeOnionSkinBridge {
             try {
                 backend.attachChangeCallback(this::refreshSnapshot);
             } catch (RuntimeException failure) {
+                backend.detachCallbacks();
                 callbacksAttached.set(false);
             }
         }
+    }
+
+    /** Detaches any injected host proxies and resets cached session state. */
+    public void resetSession() {
+        if (callbacksAttached.compareAndSet(true, false)) {
+            try {
+                backend.detachCallbacks();
+            } catch (RuntimeException ignored) {
+                // Best-effort cleanup during session teardown.
+            }
+        }
+        state.resetSession();
     }
 
     OnionSkinSnapshot readSnapshot() {
@@ -276,14 +303,19 @@ public final class NativeOnionSkinBridge {
     /** Verified reflective backend over Cubism's {@code OnionskinSetting} and {@code CSceneSource}. */
     private static final class VerifiedReflectiveBackend implements HostBackend {
 
-        private static final String APP_CTRL = "com.live2d.cubism.CEAppCtrl";
-        private static final String SCENE_DOCUMENT = "com.live2d.cubism.doc.animation.CSceneDocument";
         private static final String FUNCTION0 = "kotlin.jvm.functions.Function0";
         private static final String FUNCTION1 = "kotlin.jvm.functions.Function1";
         private static final String KOTLIN_UNIT = "kotlin.Unit";
 
+        private record AttachedPreviewListener(List<?> list, Object proxy) {}
+
+        private record AttachedAfterUpdateHook(
+                Object target, String fieldAlias, String setterAlias, Object previous, Object proxy) {}
+
         private final ClassLoader hostLoader;
         private final VerifiedMemberResolver resolver;
+        private final List<AttachedPreviewListener> previewListeners = new CopyOnWriteArrayList<>();
+        private final List<AttachedAfterUpdateHook> afterUpdateHooks = new CopyOnWriteArrayList<>();
 
         VerifiedReflectiveBackend(final ClassLoader hostLoader, final VerifiedMemberResolver resolver) {
             this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
@@ -385,7 +417,7 @@ public final class NativeOnionSkinBridge {
                     ? "cubism.onionskin.app-ctrl.next-marker"
                     : "cubism.onionskin.app-ctrl.prev-marker";
             invoke(appCtrl, alias);
-            final Integer currentFrame = activeSceneCurrentFrame();
+            final Integer currentFrame = activeSceneCurrentFrame(sceneSource);
             if (currentFrame != null && frames.contains(currentFrame)) {
                 return Optional.of(currentFrame);
             }
@@ -394,12 +426,12 @@ public final class NativeOnionSkinBridge {
         }
 
         @Override
-        @SuppressWarnings("unchecked")
         public void attachChangeCallback(final Runnable onHostChange) {
             final Object setting = onionskinSetting();
             final Object unit = kotlinUnit();
             final Class<?> fn1Class = loadHostClass(FUNCTION1);
             final Class<?> fn0Class = loadHostClass(FUNCTION0);
+            final Method fn0Invoke = function0InvokeMethod(fn0Class);
             final Object fn1Proxy = Proxy.newProxyInstance(hostLoader, new Class<?>[] {fn1Class}, (p, m, args) -> {
                 if ("invoke".equals(m.getName())) {
                     onHostChange.run();
@@ -421,48 +453,89 @@ public final class NativeOnionSkinBridge {
                     fn1Proxy);
 
             final Object modeling = invoke(setting, "cubism.onionskin.setting.modeling");
-            chainAfterUpdate(modeling, "f", "cubism.onionskin.modeling.after-update.set", fn0Class, unit, onHostChange);
+            chainAfterUpdate(
+                    modeling,
+                    "cubism.onionskin.modeling.after-update.field",
+                    "cubism.onionskin.modeling.after-update.set",
+                    fn0Class,
+                    fn0Invoke,
+                    unit,
+                    onHostChange);
 
             final Object animation = invoke(setting, "cubism.onionskin.setting.animation");
             chainAfterUpdate(
-                    animation, "i", "cubism.onionskin.animation.after-update.set", fn0Class, unit, onHostChange);
+                    animation,
+                    "cubism.onionskin.animation.after-update.field",
+                    "cubism.onionskin.animation.after-update.set",
+                    fn0Class,
+                    fn0Invoke,
+                    unit,
+                    onHostChange);
             chainAfterUpdate(
                     invoke(animation, "cubism.onionskin.animation.before-frame"),
-                    "d",
+                    "cubism.onionskin.frame-side.after-update.field",
                     "cubism.onionskin.frame-side.after-update.set",
                     fn0Class,
+                    fn0Invoke,
                     unit,
                     onHostChange);
             chainAfterUpdate(
                     invoke(animation, "cubism.onionskin.animation.after-frame"),
-                    "d",
+                    "cubism.onionskin.frame-side.after-update.field",
                     "cubism.onionskin.frame-side.after-update.set",
                     fn0Class,
+                    fn0Invoke,
                     unit,
                     onHostChange);
 
             final Object formAnimation = invoke(setting, "cubism.onionskin.setting.form-animation");
             chainAfterUpdate(
                     formAnimation,
-                    "g",
+                    "cubism.onionskin.form-animation.after-update.field",
                     "cubism.onionskin.form-animation.after-update.set",
                     fn0Class,
+                    fn0Invoke,
                     unit,
                     onHostChange);
             chainAfterUpdate(
                     invoke(formAnimation, "cubism.onionskin.form-animation.before-frame"),
-                    "d",
+                    "cubism.onionskin.frame-side.after-update.field",
                     "cubism.onionskin.frame-side.after-update.set",
                     fn0Class,
+                    fn0Invoke,
                     unit,
                     onHostChange);
             chainAfterUpdate(
                     invoke(formAnimation, "cubism.onionskin.form-animation.after-frame"),
-                    "d",
+                    "cubism.onionskin.frame-side.after-update.field",
                     "cubism.onionskin.frame-side.after-update.set",
                     fn0Class,
+                    fn0Invoke,
                     unit,
                     onHostChange);
+        }
+
+        @Override
+        public void detachCallbacks() {
+            for (final AttachedPreviewListener entry : previewListeners) {
+                try {
+                    entry.list().remove(entry.proxy());
+                } catch (RuntimeException ignored) {
+                    // Best-effort listener removal during session reset.
+                }
+            }
+            previewListeners.clear();
+            for (final AttachedAfterUpdateHook hook : afterUpdateHooks) {
+                try {
+                    final Object current = readField(hook.target(), hook.fieldAlias());
+                    if (current == hook.proxy()) {
+                        invoke(hook.target(), hook.setterAlias(), hook.previous());
+                    }
+                } catch (RuntimeException ignored) {
+                    // Best-effort callback restoration during session reset.
+                }
+            }
+            afterUpdateHooks.clear();
         }
 
         @SuppressWarnings("unchecked")
@@ -470,32 +543,30 @@ public final class NativeOnionSkinBridge {
             final Object list = invoke(holder, listAlias);
             if (list instanceof ArrayList arrayList) {
                 arrayList.add(fn1Proxy);
+                previewListeners.add(new AttachedPreviewListener(arrayList, fn1Proxy));
             }
         }
 
         private void chainAfterUpdate(
                 final Object target,
-                final String fieldName,
+                final String fieldAlias,
                 final String setterAlias,
                 final Class<?> fn0Class,
+                final Method fn0Invoke,
                 final Object unit,
                 final Runnable onHostChange) {
-            Object previous = null;
+            final Object existing;
             try {
-                final Field field = target.getClass().getDeclaredField(fieldName);
-                field.setAccessible(true);
-                previous = field.get(target);
-            } catch (ReflectiveOperationException ignored) {
-                // Proceed without chaining if field inspection is unavailable.
+                existing = readField(target, fieldAlias);
+            } catch (RuntimeException failure) {
+                // Never overwrite Cubism's native afterUpdate callback if the verified field cannot be read.
+                return;
             }
-            final Object existing = previous;
             final Object chained = Proxy.newProxyInstance(hostLoader, new Class<?>[] {fn0Class}, (p, m, args) -> {
                 if ("invoke".equals(m.getName())) {
                     if (existing != null) {
                         try {
-                            final Method invokeMethod = existing.getClass().getMethod("invoke");
-                            invokeMethod.setAccessible(true);
-                            invokeMethod.invoke(existing);
+                            fn0Invoke.invoke(existing);
                         } catch (ReflectiveOperationException ignored) {
                             // Keep our notification alive even if chained callback fails.
                         }
@@ -506,6 +577,15 @@ public final class NativeOnionSkinBridge {
                 return null;
             });
             invoke(target, setterAlias, chained);
+            afterUpdateHooks.add(new AttachedAfterUpdateHook(target, fieldAlias, setterAlias, existing, chained));
+        }
+
+        private static Method function0InvokeMethod(final Class<?> fn0Class) {
+            try {
+                return fn0Class.getMethod("invoke");
+            } catch (NoSuchMethodException failure) {
+                throw new IllegalStateException("kotlin.jvm.functions.Function0.invoke() not found", failure);
+            }
         }
 
         private Object onionskinSetting() {
@@ -766,64 +846,38 @@ public final class NativeOnionSkinBridge {
         }
 
         private Object activeSceneSource() {
-            try {
-                final Object appCtrl = appControllerInstance();
-                if (appCtrl == null) {
-                    return null;
-                }
-                final Object doc =
-                        appCtrl.getClass().getMethod("getCurrentDocument").invoke(appCtrl);
-                if (doc == null) {
-                    return null;
-                }
-                final Class<?> sceneDocClass = loadHostClass(SCENE_DOCUMENT);
-                if (!sceneDocClass.isInstance(doc)) {
-                    return null;
-                }
-                final Object scene = doc.getClass().getMethod("getCurrentScene").invoke(doc);
-                return scene == null
-                        ? null
-                        : scene.getClass().getMethod("getSource").invoke(scene);
-            } catch (ReflectiveOperationException ignored) {
+            final Object appCtrl = appControllerInstance();
+            if (appCtrl == null) {
                 return null;
             }
+            final Object doc = invoke(appCtrl, "cubism.onionskin.app-ctrl.current-document");
+            if (doc == null || !resolver.isInstance("cubism.onionskin.scene-document.class", doc)) {
+                return null;
+            }
+            return invoke(doc, "cubism.onionskin.scene-document.scene-source");
         }
 
-        private Integer activeSceneCurrentFrame() {
-            try {
-                final Object appCtrl = appControllerInstance();
-                if (appCtrl == null) {
-                    return null;
-                }
-                final Object doc =
-                        appCtrl.getClass().getMethod("getCurrentDocument").invoke(appCtrl);
-                if (doc == null) {
-                    return null;
-                }
-                final Class<?> sceneDocClass = loadHostClass(SCENE_DOCUMENT);
-                if (!sceneDocClass.isInstance(doc)) {
-                    return null;
-                }
-                final Object scene = doc.getClass().getMethod("getCurrentScene").invoke(doc);
-                if (scene == null) {
-                    return null;
-                }
-                final Object frame =
-                        scene.getClass().getMethod("getCurrentFrame").invoke(scene);
-                return frame instanceof Number n ? n.intValue() : null;
-            } catch (ReflectiveOperationException ignored) {
+        private Integer activeSceneCurrentFrame(final Object sceneSource) {
+            final Object instancesObj = invoke(sceneSource, "cubism.onionskin.scene-source.scene-instances");
+            if (!(instancesObj instanceof List<?> instances) || instances.isEmpty()) {
                 return null;
             }
+            for (final Object instance : instances) {
+                if (instance != null && resolver.isInstance("cubism.onionskin.scene-instance.class", instance)) {
+                    final Object time = invoke(instance, "cubism.onionskin.scene-instance.current-time");
+                    if (time != null) {
+                        final Object frame = invoke(time, "cubism.onionskin.scene-time.frame");
+                        if (frame instanceof Number n) {
+                            return n.intValue();
+                        }
+                    }
+                }
+            }
+            return null;
         }
 
         private Object appControllerInstance() {
-            try {
-                final Class<?> appClass = loadHostClass(APP_CTRL);
-                final Method getter = appClass.getMethod("getInstance");
-                return getter.invoke(null);
-            } catch (ReflectiveOperationException ignored) {
-                return null;
-            }
+            return invoke(null, "cubism.onionskin.app-ctrl.instance");
         }
 
         private Object kotlinUnit() {

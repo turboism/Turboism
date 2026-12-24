@@ -776,14 +776,19 @@ final class DynamicCubismModelAccess
     }
 
     void deactivate() {
+        final CubismModelAccess previous;
         final boolean interrupted;
         synchronized (callGate) {
             acceptingCalls = false;
             interrupted = awaitNoInFlight();
+            previous = current;
             current = UnavailableCubismModelAccess.INSTANCE;
             generation++;
         }
         restoreInterrupt(interrupted);
+        if (previous instanceof dev.turboism.adapter.cubism.editor.EditorBackedCubismModelAccess editorBacked) {
+            editorBacked.resetSession();
+        }
     }
 
     private AccessLease acquireActiveLease() {

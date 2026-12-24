@@ -96,6 +96,39 @@ final class RuntimeOnionSkinServiceTest {
         assertThrows(UnsupportedOperationException.class, () -> service.navigateMarker(OnionSkinMarkerDirection.NEXT));
     }
 
+    @Test
+    void resetSessionDetachesCallbacksAndReattachesCleanlyWithoutLeaking() throws Exception {
+        final FakeHostBackend backend = new FakeHostBackend(true);
+        final RuntimeOnionSkinState state = new RuntimeOnionSkinState();
+        final NativeOnionSkinBridge bridge = new NativeOnionSkinBridge(backend, state);
+        final RuntimeOnionSkinService service = new RuntimeOnionSkinService(bridge, state);
+
+        final List<OnionSkinSnapshot> observed = new CopyOnWriteArrayList<>();
+        service.observe(observed::add);
+        assertEquals(1, backend.attachCount);
+        assertEquals(0, backend.detachCount);
+
+        service.resetSession();
+        assertEquals(1, backend.detachCount, "resetSession must detach injected host callbacks");
+        assertNull(backend.hostCallback, "Detached callback reference must be cleared");
+
+        // External host change after reset must not notify old observers
+        final int countAfterReset = observed.size();
+        javax.swing.SwingUtilities.invokeAndWait(
+                () -> backend.simulateExternalHostChange(OnionSkinView.MODELING, true));
+        assertEquals(countAfterReset, observed.size());
+
+        // Re-observing in a new session re-attaches cleanly once
+        final List<OnionSkinSnapshot> observedSession2 = new CopyOnWriteArrayList<>();
+        final Registration reg2 = service.observe(observedSession2::add);
+        assertEquals(2, backend.attachCount);
+        final int beforePush2 = observedSession2.size();
+        javax.swing.SwingUtilities.invokeAndWait(
+                () -> backend.simulateExternalHostChange(OnionSkinView.ANIMATION, true));
+        assertTrue(observedSession2.size() > beforePush2);
+        reg2.close();
+    }
+
     private static final class FakeHostBackend implements NativeOnionSkinBridge.HostBackend {
         private final boolean available;
         private final Map<OnionSkinView, OnionSkinViewSettings> views = new EnumMap<>(OnionSkinView.class);
@@ -103,6 +136,8 @@ final class RuntimeOnionSkinServiceTest {
         private boolean markersLocked;
         private int currentFrame = 0;
         private Runnable hostCallback;
+        private int attachCount;
+        private int detachCount;
 
         FakeHostBackend(final boolean available) {
             this.available = available;
@@ -219,7 +254,14 @@ final class RuntimeOnionSkinServiceTest {
 
         @Override
         public void attachChangeCallback(final Runnable onHostChange) {
+            this.attachCount++;
             this.hostCallback = onHostChange;
+        }
+
+        @Override
+        public void detachCallbacks() {
+            this.detachCount++;
+            this.hostCallback = null;
         }
     }
 }
