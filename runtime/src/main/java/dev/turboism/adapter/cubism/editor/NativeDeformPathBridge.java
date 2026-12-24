@@ -70,6 +70,8 @@ public final class NativeDeformPathBridge implements DeformPathService {
     private static final String COPYABLE = "com.live2d.core.ICopyable";
     private static final String COMPANION = "Companion";
     private static final String INSTANCE = hostSymbol("nativeSkinningBridge.instance");
+    private static final String POINT_REF_INIT_METHOD = hostSymbol("nativeDeformPathBridge.pointRefInitMethod");
+    private static final String POINT_REF_CLEAR_METHOD = hostSymbol("nativeDeformPathBridge.pointRefClearMethod");
     private static final String CURRENT_VIEW = "getCurrentViewContext";
     private static final String CURRENT_MODE = "getCurrentEditMode";
     private static final String GET_MODEL = "getModel";
@@ -1012,7 +1014,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
             if (refEx == null) {
                 continue;
             }
-            final Method initMethod = ReflectAccess.findMethod(refEx.getClass(), "d");
+            final Method initMethod = ReflectAccess.findMethod(refEx.getClass(), POINT_REF_INIT_METHOD);
             if (initMethod != null && initMethod.getParameterCount() == 0) {
                 invoke(initMethod, refEx);
             }
@@ -1027,7 +1029,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
             final CurveDeformationHandles handles, final List<Object> preparedRefs) {
         for (final Object refEx : preparedRefs) {
             try {
-                final Method clearMethod = ReflectAccess.findMethod(refEx.getClass(), "f");
+                final Method clearMethod = ReflectAccess.findMethod(refEx.getClass(), POINT_REF_CLEAR_METHOD);
                 if (clearMethod != null && clearMethod.getParameterCount() == 0) {
                     invoke(clearMethod, refEx);
                 }
