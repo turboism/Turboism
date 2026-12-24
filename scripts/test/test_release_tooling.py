@@ -242,19 +242,7 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("expected_source_sha:", workflow)
         self.assertIn('test "$EXPECTED_SOURCE_SHA" = "$GITHUB_SHA"', workflow)
         self.assertRegex(workflow, r"(?m)^permissions:\n  contents: read$")
-        match = re.search(
-            r"(?ms)^  host-table-jar-verification:\n.*?(?=^  [a-zA-Z0-9_-]+:\n|\Z)",
-            workflow,
-        )
-        self.assertIsNotNone(match)
-        host_table_job = match.group(0)
-        other_jobs = workflow[:match.start()] + workflow[match.end():]
-        self.assertNotRegex(other_jobs, r"\$\{\{[^}]*\bsecrets[.\[]")
-        self.assertEqual(
-            set(re.findall(r"\$\{\{[^}]*\bsecrets\.([A-Za-z0-9_]+)[^}]*\}\}", host_table_job)),
-            {"CUBISM_HOST_ARTIFACTS_TOKEN"},
-        )
-        self.assertNotRegex(host_table_job, r"\$\{\{[^}]*\bsecrets\[")
+        self.assertNotRegex(workflow, r"\$\{\{[^}]*\bsecrets[.\[]")
         self.assertNotIn("git push", workflow)
         self.assertNotIn("gh release create", workflow)
         self.assertLess(workflow.index("Verify checksums and release metadata"),
