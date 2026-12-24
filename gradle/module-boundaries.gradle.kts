@@ -9,11 +9,13 @@ import org.gradle.api.artifacts.ProjectDependency
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
 import org.gradle.api.logging.Logger
+import org.gradle.api.tasks.SourceSetContainer
 
 private class BoundaryState(private val logger: Logger) {
     var failed = false
     val seenRuntimeFiles = mutableSetOf<String>()
     val hitSubPackageWaivers = mutableMapOf<String, MutableSet<String>>()
+    private val scannedFilesByFamily = mutableMapOf<String, MutableSet<String>>()
 
     fun reject(message: String) {
         logger.error(message)
@@ -23,6 +25,9 @@ private class BoundaryState(private val logger: Logger) {
     fun recordSubPackageWaiverHit(relative: String, forbiddenPrefix: String) {
         hitSubPackageWaivers.getOrPut(relative) { mutableSetOf() }.add(forbiddenPrefix)
     }
+
+    fun claimFile(ruleFamily: String, file: java.io.File): Boolean =
+        scannedFilesByFamily.getOrPut(ruleFamily) { mutableSetOf() }.add(file.canonicalPath)
 }
 
 private val productionDependencyConfigurations =
@@ -53,7 +58,12 @@ tasks.register("checkModuleBoundaries") {
             include("**/*.class")
         },
         fileTree(rootDir) {
-            include("**/src/main/java/**/*.java", "**/src/main/resources/**/*.java")
+            include(
+                "**/src/main/java/**/*.java",
+                "**/src/main/resources/**/*.java",
+                "**/src/tooling/java/**/*.java",
+                "plugins/shared/**/src/main/java/**/*.java",
+            )
             exclude(".worktrees/**", ".claude/**", "**/build/**", ".git/**")
         },
         fileTree(rootDir) {
@@ -445,9 +455,6 @@ private val runtimeSubPackageWaivers: Map<String, Set<String>> =
             setOf("adapter/cubism/optimization/modelupdate/"),
     )
 
-private val runtimeDevTurboismImportPattern =
-    Regex("""^\s*import\s+(?:static\s+)?dev\.turboism\.([\w.*]+)\s*;""")
-
 private fun checkModuleBoundaries(project: Project) {
     val state = BoundaryState(project.logger)
     project.subprojects.forEach { subproject ->
@@ -699,14 +706,28 @@ private fun checkAsmDependencies(project: Project, state: BoundaryState) {
     }
 }
 
+private fun configuredMainJavaSrcDirs(project: Project): List<java.io.File> {
+    val sourceSets = project.extensions.findByType(SourceSetContainer::class.java)
+    val mainJavaDirs = sourceSets?.findByName("main")?.java?.srcDirs?.toList().orEmpty()
+    return if (mainJavaDirs.isNotEmpty()) {
+        mainJavaDirs
+    } else {
+        listOf(project.file("src/main/java"))
+    }
+}
+
 private fun scanProductionSources(root: Project, project: Project, state: BoundaryState) {
     // `src/tooling/java` is build-time review tooling compiled in :runtime; it sits in the same
     // layering scheme as the main sources even though it never ships in the runtime JAR.
-    listOf(
-            project.file("src/main/java"),
-            project.file("src/main/resources"),
-            project.file("src/tooling/java"),
-        )
+    // Configured `sourceSets.main.java.srcDirs` includes shared first-party plugin libraries under
+    // `plugins/shared/*` attached via `java.srcDir(...)`.
+    (configuredMainJavaSrcDirs(project) +
+            listOf(
+                project.file("src/main/resources"),
+                project.file("src/tooling/java"),
+            ))
+        .map { it.canonicalFile }
+        .distinct()
         .forEach { sourceDir ->
             if (!sourceDir.exists()) {
                 return@forEach
@@ -733,32 +754,52 @@ private fun checkSourceFile(
     file: java.io.File,
     state: BoundaryState,
 ) {
+    val runUniversal = state.claimFile("universal", file)
+    val runCommonPool =
+        (project.path == ":runtime" || project.path.startsWith(":plugins:")) &&
+            state.claimFile("common-pool-async", file)
+    val runRestricted =
+        (project.path == ":sdk" || project.path.startsWith(":plugins:")) &&
+            state.claimFile("restricted-sdk-plugin", file)
+    val runHostUiTraversal =
+        project.path.startsWith(":plugins:") && state.claimFile("plugin-host-ui-traversal", file)
+    // Resources carry .java texts that are never compiled, so the runtime layering rules
+    // (which are keyed to compiled source packages) only apply under src/main/java and the
+    // build-time src/tooling/java source set.
+    val runRuntimeBoundaries =
+        project.path == ":runtime" &&
+            (file.startsWith(project.file("src/main/java")) ||
+                file.startsWith(project.file("src/tooling/java"))) &&
+            state.claimFile("runtime-boundaries", file)
+    if (
+        !runUniversal &&
+            !runCommonPool &&
+            !runRestricted &&
+            !runHostUiTraversal &&
+            !runRuntimeBoundaries
+    ) {
+        return
+    }
     val lines = file.readLines()
     val source = JavaSourceScan.SourceFile(file.relativeTo(root.projectDir).toString(), lines)
-    JavaSourceScan.forbiddenPackageDeclarations(source).forEach(state::reject)
-    JavaSourceScan.hostPackageLiterals(source).forEach(state::reject)
-    JavaSourceScan.directRuntimeConstructions(source).forEach(state::reject)
-    if (project.path == ":runtime" || project.path.startsWith(":plugins:")) {
+    if (runUniversal) {
+        JavaSourceScan.forbiddenPackageDeclarations(source).forEach(state::reject)
+        JavaSourceScan.hostPackageLiterals(source).forEach(state::reject)
+        JavaSourceScan.directRuntimeConstructions(source).forEach(state::reject)
+    }
+    if (runCommonPool) {
         JavaSourceScan.commonPoolAsyncCalls(source).forEach(state::reject)
     }
-    val restricted = project.path == ":sdk" || project.path.startsWith(":plugins:")
-    if (restricted) {
+    if (runRestricted) {
         JavaSourceScan.restrictedImports(source).forEach(state::reject)
         JavaSourceScan.qualifiedReferences(source).forEach(state::reject)
         JavaSourceScan.internalContractReferences(source).forEach(state::reject)
     }
-    if (project.path.startsWith(":plugins:")) {
+    if (runHostUiTraversal) {
         JavaSourceScan.hostUiTraversal(source).forEach(state::reject)
     }
-    // Resources carry .java texts that are never compiled, so the runtime layering rules
-    // (which are keyed to compiled source packages) only apply under src/main/java and the
-    // build-time src/tooling/java source set.
-    if (
-        project.path == ":runtime" &&
-            (file.startsWith(project.file("src/main/java")) ||
-                file.startsWith(project.file("src/tooling/java")))
-    ) {
-        checkRuntimePackageBoundaries(root, file, source, lines, state)
+    if (runRuntimeBoundaries) {
+        checkRuntimePackageBoundaries(root, file, source, state)
     }
 }
 
@@ -781,7 +822,6 @@ private fun checkRuntimePackageBoundaries(
     root: Project,
     file: java.io.File,
     source: JavaSourceScan.SourceFile,
-    lines: List<String>,
     state: BoundaryState,
 ) {
     val relative = runtimeSourceRelativePath(root, file)
@@ -789,36 +829,42 @@ private fun checkRuntimePackageBoundaries(
     if (topPackage.isEmpty()) {
         return
     }
+    val references = JavaSourceScan.runtimePackageReferences(source)
+    val devTurboismRefs =
+        references.mapNotNull { ref ->
+            if (ref.target().startsWith("dev.turboism.")) {
+                ref.lineNumber() to ref.target().removePrefix("dev.turboism.")
+            } else {
+                null
+            }
+        }
     runtimePackageRules.forEach rules@{ rule ->
         if (topPackage !in rule.sourceTopPackages) {
             return@rules
         }
-        lines.forEach imports@{ line ->
-            val match =
-                Regex("""^\s*import\s+(?:static\s+)?dev\.turboism\.(\w+)(?:\.[\w.]*\w+)?\s*;""")
-                    .find(line.trimStart())
-            val target = match?.groupValues?.get(1) ?: return@imports
+        devTurboismRefs.forEach refs@{ (lineNumber, dotted) ->
+            val target = dotted.substringBefore('.')
             if (target !in rule.forbiddenTopPackages) {
-                return@imports
+                return@refs
             }
             if (target in (runtimePackageWaivers[relative] ?: emptySet())) {
-                return@imports
+                return@refs
             }
             state.reject(
-                "Runtime layering violation in runtime/.../$relative: " +
-                    "dev.turboism.$topPackage must not import dev.turboism.$target " +
+                "Runtime layering violation in runtime/.../$relative:$lineNumber: " +
+                    "dev.turboism.$topPackage must not reference dev.turboism.$target " +
                     "(${rule.message}); add a runtimePackageWaivers entry only for a documented debt"
             )
         }
     }
-    checkRuntimeBytecodeBoundaries(relative, topPackage, source, lines, state)
-    checkRuntimeSubPackageBoundaries(relative, lines, state)
+    checkRuntimeBytecodeBoundaries(relative, topPackage, source, references, state)
+    checkRuntimeSubPackageBoundaries(relative, devTurboismRefs, state)
 }
 
 private val runtimeAdmittedBytecodePackages = setOf("adapter", "mapping")
 
 /**
- * Restricts ASM and JVMTI instrumentation imports inside `:runtime` to the bottom-most host
+ * Restricts ASM and JVMTI instrumentation references inside `:runtime` to the bottom-most host
  * verification (`mapping`) and adapter (`adapter`) packages, and blocks custom `ClassWriter`
  * subclasses or `getCommonSuperClass` overrides everywhere in `:runtime` main sources except
  * `HostClassWriters.java`.
@@ -827,37 +873,38 @@ private fun checkRuntimeBytecodeBoundaries(
     relative: String,
     topPackage: String,
     source: JavaSourceScan.SourceFile,
-    lines: List<String>,
+    references: List<JavaSourceScan.QualifiedReference>,
     state: BoundaryState,
 ) {
     if (topPackage !in runtimeAdmittedBytecodePackages) {
-        val bytecodeImportPattern =
-            Regex(
-                """^\s*import\s+(?:static\s+)?((?:org\.objectweb\.asm|java\.lang\.instrument)\.[\w.*]+)\s*;"""
-            )
-        lines.forEach { line ->
-            val imported =
-                bytecodeImportPattern.find(line.trimStart())?.groupValues?.get(1) ?: return@forEach
-            state.reject(
-                "Runtime bytecode boundary violation in runtime/.../$relative: " +
-                    "dev.turboism.$topPackage must not import $imported " +
-                    "(keep bytecode verification in mapping and host weaving in adapter)"
-            )
+        references.forEach { ref ->
+            val target = ref.target()
+            if (
+                target.startsWith("org.objectweb.asm.") ||
+                    target.startsWith("java.lang.instrument.")
+            ) {
+                state.reject(
+                    "Runtime bytecode boundary violation in runtime/.../$relative:${ref.lineNumber()}: " +
+                        "dev.turboism.$topPackage must not reference $target " +
+                        "(keep bytecode verification in mapping and host weaving in adapter)"
+                )
+            }
         }
     }
     JavaSourceScan.runtimeClassWriterBoundaries(source).forEach(state::reject)
 }
 
 /**
- * Applies [runtimeSubPackageRules]: a source under a guarded sub-package may not import a forbidden
- * sibling or parent prefix unless covered by [RuntimeSubPackageRule.excludedSourcePrefixes],
- * [RuntimeSubPackageRule.allowedTargetPrefixes], self-imports under a narrower source prefix, or an
- * explicit [runtimeSubPackageWaivers] entry. The import target is matched by its dotted form, so
- * static and wildcard imports are caught by the same rule as plain type imports.
+ * Applies [runtimeSubPackageRules]: a source under a guarded sub-package may not reference a
+ * forbidden sibling or parent prefix unless covered by [RuntimeSubPackageRule.excludedSourcePrefixes],
+ * [RuntimeSubPackageRule.allowedTargetPrefixes], self-references under a narrower source prefix, or
+ * an explicit [runtimeSubPackageWaivers] entry. Both imports and inline fully-qualified references
+ * are matched by their dotted form, so static, wildcard, and inline references are caught by the
+ * same rule.
  */
 private fun checkRuntimeSubPackageBoundaries(
     relative: String,
-    lines: List<String>,
+    devTurboismRefs: List<Pair<Int, String>>,
     state: BoundaryState,
 ) {
     state.seenRuntimeFiles.add(relative)
@@ -868,32 +915,29 @@ private fun checkRuntimeSubPackageBoundaries(
     if (applicableRules.isEmpty()) {
         return
     }
-    val imports = lines.mapNotNull { line ->
-        runtimeDevTurboismImportPattern.find(line.trimStart())?.groupValues?.get(1)
-    }
-    if (imports.isEmpty()) {
+    if (devTurboismRefs.isEmpty()) {
         return
     }
     val waivedPrefixes = runtimeSubPackageWaivers[relative].orEmpty()
     applicableRules.forEach { rule ->
-        imports.forEach imports@{ imported ->
+        devTurboismRefs.forEach refs@{ (lineNumber, referenced) ->
             val (forbiddenSlash, forbiddenDotted) =
-                rule.forbiddenPrefixPairs.firstOrNull { (_, dotted) -> imported.startsWith(dotted) }
-                    ?: return@imports
-            val allowedByTarget = rule.allowedTargetDotted.any { imported.startsWith(it) }
+                rule.forbiddenPrefixPairs.firstOrNull { (_, dotted) -> referenced.startsWith(dotted) }
+                    ?: return@refs
+            val allowedByTarget = rule.allowedTargetDotted.any { referenced.startsWith(it) }
             val allowedBySelf =
                 rule.sourcePrefix.startsWith(forbiddenSlash) &&
-                    imported.startsWith(rule.sourceDotted)
+                    referenced.startsWith(rule.sourceDotted)
             if (allowedByTarget || allowedBySelf) {
-                return@imports
+                return@refs
             }
             if (forbiddenSlash in waivedPrefixes) {
                 state.recordSubPackageWaiverHit(relative, forbiddenSlash)
-                return@imports
+                return@refs
             }
             state.reject(
-                "Runtime sub-package violation in runtime/.../$relative: " +
-                    "${rule.sourcePrefix} must not import $forbiddenDotted (${rule.message}); " +
+                "Runtime sub-package violation in runtime/.../$relative:$lineNumber: " +
+                    "${rule.sourcePrefix} must not reference $forbiddenDotted (${rule.message}); " +
                     "add a runtimeSubPackageWaivers entry only for a documented debt"
             )
         }
@@ -1415,9 +1459,9 @@ tasks.register("checkPluginBoundaries") {
                 include("**/*.class")
             }
         )
-        inputs.files(
-            fileTree(plugin.layout.projectDirectory.dir("src/main/java")) { include("**/*.java") }
-        )
+        configuredMainJavaSrcDirs(plugin).forEach { dir ->
+            inputs.files(fileTree(dir) { include("**/*.java") })
+        }
     }
     doLast {
         checkPluginBoundaries(rootProject, pluginBoundaryProjects)
@@ -1529,20 +1573,28 @@ private fun checkPluginBytecodeReferences(root: Project, plugin: Project, state:
 
 private fun checkPluginForbiddenSourceTokens(root: Project, plugin: Project, state: BoundaryState) {
     val extras = pluginBoundaryExtras[plugin.path] ?: return
-    val sourceRoot = plugin.file("src/main/java")
-    if (!sourceRoot.isDirectory) return
-    sourceRoot
-        .walkTopDown()
-        .filter { it.isFile && it.extension == "java" }
-        .forEach { source ->
-            val text = source.readText()
-            extras.forbiddenSourceTokens.forEach { token ->
-                if (token in text) {
-                    state.reject(
-                        "${source.relativeTo(root.projectDir)}: forbidden production token $token"
-                    )
+    val ruleFamily = "plugin-forbidden-tokens:${plugin.path}"
+    configuredMainJavaSrcDirs(plugin)
+        .map { it.canonicalFile }
+        .distinct()
+        .forEach sourceRoots@{ sourceRoot ->
+            if (!sourceRoot.isDirectory) return@sourceRoots
+            sourceRoot
+                .walkTopDown()
+                .filter { it.isFile && it.extension == "java" }
+                .forEach files@{ source ->
+                    if (!state.claimFile(ruleFamily, source)) {
+                        return@files
+                    }
+                    val text = source.readText()
+                    extras.forbiddenSourceTokens.forEach { token ->
+                        if (token in text) {
+                            state.reject(
+                                "${source.relativeTo(root.projectDir)}: forbidden production token $token"
+                            )
+                        }
+                    }
                 }
-            }
         }
 }
 

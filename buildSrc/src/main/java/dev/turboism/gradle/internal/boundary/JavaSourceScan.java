@@ -339,10 +339,62 @@ public final class JavaSourceScan {
             new TokenRule("SwingUtilities.getRoot(", Pattern.compile("SwingUtilities\\s*\\.\\s*getRoot\\s*\\(")),
             new TokenRule(".getTopLevelAncestor()", Pattern.compile("\\.\\s*getTopLevelAncestor\\s*\\(\\s*\\)")));
 
+    private static final Pattern PACKAGE_DECLARATION_STATEMENT = Pattern.compile("\\bpackage\\s+[^;]+;");
+    private static final Pattern RUNTIME_PACKAGE_REFERENCE = Pattern.compile(
+            "(?<![\\w$.])((?:dev\\s*\\.\\s*turboism|org\\s*\\.\\s*objectweb\\s*\\.\\s*asm|java\\s*\\.\\s*lang\\s*\\.\\s*instrument)"
+                    + "(?:\\s*\\.\\s*(?:[A-Za-z_$][\\w$]*|\\*))+)");
+
     private JavaSourceScan() {}
 
     /** A source file already read by the caller; {@code relativePath} is what messages name. */
     public record SourceFile(String relativePath, List<String> lines) {}
+
+    /** A qualified package/type reference extracted from comment- and string-stripped Java source. */
+    public record QualifiedReference(int lineNumber, String target) {}
+
+    /**
+     * Extracts every {@code dev.turboism.*}, {@code org.objectweb.asm.*}, and
+     * {@code java.lang.instrument.*} reference from both {@code import} statements and inline code,
+     * after stripping comments, string/char literals, and {@code package} declarations.
+     *
+     * @param file a source file already read from disk
+     * @return all extracted references in source order with 1-based line numbers
+     */
+    public static List<QualifiedReference> runtimePackageReferences(SourceFile file) {
+        String stripped = blankPackageDeclarations(stripCommentsAndStrings(String.join("\n", file.lines())));
+        List<QualifiedReference> references = new ArrayList<>();
+        Matcher match = RUNTIME_PACKAGE_REFERENCE.matcher(stripped);
+        int lineNumber = 1;
+        int cursor = 0;
+        while (match.find()) {
+            int start = match.start(1);
+            for (int index = cursor; index < start; index++) {
+                if (stripped.charAt(index) == '\n') {
+                    lineNumber++;
+                }
+            }
+            cursor = start;
+            String normalized = match.group(1).replaceAll("\\s+", "");
+            references.add(new QualifiedReference(lineNumber, normalized));
+        }
+        return references;
+    }
+
+    private static String blankPackageDeclarations(String strippedSource) {
+        Matcher matcher = PACKAGE_DECLARATION_STATEMENT.matcher(strippedSource);
+        if (!matcher.find()) {
+            return strippedSource;
+        }
+        StringBuilder output = new StringBuilder(strippedSource);
+        do {
+            for (int index = matcher.start(); index < matcher.end(); index++) {
+                if (output.charAt(index) != '\n') {
+                    output.setCharAt(index, ' ');
+                }
+            }
+        } while (matcher.find());
+        return output.toString();
+    }
 
     /**
      * A retired package declaration. Applies to every scanned source, whoever owns it: the package

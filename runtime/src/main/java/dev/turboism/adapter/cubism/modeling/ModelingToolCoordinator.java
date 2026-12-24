@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.modeling.ModelingToolContext;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.toolbar.ModelingToolbarCoordinator;
 import java.awt.AWTEvent;
 import java.awt.HeadlessException;
 import java.awt.Toolkit;
@@ -24,7 +25,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 
 /** Host-session owner of ordinary tools. All transitions and native operations serialize on the EDT. */
-public final class ModelingToolCoordinator implements AutoCloseable {
+public final class ModelingToolCoordinator implements ModelingToolbarCoordinator, AutoCloseable {
     private static final long LIFETIME_EVENT_MASK = AWTEvent.MOUSE_EVENT_MASK
             | AWTEvent.KEY_EVENT_MASK
             | AWTEvent.WINDOW_EVENT_MASK
