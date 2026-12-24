@@ -1299,13 +1299,27 @@ class EditorDocumentReadAccessTest {
                     .handle()
                     .orElseThrow();
             final var fileBinding = dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(readHandle);
-            final var soundTrack = scene.addTrack(AnimationTrackKind.SOUND, "Voice", fileBinding);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> scene.addTrack(AnimationTrackKind.SOUND, "Voice", fileBinding));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+                            "other.plugin", () -> scene.addTrack(AnimationTrackKind.SOUND, "Voice", fileBinding)));
+            final var soundTrack = dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+                    "test.plugin", () -> scene.addTrack(AnimationTrackKind.SOUND, "Voice", fileBinding));
             assertEquals(AnimationTrackKind.SOUND, soundTrack.kind());
             assertThrows(
                     IllegalArgumentException.class,
-                    () -> soundTrack.bindAsset(dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofText("bad")));
+                    () -> dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+                            "test.plugin",
+                            () -> soundTrack.bindAsset(
+                                    dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofText("bad"))));
             readHandle.revoke();
-            assertThrows(IllegalArgumentException.class, () -> soundTrack.bindAsset(fileBinding));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+                            "test.plugin", () -> soundTrack.bindAsset(fileBinding)));
         } finally {
             scope.close();
         }
