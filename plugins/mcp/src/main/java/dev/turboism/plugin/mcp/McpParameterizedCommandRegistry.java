@@ -26,6 +26,7 @@ import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingReflectionRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorNewAnimationRequest;
+import dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
@@ -154,6 +155,37 @@ final class McpParameterizedCommandRegistry {
                     arguments -> new EditorGridSettingsRequest(
                             McpHistoryCommandDomain.requiredInteger(arguments, "spacingPixels"),
                             color(McpHistoryCommandDomain.requiredObject(arguments, "color")))),
+            new Contract(
+                    "param_controller_display_settings",
+                    EditorParameterizedCommand.PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG,
+                    EditorParamControllerDisplaySettingsRequest.class,
+                    List.of(
+                            "showMarkerName",
+                            "showMarkerTargetLink",
+                            "showMoveArea",
+                            "showWhenPlayScene",
+                            "showWhenHideTrack"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("param_controller_display_settings")),
+                                    entry("showMarkerName", booleanSchema()),
+                                    entry("showMarkerTargetLink", booleanSchema()),
+                                    entry("showMoveArea", booleanSchema()),
+                                    entry("showWhenPlayScene", booleanSchema()),
+                                    entry("showWhenHideTrack", booleanSchema())),
+                            List.of(
+                                    "kind",
+                                    "showMarkerName",
+                                    "showMarkerTargetLink",
+                                    "showMoveArea",
+                                    "showWhenPlayScene",
+                                    "showWhenHideTrack")),
+                    arguments -> new EditorParamControllerDisplaySettingsRequest(
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "showMarkerName"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "showMarkerTargetLink"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "showMoveArea"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "showWhenPlayScene"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "showWhenHideTrack"))),
             new Contract(
                     "resize_model",
                     EditorParameterizedCommand.RESIZE_MODEL_DOCUMENT,

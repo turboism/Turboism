@@ -143,6 +143,10 @@ VERIFIED_REASONS: dict[str, str] = {
         "typed EditorNewAnimationRequest verified across Cubism 5.0.00-5.3.05 "
         "via independent adapter.editor-command.animation slice"
     ),
+    "PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG": (
+        "typed EditorParamControllerDisplaySettingsRequest verified across Cubism 5.2.00-5.3.05 "
+        "via VerifiedParamControllerDisplaySettingsCommandExecutor with canvas repaint and rollback"
+    ),
     "REFLECT_FADE": (
         "typed EditorReflectFadeRequest verified across Cubism 5.3.00-5.3.05 "
         "via independent adapter.editor-command.animation slice"

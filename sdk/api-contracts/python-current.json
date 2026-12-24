@@ -33961,6 +33961,21 @@
                 "return_annotation": "MotionSyncSettings.BakeResult"
               }
             ],
+            "bake_motion_sync_async": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "MotionSyncSettings.UserFileBakeRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "SdkFuture[MotionSyncSettings.BakeResult]"
+              }
+            ],
             "bake_physics": [
               {
                 "is_async": false,
