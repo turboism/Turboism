@@ -8,10 +8,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
 
 /**
  * Loads and caches versioned {@code turboism.bytecode.contract} v1 JSON resources.
@@ -36,6 +39,12 @@ public final class BytecodeContractTable {
 
     /** Wildcard token indicating a version-resolved or caller-scoped value. */
     public static final String WILDCARD = "*";
+
+    /** Strict {@code MAJOR.MINOR.PATCH} pattern for machine-verifiable version boundaries. */
+    private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
+
+    /** Inclusive version-range separator. */
+    private static final String RANGE_SEPARATOR = "..";
 
     /** Classpath directory holding every versioned bytecode contract resource. */
     private static final String RESOURCE_PREFIX = "dev/turboism/mapping/bytecode-contracts/";
@@ -125,6 +134,8 @@ public final class BytecodeContractTable {
             int schemaVersion,
             String status,
             String cubismVersion,
+            String supportedSince,
+            String supportedRange,
             Map<String, MethodContract> methods,
             Map<String, String> metadata) {
 
@@ -134,6 +145,17 @@ public final class BytecodeContractTable {
             Objects.requireNonNull(cubismVersion, "cubismVersion");
             methods = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(methods, "methods")));
             metadata = Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(metadata, "metadata")));
+        }
+
+        /**
+         * Returns whether this contract applies to the given Cubism {@code version}.
+         *
+         * @param version Cubism release version string
+         * @return {@code true} when {@code version} satisfies the declared version boundaries
+         */
+        public boolean supportsVersion(final String version) {
+            Objects.requireNonNull(version, "version");
+            return matchesBoundaries(version, supportedSince, supportedRange);
         }
 
         /** Returns the base method contract for {@code methodKey}, failing closed if absent. */
@@ -213,10 +235,13 @@ public final class BytecodeContractTable {
             String owner,
             String method,
             String descriptor,
+            String supportedSince,
+            String supportedRange,
             Map<String, Integer> hostSlots,
             ScratchSlotSpec scratchSlots,
             List<String> expectedShape,
-            Map<String, MethodOverride> overrides) {
+            Map<String, MethodOverride> overrides,
+            Set<String> unsupportedVersions) {
 
         public MethodContract {
             Objects.requireNonNull(id, "id");
@@ -228,6 +253,27 @@ public final class BytecodeContractTable {
             expectedShape = List.copyOf(Objects.requireNonNull(expectedShape, "expectedShape"));
             overrides =
                     Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(overrides, "overrides")));
+            unsupportedVersions = Collections.unmodifiableSet(
+                    new LinkedHashSet<>(Objects.requireNonNull(unsupportedVersions, "unsupportedVersions")));
+        }
+
+        /**
+         * Returns whether this method contract applies to the given Cubism {@code version}.
+         *
+         * @param version Cubism release version string
+         * @return {@code true} when {@code version} satisfies the declared boundaries and is not marked unsupported
+         */
+        public boolean supportsVersion(final String version) {
+            Objects.requireNonNull(version, "version");
+            if (!matchesBoundaries(version, supportedSince, supportedRange)) {
+                return false;
+            }
+            for (final String unsupportedSpec : unsupportedVersions) {
+                if (matchesVersionSpec(version, unsupportedSpec)) {
+                    return false;
+                }
+            }
+            return true;
         }
 
         /** Returns the declared host local-variable slot index for {@code slotName}, failing closed if absent. */
@@ -249,7 +295,15 @@ public final class BytecodeContractTable {
         /** Applies any version-specific override, returning an immutable resolved {@link MethodContract}. */
         public MethodContract forVersion(final String version) {
             Objects.requireNonNull(version, "version");
-            final MethodOverride override = overrides.get(version);
+            MethodOverride override = overrides.get(version);
+            if (override == null) {
+                for (final Map.Entry<String, MethodOverride> entry : overrides.entrySet()) {
+                    if (entry.getKey().contains(RANGE_SEPARATOR) && matchesVersionSpec(version, entry.getKey())) {
+                        override = entry.getValue();
+                        break;
+                    }
+                }
+            }
             if (override == null) {
                 return this;
             }
@@ -266,10 +320,13 @@ public final class BytecodeContractTable {
                     override.owner() != null ? override.owner() : owner,
                     override.method() != null ? override.method() : method,
                     override.descriptor() != null ? override.descriptor() : descriptor,
+                    supportedSince,
+                    supportedRange,
                     mergedSlots,
                     override.scratchSlots() != null ? override.scratchSlots() : scratchSlots,
                     override.expectedShape() != null ? override.expectedShape() : expectedShape,
-                    Map.of());
+                    Map.of(),
+                    unsupportedVersions);
         }
 
         /** Returns whether this contract's owner/method/descriptor pattern admits the given target triple. */
@@ -323,6 +380,8 @@ public final class BytecodeContractTable {
                     "bytecode contract status must be " + VERIFIED_STATUS + " (got " + status + ") in " + source);
         }
         final String cubismVersion = requireString(root, "cubismVersion", source);
+        final String supportedSince = optionalVersion(root, "supportedSince", "supportedSince", source);
+        final String supportedRange = optionalVersionRange(root, "supportedRange", "supportedRange", source);
         final Map<String, Object> methodsRaw = requireObject(root, "methods", source);
         if (methodsRaw.isEmpty()) {
             throw new IllegalStateException("bytecode contract methods must not be empty in " + source);
@@ -353,7 +412,8 @@ public final class BytecodeContractTable {
                 }
             }
         }
-        return new BytecodeContract(contractId, schemaVersion, status, cubismVersion, methods, metadata);
+        return new BytecodeContract(
+                contractId, schemaVersion, status, cubismVersion, supportedSince, supportedRange, methods, metadata);
     }
 
     private static MethodContract toMethodContract(
@@ -361,14 +421,24 @@ public final class BytecodeContractTable {
         final String owner = optionalString(obj, "owner", source);
         final String method = requireString(obj, "method", source);
         final String descriptor = requireString(obj, "descriptor", source);
+        final String supportedSince =
+                optionalVersion(obj, "supportedSince", "methods." + id + ".supportedSince", source);
+        final String supportedRange =
+                optionalVersionRange(obj, "supportedRange", "methods." + id + ".supportedRange", source);
         final Map<String, Integer> hostSlots = parseHostSlots(obj.get("hostSlots"), "methods." + id, source);
         final ScratchSlotSpec scratchSlots = parseScratchSlots(obj.get("scratchSlots"), "methods." + id, source);
         final List<String> expectedShape = parseExpectedShape(obj.get("expectedShape"), "methods." + id, source);
         final Map<String, MethodOverride> overrides = new LinkedHashMap<>();
+        final Set<String> unsupportedVersions = new LinkedHashSet<>();
         if (obj.containsKey("overrides") && obj.get("overrides") != null) {
             final Map<String, Object> rawOverrides =
                     asObject(obj.get("overrides"), "methods." + id + ".overrides", source);
             for (final Map.Entry<String, Object> entry : rawOverrides.entrySet()) {
+                validateVersionSpec(entry.getKey(), "methods." + id + ".overrides." + entry.getKey(), source);
+                if (entry.getValue() == null) {
+                    unsupportedVersions.add(entry.getKey());
+                    continue;
+                }
                 final Map<String, Object> ovObj =
                         asObject(entry.getValue(), "methods." + id + ".overrides." + entry.getKey(), source);
                 overrides.put(
@@ -388,7 +458,18 @@ public final class BytecodeContractTable {
                                         : null));
             }
         }
-        return new MethodContract(id, owner, method, descriptor, hostSlots, scratchSlots, expectedShape, overrides);
+        return new MethodContract(
+                id,
+                owner,
+                method,
+                descriptor,
+                supportedSince,
+                supportedRange,
+                hostSlots,
+                scratchSlots,
+                expectedShape,
+                overrides,
+                unsupportedVersions);
     }
 
     static boolean isVacuous(final MethodContract method) {
@@ -504,6 +585,91 @@ public final class BytecodeContractTable {
             return null;
         }
         return asNonBlankString(obj.get(key), key, source);
+    }
+
+    private static String optionalVersion(
+            final Map<String, Object> obj, final String key, final String path, final String source) {
+        final String value = optionalString(obj, key, source);
+        if (value == null) {
+            return null;
+        }
+        if (!VERSION_PATTERN.matcher(value).matches()) {
+            throw new IllegalStateException("invalid version '" + value + "' at " + path + " in " + source);
+        }
+        return value;
+    }
+
+    private static String optionalVersionRange(
+            final Map<String, Object> obj, final String key, final String path, final String source) {
+        final String value = optionalString(obj, key, source);
+        if (value == null) {
+            return null;
+        }
+        if (!isValidVersionRange(value)) {
+            throw new IllegalStateException("invalid version range '" + value + "' at " + path + " in " + source);
+        }
+        return value;
+    }
+
+    private static void validateVersionSpec(final String spec, final String path, final String source) {
+        if (spec == null || spec.isBlank()) {
+            throw new IllegalStateException("blank override version key at " + path + " in " + source);
+        }
+        if (spec.contains(RANGE_SEPARATOR)) {
+            if (!isValidVersionRange(spec)) {
+                throw new IllegalStateException(
+                        "invalid override version range '" + spec + "' at " + path + " in " + source);
+            }
+        } else if (!VERSION_PATTERN.matcher(spec).matches()) {
+            throw new IllegalStateException("invalid override version '" + spec + "' at " + path + " in " + source);
+        }
+    }
+
+    private static boolean matchesBoundaries(
+            final String version, final String supportedSince, final String supportedRange) {
+        if (supportedSince != null && compareVersions(version, supportedSince) < 0) {
+            return false;
+        }
+        if (supportedRange != null && !matchesVersionSpec(version, supportedRange)) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean matchesVersionSpec(final String version, final String spec) {
+        final int sep = spec.indexOf(RANGE_SEPARATOR);
+        if (sep < 0) {
+            return version.equals(spec);
+        }
+        final String start = spec.substring(0, sep);
+        final String end = spec.substring(sep + RANGE_SEPARATOR.length());
+        return compareVersions(version, start) >= 0 && compareVersions(version, end) <= 0;
+    }
+
+    private static boolean isValidVersionRange(final String range) {
+        final int sep = range.indexOf(RANGE_SEPARATOR);
+        if (sep <= 0 || range.indexOf(RANGE_SEPARATOR, sep + RANGE_SEPARATOR.length()) >= 0) {
+            return false;
+        }
+        final String start = range.substring(0, sep);
+        final String end = range.substring(sep + RANGE_SEPARATOR.length());
+        return VERSION_PATTERN.matcher(start).matches()
+                && VERSION_PATTERN.matcher(end).matches()
+                && compareVersions(start, end) <= 0;
+    }
+
+    private static int compareVersions(final String left, final String right) {
+        final String[] a = left.split("\\.");
+        final String[] b = right.split("\\.");
+        final int len = Math.max(a.length, b.length);
+        for (int i = 0; i < len; i++) {
+            final int ai = i < a.length ? Integer.parseInt(a[i]) : 0;
+            final int bi = i < b.length ? Integer.parseInt(b[i]) : 0;
+            if (ai != bi) {
+                return Integer.compare(ai, bi);
+            }
+        }
+        return 0;
     }
 
     private static int requireNonNegativeInt(final Map<String, Object> obj, final String key, final String source) {

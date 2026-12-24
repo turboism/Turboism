@@ -282,6 +282,7 @@ public final class RuntimeExportSettingsContributionRegistry
                 }
                 try {
                     final long millis = Math.max(1L, remainingNanos / 1_000_000L);
+                    // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded callback drain wait on close)
                     lifecycleLock.wait(millis);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();

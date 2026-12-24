@@ -776,6 +776,30 @@ final class PythonHostSandboxIntegrationTest {
         assertFalse(legacy.sandboxFailClosed());
     }
 
+    @Test
+    void workerDirectoryIsDeletedViaProcessOnExitWithoutSleepRetry() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for directory cleanup tests");
+
+        final Path workerDir = Files.createDirectories(home.resolve("workers/worker-onexit-test"));
+        final Path nestedFile = workerDir.resolve("scratch.txt");
+        Files.writeString(nestedFile, "temp", StandardCharsets.UTF_8);
+
+        final Process shortLived = new ProcessBuilder(
+                        config.pythonExecutable().orElseThrow().toString(), "-c", "import time; time.sleep(0.15)")
+                .directory(workerDir.toFile())
+                .start();
+        PythonHostManager.deleteDirectoryAfterProcessExit(shortLived, workerDir);
+        assertEquals(0, shortLived.waitFor());
+        shortLived.onExit().get(5, TimeUnit.SECONDS);
+
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (Files.exists(workerDir) && System.nanoTime() < deadline) {
+            Thread.sleep(10L);
+        }
+        assertFalse(Files.exists(workerDir), "Worker directory must be removed by Process.onExit() callback");
+    }
+
     private void writeScript(final String folder, final String id, final List<String> permissions, final String body)
             throws Exception {
         final Path dir = home.resolve("scripts").resolve(folder);

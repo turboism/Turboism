@@ -23,6 +23,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import javax.swing.SwingUtilities;
 
 /**
@@ -486,26 +487,30 @@ final class NativePhysicsBakeBridge {
             final boolean excludeBreathParameter) {
         final int frameCount = toFrame - fromFrame + 1;
         final List<PreSampledInput> inputs = new ArrayList<>();
-        for (final Map.Entry<ParameterId, Object> entry : paramIndex.byId.entrySet()) {
-            final ParameterId paramId = entry.getKey();
-            final Object nativeParam = entry.getValue();
-            if (excludeBreathParameter && PARAM_BREATH_ID.equals(paramId.value())) {
-                final float defaultVal = paramIndex.defaultsById.getOrDefault(paramId, 0.0f);
-                inputs.add(new PreSampledInput(nativeParam, defaultVal, null));
-                continue;
-            }
-            final FloatAttrBinding binding =
-                    AnimationBakingBridge.resolveParameterTrack(trackAttrs, paramId, () -> trackAttrs.get(paramId));
-            if (binding != null) {
-                final Object sequence =
-                        AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
-                final float[] samples = new float[frameCount];
-                for (int i = 0; i < frameCount; i++) {
-                    final double evaluated = doubleValue(
-                            resolver.invoke(ALIAS_SEQ_DOUBLE_VALUE, sequence, fromFrame + i), "param value");
-                    samples[i] = (float) evaluated;
+        try (VerifiedMethodCallSite seqDoubleValueSite = resolver.bind(ALIAS_SEQ_DOUBLE_VALUE)) {
+            final Object[] frameArg = new Object[1];
+            for (final Map.Entry<ParameterId, Object> entry : paramIndex.byId.entrySet()) {
+                final ParameterId paramId = entry.getKey();
+                final Object nativeParam = entry.getValue();
+                if (excludeBreathParameter && PARAM_BREATH_ID.equals(paramId.value())) {
+                    final float defaultVal = paramIndex.defaultsById.getOrDefault(paramId, 0.0f);
+                    inputs.add(new PreSampledInput(nativeParam, defaultVal, null));
+                    continue;
                 }
-                inputs.add(new PreSampledInput(nativeParam, 0.0f, samples));
+                final FloatAttrBinding binding =
+                        AnimationBakingBridge.resolveParameterTrack(trackAttrs, paramId, () -> trackAttrs.get(paramId));
+                if (binding != null) {
+                    final Object sequence =
+                            AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
+                    final float[] samples = new float[frameCount];
+                    for (int i = 0; i < frameCount; i++) {
+                        frameArg[0] = fromFrame + i;
+                        final double evaluated =
+                                doubleValue(seqDoubleValueSite.invoke(sequence, frameArg), "param value");
+                        samples[i] = (float) evaluated;
+                    }
+                    inputs.add(new PreSampledInput(nativeParam, 0.0f, samples));
+                }
             }
         }
         return List.copyOf(inputs);
@@ -761,8 +766,8 @@ final class NativePhysicsBakeBridge {
         final Object completePack = resolver.invoke(ALIAS_SCENE_DOC_COMPLETE_PACK, sceneDocument);
         final Object edit = resolver.invoke(ALIAS_EDIT_BEGIN, editMode, UNDO_LABEL);
         boolean completed = false;
+        Throwable primaryFailure = null;
         Optional<String> backupSceneGuid = Optional.empty();
-        Optional<String> backupSceneName = Optional.empty();
         final Map<ParameterId, Integer> keyframesByParameter = new LinkedHashMap<>();
         int totalKeyframesWritten = 0;
 
@@ -792,8 +797,9 @@ final class NativePhysicsBakeBridge {
                 addUndoEntry(resolver, edit, backupUndo, completePack);
                 resolver.invoke(ALIAS_ANIM_CONTENT_ADD_SCENE, target.fileContent, copy, Boolean.FALSE);
 
-                backupSceneGuid = Optional.of(guidValue(resolver, freshGuid, "backup scene guid"));
-                backupSceneName = Optional.of(copyName);
+                final String expectedBackupGuid = guidValue(resolver, freshGuid, "backup scene guid");
+                verifyBackupScenePersisted(resolver, target.fileContent, copy, expectedBackupGuid, copyName);
+                backupSceneGuid = Optional.of(expectedBackupGuid);
             }
 
             // Snapshot every mutated output attribute into the same GroupUndo before mutating.
@@ -808,23 +814,49 @@ final class NativePhysicsBakeBridge {
                     ? resolver.readStaticField(ALIAS_SEQ_COMPANION)
                     : null;
 
-            for (final ParameterId paramId : outputParams) {
-                final FloatAttrBinding binding =
-                        AnimationBakingBridge.resolveParameterTrack(trackAttrs, paramId, () -> trackAttrs.get(paramId));
-                AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
-                final double[] values = simulated.get(paramId);
-                final int pointCount = writeParameterRange(
-                        resolver, binding, values, fromFrame, toFrame, partialRange, request.curveMode(), seqCompanion);
-                keyframesByParameter.put(paramId, pointCount);
-                totalKeyframesWritten += pointCount;
+            try (CommitCallSites callSites = new CommitCallSites(resolver, partialRange, request.curveMode())) {
+                for (final ParameterId paramId : outputParams) {
+                    final FloatAttrBinding binding = AnimationBakingBridge.resolveParameterTrack(
+                            trackAttrs, paramId, () -> trackAttrs.get(paramId));
+                    AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
+                    final double[] values = simulated.get(paramId);
+                    final int pointCount = writeParameterRange(
+                            resolver,
+                            callSites,
+                            binding,
+                            values,
+                            fromFrame,
+                            toFrame,
+                            partialRange,
+                            request.curveMode(),
+                            seqCompanion);
+                    keyframesByParameter.put(paramId, pointCount);
+                    totalKeyframesWritten += pointCount;
+                }
             }
 
             resolver.invoke(ALIAS_PACK_UPDATE_PROJECT, completePack);
             resolver.invoke(ALIAS_PACK_REPAINT, completePack, Boolean.TRUE);
             resolver.invoke(ALIAS_SCENE_DOC_UPDATE_MODIFIED, sceneDocument);
             completed = true;
+        } catch (final Throwable failure) {
+            // @containment-exempt: primary failure recorded for cleanup suppression before rethrow
+            primaryFailure = failure;
+            throw failure;
         } finally {
-            resolver.invoke(ALIAS_EDIT_END, editMode, Boolean.valueOf(!completed), null);
+            try {
+                resolver.invoke(ALIAS_EDIT_END, editMode, Boolean.valueOf(!completed), null);
+            } catch (final Throwable endFailure) {
+                // @containment-exempt: cleanup failure merged with fatal error prioritized before rethrow
+                if (primaryFailure != null) {
+                    final Throwable merged = FatalErrors.mergeForCleanup(primaryFailure, endFailure);
+                    if (merged != primaryFailure) {
+                        throw FatalErrors.propagate(merged);
+                    }
+                } else {
+                    throw FatalErrors.propagate(endFailure);
+                }
+            }
         }
 
         return new PhysicsSettings.PhysicsBakeResult(
@@ -840,9 +872,34 @@ final class NativePhysicsBakeBridge {
                 keyframesByParameter);
     }
 
+    private static void verifyBackupScenePersisted(
+            final VerifiedMemberResolver resolver,
+            final Object fileContent,
+            final Object copy,
+            final String expectedGuid,
+            final String expectedName) {
+        final Object createdDoc = sceneDocument(resolver, fileContent, copy);
+        final Object persistedScene = resolver.invoke(ALIAS_SCENE_DOC_SOURCE, createdDoc);
+        if (persistedScene == null) {
+            throw new IllegalStateException("Physics bake backup scene document has no scene source.");
+        }
+        final String actualGuid =
+                guidValue(resolver, resolver.invoke(ALIAS_SCENE_GUID, persistedScene), "backup scene guid");
+        if (!expectedGuid.equals(actualGuid)) {
+            throw new IllegalStateException(
+                    "Physics bake backup scene guid mismatch: expected " + expectedGuid + ", actual " + actualGuid);
+        }
+        final String actualName = text(resolver.invoke(ALIAS_SCENE_NAME, persistedScene), "backup scene name");
+        if (!expectedName.equals(actualName)) {
+            throw new IllegalStateException(
+                    "Physics bake backup scene name mismatch: expected " + expectedName + ", actual " + actualName);
+        }
+    }
+
     /** Preserves keyframes outside partial bake bounds to avoid erasing user-authored curves. */
     private static int writeParameterRange(
             final VerifiedMemberResolver resolver,
+            final CommitCallSites callSites,
             final FloatAttrBinding binding,
             final double[] values,
             final int fromFrame,
@@ -854,93 +911,111 @@ final class NativePhysicsBakeBridge {
             final int[] existingFrames = existingKeyframeFrames(resolver, binding.attr);
             boolean hasOutOfRangeBefore = false;
             boolean hasOutOfRangeAfter = false;
+            final Set<Integer> preservedOutOfRangeFrames = new LinkedHashSet<>();
             for (final int frame : existingFrames) {
                 if (frame < fromFrame) {
                     hasOutOfRangeBefore = true;
+                    preservedOutOfRangeFrames.add(frame);
                 } else if (frame > toFrame) {
                     hasOutOfRangeAfter = true;
+                    preservedOutOfRangeFrames.add(frame);
                 }
             }
             if (hasOutOfRangeBefore || hasOutOfRangeAfter) {
                 for (final int frame : existingFrames) {
                     if (frame >= fromFrame && frame <= toFrame) {
-                        resolver.invoke(ALIAS_ATTR_REMOVE_VALUE_AUTO, binding.attr, frame);
+                        callSites.oneArg[0] = frame;
+                        callSites.attrRemoveValueAuto.invoke(binding.attr, callSites.oneArg);
                     }
                 }
                 if (curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
                     return optimizeAndSplicePartialRange(
                             resolver,
+                            callSites,
                             binding,
                             values,
                             fromFrame,
                             toFrame,
                             seqCompanion,
                             hasOutOfRangeBefore,
-                            hasOutOfRangeAfter);
+                            hasOutOfRangeAfter,
+                            preservedOutOfRangeFrames);
                 }
                 for (int i = 0; i < values.length; i++) {
-                    resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, fromFrame + i, values[i]);
+                    callSites.twoArgs[0] = fromFrame + i;
+                    callSites.twoArgs[1] = values[i];
+                    callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
                 }
                 resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
-                return values.length;
+                return verifyBakedParameterRange(
+                        resolver, binding, values, fromFrame, toFrame, curveMode, preservedOutOfRangeFrames);
             }
         }
         resolver.invoke(ALIAS_SEQ_CLEAR, binding.sequence);
         for (int i = 0; i < values.length; i++) {
-            resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, fromFrame + i, values[i]);
+            callSites.twoArgs[0] = fromFrame + i;
+            callSites.twoArgs[1] = values[i];
+            callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
         }
         if (curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
             resolver.invoke(ALIAS_SEQ_OPTIMIZE, seqCompanion, binding.sequence, null);
         }
         resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
-        final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, binding.sequence);
-        return rawPoints instanceof Object[] array ? array.length : values.length;
+        return verifyBakedParameterRange(resolver, binding, values, fromFrame, toFrame, curveMode, Set.of());
     }
 
     private static int optimizeAndSplicePartialRange(
             final VerifiedMemberResolver resolver,
+            final CommitCallSites callSites,
             final FloatAttrBinding binding,
             final double[] values,
             final int fromFrame,
             final int toFrame,
             final Object seqCompanion,
             final boolean hasOutOfRangeBefore,
-            final boolean hasOutOfRangeAfter) {
+            final boolean hasOutOfRangeAfter,
+            final Set<Integer> preservedOutOfRangeFrames) {
         final double baseValue = values.length > 0 ? values[0] : 0.0;
         final Object tempSequence = resolver.construct(ALIAS_SEQ_CREATE, binding.attr, baseValue);
         for (int i = 0; i < values.length; i++) {
-            resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, tempSequence, fromFrame + i, values[i]);
+            callSites.twoArgs[0] = fromFrame + i;
+            callSites.twoArgs[1] = values[i];
+            callSites.seqSetDoubleAuto.invoke(tempSequence, callSites.twoArgs);
         }
         resolver.invoke(ALIAS_SEQ_OPTIMIZE, seqCompanion, tempSequence, null);
         final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, tempSequence);
-        int splicedCount = 0;
         if (rawPoints instanceof Object[] optimizedPoints && optimizedPoints.length > 0) {
             final List<SplicedBezierPoint> splicedPoints = new ArrayList<>(optimizedPoints.length);
             for (final Object point : optimizedPoints) {
                 if (point == null) {
                     continue;
                 }
-                final int frame = intValue(resolver.invoke(ALIAS_BEZIER_PT_POS, point), "optimized keyframe frame");
+                final int frame = intValue(callSites.bezierPtPos.invoke(point, EMPTY_ARGS), "optimized keyframe frame");
                 if (frame < fromFrame || frame > toFrame) {
                     continue;
                 }
                 final double value =
-                        doubleValue(resolver.invoke(ALIAS_BEZIER_PT_VALUE, point), "optimized keyframe value");
-                resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, frame, value);
+                        doubleValue(callSites.bezierPtValue.invoke(point, EMPTY_ARGS), "optimized keyframe value");
+                callSites.twoArgs[0] = frame;
+                callSites.twoArgs[1] = value;
+                callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
                 if (frame < toFrame) {
-                    final Object curveType = resolver.invoke(ALIAS_SEQ_CURVE_TYPE, tempSequence, frame);
+                    callSites.oneArg[0] = frame;
+                    final Object curveType = callSites.seqCurveType.invoke(tempSequence, callSites.oneArg);
                     if (curveType != null) {
-                        resolver.invoke(ALIAS_SEQ_SET_CURVE_TYPE, binding.sequence, frame, curveType);
+                        callSites.twoArgs[0] = frame;
+                        callSites.twoArgs[1] = curveType;
+                        callSites.seqSetCurveType.invoke(binding.sequence, callSites.twoArgs);
                     }
                 }
                 splicedPoints.add(new SplicedBezierPoint(frame, point));
-                splicedCount++;
             }
             // Restore fitted Bezier handles in a second pass after all keys and curve types are inserted,
             // so auto-tangent recalculation does not clobber adjacent handles. At range boundaries with
             // out-of-range neighbors, copy only the inward-facing handle to preserve neighbor geometry.
             for (final SplicedBezierPoint spliced : splicedPoints) {
-                final Object targetPoint = resolver.invoke(ALIAS_SEQ_POINT, binding.sequence, spliced.frame());
+                callSites.oneArg[0] = spliced.frame();
+                final Object targetPoint = callSites.seqPoint.invoke(binding.sequence, callSites.oneArg);
                 if (targetPoint == null) {
                     continue;
                 }
@@ -948,39 +1023,133 @@ final class NativePhysicsBakeBridge {
                 final boolean copyNext = !(spliced.frame() == toFrame && hasOutOfRangeAfter);
                 if (copyPrev) {
                     copyBezierHandle(
-                            resolver,
-                            resolver.invoke(ALIAS_BEZIER_PT_PREV, spliced.sourcePoint()),
-                            resolver.invoke(ALIAS_BEZIER_PT_PREV, targetPoint));
+                            callSites,
+                            callSites.bezierPtPrev.invoke(spliced.sourcePoint(), EMPTY_ARGS),
+                            callSites.bezierPtPrev.invoke(targetPoint, EMPTY_ARGS));
                 }
                 if (copyNext) {
                     copyBezierHandle(
-                            resolver,
-                            resolver.invoke(ALIAS_BEZIER_PT_NEXT, spliced.sourcePoint()),
-                            resolver.invoke(ALIAS_BEZIER_PT_NEXT, targetPoint));
+                            callSites,
+                            callSites.bezierPtNext.invoke(spliced.sourcePoint(), EMPTY_ARGS),
+                            callSites.bezierPtNext.invoke(targetPoint, EMPTY_ARGS));
                 }
             }
         } else {
             for (int i = 0; i < values.length; i++) {
-                resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, fromFrame + i, values[i]);
+                callSites.twoArgs[0] = fromFrame + i;
+                callSites.twoArgs[1] = values[i];
+                callSites.seqSetDoubleAuto.invoke(binding.sequence, callSites.twoArgs);
             }
-            splicedCount = values.length;
         }
         resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
-        return splicedCount;
+        return verifyBakedParameterRange(
+                resolver,
+                binding,
+                values,
+                fromFrame,
+                toFrame,
+                PhysicsSettings.CurveMode.OPTIMAL_CURVE,
+                preservedOutOfRangeFrames);
+    }
+
+    private static int verifyBakedParameterRange(
+            final VerifiedMemberResolver resolver,
+            final FloatAttrBinding binding,
+            final double[] values,
+            final int fromFrame,
+            final int toFrame,
+            final PhysicsSettings.CurveMode curveMode,
+            final Set<Integer> preservedOutOfRangeFrames) {
+        final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, binding.sequence);
+        if (!(rawPoints instanceof Object[] points) || points.length == 0) {
+            throw new IllegalStateException(
+                    "Physics bake readback failed: sequence points are unavailable or empty for range ["
+                            + fromFrame
+                            + ", "
+                            + toFrame
+                            + "].");
+        }
+        final int[] persistedFrameArray = existingKeyframeFrames(resolver, binding.attr);
+        final Set<Integer> persistedFrames = new LinkedHashSet<>(persistedFrameArray.length);
+        for (final int frame : persistedFrameArray) {
+            persistedFrames.add(frame);
+        }
+        for (final int preservedFrame : preservedOutOfRangeFrames) {
+            if (!persistedFrames.contains(preservedFrame)) {
+                throw new IllegalStateException(
+                        "Physics bake partial-range readback failed: out-of-range keyframe at frame "
+                                + preservedFrame
+                                + " was not preserved.");
+            }
+        }
+        if (curveMode == PhysicsSettings.CurveMode.EVERY_FRAME) {
+            for (int i = 0; i < values.length; i++) {
+                final int frame = fromFrame + i;
+                if (!persistedFrames.contains(frame)) {
+                    throw new IllegalStateException(
+                            "Physics bake readback failed: missing persisted keyframe at frame " + frame + ".");
+                }
+                final double actual = doubleValue(
+                        resolver.invoke(ALIAS_SEQ_DOUBLE_VALUE, binding.sequence, frame), "baked keyframe value");
+                if (!Double.isFinite(actual) || Math.abs(actual - values[i]) > STEP_EPSILON) {
+                    throw new IllegalStateException("Physics bake readback value mismatch at frame "
+                            + frame
+                            + ": expected "
+                            + values[i]
+                            + ", actual "
+                            + actual);
+                }
+            }
+            if (preservedOutOfRangeFrames.isEmpty() && persistedFrames.size() != values.length) {
+                throw new IllegalStateException("Physics bake readback frame count mismatch: expected "
+                        + values.length
+                        + ", actual "
+                        + persistedFrames.size());
+            }
+            return values.length;
+        }
+
+        int inRangePointCount = 0;
+        for (final Object point : points) {
+            if (point == null) {
+                continue;
+            }
+            final int frame = intValue(resolver.invoke(ALIAS_BEZIER_PT_POS, point), "baked keyframe frame");
+            final double value = doubleValue(resolver.invoke(ALIAS_BEZIER_PT_VALUE, point), "baked keyframe value");
+            if (!Double.isFinite(value)) {
+                throw new IllegalStateException(
+                        "Physics bake readback failed: non-finite keyframe value at frame " + frame + ".");
+            }
+            if (frame >= fromFrame && frame <= toFrame && persistedFrames.contains(frame)) {
+                inRangePointCount++;
+            }
+        }
+        if (inRangePointCount == 0) {
+            throw new IllegalStateException("Physics bake readback failed: no persisted keyframes found in range ["
+                    + fromFrame
+                    + ", "
+                    + toFrame
+                    + "].");
+        }
+        return inRangePointCount;
     }
 
     private static void copyBezierHandle(
-            final VerifiedMemberResolver resolver, final Object sourceCtrlPoint, final Object targetCtrlPoint) {
+            final CommitCallSites callSites, final Object sourceCtrlPoint, final Object targetCtrlPoint) {
         if (sourceCtrlPoint == null || targetCtrlPoint == null) {
             return;
         }
-        final float pos = floatValue(resolver.invoke(ALIAS_BEZIER_CTRL_POS, sourceCtrlPoint), "bezier handle pos");
+        final float pos = floatValue(callSites.bezierCtrlPos.invoke(sourceCtrlPoint, EMPTY_ARGS), "bezier handle pos");
         final double value =
-                doubleValue(resolver.invoke(ALIAS_BEZIER_CTRL_VALUE, sourceCtrlPoint), "bezier handle value");
-        final boolean corner = flag(resolver.invoke(ALIAS_BEZIER_CTRL_CORNER, sourceCtrlPoint), "bezier handle corner");
-        resolver.invoke(ALIAS_BEZIER_CTRL_SET_POS, targetCtrlPoint, pos);
-        resolver.invoke(ALIAS_BEZIER_CTRL_SET_VALUE, targetCtrlPoint, value);
-        resolver.invoke(ALIAS_BEZIER_CTRL_SET_CORNER, targetCtrlPoint, corner);
+                doubleValue(callSites.bezierCtrlValue.invoke(sourceCtrlPoint, EMPTY_ARGS), "bezier handle value");
+        final boolean corner =
+                flag(callSites.bezierCtrlCorner.invoke(sourceCtrlPoint, EMPTY_ARGS), "bezier handle corner");
+        callSites.oneArg[0] = pos;
+        callSites.bezierCtrlSetPos.invoke(targetCtrlPoint, callSites.oneArg);
+        callSites.oneArg[0] = value;
+        callSites.bezierCtrlSetValue.invoke(targetCtrlPoint, callSites.oneArg);
+        callSites.oneArg[0] = corner;
+        callSites.bezierCtrlSetCorner.invoke(targetCtrlPoint, callSites.oneArg);
     }
 
     private static int[] existingKeyframeFrames(final VerifiedMemberResolver resolver, final Object attr) {
@@ -1313,6 +1482,125 @@ final class NativePhysicsBakeBridge {
 
     private static double positiveOrDefault(final double value, final double fallback) {
         return Double.isFinite(value) && value > 0.0 ? value : fallback;
+    }
+
+    /** Pre-bound Stage 3 call sites and reusable argument buffers scoped to one Undo commit. */
+    static final class CommitCallSites implements AutoCloseable {
+        final VerifiedMethodCallSite seqSetDoubleAuto;
+        final VerifiedMethodCallSite attrRemoveValueAuto;
+        final VerifiedMethodCallSite bezierPtPos;
+        final VerifiedMethodCallSite bezierPtValue;
+        final VerifiedMethodCallSite seqCurveType;
+        final VerifiedMethodCallSite seqSetCurveType;
+        final VerifiedMethodCallSite seqPoint;
+        final VerifiedMethodCallSite bezierPtPrev;
+        final VerifiedMethodCallSite bezierPtNext;
+        final VerifiedMethodCallSite bezierCtrlPos;
+        final VerifiedMethodCallSite bezierCtrlValue;
+        final VerifiedMethodCallSite bezierCtrlCorner;
+        final VerifiedMethodCallSite bezierCtrlSetPos;
+        final VerifiedMethodCallSite bezierCtrlSetValue;
+        final VerifiedMethodCallSite bezierCtrlSetCorner;
+        final Object[] oneArg = new Object[1];
+        final Object[] twoArgs = new Object[2];
+
+        private final List<VerifiedMethodCallSite> boundSites;
+
+        CommitCallSites(
+                final VerifiedMemberResolver resolver,
+                final boolean partialRange,
+                final PhysicsSettings.CurveMode curveMode) {
+            this(resolver::bind, partialRange, curveMode);
+        }
+
+        CommitCallSites(
+                final Function<String, VerifiedMethodCallSite> binder,
+                final boolean partialRange,
+                final PhysicsSettings.CurveMode curveMode) {
+            final List<VerifiedMethodCallSite> opened = new ArrayList<>(15);
+            try {
+                this.seqSetDoubleAuto = bindAndTrack(binder, ALIAS_SEQ_SET_DOUBLE_AUTO, opened);
+                if (partialRange) {
+                    this.attrRemoveValueAuto = bindAndTrack(binder, ALIAS_ATTR_REMOVE_VALUE_AUTO, opened);
+                } else {
+                    this.attrRemoveValueAuto = null;
+                }
+                if (partialRange && curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
+                    this.bezierPtPos = bindAndTrack(binder, ALIAS_BEZIER_PT_POS, opened);
+                    this.bezierPtValue = bindAndTrack(binder, ALIAS_BEZIER_PT_VALUE, opened);
+                    this.seqCurveType = bindAndTrack(binder, ALIAS_SEQ_CURVE_TYPE, opened);
+                    this.seqSetCurveType = bindAndTrack(binder, ALIAS_SEQ_SET_CURVE_TYPE, opened);
+                    this.seqPoint = bindAndTrack(binder, ALIAS_SEQ_POINT, opened);
+                    this.bezierPtPrev = bindAndTrack(binder, ALIAS_BEZIER_PT_PREV, opened);
+                    this.bezierPtNext = bindAndTrack(binder, ALIAS_BEZIER_PT_NEXT, opened);
+                    this.bezierCtrlPos = bindAndTrack(binder, ALIAS_BEZIER_CTRL_POS, opened);
+                    this.bezierCtrlValue = bindAndTrack(binder, ALIAS_BEZIER_CTRL_VALUE, opened);
+                    this.bezierCtrlCorner = bindAndTrack(binder, ALIAS_BEZIER_CTRL_CORNER, opened);
+                    this.bezierCtrlSetPos = bindAndTrack(binder, ALIAS_BEZIER_CTRL_SET_POS, opened);
+                    this.bezierCtrlSetValue = bindAndTrack(binder, ALIAS_BEZIER_CTRL_SET_VALUE, opened);
+                    this.bezierCtrlSetCorner = bindAndTrack(binder, ALIAS_BEZIER_CTRL_SET_CORNER, opened);
+                } else {
+                    this.bezierPtPos = null;
+                    this.bezierPtValue = null;
+                    this.seqCurveType = null;
+                    this.seqSetCurveType = null;
+                    this.seqPoint = null;
+                    this.bezierPtPrev = null;
+                    this.bezierPtNext = null;
+                    this.bezierCtrlPos = null;
+                    this.bezierCtrlValue = null;
+                    this.bezierCtrlCorner = null;
+                    this.bezierCtrlSetPos = null;
+                    this.bezierCtrlSetValue = null;
+                    this.bezierCtrlSetCorner = null;
+                }
+                this.boundSites = opened;
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                closeAll(opened, failure);
+                throw failure;
+            }
+        }
+
+        private static VerifiedMethodCallSite bindAndTrack(
+                final Function<String, VerifiedMethodCallSite> binder,
+                final String alias,
+                final List<VerifiedMethodCallSite> opened) {
+            final VerifiedMethodCallSite site = binder.apply(alias);
+            opened.add(site);
+            return site;
+        }
+
+        private static void closeAll(final List<VerifiedMethodCallSite> sites, final Throwable primaryFailure) {
+            Throwable failure = primaryFailure;
+            for (int i = sites.size() - 1; i >= 0; i--) {
+                final VerifiedMethodCallSite site = sites.get(i);
+                if (site == null) {
+                    continue;
+                }
+                try {
+                    site.close();
+                } catch (final Throwable closeFailure) {
+                    FatalErrors.rethrowIfFatal(closeFailure);
+                    if (failure == null) {
+                        failure = closeFailure;
+                    } else {
+                        failure.addSuppressed(closeFailure);
+                    }
+                }
+            }
+            if (primaryFailure == null && failure != null) {
+                if (failure instanceof RuntimeException runtimeException) {
+                    throw runtimeException;
+                }
+                throw new IllegalStateException("Failed to close pre-bound physics bake call sites.", failure);
+            }
+        }
+
+        @Override
+        public void close() {
+            closeAll(boundSites, null);
+        }
     }
 
     private record TargetContext(String animationName, Object fileContent, Object sceneSource, Object trackSource) {}

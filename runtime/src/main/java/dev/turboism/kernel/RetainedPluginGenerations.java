@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  */
 final class RetainedPluginGenerations {
 
-    private static final long SCAN_MILLIS = 50L;
+    private static final long NANOS_PER_MILLI = 1_000_000L;
 
     private final PluginLifecycleLane lane;
     private final KernelLog log;
@@ -55,10 +55,35 @@ final class RetainedPluginGenerations {
      *     admitted SDK calls have drained
      */
     void retain(final RetainedGeneration generation) {
+        Objects.requireNonNull(generation, "generation");
         synchronized (monitor) {
-            entries.add(Objects.requireNonNull(generation, "generation"));
+            entries.add(generation);
             monitor.notifyAll();
         }
+        attachListeners(generation);
+    }
+
+    private void attachListeners(final RetainedGeneration generation) {
+        final CompletableFuture<Void> inFlight = generation.inFlight;
+        if (inFlight != null) {
+            inFlight.whenComplete((ignored, error) -> signal());
+        }
+        if (generation.eventOwner != null) {
+            generation.eventOwner.whenQuiesced(this::signal);
+        }
+        if (generation.guard != null) {
+            generation.guard.onDrained(this::signal);
+        }
+    }
+
+    private void signal() {
+        synchronized (monitor) {
+            monitor.notifyAll();
+        }
+    }
+
+    Thread watcherThread() {
+        return watcher;
     }
 
     int retainedCount() {
@@ -136,15 +161,22 @@ final class RetainedPluginGenerations {
                         fireDrainedOnce();
                         return;
                     }
-                    if (!awaitTick()) {
+                    if (!awaitSignal()) {
                         return;
                     }
                     continue;
                 }
                 ready = firstReady();
                 if (ready == null) {
-                    if (!awaitTick()) {
-                        return;
+                    final long minBackoffNanos = minRemainingBackoffNanos();
+                    if (minBackoffNanos == Long.MAX_VALUE) {
+                        if (!awaitSignal()) {
+                            return;
+                        }
+                    } else if (minBackoffNanos > 0L) {
+                        if (!awaitBackoff(minBackoffNanos)) {
+                            return;
+                        }
                     }
                     continue;
                 }
@@ -153,9 +185,23 @@ final class RetainedPluginGenerations {
         }
     }
 
-    private boolean awaitTick() {
+    /** Caller holds {@link #monitor}. */
+    private boolean awaitSignal() {
         try {
-            monitor.wait(SCAN_MILLIS);
+            monitor.wait();
+            return true;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
+
+    /** Caller holds {@link #monitor}. */
+    private boolean awaitBackoff(final long remainingNanos) {
+        final long waitMillis = remainingNanos / NANOS_PER_MILLI;
+        final int waitNanos = (int) (remainingNanos % NANOS_PER_MILLI);
+        try {
+            monitor.wait(waitMillis, waitNanos);
             return true;
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
@@ -189,8 +235,36 @@ final class RetainedPluginGenerations {
         return null;
     }
 
+    /**
+     * Computes the shortest remaining retry backoff across generations whose asynchronous
+     * prerequisites are already satisfied. Returns {@link Long#MAX_VALUE} when no generation is
+     * waiting solely on retry backoff. Caller holds {@link #monitor}.
+     */
+    private long minRemainingBackoffNanos() {
+        final long now = System.nanoTime();
+        long minRemaining = Long.MAX_VALUE;
+        for (RetainedGeneration generation : entries) {
+            if (!prerequisitesMet(generation)) {
+                continue;
+            }
+            final long remaining = generation.nextAttemptNanos - now;
+            if (remaining <= 0L) {
+                return 0L;
+            }
+            if (remaining < minRemaining) {
+                minRemaining = remaining;
+            }
+        }
+        return minRemaining;
+    }
+
     /** Non-blocking readiness probes; never runs plugin code. Caller holds {@link #monitor}. */
     private boolean ready(final RetainedGeneration generation) {
+        return prerequisitesMet(generation) && System.nanoTime() - generation.nextAttemptNanos >= 0L;
+    }
+
+    /** Non-blocking asynchronous prerequisite probes. Caller holds {@link #monitor}. */
+    private boolean prerequisitesMet(final RetainedGeneration generation) {
         if (generation.cleanupRunning.get()) {
             return false;
         }
@@ -201,10 +275,7 @@ final class RetainedPluginGenerations {
         if (generation.eventOwner != null && !eventQuiesced(generation.eventOwner)) {
             return false;
         }
-        if (generation.guard != null && !generation.guard.drained()) {
-            return false;
-        }
-        return System.nanoTime() - generation.nextAttemptNanos >= 0L;
+        return generation.guard == null || generation.guard.drained();
     }
 
     private boolean eventQuiesced(final dev.turboism.core.event.RuntimeEventBroker.Owner eventOwner) {
@@ -226,11 +297,15 @@ final class RetainedPluginGenerations {
         if (invocation.rejected) {
             // Saturated lane: back off before this generation can be selected again, or the
             // watcher would busy-spin dispatching a task the queue keeps refusing.
-            generation.nextAttemptNanos = System.nanoTime() + retryIntervalNanos;
-            generation.cleanupRunning.set(false);
+            synchronized (monitor) {
+                generation.nextAttemptNanos = System.nanoTime() + retryIntervalNanos;
+                generation.cleanupRunning.set(false);
+                monitor.notifyAll();
+            }
             return;
         }
         generation.inFlight = invocation.workerDone;
+        invocation.workerDone.whenComplete((ignored, error) -> signal());
         invocation.result.whenComplete((reclaimed, failure) -> {
             final boolean removed;
             synchronized (monitor) {
@@ -243,6 +318,9 @@ final class RetainedPluginGenerations {
                     removed = false;
                 }
                 monitor.notifyAll();
+            }
+            if (!removed && generation.guard != null && !generation.guard.drained()) {
+                generation.guard.onDrained(this::signal);
             }
             if (removed) {
                 log.info(generation.pluginId, "Retained plugin generation cleanup succeeded");
@@ -289,6 +367,7 @@ final class RetainedPluginGenerations {
             this.guard = guard;
             this.dormant = Objects.requireNonNull(dormant, "dormant");
             this.reclaim = Objects.requireNonNull(reclaim, "reclaim");
+            this.nextAttemptNanos = System.nanoTime();
         }
     }
 }

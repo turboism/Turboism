@@ -114,7 +114,8 @@ final class KernelPluginContextFactory implements AutoCloseable {
                         message -> log.warn(AUTOMESH_LOG_COMPONENT, message)));
         this.fileChooserHistory = Objects.requireNonNull(fileChooserHistory, "fileChooserHistory");
         this.pythonConfiguration = PythonHostConfiguration.resolve(home);
-        this.pythonHost = new PythonHostManager(pythonConfiguration, diagnostic -> log.warn("python", diagnostic));
+        this.pythonHost =
+                new PythonHostManager(pythonConfiguration, diagnostic -> log.warn("python", diagnostic), scheduler);
         this.servicesFactory = new KernelPluginServicesFactory(
                 home,
                 scheduler,

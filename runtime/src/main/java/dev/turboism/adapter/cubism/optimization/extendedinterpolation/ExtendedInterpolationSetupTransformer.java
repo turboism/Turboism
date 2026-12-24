@@ -1,13 +1,16 @@
 package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;
@@ -18,7 +21,15 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Rewrites the two forced extended-interpolation rebuilds in {@code CModelSource.setup()}.
+ * Rewrites the two forced extended-interpolation rebuilds in {@code CModelSource.setup()} and
+ * brackets the method with an exception-safe per-setup scope.
+ *
+ * <p>On entry, the woven prologue consults {@link ExtendedInterpolationSetupBridge#SCOPE_ENTER_PROPERTY}
+ * with {@code this} ({@code CModelSource}) and stores the returned scope token in a fresh local.
+ * Every normal {@code RETURN} and uncaught exception exit ({@code try/finally} semantics) consults
+ * {@link ExtendedInterpolationSetupBridge#SCOPE_EXIT_PROPERTY} with that token so per-setup caches
+ * are released deterministically. Both scope calls are exception-isolated and never interrupt native
+ * setup execution.</p>
  *
  * <p>Each reviewed call site pushes the four default arguments
  * ({@code ICONST_0 ICONST_0 ICONST_3 ACONST_NULL}) and calls
@@ -28,15 +39,16 @@ import org.objectweb.asm.Opcodes;
  * own incremental update and the forced rebuild is skipped; anything else — no slot, wrong type,
  * a thrown error or a non-{@code TRUE} answer — executes the original call.</p>
  *
- * <p>Nothing is added to the class: retransformation cannot change its schema, so the consult is
- * inlined at both call sites and the extension reference is parked in a fresh local. Nothing is
- * rewritten unless the artifact's own bytes prove the reviewed premise: the exact {@code setup()V}
- * method shape, exactly two class-wide forced call sites, both inside {@code setup()}, each
- * directly preceded by the four default arguments.</p>
+ * <p>Nothing is added to the class: retransformation cannot change its schema, so the scope and
+ * consult logic are inlined into {@code setup()V} using scratch locals budgeted by the bytecode
+ * contract. Nothing is rewritten unless the artifact's own bytes prove the reviewed premise: the
+ * exact {@code setup()V} method shape, exactly two class-wide forced call sites, both inside
+ * {@code setup()}, each directly preceded by the four default arguments.</p>
  */
 public final class ExtendedInterpolationSetupTransformer implements ClassFileTransformer {
 
     private static final String CONTRACT_ID = "extended-interpolation-setup";
+    private static final String THROWABLE_OWNER = "java/lang/Throwable";
 
     private final ClassLoader loader;
     private final Path artifact;
@@ -44,6 +56,9 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
     private final List<String> referenceShape;
     private final List<String> anchorProblems;
     private final int extensionSlot;
+    private final int scopeTokenSlot;
+    private final int exceptionSlot;
+    private final int minMaxLocals;
     private volatile int sites;
     private volatile String failure;
 
@@ -73,7 +88,17 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
         if (!anchorProblems.isEmpty()) {
             throw new IllegalArgumentException("reviewed setup anchors absent: " + anchorProblems);
         }
-        this.extensionSlot = freeLocalSlot(this.reference);
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load(CONTRACT_ID).method("default");
+        final int hostMaxLocals = DynamicLocalAllocator.scanMaxLocals(
+                this.reference,
+                ExtendedInterpolationSetupTarget.SETUP_METHOD,
+                ExtendedInterpolationSetupTarget.SETUP_DESCRIPTOR);
+        final DynamicLocalAllocator allocator = DynamicLocalAllocator.above(hostMaxLocals, contract.scratchSlots());
+        this.extensionSlot = allocator.allocateRef();
+        this.scopeTokenSlot = allocator.allocateRef();
+        this.exceptionSlot = allocator.allocateRef();
+        this.minMaxLocals = allocator.maxLocals();
     }
 
     /** {@return the number of rewritten call sites} */
@@ -136,28 +161,7 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
                                     || !ExtendedInterpolationSetupTarget.SETUP_DESCRIPTOR.equals(descriptor)) {
                                 return delegate;
                             }
-                            return new MethodVisitor(Opcodes.ASM9, delegate) {
-                                @Override
-                                public void visitMethodInsn(
-                                        final int opcode,
-                                        final String owner,
-                                        final String methodName,
-                                        final String desc,
-                                        final boolean isInterface) {
-                                    if (opcode == Opcodes.INVOKESTATIC
-                                            && ExtendedInterpolationSetupTarget.EXTENSION.equals(owner)
-                                            && ExtendedInterpolationSetupTarget.FORCED_METHOD.equals(methodName)
-                                            && ExtendedInterpolationSetupTarget.FORCED_DESCRIPTOR.equals(desc)) {
-                                        for (int i = 0; i < 4; i++) {
-                                            super.visitInsn(Opcodes.POP);
-                                        }
-                                        emitConsult(delegate, extensionSlot);
-                                        woven[0]++;
-                                        return;
-                                    }
-                                    super.visitMethodInsn(opcode, owner, methodName, desc, isInterface);
-                                }
-                            };
+                            return new SetupMethodWeaver(delegate, woven);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -177,6 +181,128 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
         }
     }
 
+    private final class SetupMethodWeaver extends MethodVisitor {
+
+        private final int[] woven;
+        private final List<TryCatchBlock> originalHandlers = new ArrayList<>();
+        private final Label bodyStart = new Label();
+        private final Label bodyEnd = new Label();
+        private final Label exceptionalExit = new Label();
+
+        private SetupMethodWeaver(final MethodVisitor delegate, final int[] woven) {
+            super(Opcodes.ASM9, delegate);
+            this.woven = woven;
+        }
+
+        @Override
+        public void visitTryCatchBlock(final Label start, final Label end, final Label handler, final String type) {
+            originalHandlers.add(new TryCatchBlock(start, end, handler, type));
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            emitScopeEnter(mv, scopeTokenSlot);
+            mv.visitLabel(bodyStart);
+        }
+
+        @Override
+        public void visitInsn(final int opcode) {
+            if (opcode == Opcodes.RETURN) {
+                emitScopeExit(mv, scopeTokenSlot);
+            }
+            super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMethodInsn(
+                final int opcode,
+                final String owner,
+                final String methodName,
+                final String desc,
+                final boolean isInterface) {
+            if (opcode == Opcodes.INVOKESTATIC
+                    && ExtendedInterpolationSetupTarget.EXTENSION.equals(owner)
+                    && ExtendedInterpolationSetupTarget.FORCED_METHOD.equals(methodName)
+                    && ExtendedInterpolationSetupTarget.FORCED_DESCRIPTOR.equals(desc)) {
+                for (int i = 0; i < 4; i++) {
+                    mv.visitInsn(Opcodes.POP);
+                }
+                emitConsult(mv, extensionSlot);
+                woven[0]++;
+                return;
+            }
+            super.visitMethodInsn(opcode, owner, methodName, desc, isInterface);
+        }
+
+        @Override
+        public void visitMaxs(final int maxStack, final int maxLocals) {
+            mv.visitLabel(bodyEnd);
+            mv.visitLabel(exceptionalExit);
+            mv.visitVarInsn(Opcodes.ASTORE, exceptionSlot);
+            emitScopeExit(mv, scopeTokenSlot);
+            mv.visitVarInsn(Opcodes.ALOAD, exceptionSlot);
+            mv.visitInsn(Opcodes.ATHROW);
+            for (final TryCatchBlock handler : originalHandlers) {
+                mv.visitTryCatchBlock(handler.start(), handler.end(), handler.handler(), handler.type());
+            }
+            mv.visitTryCatchBlock(bodyStart, bodyEnd, exceptionalExit, null);
+            super.visitMaxs(maxStack, Math.max(maxLocals, minMaxLocals));
+        }
+    }
+
+    private record TryCatchBlock(Label start, Label end, Label handler, String type) {}
+
+    /**
+     * Emits the exception-isolated scope entry consult, initializing {@code tokenSlot} to
+     * {@code null} first so stack map verification sees a defined reference along every path.
+     */
+    private static void emitScopeEnter(final MethodVisitor out, final int tokenSlot) {
+        final Label tryStart = new Label(), tryEnd = new Label(), handler = new Label();
+        final Label notFunction = new Label(), done = new Label();
+        out.visitInsn(Opcodes.ACONST_NULL);
+        out.visitVarInsn(Opcodes.ASTORE, tokenSlot);
+        out.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
+        out.visitLabel(tryStart);
+        SlotBridgeEmitter.emitFunctionConsult(out, ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY, notFunction);
+        out.visitVarInsn(Opcodes.ALOAD, 0);
+        SlotBridgeEmitter.emitApply(out);
+        out.visitVarInsn(Opcodes.ASTORE, tokenSlot);
+        out.visitJumpInsn(Opcodes.GOTO, done);
+        out.visitLabel(notFunction);
+        out.visitInsn(Opcodes.POP);
+        out.visitLabel(tryEnd);
+        out.visitJumpInsn(Opcodes.GOTO, done);
+        out.visitLabel(handler);
+        out.visitInsn(Opcodes.POP);
+        out.visitLabel(done);
+    }
+
+    /**
+     * Emits the exception-isolated scope exit consult, short-circuiting when no scope token was
+     * acquired on entry.
+     */
+    private static void emitScopeExit(final MethodVisitor out, final int tokenSlot) {
+        final Label tryStart = new Label(), tryEnd = new Label(), handler = new Label();
+        final Label notFunction = new Label(), done = new Label();
+        out.visitVarInsn(Opcodes.ALOAD, tokenSlot);
+        out.visitJumpInsn(Opcodes.IFNULL, done);
+        out.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
+        out.visitLabel(tryStart);
+        SlotBridgeEmitter.emitFunctionConsult(out, ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY, notFunction);
+        out.visitVarInsn(Opcodes.ALOAD, tokenSlot);
+        SlotBridgeEmitter.emitApply(out);
+        out.visitInsn(Opcodes.POP);
+        out.visitJumpInsn(Opcodes.GOTO, done);
+        out.visitLabel(notFunction);
+        out.visitInsn(Opcodes.POP);
+        out.visitLabel(tryEnd);
+        out.visitJumpInsn(Opcodes.GOTO, done);
+        out.visitLabel(handler);
+        out.visitInsn(Opcodes.POP);
+        out.visitLabel(done);
+    }
+
     /**
      * Emits the inlined consult: the extension reference on the stack is parked in
      * {@code slot}, the property slot is checked, and either the forced call is skipped or the
@@ -186,7 +312,7 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
         final Label tryStart = new Label(), tryEnd = new Label(), handler = new Label();
         final Label nativeCall = new Label(), notFunction = new Label(), done = new Label();
         out.visitVarInsn(Opcodes.ASTORE, slot);
-        out.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
+        out.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
         out.visitLabel(tryStart);
         SlotBridgeEmitter.emitFunctionConsult(out, ExtendedInterpolationSetupBridge.CONSULT_PROPERTY, notFunction);
         out.visitVarInsn(Opcodes.ALOAD, slot);
@@ -214,42 +340,5 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
         out.visitInsn(Opcodes.POP);
         out.visitJumpInsn(Opcodes.GOTO, nativeCall);
         out.visitLabel(done);
-    }
-
-    /**
-     * @param classFile {@code CModelSource.class} bytes
-     * @return a local slot the reviewed {@code setup()} method never touches
-     */
-    private static int freeLocalSlot(final byte[] classFile) {
-        final int[] max = {0};
-        AdapterBytecode.newClassReader(classFile)
-                .accept(
-                        new ClassVisitor(Opcodes.ASM9) {
-                            @Override
-                            public MethodVisitor visitMethod(
-                                    final int access,
-                                    final String name,
-                                    final String descriptor,
-                                    final String signature,
-                                    final String[] exceptions) {
-                                if (!ExtendedInterpolationSetupTarget.SETUP_METHOD.equals(name)
-                                        || !ExtendedInterpolationSetupTarget.SETUP_DESCRIPTOR.equals(descriptor)) {
-                                    return null;
-                                }
-                                return new MethodVisitor(Opcodes.ASM9) {
-                                    @Override
-                                    public void visitVarInsn(final int opcode, final int var) {
-                                        if (var > max[0]) max[0] = var;
-                                    }
-
-                                    @Override
-                                    public void visitIincInsn(final int var, final int increment) {
-                                        if (var > max[0]) max[0] = var;
-                                    }
-                                };
-                            }
-                        },
-                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return max[0] + 2;
     }
 }

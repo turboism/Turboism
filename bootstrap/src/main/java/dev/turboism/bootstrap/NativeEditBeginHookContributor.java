@@ -46,11 +46,11 @@ final class NativeEditBeginHookContributor implements HookContributor {
             installer = VerifiedNativeEditBeginHookInstaller.fromVerifiedResolver(
                     environment.instrumentation(), runtime.editorModelResolver(), host.classLoader());
             installer.install(NativeEditBeginBridge.ingress());
-            NativeOptimizationHookContributor.log(
+            final VerifiedNativeEditBeginHookInstaller installed = installer;
+            WeaveDeferral.afterWeave(() -> NativeOptimizationHookContributor.log(
                     environment,
                     "TURBOISM_NATIVE_EDIT_BEGIN_HOOK installation=COMPLETE retransformed="
-                            + String.join(",", installer.retransformedClassNames()));
-            final VerifiedNativeEditBeginHookInstaller installed = installer;
+                            + String.join(",", installed.retransformedClassNames())));
             return () -> {
                 NativeEditBeginBridge.unbind();
                 installed.close();

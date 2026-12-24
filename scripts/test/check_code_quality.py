@@ -283,6 +283,7 @@ FORBIDDEN_TIMER_PATTERN = re.compile(
     r"|\bExecutors\.newScheduledThreadPool\s*\("
     r"|\bScheduledThreadPoolExecutor\b"
     r"|\bLockSupport\.parkNanos\s*\("
+    r"|\.wait\s*\((?=\s*[^)\s])"
 )
 
 # License/startup/version-warning answering has exactly one audited implementation,

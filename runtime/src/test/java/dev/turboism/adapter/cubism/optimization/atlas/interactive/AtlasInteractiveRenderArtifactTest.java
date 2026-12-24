@@ -1295,6 +1295,265 @@ public class AtlasInteractiveRenderArtifactTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void bridgeEpochGatingSkipsPathIteratorAndEarlyFrustumCullsDuringPanAndZoom() throws Exception {
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), buildSyntheticHostClasses(false));
+        final AtlasInteractiveRenderTarget target = syntheticTarget(false);
+
+        try (AtlasInteractiveRenderBridge bridge = new AtlasInteractiveRenderBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> overlaySlot = (Predicate<Object[]>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.OVERLAY_RENDER_PROPERTY);
+            assertNotNull(overlaySlot);
+
+            final Class<?> editLayerClass = Class.forName(
+                    AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.replace('/', '.'), true, syntheticLoader);
+            final Object visibleLayer = editLayerClass.getDeclaredConstructor().newInstance();
+            final Object offscreenLayer =
+                    editLayerClass.getDeclaredConstructor().newInstance();
+
+            final AtomicInteger visiblePathCalls = new AtomicInteger();
+            final AtomicInteger offscreenPathCalls = new AtomicInteger();
+            final ArrayList<Object> visibleShapes = new ArrayList<>(
+                    List.of(new CountingShape(buildRectPath(10.0f, 10.0f, 40.0f, 40.0f), visiblePathCalls)));
+            final ArrayList<Object> offscreenShapes = new ArrayList<>(List.of(new CountingShape(
+                    buildRectPath(OFFSCREEN_SHIFT_X, OFFSCREEN_SHIFT_Y, 40.0f, 40.0f), offscreenPathCalls)));
+            setField(visibleLayer, AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD, visibleShapes);
+            setField(offscreenLayer, AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD, offscreenShapes);
+
+            final AffineTransform baseTx = AffineTransform.getTranslateInstance(8.0d, 8.0d);
+            // Cold frame compiles each layer once; visible layer also rasterizes fill once into its sprite.
+            renderSyntheticOverlay(overlaySlot, visibleLayer, baseTx);
+            renderSyntheticOverlay(overlaySlot, offscreenLayer, baseTx);
+            assertEquals(2, visiblePathCalls.get(), "cold visible layer: 1 compile + 1 sprite fill rasterization");
+            assertEquals(1, offscreenPathCalls.get(), "cold offscreen layer must walk PathIterator once");
+            assertEquals(1L, bridge.snapshot().get("overlaySpriteBuilds"));
+            assertEquals(1L, bridge.snapshot().get("overlayFrustumCulled"));
+            assertEquals(0L, bridge.snapshot().get("overlayFingerprintSkips"));
+            assertEquals(0L, bridge.snapshot().get("overlayDirtyRevalidations"));
+
+            // Continuous pan frames with unchanged epoch must never invoke Shape.getPathIterator.
+            for (int step = 1; step <= 3; step++) {
+                final AffineTransform panTx =
+                        AffineTransform.getTranslateInstance(8.0d + step * 12.0d, 8.0d + step * 6.0d);
+                renderSyntheticOverlay(overlaySlot, visibleLayer, panTx);
+                renderSyntheticOverlay(overlaySlot, offscreenLayer, panTx);
+            }
+            assertEquals(2, visiblePathCalls.get(), "pan frames must not call getPathIterator on visible layer");
+            assertEquals(1, offscreenPathCalls.get(), "pan frames must not call getPathIterator on offscreen layer");
+            assertEquals(3L, bridge.snapshot().get("overlaySpriteHits"));
+            assertEquals(4L, bridge.snapshot().get("overlayFrustumCulled"));
+            assertEquals(6L, bridge.snapshot().get("overlayFingerprintSkips"));
+            assertEquals(0L, bridge.snapshot().get("overlayDirtyRevalidations"));
+
+            // Wheel zoom frames with unchanged epoch skip fingerprinting for both layers:
+            // offscreen layer makes 0 PathIterator calls; visible layer only rasterizes fill once per new scale
+            // and 0 calls when panning at that zoomed scale.
+            for (final double scale : new double[] {WHEEL_ZOOM_RATIO, WHEEL_ZOOM_RATIO_SECOND}) {
+                final int callsBeforeZoom = visiblePathCalls.get();
+                final AffineTransform zoomTx = AffineTransform.getScaleInstance(scale, scale);
+                renderSyntheticOverlay(overlaySlot, visibleLayer, zoomTx);
+                renderSyntheticOverlay(overlaySlot, offscreenLayer, zoomTx);
+                assertEquals(
+                        callsBeforeZoom + 1,
+                        visiblePathCalls.get(),
+                        "new zoom scale should only rasterize sprite fill, skipping fingerprint PathIterator");
+                final AffineTransform zoomedPanTx = new AffineTransform(zoomTx);
+                zoomedPanTx.preConcatenate(AffineTransform.getTranslateInstance(16.0d, 12.0d));
+                renderSyntheticOverlay(overlaySlot, visibleLayer, zoomedPanTx);
+                renderSyntheticOverlay(overlaySlot, offscreenLayer, zoomedPanTx);
+                assertEquals(
+                        callsBeforeZoom + 1,
+                        visiblePathCalls.get(),
+                        "panning at zoomed scale must make 0 PathIterator calls");
+            }
+            assertEquals(1, offscreenPathCalls.get(), "zoom frames must not call getPathIterator on offscreen layer");
+            assertEquals(3L, bridge.snapshot().get("overlaySpriteBuilds"));
+            assertEquals(5L, bridge.snapshot().get("overlaySpriteHits"));
+            assertEquals(8L, bridge.snapshot().get("overlayFrustumCulled"));
+            assertEquals(14L, bridge.snapshot().get("overlayFingerprintSkips"));
+            assertEquals(0L, bridge.snapshot().get("overlayDirtyRevalidations"));
+            assertEquals(0L, bridge.snapshot().get("failures"));
+
+            // Stroke-only epoch-gated zoom verifies literally zero Shape.getPathIterator calls across scale changes.
+            final AtlasInteractiveRenderSpriteCache.RenderMetrics strokeMetrics =
+                    new AtlasInteractiveRenderSpriteCache.RenderMetrics();
+            final AtomicInteger strokeOnlyCalls = new AtomicInteger();
+            final ArrayList<Object> strokeOnlyShapes = new ArrayList<>(
+                    List.of(new CountingShape(buildRectPath(10.0f, 10.0f, 40.0f, 40.0f), strokeOnlyCalls)));
+            final Color stroke = new Color(STROKE_ARGB, true);
+            final BufferedImage tmp = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            final Graphics2D gTmp = tmp.createGraphics();
+            gTmp.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+            gTmp.setTransform(baseTx);
+            assertTrue(bridge.spriteCache()
+                    .renderOverlay(
+                            gTmp,
+                            strokeOnlyShapes,
+                            new AffineTransform(baseTx),
+                            null,
+                            stroke,
+                            false,
+                            strokeMetrics,
+                            true));
+            assertEquals(1, strokeOnlyCalls.get());
+            final AffineTransform zoomTx = AffineTransform.getScaleInstance(WHEEL_ZOOM_RATIO, WHEEL_ZOOM_RATIO);
+            gTmp.setTransform(zoomTx);
+            assertTrue(bridge.spriteCache()
+                    .renderOverlay(
+                            gTmp,
+                            strokeOnlyShapes,
+                            new AffineTransform(zoomTx),
+                            null,
+                            stroke,
+                            false,
+                            strokeMetrics,
+                            true));
+            gTmp.dispose();
+            assertEquals(
+                    1, strokeOnlyCalls.get(), "epoch-gated zoom must not walk PathIterator when epoch is unchanged");
+            assertEquals(1L, strokeMetrics.fingerprintSkips);
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void bridgeDirtyEventsRevalidateInPlaceMutationOffscreenEntryAndListReplacement() throws Exception {
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), buildSyntheticHostClasses(false));
+        final AtlasInteractiveRenderTarget target = syntheticTarget(false);
+
+        try (AtlasInteractiveRenderBridge bridge = new AtlasInteractiveRenderBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> overlaySlot = (Predicate<Object[]>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.OVERLAY_RENDER_PROPERTY);
+            final Predicate<Object> enterDragSlot = (Predicate<Object>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.ENTER_DRAG_SYNC_PROPERTY);
+            final Predicate<Object> exitDragSlot = (Predicate<Object>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.EXIT_DRAG_SYNC_PROPERTY);
+            final Predicate<Object> geometryDirtySlot = (Predicate<Object>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.GEOMETRY_DIRTY_PROPERTY);
+            assertNotNull(overlaySlot);
+            assertNotNull(enterDragSlot);
+            assertNotNull(exitDragSlot);
+            assertNotNull(geometryDirtySlot);
+
+            final Class<?> editLayerClass = Class.forName(
+                    AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.replace('/', '.'), true, syntheticLoader);
+            final Class<?> eventClass = Class.forName(
+                    AtlasInteractiveRenderTarget.LAYER_UPDATE_EVENT_OWNER.replace('/', '.'), true, syntheticLoader);
+            final Object visibleLayer = editLayerClass.getDeclaredConstructor().newInstance();
+            final Object offscreenLayer =
+                    editLayerClass.getDeclaredConstructor().newInstance();
+            final Object layerEvent = eventClass.getDeclaredConstructor().newInstance();
+
+            final Path2D.Float visiblePath = buildRectPath(10.0f, 10.0f, 40.0f, 40.0f);
+            final Path2D.Float offscreenPath = buildRectPath(OFFSCREEN_SHIFT_X, OFFSCREEN_SHIFT_Y, 40.0f, 40.0f);
+            final AtomicInteger visiblePathCalls = new AtomicInteger();
+            final AtomicInteger offscreenPathCalls = new AtomicInteger();
+            final ArrayList<Object> visibleShapes =
+                    new ArrayList<>(List.of(new CountingShape(visiblePath, visiblePathCalls)));
+            final ArrayList<Object> offscreenShapes =
+                    new ArrayList<>(List.of(new CountingShape(offscreenPath, offscreenPathCalls)));
+            setField(visibleLayer, AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD, visibleShapes);
+            setField(offscreenLayer, AtlasInteractiveRenderTarget.DRAW_DATA_SHAPES_FIELD, offscreenShapes);
+
+            final AffineTransform identity = new AffineTransform();
+            final BufferedImage initialVisible = renderSyntheticOverlay(overlaySlot, visibleLayer, identity);
+            final BufferedImage initialOffscreen = renderSyntheticOverlay(overlaySlot, offscreenLayer, identity);
+            assertTrue((initialVisible.getRGB(30, 30) >>> 24) > 0);
+            assertEquals(0, initialOffscreen.getRGB(40, 160) >>> 24);
+            assertEquals(1L, bridge.snapshot().get("overlayFrustumCulled"));
+
+            // Mutate both Path2D objects in place (moving the offscreen layer into the viewport)
+            // and signal a host unitLayerUpdated event via enterDragSync.
+            visiblePath.reset();
+            visiblePath.moveTo(120.0f, 120.0f);
+            visiblePath.lineTo(160.0f, 120.0f);
+            visiblePath.lineTo(160.0f, 160.0f);
+            visiblePath.lineTo(120.0f, 160.0f);
+            visiblePath.closePath();
+
+            offscreenPath.reset();
+            offscreenPath.moveTo(20.0f, 140.0f);
+            offscreenPath.lineTo(60.0f, 140.0f);
+            offscreenPath.lineTo(60.0f, 180.0f);
+            offscreenPath.lineTo(20.0f, 180.0f);
+            offscreenPath.closePath();
+
+            final long epochBeforeDrag = bridge.spriteCache().geometryEpochForTest();
+            assertFalse(enterDragSlot.test(layerEvent));
+            assertTrue(exitDragSlot.test(new Object()));
+            assertEquals(epochBeforeDrag + 1L, bridge.spriteCache().geometryEpochForTest());
+
+            final BufferedImage updatedVisible = renderSyntheticOverlay(overlaySlot, visibleLayer, identity);
+            final BufferedImage updatedOffscreen = renderSyntheticOverlay(overlaySlot, offscreenLayer, identity);
+            assertEquals(0, updatedVisible.getRGB(30, 30) >>> 24, "old visible geometry must not remain");
+            assertTrue((updatedVisible.getRGB(140, 140) >>> 24) > 0, "mutated visible geometry must render");
+            assertTrue(
+                    (updatedOffscreen.getRGB(40, 160) >>> 24) > 0,
+                    "edited offscreen layer entering viewport must render");
+            assertEquals(2L, bridge.snapshot().get("overlayDirtyRevalidations"));
+
+            final BufferedImage expectedVisible =
+                    new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            drawReferenceOverlay(expectedVisible, new ArrayList<>(List.of(visiblePath)), identity);
+            assertImagesSimilar(expectedVisible, updatedVisible);
+
+            final BufferedImage expectedOffscreen =
+                    new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            drawReferenceOverlay(expectedOffscreen, new ArrayList<>(List.of(offscreenPath)), identity);
+            assertImagesSimilar(expectedOffscreen, updatedOffscreen);
+
+            // Subsequent pan frame without further edits returns to O(1) epoch-matched reuse.
+            final int visibleCallsAfterRecompile = visiblePathCalls.get();
+            final int offscreenCallsAfterRecompile = offscreenPathCalls.get();
+            final AffineTransform panTx = AffineTransform.getTranslateInstance(10.0d, 10.0d);
+            renderSyntheticOverlay(overlaySlot, visibleLayer, panTx);
+            renderSyntheticOverlay(overlaySlot, offscreenLayer, panTx);
+            assertEquals(visibleCallsAfterRecompile, visiblePathCalls.get());
+            assertEquals(offscreenCallsAfterRecompile, offscreenPathCalls.get());
+            assertEquals(2L, bridge.snapshot().get("overlayFingerprintSkips"));
+
+            // Triggering GEOMETRY_DIRTY_PROPERTY (setupEditLayer / setDrawDataShapes$cubism) advances epoch
+            // and detects both in-place Path2D mutation and list element replacement.
+            visiblePath.reset();
+            visiblePath.moveTo(160.0f, 20.0f);
+            visiblePath.lineTo(200.0f, 20.0f);
+            visiblePath.lineTo(200.0f, 60.0f);
+            visiblePath.lineTo(160.0f, 60.0f);
+            visiblePath.closePath();
+
+            assertTrue(geometryDirtySlot.test(visibleLayer));
+            final BufferedImage rebuiltImg = renderSyntheticOverlay(overlaySlot, visibleLayer, identity);
+            assertEquals(0, rebuiltImg.getRGB(140, 140) >>> 24);
+            assertTrue((rebuiltImg.getRGB(180, 40) >>> 24) > 0);
+            assertEquals(3L, bridge.snapshot().get("overlayDirtyRevalidations"));
+
+            final Path2D.Float replacedPath = buildRectPath(70.0f, 70.0f, 40.0f, 40.0f);
+            visibleShapes.set(0, replacedPath);
+            assertTrue(geometryDirtySlot.test(visibleLayer));
+            final BufferedImage replacedImg = renderSyntheticOverlay(overlaySlot, visibleLayer, identity);
+            assertEquals(0, replacedImg.getRGB(180, 40) >>> 24);
+            assertTrue((replacedImg.getRGB(90, 90) >>> 24) > 0);
+
+            final BufferedImage expectedReplaced =
+                    new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            drawReferenceOverlay(expectedReplaced, new ArrayList<>(List.of(replacedPath)), identity);
+            assertImagesSimilar(expectedReplaced, replacedImg);
+
+            // releaseRetainedState clears caches and advances epoch cleanly.
+            final long epochBeforeRelease = bridge.spriteCache().geometryEpochForTest();
+            AtlasInteractiveRenderBridge.releaseRetainedState();
+            assertEquals(0, bridge.spriteCache().compiledOverlayCount());
+            assertEquals(0, bridge.spriteCache().cachedSpriteCount());
+            assertTrue(bridge.spriteCache().geometryEpochForTest() > epochBeforeRelease);
+            assertEquals(0L, bridge.snapshot().get("failures"));
+        }
+    }
+
+    @Test
     void clearedSoftReferencesDrainViaQueueAndKeepEstimatedBytesExact() throws Exception {
         final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
         final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
@@ -1883,6 +2142,21 @@ public class AtlasInteractiveRenderArtifactTest {
                 AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR);
         assertNull(transformer.transform(null, loader, primaryOwner, primaryClass, domain, mutated));
         assertNotNull(transformer.failure());
+
+        // Mutating setupEditLayer or setDrawDataShapes$cubism must also fail closed.
+        final byte[] mutatedSetup = prependNoop(
+                references.get(0),
+                target.generation().editLayerShapeRebuildMethod(),
+                target.generation().editLayerShapeRebuildDescriptor());
+        assertNull(transformer.transform(null, loader, primaryOwner, primaryClass, domain, mutatedSetup));
+        assertNotNull(transformer.failure());
+
+        final byte[] mutatedSetter = prependNoop(
+                references.get(0),
+                target.generation().editLayerShapeSetterMethod(),
+                target.generation().editLayerShapeSetterDescriptor());
+        assertNull(transformer.transform(null, loader, primaryOwner, primaryClass, domain, mutatedSetter));
+        assertNotNull(transformer.failure());
     }
 
     @Test
@@ -1915,6 +2189,10 @@ public class AtlasInteractiveRenderArtifactTest {
             assertEquals(entry[13], generation.robotMoveDescriptor(), version);
             assertEquals("true".equals(entry[14]), generation.hiDpiRobotHelper(), version);
             assertEquals("true".equals(entry[15]), generation.staticOverlayColors(), version);
+            assertEquals("setupEditLayer", generation.editLayerShapeRebuildMethod(), version);
+            assertEquals("()V", generation.editLayerShapeRebuildDescriptor(), version);
+            assertEquals("setDrawDataShapes$cubism", generation.editLayerShapeSetterMethod(), version);
+            assertEquals("(Ljava/util/ArrayList;)V", generation.editLayerShapeSetterDescriptor(), version);
             assertEquals(6, target.targetOwners().size(), version);
         }
     }

@@ -8,6 +8,7 @@ import static org.objectweb.asm.Opcodes.NEW;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -32,8 +33,13 @@ final class SaxBuilderFastPatcher {
     private static final String SET_FACTORY_DESC = "(Lorg/jdom/JDOMFactory;)V";
     private static final String BUILD_NAME = "build";
     private static final String BUILD_RETURN_SUFFIX = ")Lorg/jdom/Document;";
+    private static final SingleTargetPatchTracker COMPLETION = new SingleTargetPatchTracker();
 
     private SaxBuilderFastPatcher() {}
+
+    static boolean isCompletedFor(final ClassLoader loader) {
+        return COMPLETION.isCompleted(loader);
+    }
 
     static boolean isCandidateTarget(final String internalName) {
         if (internalName == null || !internalName.startsWith(UTIL_PACKAGE_PREFIX) || internalName.indexOf('$') >= 0) {
@@ -47,7 +53,7 @@ final class SaxBuilderFastPatcher {
     }
 
     static byte[] tryPatch(final String internalName, final ClassLoader loader, final byte[] classfileBuffer) {
-        if (!isCandidateTarget(internalName)) {
+        if (!isCandidateTarget(internalName) || COMPLETION.shouldSkip(loader, internalName)) {
             return null;
         }
         final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
@@ -99,7 +105,11 @@ final class SaxBuilderFastPatcher {
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
-        return patched[0] ? writer.toByteArray() : null;
+        if (!patched[0]) {
+            return null;
+        }
+        COMPLETION.markPatched(loader, internalName);
+        return writer.toByteArray();
     }
 
     private static final class ShapeScan extends ClassVisitor {

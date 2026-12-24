@@ -9,21 +9,16 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.geom.Ellipse2D;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.DoubleSupplier;
 import javax.swing.text.AbstractDocument;
-import javax.swing.text.BadLocationException;
 import javax.swing.text.Element;
-import javax.swing.text.LabelView;
 import javax.swing.text.ParagraphView;
-import javax.swing.text.Position;
 import javax.swing.text.StyleConstants;
 import javax.swing.text.StyledEditorKit;
 import javax.swing.text.View;
 import javax.swing.text.ViewFactory;
 
-/** Keeps messages selectable native text while painting user cards and per-span fade-in glyphs. */
+/** Keeps messages selectable native text while painting user and tool cards. */
 final class AcpTranscriptEditorKit extends StyledEditorKit {
     static final String USER_BACKGROUND = "acp.user-background";
     static final String USER_CARD_FIRST = "acp.user-card-first";
@@ -59,7 +54,7 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
     private static final int USER_CARD_MARGIN_BOTTOM = 6;
     private static final int MESSAGE_ARC = 24;
     private static final int BUBBLE_PADDING = 28;
-    private static final int CLIP_EDGE_PAD_PX = 2;
+    private static final float FULL_ALPHA = 1.0F;
     private static final int TOOL_CARD_PAD = 8;
     private static final int TOOL_CARD_ARC = 8;
     private static final int TOOL_CARD_ICON_SIZE = 15;
@@ -89,19 +84,13 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
         {-0.5, 0.0}
     };
 
-    private final AcpTextFadeTracker fadeTracker;
     private final DoubleSupplier spinnerPhase;
 
     AcpTranscriptEditorKit() {
-        this(null, () -> 0.0);
+        this(() -> 0.0);
     }
 
-    AcpTranscriptEditorKit(final AcpTextFadeTracker fadeTracker) {
-        this(fadeTracker, () -> 0.0);
-    }
-
-    AcpTranscriptEditorKit(final AcpTextFadeTracker fadeTracker, final DoubleSupplier spinnerPhase) {
-        this.fadeTracker = fadeTracker;
+    AcpTranscriptEditorKit(final DoubleSupplier spinnerPhase) {
         this.spinnerPhase = spinnerPhase == null ? () -> 0.0 : spinnerPhase;
     }
 
@@ -112,9 +101,6 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
             final String kind = element.getName();
             if (AbstractDocument.ParagraphElementName.equals(kind)) {
                 return new MessageParagraphView(element, spinnerPhase);
-            }
-            if (fadeTracker != null && AbstractDocument.ContentElementName.equals(kind)) {
-                return new FadingLabelView(element, fadeTracker);
             }
             return fallback.create(element);
         };
@@ -135,9 +121,8 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
             g2.setColor(color);
             final double normalizedPhase = phase - Math.floor(phase);
             final double head = normalizedPhase * SPINNER_DOT_COUNT;
-            final float baseAlpha = g2.getComposite() instanceof AlphaComposite existing
-                    ? existing.getAlpha()
-                    : AcpTextFadeTracker.FULL_ALPHA;
+            final float baseAlpha =
+                    g2.getComposite() instanceof AlphaComposite existing ? existing.getAlpha() : FULL_ALPHA;
             for (int index = 0; index < SPINNER_DOT_COUNT; index++) {
                 final double lag = (head - index + SPINNER_DOT_COUNT) % SPINNER_DOT_COUNT;
                 final double ratio = 1.0 - lag / SPINNER_DOT_COUNT;
@@ -156,93 +141,6 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
             }
         } finally {
             g2.dispose();
-        }
-    }
-
-    private static final class FadingLabelView extends LabelView {
-        private final AcpTextFadeTracker fadeTracker;
-
-        private FadingLabelView(final Element element, final AcpTextFadeTracker fadeTracker) {
-            super(element);
-            this.fadeTracker = fadeTracker;
-        }
-
-        @Override
-        public void paint(final Graphics graphics, final Shape allocation) {
-            final int viewStart = getStartOffset();
-            final int viewEnd = getEndOffset();
-            if (viewEnd <= viewStart || allocation == null || !fadeTracker.intersects(viewStart, viewEnd)) {
-                super.paint(graphics, allocation);
-                return;
-            }
-            final List<AcpTextFadeTracker.FadeSegment> segments = new ArrayList<>();
-            fadeTracker.collectSegments(viewStart, viewEnd, segments);
-            if (segments.size() == 1) {
-                paintUniform(graphics, allocation, segments.get(0).alpha());
-                return;
-            }
-            final Rectangle bounds = allocation.getBounds();
-            final double viewLeft = bounds.x;
-            final double viewRight = bounds.x + bounds.width;
-            for (AcpTextFadeTracker.FadeSegment segment : segments) {
-                if (!AcpTextFadeTracker.isVisible(segment.alpha())) {
-                    continue;
-                }
-                final boolean atLeftEdge = segment.startOffset() <= viewStart;
-                final boolean atRightEdge = segment.endOffset() >= viewEnd;
-                final double rawLeft = atLeftEdge ? viewLeft : offsetToX(segment.startOffset(), allocation, viewLeft);
-                final double rawRight = atRightEdge ? viewRight : offsetToX(segment.endOffset(), allocation, viewRight);
-                final int x0 = (int) Math.round(Math.min(rawLeft, rawRight)) - (atLeftEdge ? CLIP_EDGE_PAD_PX : 0);
-                final int x1 = (int) Math.round(Math.max(rawLeft, rawRight)) + (atRightEdge ? CLIP_EDGE_PAD_PX : 0);
-                if (x1 <= x0) {
-                    continue;
-                }
-                final Graphics2D g2 = (Graphics2D) graphics.create();
-                try {
-                    g2.clipRect(x0, bounds.y - CLIP_EDGE_PAD_PX, x1 - x0, bounds.height + CLIP_EDGE_PAD_PX * 2);
-                    applyAlpha(g2, segment.alpha());
-                    super.paint(g2, allocation);
-                } finally {
-                    g2.dispose();
-                }
-            }
-        }
-
-        private void paintUniform(final Graphics graphics, final Shape allocation, final float alpha) {
-            if (!AcpTextFadeTracker.isVisible(alpha)) {
-                return;
-            }
-            if (alpha >= AcpTextFadeTracker.FULL_ALPHA) {
-                super.paint(graphics, allocation);
-                return;
-            }
-            final Graphics2D g2 = (Graphics2D) graphics.create();
-            try {
-                applyAlpha(g2, alpha);
-                super.paint(g2, allocation);
-            } finally {
-                g2.dispose();
-            }
-        }
-
-        private double offsetToX(final int offset, final Shape allocation, final double fallbackX) {
-            try {
-                final Shape shape = modelToView(offset, allocation, Position.Bias.Forward);
-                return shape == null ? fallbackX : shape.getBounds2D().getX();
-            } catch (BadLocationException ignored) {
-                return fallbackX;
-            }
-        }
-
-        private static void applyAlpha(final Graphics2D g2, final float alpha) {
-            if (alpha >= AcpTextFadeTracker.FULL_ALPHA) {
-                return;
-            }
-            final float baseAlpha = g2.getComposite() instanceof AlphaComposite existing
-                    ? existing.getAlpha()
-                    : AcpTextFadeTracker.FULL_ALPHA;
-            final float combined = (float) AcpMotion.clamp01(baseAlpha * alpha);
-            g2.setComposite(AlphaComposite.SrcOver.derive(combined));
         }
     }
 
@@ -446,8 +344,8 @@ final class AcpTranscriptEditorKit extends StyledEditorKit {
             final var firstAttrs = firstView.getElement().getAttributes();
             if (firstAttrs.getAttribute(TOOL_STATUS_ICON) instanceof AcpIcons.ToolStatus status
                     && firstAttrs.getAttribute(TOOL_STATUS_COLOR) instanceof Color iconColor) {
-                // The live spinner phase rotates the running ring; the transcript timer repaints
-                // while any tool is running, and reduced-motion settings freeze it at 0.
+                // The event-driven spinner phase rotates the running ring as tool updates arrive;
+                // reduced-motion settings freeze it at 0.
                 AcpIcons.toolStatusIcon(status, iconColor, TOOL_CARD_ICON_SIZE, spinnerPhase.getAsDouble())
                         .paintIcon(null, g, bounds.x + TOOL_CARD_ICON_LEFT, centerY - TOOL_CARD_ICON_SIZE / 2);
             }

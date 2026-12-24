@@ -221,9 +221,9 @@
         "source": 1
       },
       "scratchSlots": {
-        "budget": 6,
+        "budget": 3,
         "safetyMargin": 0,
-        "names": [ "params", "size", "values", "index", "dirty", "dirtyIndex" ]
+        "names": [ "bakingActive", "dstParam", "newValue" ]
       }
     },
     "paramSetCopyById": {
@@ -235,9 +235,9 @@
         "source": 1
       },
       "scratchSlots": {
-        "budget": 6,
+        "budget": 3,
         "safetyMargin": 0,
-        "names": [ "params", "size", "values", "index", "dirty", "dirtyIndex" ]
+        "names": [ "bakingActive", "dstParam", "newValue" ]
       }
     }
   },
