@@ -45,15 +45,18 @@ class HostClassCatalogSnapshotTest {
                     .sorted()
                     .toList();
         }
-        assertEquals(57, tableNames.size(), "Expected 57 target-classes tables");
+        assertEquals(58, tableNames.size(), "Expected 58 target-classes tables (57 on main + host-conflict-polygons)");
+        assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {
             final Map<String, List<String>> loaded = ReviewedResourceTable.load(name);
             assertSame(loaded, ReviewedResourceTable.load(name), "Table must be cached: " + name);
             assertThrows(UnsupportedOperationException.class, () -> loaded.put("x", List.of()));
-            final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
-            resolved.put(name, sortedVersions);
+            if (!"host-conflict-polygons".equals(name)) {
+                final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
+                resolved.put(name, sortedVersions);
+            }
         }
 
         // Match Python's json.dumps(snapshot, sort_keys=True) formatting (", " and ": ")

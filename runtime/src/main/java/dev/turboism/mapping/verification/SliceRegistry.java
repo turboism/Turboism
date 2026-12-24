@@ -49,6 +49,11 @@ public final class SliceRegistry {
             EditorCommandExportVerificationManifest.ADAPTER_SLICE_ID,
             EditorCommandExportVerificationManifest::forArtifact);
 
+    /** Typed Editor extended Wave 2/3 parameterized command slice descriptor. */
+    public static final SliceDescriptor EDITOR_COMMAND_EXTENDED = new SliceDescriptor(
+            EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+            EditorCommandExtendedVerificationManifest::forArtifact);
+
     /** Typed Editor modeling command slice descriptor. */
     public static final SliceDescriptor EDITOR_COMMAND_MODELING = new SliceDescriptor(
             EditorCommandModelingVerificationManifest.ADAPTER_SLICE_ID,
@@ -73,6 +78,11 @@ public final class SliceRegistry {
     /** Embedded panel slice descriptor. */
     public static final SliceDescriptor EMBEDDED_PANEL = new SliceDescriptor(
             EmbeddedPanelVerificationManifest.ADAPTER_SLICE_ID, EmbeddedPanelVerificationManifest::forArtifact);
+
+    /** Host conflict-polygon diagnostics slice descriptor. */
+    public static final SliceDescriptor HOST_CONFLICT_POLYGONS = new SliceDescriptor(
+            HostConflictPolygonsVerificationManifest.ADAPTER_SLICE_ID,
+            HostConflictPolygonsVerificationManifest::forArtifact);
 
     /** Main toolbar slice descriptor. */
     public static final SliceDescriptor MAIN_TOOLBAR = new SliceDescriptor(
@@ -107,11 +117,13 @@ public final class SliceRegistry {
             DEFORMER_LIFECYCLE,
             EDITOR_COMMAND_ANIMATION,
             EDITOR_COMMAND_EXPORT,
+            EDITOR_COMMAND_EXTENDED,
             EDITOR_COMMAND_MODELING,
             EDITOR_FILE_COMMANDS,
             EDITOR_MODEL,
             EMBEDDED_PANEL,
             EXTERNAL_APP_INTEGRATION,
+            HOST_CONFLICT_POLYGONS,
             MAIN_TOOLBAR,
             PROJECT_WORKSPACE,
             PROTECTED_EXPORT,

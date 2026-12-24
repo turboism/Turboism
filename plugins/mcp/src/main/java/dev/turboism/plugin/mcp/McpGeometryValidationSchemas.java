@@ -29,6 +29,55 @@ final class McpGeometryValidationSchemas {
                 Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
     }
 
+    static Map<String, Object> hostConflictPolygonsDefinition() {
+        var inputFields = new LinkedHashMap<String, Object>();
+        inputFields.put("documentId", id());
+        inputFields.put("modelId", id());
+        inputFields.put("includeZeroCounts", Map.of("type", "boolean"));
+        var inputSchema = new LinkedHashMap<>(object(inputFields));
+        inputSchema.put("required", List.of("documentId", "modelId"));
+
+        var state = new LinkedHashMap<String, Object>();
+        for (String key : List.of("documentId", "modelId", "historyDocumentBinding", "historyManagerBinding"))
+            state.put(key, Map.of("type", "string"));
+        state.put("historyGeneration", nonNegativeInteger());
+        state.put("historyRevision", nonNegativeInteger());
+
+        var drawableEntry = object(Map.of(
+                "drawableId", id(),
+                "conflictPolygonCount", nonNegativeInteger()));
+
+        var outputFields = new LinkedHashMap<String, Object>();
+        outputFields.put("ok", Map.of("const", true));
+        outputFields.put("operation", Map.of("const", "host_conflict_polygons"));
+        outputFields.put("state", object(state));
+        outputFields.put("hasConflictPolygons", Map.of("type", "boolean"));
+        outputFields.put("totalConflictPolygonCount", nonNegativeInteger());
+        outputFields.put("drawables", boundedArray(drawableEntry, 16384));
+
+        return Map.of(
+                "name",
+                McpGeometryValidationDomain.HOST_CONFLICT_POLYGONS,
+                "title",
+                "Read host conflict-polygon diagnostics",
+                "description",
+                "Read-only snapshot of Cubism Editor's native ConflictPolygon counts per drawable on Cubism 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03 without mutating the model.",
+                "inputSchema",
+                inputSchema,
+                "outputSchema",
+                Map.of(
+                        "oneOf",
+                        List.of(
+                                object(outputFields),
+                                object(Map.of(
+                                        "ok",
+                                        Map.of("const", false),
+                                        "error",
+                                        object(Map.of("code", id(), "message", id())))))),
+                "annotations",
+                Map.of("readOnlyHint", true, "destructiveHint", false, "idempotentHint", true, "openWorldHint", false));
+    }
+
     private static Map<String, Object> input() {
         var fields = new LinkedHashMap<String, Object>();
         for (String key : List.of("documentId", "modelId", "objectId", "snapshotId")) fields.put(key, id());

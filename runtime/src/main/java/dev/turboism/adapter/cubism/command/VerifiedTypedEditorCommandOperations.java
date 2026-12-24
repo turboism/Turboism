@@ -243,6 +243,86 @@ final class VerifiedTypedEditorCommandOperations {
         static final String FILE_OPEN_MODEL = "cubism.editor-command.file.open-model";
         static final String FILE_APP_INSTANCE = "cubism.editor-command.file.app-controller.instance";
 
+        static final String EXTENDED_BLEND_SHAPE = "cubism.editor-command.extended.blend-shape";
+        static final String EXTENDED_CONVERT_ID_MODEL = "cubism.editor-command.extended.convert-id-model";
+        static final String EXTENDED_MAIN_FRAME_VIEW_CTRL = "cubism.editor-command.extended.main-frame.view-ctrl";
+        static final String EXTENDED_VALIDATE_DEFORMER_DIALOG =
+                "cubism.editor-command.extended.validate-deformer-dialog";
+        static final String EXTENDED_VALIDATE_PARAMETER_MAPPING_DIALOG =
+                "cubism.editor-command.extended.validate-parameter-mapping-dialog";
+        static final String EXTENDED_TEXTURE_ATLAS_GET_NAME = "cubism.editor-command.extended.texture-atlas.get-name";
+        static final String EXTENDED_TEXTURE_ATLAS_SET_NAME = "cubism.editor-command.extended.texture-atlas.set-name";
+        static final String EXTENDED_TEXTURE_ATLAS_GET_WIDTH = "cubism.editor-command.extended.texture-atlas.get-width";
+        static final String EXTENDED_TEXTURE_ATLAS_SET_WIDTH = "cubism.editor-command.extended.texture-atlas.set-width";
+        static final String EXTENDED_TEXTURE_ATLAS_GET_HEIGHT =
+                "cubism.editor-command.extended.texture-atlas.get-height";
+        static final String EXTENDED_TEXTURE_ATLAS_SET_HEIGHT =
+                "cubism.editor-command.extended.texture-atlas.set-height";
+        static final String EXTENDED_PARAMETER_GET_NAME = "cubism.editor-command.extended.parameter.get-name";
+        static final String EXTENDED_PARAMETER_SET_NAME = "cubism.editor-command.extended.parameter.set-name";
+        static final String EXTENDED_PARAMETER_GET_MIN = "cubism.editor-command.extended.parameter.get-min";
+        static final String EXTENDED_PARAMETER_SET_MIN = "cubism.editor-command.extended.parameter.set-min";
+        static final String EXTENDED_PARAMETER_GET_DEFAULT = "cubism.editor-command.extended.parameter.get-default";
+        static final String EXTENDED_PARAMETER_SET_DEFAULT = "cubism.editor-command.extended.parameter.set-default";
+        static final String EXTENDED_PARAMETER_GET_MAX = "cubism.editor-command.extended.parameter.get-max";
+        static final String EXTENDED_PARAMETER_SET_MAX = "cubism.editor-command.extended.parameter.set-max";
+        static final String EXTENDED_PARAMETER_IS_REPEAT = "cubism.editor-command.extended.parameter.is-repeat";
+        static final String EXTENDED_PARAMETER_SET_REPEAT = "cubism.editor-command.extended.parameter.set-repeat";
+        static final String EXTENDED_PARAMETER_GROUP_GET_NAME =
+                "cubism.editor-command.extended.parameter-group.get-name";
+        static final String EXTENDED_PARAMETER_GROUP_SET_NAME =
+                "cubism.editor-command.extended.parameter-group.set-name";
+        static final String EXTENDED_PARAMETER_GROUP_GET_DESCRIPTION =
+                "cubism.editor-command.extended.parameter-group.get-description";
+        static final String EXTENDED_PARAMETER_GROUP_SET_DESCRIPTION =
+                "cubism.editor-command.extended.parameter-group.set-description";
+        static final String EXTENDED_MORPH_CONSTRAINT_CLEAR =
+                "cubism.editor-command.extended.morph-constraint-set.clear";
+        static final String EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING =
+                "cubism.editor-command.extended.model-source.get-viewer-setting";
+        static final String EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS =
+                "cubism.editor-command.extended.model-source.get-all-parameters";
+        static final String EXTENDED_VIEWER_SETTING_REORGANIZE =
+                "cubism.editor-command.extended.viewer-setting.reorganize";
+        static final String EXTENDED_APP_SETTING_INSTANCE = "cubism.editor-command.extended.app-setting.instance";
+        static final String EXTENDED_APP_SETTING_ANIMATION = "cubism.editor-command.extended.app-setting.animation";
+        static final String EXTENDED_ANIMATION_PARAMETER_BOOKMARK =
+                "cubism.editor-command.extended.animation-setting.parameter-bookmark";
+        static final String EXTENDED_BOOKMARK_GET_WINDOW_POSITION_RECALL =
+                "cubism.editor-command.extended.bookmark.get-window-position-recall";
+        static final String EXTENDED_BOOKMARK_SET_WINDOW_POSITION_RECALL =
+                "cubism.editor-command.extended.bookmark.set-window-position-recall";
+        static final String EXTENDED_BOOKMARK_GET_DEFAULT_LOCK_PIN =
+                "cubism.editor-command.extended.bookmark.get-default-lock-pin";
+        static final String EXTENDED_BOOKMARK_SET_DEFAULT_LOCK_PIN =
+                "cubism.editor-command.extended.bookmark.set-default-lock-pin";
+        static final String EXTENDED_BOOKMARK_GET_LABEL_COPY_WITH_TRACK =
+                "cubism.editor-command.extended.bookmark.get-label-copy-with-track";
+        static final String EXTENDED_BOOKMARK_SET_LABEL_COPY_WITH_TRACK =
+                "cubism.editor-command.extended.bookmark.set-label-copy-with-track";
+        static final String EXTENDED_BOOKMARK_GET_WINDOW_OPACITY =
+                "cubism.editor-command.extended.bookmark.get-window-opacity";
+        static final String EXTENDED_BOOKMARK_SET_WINDOW_OPACITY =
+                "cubism.editor-command.extended.bookmark.set-window-opacity";
+        static final String EXTENDED_BOOKMARK_GET_LABEL_OPACITY =
+                "cubism.editor-command.extended.bookmark.get-label-opacity";
+        static final String EXTENDED_BOOKMARK_SET_LABEL_OPACITY =
+                "cubism.editor-command.extended.bookmark.set-label-opacity";
+        static final String EXTENDED_BOOKMARK_GET_LABEL_SIZE_EFFECT =
+                "cubism.editor-command.extended.bookmark.get-label-size-effect";
+        static final String EXTENDED_BOOKMARK_SET_LABEL_SIZE_EFFECT =
+                "cubism.editor-command.extended.bookmark.set-label-size-effect";
+        static final String EXTENDED_BOOKMARK_GET_HIDE_LABEL = "cubism.editor-command.extended.bookmark.get-hide-label";
+        static final String EXTENDED_BOOKMARK_SET_HIDE_LABEL = "cubism.editor-command.extended.bookmark.set-hide-label";
+        static final String EXTENDED_MODELING_STATISTICS_SET_AUTO_UPDATE =
+                "cubism.editor-command.extended.modeling-statistics.set-auto-update";
+        static final String EXTENDED_AUTO_YURE_CONFIG = "cubism.editor-command.extended.auto-yure-config";
+        static final String EXTENDED_MULTI_PASTE_INSTANCE = "cubism.editor-command.extended.multi-paste-shape.instance";
+        static final String EXTENDED_MULTI_PASTE_GET_ENABLED =
+                "cubism.editor-command.extended.multi-paste-shape.get-enabled";
+        static final String EXTENDED_MULTI_PASTE_SET_ENABLED =
+                "cubism.editor-command.extended.multi-paste-shape.set-enabled";
+
         private Aliases() {}
     }
 
@@ -327,6 +407,30 @@ final class VerifiedTypedEditorCommandOperations {
             final VerifiedMemberResolver exportCommandResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
             final java.util.function.Consumer<File> templateApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                null,
+                authoringWriter,
+                templateApplier);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<File> templateApplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
@@ -346,7 +450,10 @@ final class VerifiedTypedEditorCommandOperations {
                 new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver),
                 new VerifiedAnimationCommandExecutor(support, animationCommandResolver),
                 new VerifiedAnimationEffectCommandExecutor(support, animationCommandResolver),
-                new VerifiedExportCommandExecutor(support, exportCommandResolver)));
+                new VerifiedExportCommandExecutor(support, exportCommandResolver),
+                new VerifiedWave2ModelingCommandExecutor(support, extendedCommandResolver),
+                new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver),
+                new VerifiedValidationAndToolsCommandExecutor(support, extendedCommandResolver)));
     }
 
     private static Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> registerExecutors(

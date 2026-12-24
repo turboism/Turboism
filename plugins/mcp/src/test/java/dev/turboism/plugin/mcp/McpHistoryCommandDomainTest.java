@@ -55,7 +55,9 @@ final class McpHistoryCommandDomainTest {
                 List.of(EditorCommand.SAVE.id(), EditorCommand.UNDO.id()),
                 commandResult.content().get("availableDirectCommands"));
         final List<?> contracts = (List<?>) commandResult.content().get("typedContracts");
-        assertEquals(23, contracts.size());
+        assertEquals(37, contracts.size());
+        final List<?> nonHeadlessUiCommands = (List<?>) commandResult.content().get("nonHeadlessUiCommands");
+        assertEquals(18, nonHeadlessUiCommands.size());
         assertFalse(Json.stringify(commandResult.content()).contains("EditorFileCommandRequest"));
         assertFalse(Json.stringify(commandResult.content()).contains("\"path\""));
     }
@@ -417,11 +419,12 @@ final class McpHistoryCommandDomainTest {
         assertTrue(exportRejected.isError());
         assertEquals("INVALID_ARGUMENT", errorCode(exportRejected));
 
-        final McpHistoryCommandDomain.ToolCallResult statsRejected = domain.call(
+        final McpHistoryCommandDomain.ToolCallResult statsExecuted = domain.call(
                 McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
                 Map.of("kind", "modeling_statistics", "autoUpdate", true));
-        assertTrue(statsRejected.isError());
-        assertEquals("INVALID_ARGUMENT", errorCode(statsRejected));
+        assertFalse(statsExecuted.isError());
+        assertEquals("EXECUTED", statsExecuted.structuredContent().get("status"));
+        assertEquals("modeling.statistics", commands.lastParameterized.commandId());
 
         final Set<Class<?>> covered =
                 new java.util.HashSet<>(McpParameterizedCommandRegistry.EXCLUDED_FILE_GRANT_REQUESTS);
@@ -437,6 +440,93 @@ final class McpHistoryCommandDomainTest {
                 Set.of(EditorParameterizedRequest.class.getPermittedSubclasses()),
                 covered,
                 "every EditorParameterizedRequest subtype must be either MCP-registered or explicitly excluded");
+    }
+
+    @Test
+    void dispatchesAllFourteenWave2Wave3AndResolvedCommandsAndKeepsNonHeadlessUiFailClosed() {
+        final FakeCommands commands = new FakeCommands(Set.of());
+        final McpHistoryCommandDomain domain = new McpHistoryCommandDomain(CubismHistory.unavailable(), commands);
+
+        final List<Map<String, Object>> requests = List.of(
+                Map.of("kind", "create_yure", "syncLeftRight", true, "rootDirection", "TOP", "flip", false),
+                Map.of("kind", "blend_shape"),
+                Map.of("kind", "texture_atlas", "width", 2048, "height", 2048, "atlasName", "Atlas0"),
+                Map.of("kind", "display_multi_paste_shape_dialog", "enabled", true),
+                Map.of("kind", "open_paste_blend_setting_dialog", "overwriteKeyform", true, "blendWeight", 0.5),
+                Map.of(
+                        "kind",
+                        "open_parameter_bookmark_setting",
+                        "windowPositionRecall",
+                        true,
+                        "defaultLockPin",
+                        false,
+                        "labelCopyWithTrack",
+                        true,
+                        "windowOpacity",
+                        80,
+                        "labelOpacity",
+                        90,
+                        "labelSizeEffect",
+                        100,
+                        "hideParameterBookmarkLabel",
+                        false),
+                Map.of(
+                        "kind", "open_parameter_group_setting",
+                        "groupId", "ParamGroup1",
+                        "name", "Eyes",
+                        "description", "Eye parameters"),
+                Map.of(
+                        "kind",
+                        "open_parameter_setting",
+                        "parameterId",
+                        "ParamAngleX",
+                        "name",
+                        "Angle X",
+                        "minValue",
+                        -30.0,
+                        "defaultValue",
+                        0.0,
+                        "maxValue",
+                        30.0,
+                        "repeat",
+                        false),
+                Map.of("kind", "show_morph_target_constraint_edit_dialog", "action", "CLEAR"),
+                Map.of("kind", "show_viewer", "reorganizeTrackCursorSettings", true),
+                Map.of("kind", "validate_deformer_dialog"),
+                Map.of("kind", "validate_parameter_mapping_dialog"),
+                Map.of("kind", "convert_id_model"),
+                Map.of("kind", "modeling_statistics", "autoUpdate", true));
+
+        for (Map<String, Object> args : requests) {
+            final McpHistoryCommandDomain.ToolCallResult result =
+                    domain.call(McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, args);
+            assertFalse(
+                    result.isError(), "Expected success for " + args.get("kind") + ": " + result.structuredContent());
+            assertEquals("EXECUTED", result.structuredContent().get("status"));
+        }
+
+        final McpHistoryCommandDomain.ResourceReadResult inventory =
+                domain.read(McpHistoryCommandDomain.EDITOR_COMMANDS_RESOURCE);
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> nonHeadless =
+                (List<Map<String, Object>>) inventory.content().get("nonHeadlessUiCommands");
+        assertEquals(18, nonHeadless.size());
+        for (Map<String, Object> entry : nonHeadless) {
+            assertEquals("EVIDENCE_REQUIRED", entry.get("status"));
+            assertTrue(
+                    Set.of(
+                                    "PREFERENCE_DIALOG",
+                                    "PURE_UI_DIALOG",
+                                    "INTERACTIVE_CREATION_DIALOG",
+                                    "INTERACTIVE_SETTINGS_DIALOG")
+                            .contains(entry.get("category")),
+                    "Unexpected non-headless UI category: " + entry.get("category"));
+            final String commandId = (String) entry.get("commandId");
+            final McpHistoryCommandDomain.ToolCallResult rejected = domain.call(
+                    McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, Map.of("kind", commandId.replace('.', '_')));
+            assertTrue(rejected.isError(), "Non-headless UI command must stay fail-closed: " + commandId);
+            assertEquals("INVALID_ARGUMENT", errorCode(rejected));
+        }
     }
 
     @Test

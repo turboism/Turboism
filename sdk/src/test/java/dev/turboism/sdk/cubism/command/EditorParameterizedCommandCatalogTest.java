@@ -22,9 +22,13 @@ class EditorParameterizedCommandCatalogTest {
                 EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER,
                 EditorParameterizedCommand.AUTO_BLEND_4_CORNER,
                 EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
+                EditorParameterizedCommand.BLEND_SHAPE,
                 EditorParameterizedCommand.CHANGE_ALL_MESH_DRAW_ORDER,
                 EditorParameterizedCommand.CHANGE_MESH_DRAW_ORDER,
+                EditorParameterizedCommand.CONVERT_ID_MODEL,
                 EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS,
+                EditorParameterizedCommand.CREATE_YURE,
+                EditorParameterizedCommand.DISPLAY_MULTI_PASTE_SHAPE_DIALOG,
                 EditorParameterizedCommand.EDIT_EXTENSION_INTERPOLATION,
                 EditorParameterizedCommand.EDIT_MULTIKEY,
                 EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH,
@@ -39,12 +43,22 @@ class EditorParameterizedCommandCatalogTest {
                 EditorParameterizedCommand.INVERSION_OF_MOVEMENT,
                 EditorParameterizedCommand.LIPSYNC,
                 EditorParameterizedCommand.MODELING_REFLECTION,
+                EditorParameterizedCommand.MODELING_STATISTICS,
                 EditorParameterizedCommand.MODEL_SETTING,
                 EditorParameterizedCommand.NEW_ANIMATION,
+                EditorParameterizedCommand.OPEN_PARAMETER_BOOKMARK_SETTING,
+                EditorParameterizedCommand.OPEN_PARAMETER_GROUP_SETTING,
+                EditorParameterizedCommand.OPEN_PARAMETER_SETTING,
+                EditorParameterizedCommand.OPEN_PASTE_BLEND_SETTING_DIALOG,
                 EditorParameterizedCommand.PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG,
                 EditorParameterizedCommand.REFLECT_FADE,
                 EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE,
-                EditorParameterizedCommand.RESIZE_MODEL_DOCUMENT);
+                EditorParameterizedCommand.RESIZE_MODEL_DOCUMENT,
+                EditorParameterizedCommand.SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG,
+                EditorParameterizedCommand.SHOW_VIEWER,
+                EditorParameterizedCommand.TEXTURE_ATLAS,
+                EditorParameterizedCommand.VALIDATE_DEFORMER_DIALOG,
+                EditorParameterizedCommand.VALIDATE_PARAMETER_MAPPING_DIALOG);
         assertTrue(java.util.Arrays.stream(EditorParameterizedCommand.values())
                 .filter(command -> !verified.contains(command))
                 .allMatch(command ->
