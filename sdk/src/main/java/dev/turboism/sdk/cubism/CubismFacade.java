@@ -47,6 +47,15 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native Original Workflow Expression and Pose service.
+     *
+     * @return the expression and pose service
+     */
+    default dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService expressionPose() {
+        return dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.unavailable();
+    }
+
+    /**
      * Returns the host runtime identity and version snapshot.
      *
      * @return the runtime
@@ -287,7 +296,7 @@ public interface CubismFacade {
      *
      * @return the texture atlas polygon layouts
      */
-    @dev.turboism.sdk.CubismEditor(from = "5.2.00")
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
     default dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService textureAtlasPolygonLayouts() {
         return dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService.unavailable();
     }
@@ -297,9 +306,7 @@ public interface CubismFacade {
      *
      * @return the texture atlas editor session
      */
-    @dev.turboism.sdk.CubismEditor({
-        "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05"
-    })
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
     default dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession textureAtlasEditorSession() {
         return dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession.unavailable();
     }

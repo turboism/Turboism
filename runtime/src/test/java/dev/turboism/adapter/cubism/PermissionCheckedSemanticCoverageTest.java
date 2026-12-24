@@ -340,6 +340,7 @@ class PermissionCheckedSemanticCoverageTest {
             model.replaceEffectParameterGroups(graph.effectSpec);
             model.replaceMotionSyncSettings(graph.motionSyncSpec);
             model.bakeMotionSync(graph.bakeRequest);
+            model.bakeMotionSyncAsync(graph.bakeRequest).toCompletableFuture().join();
             model.bakePhysics(graph.physicsBakeRequest);
             model.bakePhysicsAsync(graph.physicsBakeRequest)
                     .toCompletableFuture()
@@ -360,6 +361,18 @@ class PermissionCheckedSemanticCoverageTest {
             controllers.setCalculationOrder(List.of(
                     new dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderUpdate("ctrl-head", true)));
             controllers.previewBake();
+            controllers.points();
+            controllers.upsertPoint(new dev.turboism.sdk.cubism.model.ParameterControllers.PointSpec(
+                    "pt-1",
+                    dev.turboism.sdk.cubism.model.ParameterControllerPointKind.INSTANT_DRAG,
+                    null,
+                    null,
+                    new dev.turboism.sdk.cubism.model.Point2(1.0f, 2.0f)));
+            controllers.movePoint(
+                    "pt-1",
+                    new dev.turboism.sdk.cubism.model.ParameterControllers.PointPosition(
+                            null, null, new dev.turboism.sdk.cubism.model.Point2(3.0f, 4.0f)));
+            controllers.removePoint("pt-1");
             model.replaceArtMeshClipMasks(List.of(new ClipMaskReplacement(
                     new ArtMeshId("MeshA"), List.of(), false, List.of(new ArtMeshId("MaskA")), false)));
             model.renameDeformers(List.of(new DeformerRename(new DeformerId("WarpA"), "WarpA", "WarpRenamed2")));
@@ -922,6 +935,7 @@ class PermissionCheckedSemanticCoverageTest {
             final dev.turboism.sdk.cubism.model.ParameterControllers parameterControllers =
                     proxy(dev.turboism.sdk.cubism.model.ParameterControllers.class, (m, args) -> switch (m.getName()) {
                         case "convertToLineController", "reverseLineControllerDirection" -> "line-1";
+                        case "upsertPoint" -> "pt-1";
                         case "splitLineController" -> List.of("pt-1", "pt-2");
                         case "previewBake" ->
                             new dev.turboism.sdk.cubism.model.ParameterControllers.PreviewBakeResult(
@@ -960,6 +974,7 @@ class PermissionCheckedSemanticCoverageTest {
                 case "replaceEffectParameterGroups" -> effectResult;
                 case "replaceMotionSyncSettings" -> motionSyncResult;
                 case "bakeMotionSync" -> bakeResult;
+                case "bakeMotionSyncAsync" -> java.util.concurrent.CompletableFuture.completedFuture(bakeResult);
                 case "bakePhysics" -> physicsBakeResult;
                 case "bakePhysicsAsync" -> java.util.concurrent.CompletableFuture.completedFuture(physicsBakeResult);
                 default -> defaultReturn(m.getReturnType());

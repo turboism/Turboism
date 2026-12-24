@@ -796,7 +796,9 @@ public final class PluginDescriptorParser {
             if (id != null && !ids.add(id)) {
                 findings.add("PLUGIN_META_DUPLICATE_EVENT_EXPORT", "Event export ids must be unique", base + ".id");
             }
-            if (type != null && !types.add(type)) {
+            if (type != null
+                    && !dev.turboism.sdk.event.PluginCustomEvent.class.getName().equals(type)
+                    && !types.add(type)) {
                 findings.add(
                         "PLUGIN_META_DUPLICATE_EVENT_TYPE", "Event export types must be unique", base + ".eventType");
             }

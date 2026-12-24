@@ -52,7 +52,6 @@ Full feature set (reviewed versions): 5.3.00–5.3.05.
 - Part alpha composition writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Blend modes (independent RGB & Alpha composition)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - Part clipping mask writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - Part opacity writes only on 5.3.00–5.3.05（[Cubism 5.3.00 added Part offscreen drawing (part opacity and clipping masks)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
-- Native atlas editor session access only on 5.2.00–5.3.05（5.0.00–5.1.03 unconfirmed）
 - External edit-session API (edit()) not on 5.0.00–5.0.06（[Cubism 5.1.00 added External application integration (WebSocket API)](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - Auto sway (yure) not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - Auto sway bindings not on 5.0.00–5.0.06（[Cubism 5.1.00 added Auto sway (Yure) generation](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
@@ -287,7 +286,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |
 | `turboism.export.animation.cancel` | Requests cooperative cancellation before file-write admission. |
 | `turboism.export.media.plan` | Plans an authorized scene media export (`VIDEO`, `ANIMATED_GIF`, or `PNG_SEQUENCE`) without writing files. |
-| `turboism.export.media.execute` | Executes a planned scene media export asynchronously (`PNG_SEQUENCE` requires `bundleScoped: true` WRITE grant; `VIDEO` encodes off-EDT via `ffmpeg`, `includeAudio: true` fails closed). |
+| `turboism.export.media.execute` | Executes a planned scene media export asynchronously (`PNG_SEQUENCE` requires `bundleScoped: true` WRITE grant; `VIDEO` encodes off-EDT via `ffmpeg`, mixing active unmuted audio tracks when `includeAudio: true`). |
 | `turboism.export.media.result` | Reads retained scene media export outcomes without host reads. |
 | `turboism.export.media.cancel` | Requests cooperative cancellation of a scene media export before write admission. |
 

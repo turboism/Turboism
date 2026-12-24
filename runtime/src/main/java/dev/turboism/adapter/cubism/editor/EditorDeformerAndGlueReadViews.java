@@ -984,6 +984,98 @@ final class EditorDeformerAndGlueReadViews {
         public IntSequence parameters() {
             return intSequence(core.parameterIndices(model, parameterIds()));
         }
+
+        @Override
+        public List<ParameterBinding> getParameterBindings() {
+            final GlueRef value = current();
+            return bindingReads.parameterBindings(
+                    identity, modelSource, model, value.source(), ParameterBindingTarget.glue(new GlueId(value.id())));
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+            return EditorHostThread.dispatch("Ordinary keyform write prerequisite observation", () -> {
+                current();
+                return EditorOrdinaryKeyformWriteSupport.readGlue(resolver, authoringCoordinator != null);
+            });
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot authoringSnapshot() {
+            return EditorHostThread.dispatch(
+                    "Glue stored authoring snapshot",
+                    () -> new EditorGlueAuthoringReadAccess(resolver)
+                            .read(new GlueId(ref.id()), current().source()));
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.GlueKeyform ordinaryKeyform(
+                final List<dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Coordinate> coordinates) {
+            return EditorGlueKeyformAccess.open(
+                    resolver,
+                    new GlueId(ref.id()),
+                    () -> current().source(),
+                    coordinates,
+                    this::requireAuthoringTransaction,
+                    glueKeyformWriter());
+        }
+
+        @Override
+        public void setOrdinaryKeyformValues(
+                final dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot expected,
+                final List<dev.turboism.sdk.cubism.model.GlueKeyformValues> edits) {
+            EditorGlueKeyformAccess.writeValues(
+                    resolver,
+                    new GlueId(ref.id()),
+                    () -> current().source(),
+                    expected,
+                    edits,
+                    this::requireAuthoringTransaction,
+                    glueKeyformWriter());
+        }
+
+        private void requireAuthoringTransaction() {
+            if (authoringCoordinator == null
+                    || !resolver.authorizesFeature(
+                            "adapter.editor-model.readwrite",
+                            "cubism.editor-history.read",
+                            EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "Stored Glue keyform writes require the authoring transaction coordinator.");
+            }
+        }
+
+        private EditorGlueKeyformAccess.Writer glueKeyformWriter() {
+            return new EditorGlueKeyformAccess.Writer() {
+                @Override
+                public void write(
+                        final Object form,
+                        final String property,
+                        final String label,
+                        final Runnable mutation,
+                        final java.util.function.BooleanSupplier applied,
+                        final Runnable compensation,
+                        final java.util.function.BooleanSupplier restored) {
+                    writes.writeGlueKeyformProperty(
+                            EditorObjectWriteAccess.UndoKind.KEYFORM_EDIT,
+                            modelSource,
+                            current().source(),
+                            property,
+                            label,
+                            mutation,
+                            applied,
+                            compensation,
+                            restored);
+                }
+
+                @Override
+                public boolean ownsParentRecovery() {
+                    return authoringCoordinator != null
+                            && authoringBinding != null
+                            && authoringCoordinator.isCreatedTargetRestored(authoringBinding.get(), ref.source());
+                }
+            };
+        }
     }
 
     private final class EditorDeformers implements Deformers {

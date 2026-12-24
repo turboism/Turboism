@@ -276,7 +276,7 @@ public class CoordinatedPluginUpdateService {
         final Optional<String> activeCubism = cubismVersion.get();
         final FrameworkBuildInfo.Channel activeChannel = Objects.requireNonNull(channelSupplier.get(), "channel");
         final PluginAutoUpdatePlanner planner =
-                new PluginAutoUpdatePlanner(activeChannel, activeCubism, currentApiVersion, targetApiVersion);
+                new PluginAutoUpdatePlanner(activeChannel, activeCubism, currentApiVersion, targetApiVersion, home);
 
         final Set<String> pendingUninstalls = new HashSet<>();
         for (PendingPluginOperations.Operation op : pending.operations()) {
@@ -644,7 +644,7 @@ public class CoordinatedPluginUpdateService {
                 final PreparedPluginJar prepared;
                 if (isZip) {
                     final PythonPluginZipInstaller.PreparationResult pyPrep =
-                            PythonPluginZipInstaller.prepareZip(tempDownload, stagingPackages);
+                            PythonPluginZipInstaller.prepareZip(tempDownload, stagingPackages, home);
                     Files.deleteIfExists(tempDownload);
                     tempDownloadFiles.remove(tempDownload);
                     if (!pyPrep.accepted() || pyPrep.prepared() == null) {

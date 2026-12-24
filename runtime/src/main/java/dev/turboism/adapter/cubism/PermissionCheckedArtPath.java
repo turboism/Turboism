@@ -365,6 +365,28 @@ final class PermissionCheckedArtPath implements ArtPath {
                         delegate::authoringSnapshot,
                         () -> target.setOpacity(opacity));
             }
+
+            @Override
+            public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
+                facade.requireModelWrite("artPath.ordinaryKeyform.setMultiplyColor");
+                Objects.requireNonNull(color, "color");
+                facade.runSemantic(
+                        CubismOperation.SET_ART_PATH_CONTROL_POINTS,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setMultiplyColor(color));
+            }
+
+            @Override
+            public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
+                facade.requireModelWrite("artPath.ordinaryKeyform.setScreenColor");
+                Objects.requireNonNull(color, "color");
+                facade.runSemantic(
+                        CubismOperation.SET_ART_PATH_CONTROL_POINTS,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setScreenColor(color));
+            }
         };
     }
 

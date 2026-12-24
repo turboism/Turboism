@@ -81,17 +81,20 @@ class EditorOrdinaryKeyformWriteSupportTest {
                                     Operation.ART_MESH_POSITIONS,
                                     Operation.ART_MESH_DRAW_ORDERS,
                                     Operation.ART_MESH_VALUES,
-                                    Operation.ART_MESH_VALUES_WITH_OPACITY);
+                                    Operation.ART_MESH_VALUES_WITH_OPACITY,
+                                    Operation.ART_MESH_VALUES_WITH_COLORS);
                         case WARP ->
                             Set.of(
                                     Operation.WARP_CONTROL_POINTS,
                                     Operation.WARP_VALUES,
-                                    Operation.WARP_VALUES_WITH_OPACITY);
+                                    Operation.WARP_VALUES_WITH_OPACITY,
+                                    Operation.WARP_VALUES_WITH_COLORS);
                         case ROTATION ->
                             Set.of(
                                     Operation.ROTATION_FORMS,
                                     Operation.ROTATION_VALUES,
-                                    Operation.ROTATION_VALUES_WITH_OPACITY);
+                                    Operation.ROTATION_VALUES_WITH_OPACITY,
+                                    Operation.ROTATION_VALUES_WITH_COLORS);
                     };
             assertEquals(expected, support.operationSelectors().keySet());
             assertTrue(support.operationSelectors().values().stream().allMatch(c -> c == Check.PRESENT));
@@ -150,8 +153,12 @@ class EditorOrdinaryKeyformWriteSupportTest {
         var all = new HashSet<>(EditorHistoryReadSelectorContract.REQUIRED_ALIASES);
         for (var kind : EditorObjectReadCore.Kind.values()) all.addAll(aliases(kind));
         all.addAll(EditorArtMeshKeyformSelectorContract.OPACITY_REQUIRED_ALIASES);
+        all.addAll(EditorArtMeshKeyformSelectorContract.COLOR_REQUIRED_ALIASES);
         all.addAll(EditorWarpAuthoringSelectorContract.OPACITY_WRITE_ALIASES);
+        all.addAll(EditorWarpAuthoringSelectorContract.COLOR_WRITE_ALIASES);
         all.addAll(EditorRotationAuthoringSelectorContract.OPACITY_WRITE_ALIASES);
+        all.addAll(EditorRotationAuthoringSelectorContract.COLOR_WRITE_ALIASES);
+        all.addAll(EditorGlueKeyformSelectorContract.REQUIRED_ALIASES);
         var selectors = all.stream()
                 .filter(a -> !a.equals(missingAlias))
                 .map(a -> StaticSelector.classSelector(a, "host/MustNeverBeLoaded"))

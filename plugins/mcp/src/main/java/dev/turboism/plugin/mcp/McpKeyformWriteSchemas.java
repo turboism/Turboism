@@ -66,33 +66,47 @@ final class McpKeyformWriteSchemas {
         var rotationObj = new LinkedHashMap<>(object(rotationProps));
         rotationObj.put("required", List.of());
         var rotation = Collections.unmodifiableMap(rotationObj);
+        var colorUnitProps = new LinkedHashMap<String, Object>();
+        colorUnitProps.put("r", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        colorUnitProps.put("g", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        colorUnitProps.put("b", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        colorUnitProps.put("a", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        var colorUnit = object(colorUnitProps);
         var targets = new ArrayList<Object>();
-        for (String kind : List.of("art_mesh", "warp_deformer", "rotation_deformer")) {
+        for (String kind : List.of("art_mesh", "warp_deformer", "rotation_deformer", "glue")) {
             Map<String, Object> edit;
             if (kind.equals("rotation_deformer")) {
-                edit = object(Map.of("formGuid", text(4096), "coordinates", coordinates, "form", rotation));
+                var editProps = new LinkedHashMap<String, Object>();
+                editProps.put("formGuid", text(4096));
+                editProps.put("coordinates", coordinates);
+                editProps.put("form", rotation);
+                editProps.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+                editProps.put("multiplyColor", colorUnit);
+                editProps.put("screenColor", colorUnit);
+                var rotEdit = new LinkedHashMap<>(object(editProps));
+                rotEdit.put("required", List.of("formGuid", "coordinates"));
+                edit = Collections.unmodifiableMap(rotEdit);
             } else if (kind.equals("warp_deformer")) {
-                var full = object(Map.of(
+                var editProps = new LinkedHashMap<String, Object>();
+                editProps.put("formGuid", text(4096));
+                editProps.put("coordinates", coordinates);
+                editProps.put("controlPoints", nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS));
+                editProps.put("controlPointOverrides", overridesArray);
+                editProps.put("controlPointDeltas", deltasArray);
+                editProps.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+                editProps.put("multiplyColor", colorUnit);
+                editProps.put("screenColor", colorUnit);
+                var warpEdit = new LinkedHashMap<>(object(editProps));
+                warpEdit.put("required", List.of("formGuid", "coordinates"));
+                edit = Collections.unmodifiableMap(warpEdit);
+            } else if (kind.equals("glue")) {
+                edit = object(Map.of(
                         "formGuid",
                         text(4096),
                         "coordinates",
                         coordinates,
-                        "controlPoints",
-                        nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS)));
-                var deltasOnly = object(
-                        Map.of("formGuid", text(4096), "coordinates", coordinates, "controlPointDeltas", deltasArray));
-                var overridesOnly = object(Map.of(
-                        "formGuid", text(4096), "coordinates", coordinates, "controlPointOverrides", overridesArray));
-                var bothPartial = object(Map.of(
-                        "formGuid",
-                        text(4096),
-                        "coordinates",
-                        coordinates,
-                        "controlPointOverrides",
-                        overridesArray,
-                        "controlPointDeltas",
-                        deltasArray));
-                edit = Map.of("oneOf", List.of(full, deltasOnly, overridesOnly, bothPartial));
+                        "intensity",
+                        Map.of("type", "number", "minimum", 0, "maximum", 1)));
             } else {
                 var editProps = new LinkedHashMap<String, Object>();
                 editProps.put("formGuid", text(4096));
@@ -102,6 +116,8 @@ final class McpKeyformWriteSchemas {
                 editProps.put("positionDeltas", deltasArray);
                 editProps.put("drawOrder", Map.of("type", "integer", "minimum", 0, "maximum", 1000));
                 editProps.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+                editProps.put("multiplyColor", colorUnit);
+                editProps.put("screenColor", colorUnit);
                 var meshEdit = new LinkedHashMap<>(object(editProps));
                 meshEdit.put("required", List.of("formGuid", "coordinates"));
                 edit = Collections.unmodifiableMap(meshEdit);
@@ -218,11 +234,13 @@ final class McpKeyformWriteSchemas {
                                 "adjust_mesh",
                                 "adjust_art_path",
                                 "adjust_rotation",
+                                "adjust_glue",
                                 "subdivide_warp",
                                 "project_head_volume",
                                 "project_head_3d")));
         opProps.put(
-                "objectKind", Map.of("enum", List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer")));
+                "objectKind",
+                Map.of("enum", List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer", "glue")));
         opProps.put("objectId", text(4096));
         opProps.put(
                 "rows",
@@ -302,6 +320,9 @@ final class McpKeyformWriteSchemas {
         opProps.put("positionDeltas", nonEmptyBoundedArray(pointDelta, McpKeyformWritePlan.MAX_POINTS));
         opProps.put("drawOrder", Map.of("type", "integer", "minimum", 0, "maximum", 1000));
         opProps.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        opProps.put("intensity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        opProps.put("multiplyColor", object(colorProps));
+        opProps.put("screenColor", object(colorProps));
         var rotProps = new LinkedHashMap<String, Object>();
         rotProps.put("angle", Map.of("type", "number"));
         rotProps.put("angleDelta", Map.of("type", "number"));
@@ -331,7 +352,7 @@ final class McpKeyformWriteSchemas {
                 "title",
                 "Batch create, sculpt, transform, mirror, or project keyforms",
                 "description",
-                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_art_path (Cubism 5.1+ ArtPaths with per-point width/opacity/color/corner, drawOrder, and opacity), adjust_rotation, subdivide_warp, project_head_volume, and project_head_3d. Use subdivide_warp (rows/columns 12..24, quadTransform: true) to losslessly upsample coarse 3x3/4x4 WarpDeformers (preserving all stored keyforms and BlendShape morphs) before high-precision 3D curves. PREFERRED for 9-axis head rigging: project_head_3d aligns a 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) onto canvas landmarks ({centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}) and computes occluding-silhouette + depth-layered 9-axis keyforms per anatomical layer (face, features, nose, ears, hair_front, hair_side, hair_back, neck, head_rotation) in exact canvas coordinates—compensating active ancestor WarpDeformers automatically and auto-mapping ParamAngleX/Y/Z when axes is omitted. Use strength=0 on any unused parent Head_Warp. Coordinates accept {paramId: value} maps or [{parameterId|parameterGuid, value}] lists. adjust_warp/adjust_mesh/adjust_art_path accept transform (units: 'local'|'relative', perspective:{x,y}, sculpt:[{u,v,radius,dx,dy}], wave:{axis,anchor,stage,amplitude,flare?}, taper:{top,bottom,left,right} as 1.0-centered multipliers, translate, scale, rotateDeg, shear, bend), mirrorXFrom, or explicit points/deltas/overrides.",
+                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_art_path (Cubism 5.1+ ArtPaths with per-point width/opacity/color/corner, drawOrder, opacity, multiplyColor, and screenColor), adjust_rotation, adjust_glue (per-keyform Glue intensity in [0..1]), subdivide_warp, project_head_volume, and project_head_3d. Non-default ordinary keyforms on adjust_mesh/adjust_art_path/adjust_warp/adjust_rotation also support multiplyColor and screenColor ({r,g,b,a} in [0..1]). Use subdivide_warp (rows/columns 12..24, quadTransform: true) to losslessly upsample coarse 3x3/4x4 WarpDeformers (preserving all stored keyforms and BlendShape morphs) before high-precision 3D curves. PREFERRED for 9-axis head rigging: project_head_3d aligns a 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) onto canvas landmarks ({centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}) and computes occluding-silhouette + depth-layered 9-axis keyforms per anatomical layer (face, features, nose, ears, hair_front, hair_side, hair_back, neck, head_rotation) in exact canvas coordinates—compensating active ancestor WarpDeformers automatically and auto-mapping ParamAngleX/Y/Z when axes is omitted. Use strength=0 on any unused parent Head_Warp. Coordinates accept {paramId: value} maps or [{parameterId|parameterGuid, value}] lists. adjust_warp/adjust_mesh/adjust_art_path accept transform (units: 'local'|'relative', perspective:{x,y}, sculpt:[{u,v,radius,dx,dy}], wave:{axis,anchor,stage,amplitude,flare?}, taper:{top,bottom,left,right} as 1.0-centered multipliers, translate, scale, rotateDeg, shear, bend), mirrorXFrom, or explicit points/deltas/overrides.",
                 "inputSchema",
                 input,
                 "outputSchema",
@@ -375,7 +396,7 @@ final class McpKeyformWriteSchemas {
                 history));
         var target = object(Map.of(
                 "kind",
-                Map.of("enum", List.of("art_mesh", "warp_deformer", "rotation_deformer")),
+                Map.of("enum", List.of("art_mesh", "warp_deformer", "rotation_deformer", "glue")),
                 "objectId",
                 Map.of("type", "string"),
                 "sourceGuid",

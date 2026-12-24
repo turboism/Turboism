@@ -22,6 +22,7 @@ class CompleteCubismModelReadApiContractTest {
                 "autoFace",
                 "autoYure",
                 "bakeMotionSync",
+                "bakeMotionSyncAsync",
                 "bakePhysics",
                 "bakePhysicsAsync",
                 "canvas",
@@ -342,14 +343,18 @@ class CompleteCubismModelReadApiContractTest {
                 "addRotationParameter");
         assertMethods(
                 Glue.class,
+                "authoringSnapshot",
                 "drawableA",
                 "drawableAId",
                 "drawableB",
                 "drawableBId",
+                "getParameterBindings",
                 "id",
                 "index",
                 "intensity",
                 "name",
+                "ordinaryKeyform",
+                "ordinaryKeyformWriteSupport",
                 "parameterIds",
                 "parameters",
                 "setDrawableA",
@@ -357,6 +362,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setId",
                 "setIntensity",
                 "setName",
+                "setOrdinaryKeyformValues",
                 "setVertexBindings",
                 "vertexBindings");
         assertMethods(
@@ -452,7 +458,9 @@ class CompleteCubismModelReadApiContractTest {
                 "defaultKeyform",
                 "setControlPoints",
                 "setDrawOrder",
-                "setOpacity");
+                "setOpacity",
+                "setMultiplyColor",
+                "setScreenColor");
         assertEquals(OrdinaryKeyformWriteSupport.class, returnType(Drawable.class, "ordinaryKeyformWriteSupport"));
         assertEquals(OrdinaryKeyformWriteSupport.class, returnType(Deformer.class, "ordinaryKeyformWriteSupport"));
         assertEquals(ArtMeshId.class, returnType(Drawable.class, "id"));
@@ -475,7 +483,9 @@ class CompleteCubismModelReadApiContractTest {
                 "defaultKeyform",
                 "setPositions",
                 "setDrawOrder",
-                "setOpacity");
+                "setOpacity",
+                "setMultiplyColor",
+                "setScreenColor");
         assertEquals(
                 ArtMeshMorphKeyform.class,
                 Drawable.class

@@ -626,6 +626,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         final ClassLoader hostClassLoader =
                 descriptor.verificationEvidence().projectWorkspace().hostClassLoader();
         dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connect(hostClassLoader);
+        dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.configureHost(null, hostClassLoader);
         if (coordinators.cubismLog() instanceof dev.turboism.adapter.cubism.service.log.CubismLogServiceHost host) {
             host.connect(hostClassLoader);
         }

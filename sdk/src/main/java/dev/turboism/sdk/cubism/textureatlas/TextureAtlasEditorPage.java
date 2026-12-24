@@ -14,7 +14,7 @@ import java.util.Objects;
  * @param selected whether this page is the active tab in the editor window
  * @param items model images currently placed on this texture page
  */
-@CubismEditor(from = "5.2.00")
+@CubismEditor(from = "5.0.00")
 public record TextureAtlasEditorPage(
         int pageIndex, String name, int width, int height, boolean selected, List<TextureAtlasEditorItem> items) {
 

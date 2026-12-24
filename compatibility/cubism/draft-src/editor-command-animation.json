@@ -35,6 +35,48 @@
     }
   ],
   "entries": {
+    "cubism.editor-command.animation.attr.get-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.attr.get-option-param": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.attr.is-editable": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.attr.option-key-fade-in-msec": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.attr.option-key-fade-out-msec": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.attr.set-option-param": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.carray-list.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.companion": [
       {
         "versions": "5.0.00-5.3.05",
@@ -47,6 +89,42 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.animation.effect.get-attr-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.id.value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.lipsync.get-effect-parameter-attr-ids": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.lipsync.is-invert": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.lipsync.is-relative": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.lipsync.set-effect-parameter-attr-ids": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.lipsync.set-invert": [
       {
         "versions": "5.0.00-5.3.05",
@@ -54,6 +132,18 @@
       }
     ],
     "cubism.editor-command.animation.lipsync.set-relative": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.model-track.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.model-track.get-key-param": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -113,6 +203,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.animation.scene-doc.mark-dirty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.animation.scene-doc.movie-info": [
       {
         "versions": "5.0.00-5.3.05",
@@ -156,6 +252,12 @@
       }
     ],
     "cubism.editor-command.animation.setup": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.animation.track.get-name": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0

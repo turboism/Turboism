@@ -35,6 +35,14 @@ final class McpStoredSnapshotVerification {
             id = s.artMeshId().value();
             part = mesh.parentPartId();
             parent = mesh.parentDeformerId();
+        } else if (entry.kind().equals("glue")) {
+            var glue = now.model().glues().find(new GlueId(entry.objectId()));
+            var s = glue.authoringSnapshot();
+            actual = s;
+            source = s.sourceGuid();
+            id = s.glueId().value();
+            part = Optional.empty();
+            parent = Optional.empty();
         } else {
             var deformer = now.model().deformers().find(new DeformerId(entry.objectId()));
             if (entry.kind().equals("warp_deformer") && deformer instanceof WarpDeformer warp) {
@@ -51,10 +59,12 @@ final class McpStoredSnapshotVerification {
             part = deformer.parentPartId();
             parent = deformer.parentDeformerId();
         }
-        verifyParentSpace(
-                entry,
-                part.map(PartId::value).orElse(null),
-                parent.map(DeformerId::value).orElse(null));
+        if (!entry.kind().equals("glue")) {
+            verifyParentSpace(
+                    entry,
+                    part.map(PartId::value).orElse(null),
+                    parent.map(DeformerId::value).orElse(null));
+        }
         if (!entry.nativeSnapshot().equals(actual)
                 || !entry.sourceGuid().equals(source)
                 || !entry.objectId().equals(id)

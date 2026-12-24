@@ -87,6 +87,7 @@ dev.turboism.sdk.cubism.event.RotationDeformerFormEvent
 dev.turboism.sdk.cubism.event.WarpDeformerGridEvent
 dev.turboism.sdk.cubism.export.ExportSettingsContribution
 dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback
+dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService
 dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService
 dev.turboism.sdk.cubism.history.HistoryEntryId
 dev.turboism.sdk.cubism.hook.DeformerHooks
@@ -107,6 +108,7 @@ dev.turboism.sdk.cubism.model.ArtMeshKeyform
 dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform
 dev.turboism.sdk.cubism.model.Deformers
 dev.turboism.sdk.cubism.model.DrawableEvaluationState
+dev.turboism.sdk.cubism.model.GlueKeyform
 dev.turboism.sdk.cubism.model.InstanceRenderType
 dev.turboism.sdk.cubism.model.ModelEditLevel
 dev.turboism.sdk.cubism.model.ModelImageGroupRelation
@@ -136,6 +138,7 @@ dev.turboism.sdk.event.EventPriority
 dev.turboism.sdk.event.EventSubscriberHandler
 dev.turboism.sdk.event.EventSubscriberRegistrar
 dev.turboism.sdk.event.GeneratedSubscriberCatalog
+dev.turboism.sdk.event.PluginCustomEvent
 dev.turboism.sdk.hostread.AsyncHostReadErrorCode
 dev.turboism.sdk.hostread.AsyncHostReadService
 dev.turboism.sdk.hostread.AsyncHostReadStatus
