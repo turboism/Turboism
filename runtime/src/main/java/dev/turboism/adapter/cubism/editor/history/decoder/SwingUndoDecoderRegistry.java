@@ -1,0 +1,247 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_SUMMARY_LENGTH;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.sanitize;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
+
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import javax.swing.undo.UndoableEdit;
+
+/**
+ * Tiered, read-only decoder registry for Swing {@link UndoableEdit} instances across Cubism
+ * sub-editors.
+ *
+ * <p>Decoding runs in two tiers:</p>
+ * <ul>
+ *   <li><b>Tier-2</b>: structured semantic decoders for Physics, Template transforms, Scene
+ *       Blending, Texture Atlas editor, and Movie timeline tracks, plus bounded recursive traversal
+ *       of Swing compound edits into {@link HistoryGroup}.</li>
+ *   <li><b>Tier-1</b>: universal baseline projection for all 82 concrete Swing
+ *       {@code UndoableEdit} classes using {@link UndoableEdit#getPresentationName()},
+ *       {@link UndoableEdit#isSignificant()}, and JSON-backed domain classification via
+ *       {@link SwingUndoDomainClassifier}.</li>
+ * </ul>
+ */
+public final class SwingUndoDecoderRegistry {
+
+    static final int MAX_DEPTH = 4;
+    static final int MAX_CHILDREN = 64;
+    static final int MAX_NODES = 128;
+
+    /** Projected result for one Swing {@link UndoableEdit}. */
+    public record SwingDecodeResult(
+            String label, boolean significant, String domain, HistoryEntryDetail detail, boolean tier2) {
+        public SwingDecodeResult {
+            label = Objects.requireNonNull(label, "label");
+            domain = Objects.requireNonNull(domain, "domain");
+            detail = Objects.requireNonNull(detail, "detail");
+        }
+    }
+
+    private final SwingPhysicsUndoDecoder physics = new SwingPhysicsUndoDecoder();
+    private final SwingTemplateUndoDecoder template = new SwingTemplateUndoDecoder();
+    private final SwingSceneBlendingUndoDecoder sceneBlending = new SwingSceneBlendingUndoDecoder();
+    private final SwingAtlasEditorUndoDecoder atlas = new SwingAtlasEditorUndoDecoder();
+    private final SwingMovieTrackUndoDecoder movie = new SwingMovieTrackUndoDecoder();
+
+    /**
+     * Decodes one Swing {@link UndoableEdit} using Tier-2 decoders when matched and Tier-1
+     * universal projection otherwise.
+     *
+     * @param resolver verified {@code editor-swing-history} resolver
+     * @param edit host Swing {@code UndoableEdit} instance
+     * @return projected label, significance, domain, and {@link HistoryEntryDetail}
+     */
+    public SwingDecodeResult decode(final VerifiedMemberResolver resolver, final Object edit) {
+        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(edit, "edit");
+        final DecodeBudget budget = new DecodeBudget();
+        return decodeInternal(resolver, edit, budget, 0);
+    }
+
+    private SwingDecodeResult decodeInternal(
+            final VerifiedMemberResolver resolver, final Object edit, final DecodeBudget budget, final int depth) {
+        final String label = presentationName(edit);
+        final boolean significant = isSignificant(edit);
+        final String domain = SwingUndoDomainClassifier.classify(resolver, edit);
+
+        if (!budget.enter(edit, depth)) {
+            return new SwingDecodeResult(
+                    label,
+                    significant,
+                    domain,
+                    HistoryEntryDetail.labelOnly(
+                            label, HistoryOrigin.hostUnattributed(), "history.swing.depth-or-node-limit"),
+                    false);
+        }
+
+        try {
+            if (isExactInstance(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS, edit)) {
+                final Optional<HistoryEntryDetail> compound = decodeCompound(resolver, edit, label, budget, depth);
+                if (compound.isPresent()) {
+                    return new SwingDecodeResult(label, significant, domain, compound.orElseThrow(), true);
+                }
+            }
+
+            final Optional<HistoryEntryDetail> tier2 = decodeTier2(resolver, edit, label);
+            if (tier2.isPresent()) {
+                return new SwingDecodeResult(label, significant, domain, tier2.orElseThrow(), true);
+            }
+
+            return new SwingDecodeResult(label, significant, domain, tier1Detail(label, domain), false);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return new SwingDecodeResult(
+                    label,
+                    significant,
+                    domain,
+                    HistoryEntryDetail.labelOnly(
+                            label, HistoryOrigin.hostUnattributed(), "history.swing.decoder-failed"),
+                    false);
+        }
+    }
+
+    private Optional<HistoryEntryDetail> decodeTier2(
+            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        Optional<HistoryEntryDetail> decoded = physics.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = template.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = sceneBlending.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        decoded = atlas.decode(resolver, edit, label);
+        if (decoded.isPresent()) {
+            return decoded;
+        }
+        return movie.decode(resolver, edit, label);
+    }
+
+    private Optional<HistoryEntryDetail> decodeCompound(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final String label,
+            final DecodeBudget budget,
+            final int depth) {
+        final Optional<Object> rawList =
+                readField(resolver, EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS, edit);
+        if (rawList.isEmpty() || !(rawList.orElseThrow() instanceof List<?> childEdits)) {
+            return Optional.empty();
+        }
+        final int total = childEdits.size();
+        if (total == 0) {
+            return Optional.empty();
+        }
+        final int limit = Math.min(total, MAX_CHILDREN);
+        final List<HistoryEntryDetail> projected = new ArrayList<>(limit);
+        boolean truncated = total > limit;
+        boolean allFull = true;
+        for (int index = 0; index < limit; index++) {
+            final Object child = childEdits.get(index);
+            if (child == null) {
+                truncated = true;
+                allFull = false;
+                continue;
+            }
+            final SwingDecodeResult childResult = decodeInternal(resolver, child, budget, depth + 1);
+            final HistoryEntryDetail childDetail = childResult.detail();
+            if (childDetail.detailLevel() != HistoryAction.DetailLevel.FULL) {
+                allFull = false;
+            }
+            if (childDetail.group().map(HistoryGroup::truncated).orElse(false)) {
+                truncated = true;
+            }
+            projected.add(childDetail);
+        }
+        final HistoryGroup group = new HistoryGroup(Optional.empty(), total, projected, truncated);
+        if (allFull && !truncated && !projected.isEmpty()) {
+            return Optional.of(new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(),
+                    List.of(),
+                    Optional.of(group),
+                    Optional.empty()));
+        }
+        return Optional.of(new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(group),
+                Optional.of("history.swing.compound-partial")));
+    }
+
+    private static HistoryEntryDetail tier1Detail(final String label, final String domain) {
+        final HistoryTarget domainTarget = new HistoryTarget(domain, Optional.empty(), Optional.empty());
+        return new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(domainTarget),
+                List.of(),
+                Optional.empty(),
+                Optional.of("history.swing.tier1-projected"));
+    }
+
+    static String presentationName(final Object edit) {
+        if (edit instanceof UndoableEdit swingEdit) {
+            try {
+                final String name = sanitize(swingEdit.getPresentationName(), MAX_SUMMARY_LENGTH);
+                if (!name.isEmpty()) {
+                    return name;
+                }
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
+        return "History entry";
+    }
+
+    static boolean isSignificant(final Object edit) {
+        if (edit instanceof UndoableEdit swingEdit) {
+            try {
+                return swingEdit.isSignificant();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
+        return true;
+    }
+
+    private static final class DecodeBudget {
+        private final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
+        private int nodes;
+
+        boolean enter(final Object node, final int depth) {
+            if (depth > MAX_DEPTH || nodes >= MAX_NODES || !visited.add(node)) {
+                return false;
+            }
+            nodes++;
+            return true;
+        }
+    }
+}

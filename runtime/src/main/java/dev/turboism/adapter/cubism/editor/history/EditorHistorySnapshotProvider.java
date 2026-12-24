@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
 import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryMoveSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
@@ -23,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
@@ -36,6 +39,10 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private final BindingIdentityTracker documentIdentities;
     private final NativeHistoryDecoderRegistry nativeDecoders = new NativeHistoryDecoderRegistry();
     private final BindingIdentityTracker managerIdentities;
+    private final BindingIdentityTracker swingScopeIdentities = new BindingIdentityTracker("swing-history-scope-");
+    private final BindingIdentityTracker swingManagerIdentities = new BindingIdentityTracker("swing-history-manager-");
+    private final SwingUndoDecoderRegistry swingDecoders = new SwingUndoDecoderRegistry();
+    private final SwingManagerTracker swingManagers = new SwingManagerTracker();
     private final DecodedDetailMemo decodedDetails = new DecodedDetailMemo();
     private final HistoryLifecycleEvents lifecycleEvents = new HistoryLifecycleEvents();
     private long revisionGeneration = -1;
@@ -65,6 +72,156 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     /** Attaches the session broker used for runtime-owned history observations. */
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
+    }
+
+    /**
+     * Projects one sub-editor Swing {@code UndoManager} into a read-only {@link HistorySnapshot}
+     * with manager and scope binding identities isolated from the main modeling
+     * {@code CUndoManager}.
+     *
+     * @param swingUndoManager host Swing {@code UndoManager} instance (held weakly)
+     * @param swingResolver verified {@code editor-swing-history} slice resolver
+     * @return read-only {@link HistorySnapshot}, or {@link HistorySnapshot#unavailable()} on
+     *     missing authorization or invalid state
+     */
+    public HistorySnapshot swingSnapshot(final Object swingUndoManager, final VerifiedMemberResolver swingResolver) {
+        Objects.requireNonNull(swingUndoManager, "swingUndoManager");
+        Objects.requireNonNull(swingResolver, "swingResolver");
+        final long currentGeneration = generation.getAsLong();
+        if (currentGeneration <= 0) {
+            return HistorySnapshot.unavailable();
+        }
+        if (!swingResolver.authorizesFeature(
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                Set.of(
+                        EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                        EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS,
+                        EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS,
+                        EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS))) {
+            return HistorySnapshot.unavailable();
+        }
+        try {
+            return projectSwingManager(swingUndoManager, swingResolver, currentGeneration);
+        } catch (RuntimeException failure) {
+            return HistorySnapshot.unavailable();
+        }
+    }
+
+    /**
+     * Returns read-only {@link HistorySnapshot}s for all currently live sub-editor Swing
+     * {@code UndoManager} instances observed by this provider.
+     *
+     * @param swingResolver verified {@code editor-swing-history} slice resolver
+     * @return immutable list of available sub-editor snapshots
+     */
+    public List<HistorySnapshot> swingSnapshots(final VerifiedMemberResolver swingResolver) {
+        Objects.requireNonNull(swingResolver, "swingResolver");
+        final List<Object> liveManagers = swingManagers.liveManagers();
+        if (liveManagers.isEmpty()) {
+            return List.of();
+        }
+        final List<HistorySnapshot> snapshots = new ArrayList<>(liveManagers.size());
+        for (final Object manager : liveManagers) {
+            final HistorySnapshot projected = swingSnapshot(manager, swingResolver);
+            if (projected.availability() == HistorySnapshot.Availability.AVAILABLE) {
+                snapshots.add(projected);
+            }
+        }
+        return List.copyOf(snapshots);
+    }
+
+    /**
+     * Records a sub-editor Swing {@code UndoManager} observation, updates its read-only snapshot,
+     * and publishes history lifecycle events.
+     *
+     * @param swingUndoManager host Swing {@code UndoManager} instance (tracked weakly)
+     * @param swingResolver verified {@code editor-swing-history} slice resolver
+     * @param kind lifecycle event kind describing the Swing undo operation
+     * @return the projected snapshot when available
+     */
+    public Optional<HistorySnapshot> recordSwingObservation(
+            final Object swingUndoManager,
+            final VerifiedMemberResolver swingResolver,
+            final HistoryLifecycleEvent.Kind kind) {
+        Objects.requireNonNull(swingUndoManager, "swingUndoManager");
+        Objects.requireNonNull(swingResolver, "swingResolver");
+        Objects.requireNonNull(kind, "kind");
+        swingManagers.track(swingUndoManager);
+        final HistorySnapshot projected = swingSnapshot(swingUndoManager, swingResolver);
+        if (projected.availability() != HistorySnapshot.Availability.AVAILABLE) {
+            return Optional.empty();
+        }
+        final int count = projected.entries().size();
+        final int pos = projected.position();
+        lifecycleEvents.on(kind, count, pos);
+        lifecycleEvents.after(kind, true, count, pos);
+        return Optional.of(projected);
+    }
+
+    int trackedSwingManagerCount() {
+        return swingManagers.size();
+    }
+
+    private HistorySnapshot projectSwingManager(
+            final Object swingUndoManager, final VerifiedMemberResolver swingResolver, final long currentGeneration) {
+        if (!swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, swingUndoManager)) {
+            return HistorySnapshot.unavailable();
+        }
+        final Object rawEdits =
+                swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS, swingUndoManager);
+        if (!(rawEdits instanceof List<?> values)) {
+            return HistorySnapshot.unavailable();
+        }
+        final boolean canUndo =
+                flag(swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS, swingUndoManager));
+        final boolean canRedo =
+                flag(swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS, swingUndoManager));
+        final ArrayList<HistoryEntry> entries = new ArrayList<>(values.size());
+        for (int index = 0; index < values.size(); index++) {
+            final Object edit = values.get(index);
+            if (edit == null) {
+                continue;
+            }
+            final EditorHistoryMetadataRegistry.EntryMetadata metadata = EditorHistoryMetadataRegistry.metadata(edit);
+            final SwingUndoDecoderRegistry.SwingDecodeResult decoded = swingDecoders.decode(swingResolver, edit);
+            final HistoryEntryDetail detail = metadata.observedDetail().orElse(decoded.detail());
+            entries.add(new HistoryEntry(
+                    entries.size(),
+                    decoded.label(),
+                    decoded.significant(),
+                    metadata.action(),
+                    Optional.of(metadata.entryId()),
+                    metadata.transactionId(),
+                    detail));
+        }
+        final int position = resolveSwingPosition(values, entries.size(), canUndo, canRedo);
+        final String scopeId = swingScopeIdentities.idFor(swingUndoManager);
+        final String managerId = swingManagerIdentities.idFor(swingUndoManager);
+        return swingManagers.snapshotFor(
+                swingUndoManager, currentGeneration, position, entries, canUndo, canRedo, scopeId, managerId);
+    }
+
+    private static int resolveSwingPosition(
+            final List<?> rawEdits, final int entryCount, final boolean canUndo, final boolean canRedo) {
+        if (entryCount == 0 || !canUndo) {
+            return 0;
+        }
+        if (!canRedo) {
+            return entryCount;
+        }
+        int position = 0;
+        for (final Object edit : rawEdits) {
+            if (edit == null) {
+                continue;
+            }
+            if (edit instanceof javax.swing.undo.UndoableEdit swingEdit && swingEdit.canUndo()) {
+                position++;
+            } else {
+                break;
+            }
+        }
+        return Math.min(position, entryCount);
     }
 
     @Override
@@ -751,6 +908,119 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         Binding {
             Objects.requireNonNull(document, "document");
             Objects.requireNonNull(manager, "manager");
+        }
+    }
+
+    private static final class SwingManagerTracker {
+        private final Object lock = new Object();
+        private final ReferenceQueue<Object> collected = new ReferenceQueue<>();
+        private final List<TrackedSwingManager> managers = new ArrayList<>();
+
+        void track(final Object manager) {
+            synchronized (lock) {
+                pruneLocked();
+                for (final TrackedSwingManager entry : managers) {
+                    if (entry.get() == manager) {
+                        return;
+                    }
+                }
+                managers.add(new TrackedSwingManager(manager, collected));
+            }
+        }
+
+        List<Object> liveManagers() {
+            synchronized (lock) {
+                pruneLocked();
+                final List<Object> live = new ArrayList<>(managers.size());
+                for (final TrackedSwingManager entry : managers) {
+                    final Object manager = entry.get();
+                    if (manager != null) {
+                        live.add(manager);
+                    }
+                }
+                return live;
+            }
+        }
+
+        HistorySnapshot snapshotFor(
+                final Object manager,
+                final long currentGeneration,
+                final int position,
+                final List<HistoryEntry> entries,
+                final boolean canUndo,
+                final boolean canRedo,
+                final String scopeId,
+                final String managerId) {
+            synchronized (lock) {
+                pruneLocked();
+                TrackedSwingManager tracked = null;
+                for (final TrackedSwingManager entry : managers) {
+                    if (entry.get() == manager) {
+                        tracked = entry;
+                        break;
+                    }
+                }
+                if (tracked == null) {
+                    tracked = new TrackedSwingManager(manager, collected);
+                    managers.add(tracked);
+                }
+                if (tracked.revisionGeneration != currentGeneration) {
+                    tracked.revisionGeneration = currentGeneration;
+                    tracked.revision = 0;
+                    tracked.lastSnapshot = null;
+                }
+                final HistorySnapshot previous = tracked.lastSnapshot;
+                if (previous != null
+                        && previous.position() == position
+                        && previous.canUndo() == canUndo
+                        && previous.canRedo() == canRedo
+                        && previous.documentBindingId().equals(scopeId)
+                        && previous.managerBindingId().equals(managerId)
+                        && previous.entries().equals(entries)) {
+                    return previous;
+                }
+                tracked.lastSnapshot = new HistorySnapshot(
+                        HistorySnapshot.Availability.AVAILABLE,
+                        currentGeneration,
+                        ++tracked.revision,
+                        position,
+                        entries,
+                        canUndo,
+                        canRedo,
+                        scopeId,
+                        managerId);
+                return tracked.lastSnapshot;
+            }
+        }
+
+        int size() {
+            synchronized (lock) {
+                pruneLocked();
+                return managers.size();
+            }
+        }
+
+        private void pruneLocked() {
+            TrackedSwingManager expired;
+            while ((expired = (TrackedSwingManager) collected.poll()) != null) {
+                managers.remove(expired);
+            }
+            final Iterator<TrackedSwingManager> iterator = managers.iterator();
+            while (iterator.hasNext()) {
+                if (iterator.next().get() == null) {
+                    iterator.remove();
+                }
+            }
+        }
+    }
+
+    private static final class TrackedSwingManager extends WeakReference<Object> {
+        private long revisionGeneration = -1;
+        private long revision;
+        private HistorySnapshot lastSnapshot;
+
+        private TrackedSwingManager(final Object referent, final ReferenceQueue<Object> queue) {
+            super(referent, queue);
         }
     }
 
