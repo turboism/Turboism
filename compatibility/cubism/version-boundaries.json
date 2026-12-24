@@ -829,24 +829,6 @@
       }
     },
     {
-      "id": "cubism.editor-model.animation-eval",
-      "absentOn": [
-        "5.0.00",
-        "5.0.01",
-        "5.0.02",
-        "5.0.03",
-        "5.0.04",
-        "5.0.05",
-        "5.0.06",
-        "5.1.00",
-        "5.1.01",
-        "5.1.02",
-        "5.1.03"
-      ],
-      "reason": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance::getParameterSet() is absent on every 5.0.x/5.1.x jar — evaluated-parameter recording cannot complete.",
-      "source": "gap5051 bytecode audit: javap CMvTrack_Live2DModel_Instance on cubism-ref/5.0.00..5.1.03 Live2D_Cubism.jar"
-    },
-    {
       "id": "cubism.editor-model.part-opacity.write",
       "absentOn": [
         "5.0.00",
@@ -1068,7 +1050,7 @@
         "5.3.04",
         "5.3.05"
       ],
-      "reason": "Command present in Cubism 5.0.00\u20135.0.02; replaced by CMD_HIDE_OR_RESTORE_PALETTE in 5.0.03.",
+      "reason": "Command present in Cubism 5.0.00–5.0.02; replaced by CMD_HIDE_OR_RESTORE_PALETTE in 5.0.03.",
       "source": "official-feature-timeline + bytecode verification",
       "officialSource": {
         "version": "5.0.03",
@@ -1095,7 +1077,7 @@
         "5.3.04",
         "5.3.05"
       ],
-      "reason": "Command present in Cubism 5.0.00\u20135.0.04; replaced by CMD_SYNC_PARAMETERS_ACROSS_TABS in 5.0.05.",
+      "reason": "Command present in Cubism 5.0.00–5.0.04; replaced by CMD_SYNC_PARAMETERS_ACROSS_TABS in 5.0.05.",
       "source": "official-feature-timeline + bytecode verification",
       "officialSource": {
         "version": "5.0.05",

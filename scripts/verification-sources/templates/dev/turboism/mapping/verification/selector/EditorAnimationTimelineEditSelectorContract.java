@@ -105,7 +105,17 @@ public final class EditorAnimationTimelineEditSelectorContract {
         "cubism.editor-model.text-layer.set-text",
         "cubism.editor-model.track-text.set-text-layer",
         "cubism.editor-model.scene-guid.from-string",
-        "cubism.editor-model.track-scene.replace-scene"
+        "cubism.editor-model.track-scene.replace-scene",
+        "cubism.editor-model.effect.set-active",
+        "cubism.editor-model.effect-eye-blink.set-name",
+        "cubism.editor-model.effect-eye-blink.set-param-attr-ids",
+        "cubism.editor-model.effect-lip-sync.set-name",
+        "cubism.editor-model.effect-lip-sync.set-param-attr-ids",
+        "cubism.editor-model.effect-lip-sync.set-invert",
+        "cubism.editor-model.effect-lip-sync.set-relative",
+        "cubism.editor-model.track-guid.from-uuid",
+        "cubism.editor-model.attr.set-option-param",
+        "cubism.editor-model.attr.option-param"
     );
 
     /**

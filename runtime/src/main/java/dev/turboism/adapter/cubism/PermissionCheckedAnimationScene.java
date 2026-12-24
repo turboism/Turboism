@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTemplate;
+import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -270,5 +272,25 @@ final class PermissionCheckedAnimationScene implements AnimationScene {
                 CubismOperation.UPDATE_ANIMATION_SCENE,
                 delegate.guid(),
                 () -> delegate.reorderTrack(trackGuid, targetIndex));
+    }
+
+    @Override
+    public AnimationTemplate captureTemplate(final String trackGuid, final int startFrame, final int endFrame) {
+        facade.requireModelRead("model.animationScene.captureTemplate");
+        return delegate.captureTemplate(trackGuid, startFrame, endFrame);
+    }
+
+    @Override
+    public AnimationTemplateApplyResult applyTemplate(
+            final AnimationTemplate template,
+            final String targetTrackGuid,
+            final int targetStartFrame,
+            final boolean replaceExisting) {
+        facade.requireModelWrite("model.animationScene.applyTemplate");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_SCENE,
+                delegate.guid(),
+                () -> delegate.applyTemplate(template, targetTrackGuid, targetStartFrame, replaceExisting),
+                result -> result.matchedAttributes() > 0);
     }
 }
