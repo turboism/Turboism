@@ -274,6 +274,7 @@
       "owner": "com/live2d/cubism/view/ay",
       "method": "b",
       "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/az;Lcom/live2d/cubism/view/context/CEViewContext;)V",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "model": 1,
@@ -285,66 +286,6 @@
         "safetyMargin": 0
       },
       "overrides": {
-        "5.0.00": {
-          "owner": "com/live2d/cubism/view/aj",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.0.01": {
-          "owner": "com/live2d/cubism/view/aj",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.0.02": {
-          "owner": "com/live2d/cubism/view/aj",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.0.03": {
-          "owner": "com/live2d/cubism/view/ak",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.0.04": {
-          "owner": "com/live2d/cubism/view/ak",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.0.05": {
-          "owner": "com/live2d/cubism/view/ak",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.0.06": {
-          "owner": "com/live2d/cubism/view/al",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.1.00": {
-          "owner": "com/live2d/cubism/view/ao",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.1.01": {
-          "owner": "com/live2d/cubism/view/ao",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.1.02": {
-          "owner": "com/live2d/cubism/view/ao",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.1.03": {
-          "owner": "com/live2d/cubism/view/ao",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.2.00": {
-          "owner": "com/live2d/cubism/view/at",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.2.01": {
-          "owner": "com/live2d/cubism/view/at",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.2.02": {
-          "owner": "com/live2d/cubism/view/at",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
-        "5.2.03": {
-          "owner": "com/live2d/cubism/view/au",
-          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;)V"
-        },
         "5.3.00": {
           "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/doc/model/ax;Lcom/live2d/cubism/view/context/CEViewContext;)V"
         },

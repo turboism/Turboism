@@ -143,4 +143,63 @@ class BytecodeContractValidatorTest {
         final List<SchemaValidationError> draftErrors = validator.validate(draftStub, "draft.json");
         assertTrue(draftErrors.isEmpty(), "Expected DRAFT stub to validate cleanly but got: " + draftErrors);
     }
+
+    @Test
+    void acceptsValidVersionBoundariesAndNullOverridesAndRejectsMalformedBoundaries() throws Exception {
+        final JsonNode valid = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "bounded-contract",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "supportedSince": "5.3.00",
+                  "supportedRange": "5.3.00..5.3.05",
+                  "methods": {
+                    "target": {
+                      "owner": "com/live2d/example/Target",
+                      "method": "run",
+                      "descriptor": "()V",
+                      "supportedSince": "5.3.00",
+                      "overrides": {
+                        "5.0.00..5.2.03": null,
+                        "5.3.01": { "descriptor": "(I)V" }
+                      }
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> validErrors = validator.validate(valid, "bounded.json");
+        assertTrue(validErrors.isEmpty(), "Expected no errors but got: " + validErrors);
+
+        final JsonNode invalid = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "bad-bounds",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3",
+                  "supportedSince": "5.3",
+                  "supportedRange": "5.3.05..5.3.00",
+                  "methods": {
+                    "target": {
+                      "owner": "com/live2d/example/Target",
+                      "method": "run",
+                      "descriptor": "()V",
+                      "supportedRange": "not-a-range",
+                      "overrides": {
+                        "bad-key": null
+                      }
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> invalidErrors = validator.validate(invalid, "bad-bounds.json");
+        assertTrue(
+                invalidErrors.stream()
+                                .filter(e -> e.code().equals("BYTECODE_CONTRACT_BAD_VERSION_BOUNDARY"))
+                                .count()
+                        >= 4,
+                "Expected 4+ BYTECODE_CONTRACT_BAD_VERSION_BOUNDARY errors but got: " + invalidErrors);
+    }
 }

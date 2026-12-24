@@ -18,13 +18,8 @@
     },
     "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java": {
       "category": "telemetry-sampling",
-      "max_matches": 3,
-      "rationale": "Explicit user-enabled performance probe periodic reporter scheduling."
-    },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatWindow.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "Visual activity spinner frame animation timer in ACP chat window; task status updates are event-driven."
+      "max_matches": 4,
+      "rationale": "Explicit user-enabled performance probe periodic reporter scheduling and deadline-bounded target admission wait."
     },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpMotion.java": {
       "category": "animation",
@@ -91,6 +86,11 @@
       "max_matches": 2,
       "rationale": "One-shot Swing timer to interact with Cubism's blocking modal JDialog on the EDT."
     },
+    "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/modelopen/DirectTextureUploadBridge.java": {
+      "category": "timeout-boundary",
+      "max_matches": 1,
+      "rationale": "Deadline-bounded wait in awaitGlUploadIdle for active GL texture uploads to complete."
+    },
     "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpdeform/SubtreeParallelExecutor.java": {
       "category": "runtime-infrastructure",
       "max_matches": 2,
@@ -106,10 +106,20 @@
       "max_matches": 1,
       "rationale": "Coalesced batch-flush delay for Cubism log event bursts."
     },
+    "runtime/src/main/java/dev/turboism/adapter/cubism/warpalt/ArtMeshMirrorAxisStore.java": {
+      "category": "timeout-boundary",
+      "max_matches": 1,
+      "rationale": "Deadline-bounded flush wait while scheduled ArtMesh mirror axis persistence finishes on close."
+    },
     "runtime/src/main/java/dev/turboism/automesh/AutoMeshExecutor.java": {
       "category": "timeout-boundary",
       "max_matches": 1,
       "rationale": "Single-shot wall-clock timeout boundary that cancels cooperative AutoMeshCompute runs when the configured budget expires."
+    },
+    "runtime/src/main/java/dev/turboism/core/event/EventOwnerGenerations.java": {
+      "category": "timeout-boundary",
+      "max_matches": 1,
+      "rationale": "Deadline-bounded awaitQuiescence wait for in-flight event deliveries to settle."
     },
     "runtime/src/main/java/dev/turboism/core/runtime/RuntimeScheduler.java": {
       "category": "runtime-infrastructure",
@@ -126,6 +136,11 @@
       "max_matches": 1,
       "rationale": "Shared per-plugin deadline timer owned by the runtime work executor."
     },
+    "runtime/src/main/java/dev/turboism/exportsettings/RuntimeExportSettingsContributionRegistry.java": {
+      "category": "timeout-boundary",
+      "max_matches": 1,
+      "rationale": "Deadline-bounded wait in close() for active export-settings contribution callbacks to drain."
+    },
     "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeCli.java": {
       "category": "host-boundary",
       "max_matches": 1,
@@ -140,6 +155,16 @@
       "category": "runtime-infrastructure",
       "max_matches": 2,
       "rationale": "Single-shot deadline timer bounding asynchronous host-read operations."
+    },
+    "runtime/src/main/java/dev/turboism/kernel/KernelLog.java": {
+      "category": "timeout-boundary",
+      "max_matches": 2,
+      "rationale": "Bounded worker idle wait and deadline-bounded drain() wait on admissionLock."
+    },
+    "runtime/src/main/java/dev/turboism/kernel/RetainedPluginGenerations.java": {
+      "category": "timeout-boundary",
+      "max_matches": 1,
+      "rationale": "Single-shot deadline wait for retry backoff (nextAttemptNanos) after a failed or rejected reclaim attempt; idle and async readiness waits use un-timed monitor.wait()."
     },
     "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceEventPublisher.java": {
       "category": "telemetry-sampling",

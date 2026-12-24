@@ -457,7 +457,7 @@ val hostTableArtifactTest by
     tasks.registering(Test::class) {
         group = "verification"
         description =
-            "Verifies every resolved class entry in host-class-catalog.json, host-symbols.json, and all target-classes tables against every reviewed Cubism JAR."
+            "Verifies every resolved class entry in host-class-catalog.json, host-symbols.json, all target-classes tables, and all bytecode-contracts against every reviewed Cubism JAR."
         val refRoot = providers.environmentVariable("TURBOISM_CUBISM_REF_ROOT").orElse("")
         testClassesDirs = sourceSets.test.get().output.classesDirs
         classpath = sourceSets.test.get().runtimeClasspath
@@ -473,6 +473,11 @@ val hostTableArtifactTest by
             rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
             rootProject.fileTree(
                 "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
+            ) {
+                include("*.json")
+            },
+            rootProject.fileTree(
+                "runtime/src/main/resources/dev/turboism/mapping/bytecode-contracts"
             ) {
                 include("*.json")
             },

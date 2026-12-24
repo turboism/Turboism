@@ -126,46 +126,6 @@ public record AnimationBakingTarget(
     public static final String PARAM_SET_COPY_DESCRIPTOR =
             TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetCopyDescriptor");
 
-    /** Method name on {@link #PARAMETER_SET_OWNER} returning the parameter list. */
-    public static final String PARAM_SET_GET_PARAMETERS_METHOD =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetParametersMethod");
-
-    /** Descriptor of {@link #PARAM_SET_GET_PARAMETERS_METHOD}. */
-    public static final String PARAM_SET_GET_PARAMETERS_DESCRIPTOR =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetParametersDescriptor");
-
-    /** Method name on {@link #PARAMETER_SET_OWNER} looking up a parameter by GUID. */
-    public static final String PARAM_SET_GET_BY_GUID_METHOD =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetByGuidMethod");
-
-    /** Descriptor of {@link #PARAM_SET_GET_BY_GUID_METHOD}. */
-    public static final String PARAM_SET_GET_BY_GUID_DESCRIPTOR =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetByGuidDescriptor");
-
-    /** Method name on {@link #PARAMETER_SET_OWNER} looking up a parameter by ID. */
-    public static final String PARAM_SET_GET_BY_ID_METHOD =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetByIdMethod");
-
-    /** Descriptor of {@link #PARAM_SET_GET_BY_ID_METHOD}. */
-    public static final String PARAM_SET_GET_BY_ID_DESCRIPTOR =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetByIdDescriptor");
-
-    /** Method name on {@link #PARAMETER_OWNER} returning the parameter GUID. */
-    public static final String PARAM_GET_GUID_METHOD =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetGuidMethod");
-
-    /** Descriptor of {@link #PARAM_GET_GUID_METHOD}. */
-    public static final String PARAM_GET_GUID_DESCRIPTOR =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetGuidDescriptor");
-
-    /** Method name on {@link #PARAMETER_OWNER} returning the parameter ID. */
-    public static final String PARAM_GET_ID_METHOD =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetIdMethod");
-
-    /** Descriptor of {@link #PARAM_GET_ID_METHOD}. */
-    public static final String PARAM_GET_ID_DESCRIPTOR =
-            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetIdDescriptor");
-
     /** Method name on {@link #PARAMETER_OWNER} reading the float value. */
     public static final String PARAM_GET_VALUE_METHOD =
             TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetValueMethod");

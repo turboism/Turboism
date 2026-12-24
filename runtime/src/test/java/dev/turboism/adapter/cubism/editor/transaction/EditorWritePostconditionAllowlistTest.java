@@ -114,6 +114,18 @@ class EditorWritePostconditionAllowlistTest {
             "\\bcore\\s*\\.\\s*(writeWithLambdaUndo|writeWithSceneBasicDataUndo|writeBatch|write)\\s*\\(");
     private static final Pattern TIMELINE_FORWARDING_CALL =
             Pattern.compile("(?<!void )\\b(mutateSceneBasicData|mutateTrack)\\s*\\(");
+    private static final Pattern DISPATCH_CALL = Pattern.compile("EditorHostThread\\s*\\.\\s*dispatch\\s*\\(");
+    private static final Pattern RESOLVER_INVOKE_ALIAS =
+            Pattern.compile("resolver\\s*\\.\\s*invoke(?:Static)?\\s*\\(\\s*(\"[^\"]+\"|[A-Za-z_$][\\w$]*)");
+    private static final Pattern WRITE_ALIAS_PATTERN =
+            Pattern.compile("\\.(?:set|add|remove|delete|replace|clear)-|\\.(?:clear|replace)$");
+    private static final Set<String> DIRECT_EDIT_MODE_BEGIN_ALLOWLIST =
+            Set.of("EditorTimelineAccessCore", "NativePhysicsBakeBridge");
+    private static final Map<String, String> NON_TRANSACTIONAL_DISPATCH_WRITE_READBACK_SITES = Map.of(
+            "EditorModelEditLevelAccess#cubism.editor-model.app-controller.set-edit-level",
+            "currentLevel(",
+            "EditorModelTargetVersionAccess#cubism.editor-model.model-source.set-target-version",
+            "readTargetVersion(");
     private static final Pattern SIMPLE_IDENTIFIER = Pattern.compile("[A-Za-z_$][\\w$]*(?:\\.[A-Za-z_$][\\w$]*)*");
     private static final Pattern RAW_INVOKE_EXPR = Pattern.compile("(?:[A-Za-z_$][\\w$]*\\.)*invoke(?:Static)?\\s*\\(");
     private static final Pattern CONTAINER_GETTER_EXPR = Pattern.compile(
@@ -233,6 +245,88 @@ class EditorWritePostconditionAllowlistTest {
         }
         assertTrue(scannedCalls >= 32, "expected to scan all timeline write calls, found " + scannedCalls);
         assertEquals(List.of(), violations, "timeline writes must supply non-vacuous postcondition predicates");
+    }
+
+    @Test
+    void everyDirectEditModeBeginCallerIsAllowlistedAndVerifiesReadback() throws IOException {
+        final Set<String> callers = new TreeSet<>();
+        final List<String> violations = new ArrayList<>();
+        for (final Path file : productionJavaFiles()) {
+            final String source = Files.readString(file);
+            if (!source.contains("cubism.editor-model.edit-mode-base.begin")) continue;
+            final String simpleName = file.getFileName().toString().replace(".java", "");
+            callers.add(simpleName);
+            if ("EditorTimelineAccessCore".equals(simpleName)) {
+                if (!source.contains("verifyApplied.getAsBoolean()")) {
+                    violations.add(simpleName + ": missing verifyApplied.getAsBoolean() readback guard");
+                }
+            } else if ("NativePhysicsBakeBridge".equals(simpleName)) {
+                if (!source.contains("verifyBackupScenePersisted(") || !source.contains("verifyBakedParameterRange(")) {
+                    violations.add(simpleName
+                            + ": missing backup-scene or baked-keyframe readback verification before commit");
+                }
+                if (source.contains("rawPoints instanceof Object[] array ? array.length : values.length")) {
+                    violations.add(simpleName + ": silent fallback when ALIAS_SEQ_POINTS is not an array is forbidden");
+                }
+            }
+        }
+        assertEquals(
+                new TreeSet<>(DIRECT_EDIT_MODE_BEGIN_ALLOWLIST),
+                callers,
+                "only allowlisted classes may open native edit-mode-base.begin groups directly");
+        assertEquals(List.of(), violations, "direct edit-mode-base.begin callers must verify native readbacks");
+    }
+
+    @Test
+    void everyNonTransactionalDispatchWriteSiteIsAllowlistedAndVerifiesReadback() throws IOException {
+        final Set<String> discoveredSites = new TreeSet<>();
+        final List<String> violations = new ArrayList<>();
+        for (final Path file : productionJavaFiles()) {
+            final String source = Files.readString(file);
+            if (!source.contains("EditorHostThread.dispatch(")) continue;
+            if (source.contains("EditorAuthoringWrite")
+                    || source.contains("EditorTimelineAccessCore")
+                    || source.contains("EditorUndoContribution")
+                    || source.contains("context.write(")) {
+                continue;
+            }
+            final String simpleName = file.getFileName().toString().replace(".java", "");
+            final Map<String, String> constants = constants(source);
+            final Matcher dispatch = DISPATCH_CALL.matcher(source);
+            while (dispatch.find()) {
+                final String dispatchBody = extractBalancedContent(source, dispatch.end() - 1);
+                final Matcher invoke = RESOLVER_INVOKE_ALIAS.matcher(dispatchBody);
+                while (invoke.find()) {
+                    final String rawArg = invoke.group(1);
+                    final String alias = rawArg.startsWith("\"")
+                            ? rawArg.substring(1, rawArg.length() - 1)
+                            : constants.getOrDefault(rawArg, "");
+                    if (!alias.startsWith("cubism.editor-model.")
+                            || !WRITE_ALIAS_PATTERN.matcher(alias).find()) {
+                        continue;
+                    }
+                    final String site = simpleName + "#" + alias;
+                    discoveredSites.add(site);
+                    final String expectedReadbackToken = NON_TRANSACTIONAL_DISPATCH_WRITE_READBACK_SITES.get(site);
+                    if (expectedReadbackToken != null) {
+                        final String afterWrite = dispatchBody.substring(invoke.end());
+                        if (!afterWrite.contains(expectedReadbackToken)
+                                || !afterWrite.contains("IllegalStateException")) {
+                            violations.add(site
+                                    + ": dispatch closure must read back via "
+                                    + expectedReadbackToken
+                                    + " and throw IllegalStateException on mismatch");
+                        }
+                    }
+                }
+            }
+        }
+        assertEquals(
+                new TreeSet<>(NON_TRANSACTIONAL_DISPATCH_WRITE_READBACK_SITES.keySet()),
+                discoveredSites,
+                "unregistered non-transactional EditorHostThread.dispatch write alias detected");
+        assertEquals(
+                List.of(), violations, "allowlisted non-transactional dispatch writes must verify native readbacks");
     }
 
     @Test

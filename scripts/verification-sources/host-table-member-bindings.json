@@ -49,14 +49,6 @@
         "owner": "@value:headerRowEditPanelOwner",
         "memberKind": "method"
       },
-      "paramGetGuidMethod": {
-        "owner": "@value:parameterOwner",
-        "memberKind": "method"
-      },
-      "paramGetIdMethod": {
-        "owner": "@value:parameterOwner",
-        "memberKind": "method"
-      },
       "paramGetValueDescriptor": {
         "kind": "non_host_descriptor"
       },
@@ -69,21 +61,6 @@
         "memberKind": "method"
       },
       "paramSetCopyByIdMethod": {
-        "owner": "@value:parameterSetOwner",
-        "memberKind": "method"
-      },
-      "paramSetGetByGuidMethod": {
-        "owner": "@value:parameterSetOwner",
-        "memberKind": "method"
-      },
-      "paramSetGetByIdMethod": {
-        "owner": "@value:parameterSetOwner",
-        "memberKind": "method"
-      },
-      "paramSetGetParametersDescriptor": {
-        "kind": "non_host_descriptor"
-      },
-      "paramSetGetParametersMethod": {
         "owner": "@value:parameterSetOwner",
         "memberKind": "method"
       },
