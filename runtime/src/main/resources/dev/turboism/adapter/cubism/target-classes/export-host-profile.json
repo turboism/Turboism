@@ -26,6 +26,11 @@
       "familyMotionSyncLabel": "motion-sync",
       "familyPhysicsPrefix": "com.live2d.cubism.doc.gameData.physics.",
       "familyPhysicsLabel": "physics"
+    },
+    "overrides": {
+      "5.0.00..5.1.03": {
+        "standardDeformerOriginalShapeExtension": null
+      }
     }
   }
 }

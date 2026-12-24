@@ -60,4 +60,10 @@ class TextureUploadPreparationTargetClassTableTest {
                 TABLE.keySet().stream().map(version -> version.substring(0, 3)).collect(Collectors.toUnmodifiableSet());
         assertEquals(Set.of("5.0", "5.1", "5.2", "5.3"), families);
     }
+
+    @Test
+    void transformerConstantsMatchReviewedGenerations() {
+        assertEquals("com/live2d/graphics3d/shader/A", TextureUploadPreparationTransformer.TARGET);
+        assertEquals("com/live2d/graphics3d/shader/y", TextureUploadPreparationTransformer.TARGET_52);
+    }
 }

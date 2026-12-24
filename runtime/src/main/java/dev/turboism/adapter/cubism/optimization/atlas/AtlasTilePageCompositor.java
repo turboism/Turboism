@@ -768,9 +768,9 @@ public final class AtlasTilePageCompositor {
 
                 Class<?> gClass = null;
                 for (final String candidate : List.of(
-                        OptimizationHostNames.RECURSIVE_ACTION_HOST_CLASS,
-                        OptimizationHostNames.RECURSIVE_ACTION_HOST_CLASS2,
-                        OptimizationHostNames.RECURSIVE_ACTION_HOST_CLASS3)) {
+                        OptimizationHostNames.recursiveActionHostClassDefault(),
+                        OptimizationHostNames.recursiveActionHostClass2Default(),
+                        OptimizationHostNames.recursiveActionHostClass3Default())) {
                     try {
                         final Class<?> c = Class.forName(candidate, false, loader);
                         c.getMethod(

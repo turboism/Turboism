@@ -609,7 +609,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   sign-framework-update:
-    needs: [preflight, allocate-build, build, build-fast-stable, windows-release-verification]
+    needs: [preflight, allocate-build, build, build-fast-stable, windows-release-verification, host-table-jar-verification]
     # Off by default: without the repository variable the candidate build is byte-identical to today.
     # Only Stable and Beta are signed; Nightly keeps the full-package path because the feed admission
     # only accepts workflow_dispatch/release events from release-github-only.yml.
@@ -633,7 +633,7 @@ jobs:
       payload_artifact: turboism-release-payload-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
 
   verify-release-candidate:
-    needs: [preflight, allocate-build, build, build-fast-stable, sign-framework-update, windows-release-verification]
+    needs: [preflight, allocate-build, build, build-fast-stable, sign-framework-update, windows-release-verification, host-table-jar-verification]
     if: >-
       !failure() && !cancelled() &&
       needs.preflight.result == 'success' &&
@@ -726,11 +726,12 @@ jobs:
             -WorkRoot (Join-Path $env:RUNNER_TEMP 'release-gate-work')
 
   publish-nightly:
-    needs: [preflight, allocate-build, build, windows-release-verification]
+    needs: [preflight, allocate-build, build, windows-release-verification, host-table-jar-verification]
     if: >-
       needs.preflight.outputs.channel == 'nightly' &&
       needs.build.result == 'success' &&
-      needs.windows-release-verification.result == 'success'
+      needs.windows-release-verification.result == 'success' &&
+      needs.host-table-jar-verification.result == 'success'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     permissions:
@@ -808,3 +809,47 @@ jobs:
           --tests dev.turboism.update.FrameworkInstallationReceiptLoaderTest
           --tests dev.turboism.update.FrameworkUpdateApplierTest
           --tests dev.turboism.update.FrameworkUpdateNextLaunchTest
+
+  host-table-jar-verification:
+    needs: preflight
+    if: needs.preflight.outputs.should_build == 'true' && needs.preflight.outputs.build_mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Require host artifact token on release candidates
+        env:
+          CUBISM_HOST_ARTIFACTS_TOKEN: ${{ secrets.CUBISM_HOST_ARTIFACTS_TOKEN }}
+        run: |
+          if [ -z "$CUBISM_HOST_ARTIFACTS_TOKEN" ]; then
+            echo '::error::CUBISM_HOST_ARTIFACTS_TOKEN is required for release candidate 21-JAR host table verification.'
+            exit 1
+          fi
+
+      - name: Check out immutable candidate revision
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Check out reviewed Cubism host artifacts
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          repository: turboism/cubism-host-artifacts
+          token: ${{ secrets.CUBISM_HOST_ARTIFACTS_TOKEN }}
+          path: build/cubism-host-artifacts
+          persist-credentials: false
+
+      - name: Set up Java 17
+        uses: actions/setup-java@d2bb5a81bf6132351ee9adcc0bba8261a8d34d48
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Verify host tables and Cubism version coverage across all 21 JARs
+        env:
+          TURBOISM_CUBISM_REF_ROOT: ${{ github.workspace }}/build/cubism-host-artifacts
+          TURBOISM_CUBISM_REF: ${{ github.workspace }}/build/cubism-host-artifacts
+        run: >-
+          ./gradlew --no-daemon :runtime:hostTableArtifactTest checkCubismVersionCoverage
+          -PturboismRequireCubismJars=true --console=plain

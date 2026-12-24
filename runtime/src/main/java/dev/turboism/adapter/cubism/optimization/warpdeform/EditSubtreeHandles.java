@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
@@ -496,8 +497,8 @@ final class EditSubtreeHandles {
         final String warpOOwner = WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.WARP_O_OWNER_VALUE);
         final String formAnimTOwner =
                 WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.FORM_ANIM_T_OWNER_VALUE);
-        final String conflictPolyOwner =
-                WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.CONFLICT_POLY_OWNER_VALUE);
+        final String conflictPolyOwner = TargetClassTable.values(WarpDeformEditTarget.TARGET_TABLE, version)
+                .get(WarpDeformEditTarget.CONFLICT_POLY_OWNER_VALUE);
 
         final Class<?> modelClass = HostHandles.load(loader, CMODEL_OWNER);
         final Class<?> modelSourceClass = HostHandles.load(loader, CMODEL_SOURCE_OWNER);
