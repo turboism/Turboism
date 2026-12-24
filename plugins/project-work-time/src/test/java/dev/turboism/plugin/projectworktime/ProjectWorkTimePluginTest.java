@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTime;
+import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeSnapshot;
 import dev.turboism.sdk.task.FixedDelayTaskRequest;
@@ -58,8 +59,7 @@ class ProjectWorkTimePluginTest {
 
         plugin.init(context);
         plugin.enable();
-        assertTrue(scheduler.hasPending());
-        scheduler.runPending();
+        assertFalse(scheduler.hasPending(), "plugin must use push events instead of fixed-delay polling");
 
         final List<StatusNotification> notifications = uiHost.notifications();
         assertEquals(2, notifications.size());
@@ -69,13 +69,33 @@ class ProjectWorkTimePluginTest {
                 .allMatch(
                         notification -> notification.presentation() == StatusNotification.Presentation.COMPACT_METRIC));
 
+        final ProjectWorkTime updatedProject = new ProjectWorkTime(
+                "alpha.cmo3|",
+                "alpha.cmo3",
+                Duration.ofSeconds(12),
+                Duration.ofHours(1).plusSeconds(7),
+                Instant.parse("2026-09-12T00:00:07Z"));
+        context.eventBus()
+                .publish(new ProjectWorkTimeChangedEvent(new ProjectWorkTimeSnapshot(
+                        true,
+                        Duration.ofSeconds(12),
+                        Optional.of(updatedProject),
+                        List.of(updatedProject),
+                        Instant.parse("2026-09-12T00:00:07Z"))));
+        final List<StatusNotification> pushed = uiHost.notifications();
+        assertEquals("status.session 00:00:12", notification(pushed, "project-work-time.session"));
+        assertEquals("status.project 01:00:07", notification(pushed, "project-work-time.project"));
+
         plugin.disable();
         assertTrue(uiHost.notifications().isEmpty());
         assertFalse(scheduler.hasPending());
 
+        // Events after disable must not re-publish status notifications.
+        context.eventBus().publish(new ProjectWorkTimeChangedEvent(snapshot));
+        assertTrue(uiHost.notifications().isEmpty());
+
         plugin.enable();
-        assertTrue(scheduler.hasPending());
-        scheduler.runPending();
+        assertFalse(scheduler.hasPending());
         assertEquals(2, uiHost.notifications().size());
         plugin.shutdown();
         assertTrue(uiHost.notifications().isEmpty());

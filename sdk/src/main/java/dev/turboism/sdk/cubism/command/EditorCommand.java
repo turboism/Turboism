@@ -395,7 +395,15 @@ public enum EditorCommand {
     /** Undo option. */
     UNDO(ReviewedVersions.since("5.0.00")),
     /** Update deformer original shape option. */
-    UPDATE_DEFORMER_ORIGINAL_SHAPE(ReviewedVersions.since("5.2.00"));
+    UPDATE_DEFORMER_ORIGINAL_SHAPE(ReviewedVersions.since("5.2.00")),
+    /** Change sync parameter to same model option. */
+    CHANGE_SYNC_PARAMETER_TO_SAME_MODEL(ReviewedVersions.between("5.0.00", "5.0.04")),
+    /** Change visible guide image option. */
+    CHANGE_VISIBLE_GUIDE_IMAGE(ReviewedVersions.since("5.2.00")),
+    /** Hide palette option. */
+    HIDE_PALETTE(ReviewedVersions.between("5.0.00", "5.0.02")),
+    /** Tool mode mesh edit deform brush option. */
+    TOOL_MODE_MESH_EDIT_DEFORM_BRUSH(ReviewedVersions.since("5.3.04"));
 
     private final Set<String> supportedVersions;
 

@@ -3,7 +3,7 @@ package dev.turboism.mapping.verification.selector;
 import java.util.Set;
 
 /**
- * Exact additive selector contract for the Cubism 5.1–5.3 ArtPath read, Inspector write,
+ * Exact additive selector contract for the Cubism 5.0–5.3 ArtPath read, Inspector write,
  * and deletion surface ({@code CArtPathSource}, {@code CArtPath}, {@code CArtPathForm},
  * {@code CArtPathPoint}, and {@code CModelSource.getAllArtPaths}).
  */

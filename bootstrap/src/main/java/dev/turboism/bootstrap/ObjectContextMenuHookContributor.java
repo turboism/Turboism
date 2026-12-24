@@ -79,8 +79,7 @@ final class ObjectContextMenuHookContributor implements HookContributor {
             final VerifiedParameterPointContextMenuHookInstaller parameterPointInstaller =
                     new VerifiedParameterPointContextMenuHookInstaller(
                             environment.instrumentation(),
-                            parameterPointProfile.owner(),
-                            parameterPointProfile.contextDescriptor(),
+                            parameterPointProfile.bindings(),
                             host.classLoader(),
                             environment.loadedClasses());
             parameterPointInstaller.install();

@@ -8,7 +8,7 @@ Cubism 하단 상태 표시줄에 에디터 세션 시간 및 활성 프로젝�
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.3` |
+| 버전 | `0.68.4` |
 | 플러그인 ID | `dev.turboism.plugin.project-work-time` |
 | 카테고리 | `workflow` |
 | 태그 | time, project, status-bar |
@@ -32,6 +32,7 @@ Cubism 하단 상태 표시줄에 에디터 세션 시간 및 활성 프로젝�
 ## 권한 및 데이터
 
 - `turboism.cubism.project.read`: 런타임 프로젝트 작업 시간 통계를 읽습니다.
+- `turboism.event.subscribe`: `ProjectWorkTimeChangedEvent`를 구독하여 상태 표시줄의 작업 시간 지표를 갱신합니다.
 - `turboism.ui.status.notify`: 상태 표시줄에 지표를 표시합니다.
 - 네트워크에 연결하지 않습니다. 누적 시간과 프로젝트 이름은 Turboism 런타임 상태 디렉터리에 저장됩니다.
 

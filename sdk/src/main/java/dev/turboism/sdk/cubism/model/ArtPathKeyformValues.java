@@ -14,7 +14,7 @@ import java.util.Optional;
  * @param drawOrder optional replacement draw order in {@code 0..1000}
  * @param opacity optional replacement absolute ordinary opacity in {@code [0, 1]}
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ArtPathKeyformValues(
         List<ArtPathAuthoringSnapshot.Coordinate> coordinates,
         String formGuid,

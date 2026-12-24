@@ -222,6 +222,18 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
     /** Table value naming the update manager that repaints the native canvas. */
     private static final String UPDATE_MANAGER_ID = "updateManager";
 
+    /** Table value naming the dark-theme setup class that registers host custom defaults. */
+    private static final String DARK_THEME_SETUP_OWNER_ID = "darkThemeSetupOwner";
+
+    /** Table value naming the light-theme setup class that registers host custom defaults. */
+    private static final String LIGHT_THEME_SETUP_OWNER_ID = "lightThemeSetupOwner";
+
+    /** Table value naming the static setup method signalling host defaults readiness. */
+    private static final String DEFAULTS_READY_METHOD_ID = "defaultsReadyMethod";
+
+    /** Table value naming the JVM descriptor of the static setup method. */
+    private static final String DEFAULTS_READY_DESCRIPTOR_ID = "defaultsReadyDescriptor";
+
     /** JVM internal package separator inside a reviewed class name. */
     private static final char INTERNAL_SEPARATOR = '/';
 
@@ -284,6 +296,44 @@ public final class OffCanvasBackgroundHostAccess implements Consumer<Color> {
      */
     private static final CubismVersionAdapter<VersionFacts> HOST_FACTS =
             CubismVersionAdapter.ofFullRuntimeTable(TABLE, Function.identity());
+
+    /**
+     * One reviewed host method target whose completion signals that Cubism's FlatLaf custom
+     * defaults (including {@code CubismCommon.gl.viewArea.background}) have been registered.
+     *
+     * @param ownerInternalName JVM internal name of the host theme class
+     * @param methodName static setup method name
+     * @param methodDescriptor JVM method descriptor
+     */
+    public record DefaultsReadyHookTarget(String ownerInternalName, String methodName, String methodDescriptor) {
+        /**
+         * Validates that all target coordinates are non-null.
+         *
+         * @param ownerInternalName JVM internal name of the host theme class
+         * @param methodName static setup method name
+         * @param methodDescriptor JVM method descriptor
+         */
+        public DefaultsReadyHookTarget {
+            Objects.requireNonNull(ownerInternalName, "ownerInternalName");
+            Objects.requireNonNull(methodName, "methodName");
+            Objects.requireNonNull(methodDescriptor, "methodDescriptor");
+        }
+    }
+
+    /**
+     * Returns the JSON-externalized host defaults-ready hook targets for a reviewed Cubism version.
+     *
+     * @param cubismVersion an exact reviewed Cubism version string
+     * @return immutable list of host defaults-ready hook targets
+     */
+    public static List<DefaultsReadyHookTarget> defaultsReadyTargets(final String cubismVersion) {
+        final VersionFacts facts = HOST_FACTS.requireForVersion(cubismVersion);
+        final String method = facts.value(DEFAULTS_READY_METHOD_ID);
+        final String descriptor = facts.value(DEFAULTS_READY_DESCRIPTOR_ID);
+        return List.of(
+                new DefaultsReadyHookTarget(facts.value(DARK_THEME_SETUP_OWNER_ID), method, descriptor),
+                new DefaultsReadyHookTarget(facts.value(LIGHT_THEME_SETUP_OWNER_ID), method, descriptor));
+    }
 
     /**
      * Returns the appearance settings class of a reviewed generation.

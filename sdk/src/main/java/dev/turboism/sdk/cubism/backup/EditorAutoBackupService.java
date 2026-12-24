@@ -18,7 +18,7 @@ import java.util.concurrent.CompletionStage;
  * and fails closed to UNAVAILABLE when any required selector is
  * missing or the host slice is not connected.</p>
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public interface EditorAutoBackupService {
 
     /**
@@ -27,7 +27,7 @@ public interface EditorAutoBackupService {
      * @throws UnsupportedOperationException when the service is unavailable
      * @return the settings
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     EditorAutoBackupSettings settings();
 
     /**
@@ -41,7 +41,7 @@ public interface EditorAutoBackupService {
      * @throws UnsupportedOperationException when the service is unavailable
      * @throws IllegalStateException when the update failed and the rollback is unverified
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     EditorAutoBackupSettings updateSettings(EditorAutoBackupSettings settings);
 
     /**
@@ -51,7 +51,7 @@ public interface EditorAutoBackupService {
      *
      * @return the statuses
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     List<EditorAutoBackupStatus> statuses();
 
     /**
@@ -71,7 +71,7 @@ public interface EditorAutoBackupService {
      *         caller lacks {@code turboism.cubism.backup.observe}
      * @throws UnsupportedOperationException when the service is unavailable
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     List<BackupArtifactHandle> artifacts();
 
     /**
@@ -88,7 +88,7 @@ public interface EditorAutoBackupService {
      *
      * @return the backup now
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     CompletionStage<BackupRunResult> backupNow();
 
     /**
@@ -119,7 +119,7 @@ public interface EditorAutoBackupService {
      *         no pack content matches the snapshot, the host call failed, the
      *         artifact polling timed out, or the service is unavailable
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     CompletionStage<BackupRunResult> backupAfterSave(ProjectContentSnapshot saved);
 
     /**
@@ -129,7 +129,7 @@ public interface EditorAutoBackupService {
      * @param target the target
      * @return the register sync target
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     Registration registerSyncTarget(BackupSyncTarget target);
 
     /**

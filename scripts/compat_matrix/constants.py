@@ -315,6 +315,7 @@ CAPABILITY_GROUP_RULES: tuple[tuple[str, str], ...] = (
     ("cubism.editor-model.edit.part-object.", "part-object-edit"),
     ("cubism.editor-model.edit.selection.", "selection-edit"),
     ("cubism.editor-model.edit.deformer.", "deformer-edit"),
+    ("cubism.deformer.lifecycle.", "deformer-lifecycle"),
     ("cubism.editor-model.edit.session.", "edit-session"),
     ("cubism.editor-model.parameter-controller", "parameter-controller"),
     ("cubism.editor-model.parameter-", "parameter"),
@@ -353,6 +354,7 @@ CAPABILITY_GROUP_RULES: tuple[tuple[str, str], ...] = (
 
 GROUP_LABELS: dict[str, dict[str, str]] = {
     "parameter-structure-edit": {"en": "Parameter structure editing", "zh": "参数结构编辑", "ja": "パラメータ構造編集", "ko": "파라미터 구조 편집"},
+    "deformer-lifecycle": {"en": "Deformer lifecycle", "zh": "变形器生命周期", "ja": "デフォーマライフサイクル", "ko": "디포머 라이프사이클"},
     "parameter-key-edit": {"en": "Parameter key editing", "zh": "参数键编辑", "ja": "パラメータキー編集", "ko": "파라미터 키 편집"},
     "part-object-edit": {"en": "Part/object editing", "zh": "部件对象编辑", "ja": "パーツ・オブジェクト編集", "ko": "파트/오브젝트 편집"},
     "selection-edit": {"en": "Selection editing", "zh": "选区编辑", "ja": "選択編集", "ko": "선택 편집"},

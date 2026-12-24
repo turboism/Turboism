@@ -103,6 +103,70 @@ class RuntimeProjectWorkTimeServiceTest {
         assertEquals(Duration.ofSeconds(4), service.snapshot().sessionForegroundTime());
     }
 
+    @Test
+    void emitsProjectWorkTimeChangedEventOnlyWhenFormattedValuesOrActiveProjectChange(@TempDir final Path home)
+            throws Exception {
+        scheduler();
+        final MutableSource source = new MutableSource();
+        final AtomicLong nanos = new AtomicLong();
+        source.foreground = true;
+        source.project = project("session-a", "alpha.cmo3");
+        service = newService(source, home, nanos, Duration.ofSeconds(1));
+
+        final List<dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent> received =
+                java.util.Collections.synchronizedList(new ArrayList<>());
+        final var owner = broker.pluginOwner("dev.turboism.test.worktime");
+        final var registration = broker.subscribe(
+                owner, dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent.class, received::add);
+        try {
+            service.tick(); // initial observation -> emits 00:00:00 for alpha
+            awaitSize(received, 1);
+
+            // Sub-second elapsed time does not change whole-second formatted display -> no event.
+            nanos.addAndGet(Duration.ofMillis(400).toNanos());
+            service.tick();
+            Thread.sleep(50L);
+            assertEquals(1, received.size(), "sub-second change must not emit redundant work-time event");
+
+            // Crossing a whole second emits an update.
+            nanos.addAndGet(Duration.ofMillis(700).toNanos());
+            service.tick();
+            awaitSize(received, 2);
+            assertEquals(
+                    Duration.ofSeconds(1),
+                    received.get(1)
+                            .snapshot()
+                            .sessionForegroundTime()
+                            .truncatedTo(java.time.temporal.ChronoUnit.SECONDS));
+
+            // Switching active project emits an update even if elapsed is 0.
+            source.project = project("session-b", "beta.cmo3");
+            service.tick();
+            awaitSize(received, 3);
+            assertEquals(
+                    "beta.cmo3",
+                    received.get(2).snapshot().activeProject().orElseThrow().projectName());
+
+            // Backgrounding with no elapsed change emits no further work-time event.
+            source.foreground = false;
+            service.tick();
+            nanos.addAndGet(Duration.ofSeconds(2).toNanos());
+            service.tick();
+            Thread.sleep(50L);
+            assertEquals(3, received.size(), "unchanged background ticks must not emit redundant events");
+        } finally {
+            registration.close();
+        }
+    }
+
+    private static void awaitSize(final List<?> list, final int expected) throws InterruptedException {
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (list.size() < expected && System.nanoTime() < deadline) {
+            Thread.sleep(10L);
+        }
+        assertEquals(expected, list.size());
+    }
+
     /**
      * The session reading is a project measurement. An empty workspace must show zero rather than
      * accumulate idle editor time, and closing the project must clear the reading.

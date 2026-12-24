@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.List;
@@ -25,6 +26,8 @@ import org.objectweb.asm.Opcodes;
  * running JVM's own JRT method shapes before any bytecode rewrite completes.</p>
  */
 public final class CursorValidationElisionTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "cursor-validation-elision";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String PREDICATE = "java/util/function/Predicate";
     private static final String PREDICATE_TEST_METHOD = "test";
     private static final String PREDICATE_TEST_DESCRIPTOR = "(Ljava/lang/Object;)Z";
@@ -52,27 +55,32 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
     public CursorValidationElisionTransformer(final byte[] containerReference, final byte[] componentReference) {
         Objects.requireNonNull(containerReference, "containerReference");
         Objects.requireNonNull(componentReference, "componentReference");
-        validateShape = ReviewedMethodShape.read(
+        validateShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT.method("validate"),
                 containerReference,
                 CursorValidationElisionTarget.CONTAINER_OWNER,
                 CursorValidationElisionTarget.VALIDATE_METHOD,
                 CursorValidationElisionTarget.VALIDATE_DESCRIPTOR);
-        mousePositionShape = ReviewedMethodShape.read(
+        mousePositionShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT.method("getMousePosition"),
                 containerReference,
                 CursorValidationElisionTarget.CONTAINER_OWNER,
                 CursorValidationElisionTarget.GET_MOUSE_POSITION_METHOD,
                 CursorValidationElisionTarget.GET_MOUSE_POSITION_DESCRIPTOR);
-        setCursorShape = ReviewedMethodShape.read(
+        setCursorShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT.method("setCursor"),
                 componentReference,
                 CursorValidationElisionTarget.COMPONENT_OWNER,
                 CursorValidationElisionTarget.SET_CURSOR_METHOD,
                 CursorValidationElisionTarget.SET_CURSOR_DESCRIPTOR);
-        showShape = ReviewedMethodShape.read(
+        showShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT.method("show"),
                 componentReference,
                 CursorValidationElisionTarget.COMPONENT_OWNER,
                 CursorValidationElisionTarget.SHOW_METHOD,
                 CursorValidationElisionTarget.SHOW_DESCRIPTOR);
-        hideShape = ReviewedMethodShape.read(
+        hideShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT.method("hide"),
                 componentReference,
                 CursorValidationElisionTarget.COMPONENT_OWNER,
                 CursorValidationElisionTarget.HIDE_METHOD,
@@ -132,14 +140,18 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
     private byte[] rewriteContainer(final byte[] bytes) {
         if (!matchesJrtShape(
                         validateShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "validate",
                                 bytes,
                                 CursorValidationElisionTarget.CONTAINER_OWNER,
                                 CursorValidationElisionTarget.VALIDATE_METHOD,
                                 CursorValidationElisionTarget.VALIDATE_DESCRIPTOR))
                 || !matchesJrtShape(
                         mousePositionShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "getMousePosition",
                                 bytes,
                                 CursorValidationElisionTarget.CONTAINER_OWNER,
                                 CursorValidationElisionTarget.GET_MOUSE_POSITION_METHOD,
@@ -185,21 +197,27 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
     private byte[] rewriteComponent(final byte[] bytes) {
         if (!matchesJrtShape(
                         setCursorShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "setCursor",
                                 bytes,
                                 CursorValidationElisionTarget.COMPONENT_OWNER,
                                 CursorValidationElisionTarget.SET_CURSOR_METHOD,
                                 CursorValidationElisionTarget.SET_CURSOR_DESCRIPTOR))
                 || !matchesJrtShape(
                         showShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "show",
                                 bytes,
                                 CursorValidationElisionTarget.COMPONENT_OWNER,
                                 CursorValidationElisionTarget.SHOW_METHOD,
                                 CursorValidationElisionTarget.SHOW_DESCRIPTOR))
                 || !matchesJrtShape(
                         hideShape,
-                        ReviewedMethodShape.read(
+                        ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                "hide",
                                 bytes,
                                 CursorValidationElisionTarget.COMPONENT_OWNER,
                                 CursorValidationElisionTarget.HIDE_METHOD,

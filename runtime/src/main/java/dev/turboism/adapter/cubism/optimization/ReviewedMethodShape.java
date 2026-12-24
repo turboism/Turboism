@@ -127,12 +127,13 @@ public final class ReviewedMethodShape {
             final String methodName,
             final String descriptor) {
         Objects.requireNonNull(contract, "contract");
-        if (!contract.matchesSignature(owner, methodName, descriptor)) {
+        final BytecodeContractTable.MethodContract matched = contract.matchVersioned(owner, methodName, descriptor);
+        if (matched == null) {
             return null;
         }
         final List<String> referenceShape = reference != null ? read(reference, owner, methodName, descriptor) : null;
-        if (contract.hasExpectedShape()) {
-            final List<String> declared = contract.expectedShape();
+        if (matched.hasExpectedShape()) {
+            final List<String> declared = matched.expectedShape();
             if (reference != null && !declared.equals(referenceShape)) {
                 return null;
             }
@@ -159,12 +160,35 @@ public final class ReviewedMethodShape {
             final String owner,
             final String methodName,
             final String descriptor) {
+        return readObserved(contractId, methodKey, null, bytes, owner, methodName, descriptor);
+    }
+
+    /**
+     * Version-scoped variant of {@link #readObserved(String, String, byte[], String, String, String)}.
+     *
+     * @param contractId bytecode contract id in {@code dev/turboism/mapping/bytecode-contracts/}
+     * @param methodKey logical method key declared in the contract
+     * @param version reviewed Cubism version (or {@code null} to match base or any declared override)
+     * @param bytes live classfile bytes to inspect
+     * @param owner expected internal class name
+     * @param methodName exact method name
+     * @param descriptor exact JVM descriptor
+     * @return immutable observed shape, or {@code null} if contract signature fails or method is absent
+     */
+    public static List<String> readObserved(
+            final String contractId,
+            final String methodKey,
+            final String version,
+            final byte[] bytes,
+            final String owner,
+            final String methodName,
+            final String descriptor) {
         if (bytes == null) {
             return null;
         }
         final BytecodeContractTable.MethodContract contract =
-                BytecodeContractTable.load(contractId).method(methodKey);
-        if (!contract.matchesSignature(owner, methodName, descriptor)) {
+                BytecodeContractTable.load(contractId).method(methodKey, version);
+        if (contract.matchVersioned(owner, methodName, descriptor) == null) {
             return null;
         }
         return read(bytes, owner, methodName, descriptor);
@@ -201,7 +225,7 @@ public final class ReviewedMethodShape {
         }
         final BytecodeContractTable.MethodContract contract =
                 BytecodeContractTable.load(contractId).method(methodKey, version);
-        if (!contract.matchesSignature(owner, methodName, descriptor)) {
+        if (contract.matchVersioned(owner, methodName, descriptor) == null) {
             return false;
         }
         final List<String> observed = read(bytes, owner, methodName, descriptor);

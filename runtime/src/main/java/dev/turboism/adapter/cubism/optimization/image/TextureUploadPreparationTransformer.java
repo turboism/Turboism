@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -23,6 +24,11 @@ import org.objectweb.asm.Opcodes;
 
 /** Substitutes only the image argument of one reviewed native texture-creation call. */
 public final class TextureUploadPreparationTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "texture-upload-preparation";
+    private static final BytecodeContractTable.MethodContract METHOD_CONTRACT =
+            BytecodeContractTable.load(CONTRACT_ID).method("default");
+    private static final int SCRATCH_SLOT_BUDGET =
+            METHOD_CONTRACT.scratchSlots().budget();
     /** Exact 5.3.x native texture factory. */
     public static final String TARGET = OptimizationHostNames.textureUploadPreparationTargetDefault();
     /** Same factory owner on Cubism 5.2.x, where the class kept its earlier name. */
@@ -55,8 +61,8 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
         expectedLoader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
         this.owner = Objects.requireNonNull(owner, "owner");
-        reviewedShape =
-                ReviewedMethodShape.read(reference, owner, OptimizationHostNames.REVIEWED_SHAPE, METHOD_DESCRIPTOR);
+        reviewedShape = ReviewedMethodShape.resolveExpected(
+                METHOD_CONTRACT, reference, owner, OptimizationHostNames.REVIEWED_SHAPE, METHOD_DESCRIPTOR);
         if (reviewedShape == null) throw new IllegalArgumentException("reviewed texture factory absent");
     }
 
@@ -79,8 +85,8 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
         if (loader != expectedLoader || !owner.equals(name) || bytes == null) return null;
         try {
             if (artifact != null && !HostCodeSource.matchesArtifact(domain, artifact)) return null;
-            if (!reviewedShape.equals(
-                    ReviewedMethodShape.read(bytes, owner, OptimizationHostNames.METHOD_A2, METHOD_DESCRIPTOR))) {
+            if (!reviewedShape.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID, "default", bytes, owner, OptimizationHostNames.METHOD_A2, METHOD_DESCRIPTOR))) {
                 failure = "native texture factory body differs from reviewed artifact";
                 return null;
             }
@@ -227,7 +233,7 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
         public void visitMaxs(int stack, int locals) {
             for (Handler handler : handlers)
                 super.visitTryCatchBlock(handler.start(), handler.end(), handler.target(), handler.type());
-            super.visitMaxs(stack, Math.max(locals, base + 4));
+            super.visitMaxs(stack, Math.max(locals, base + SCRATCH_SLOT_BUDGET));
         }
     }
 

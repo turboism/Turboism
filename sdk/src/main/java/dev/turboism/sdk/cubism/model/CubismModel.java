@@ -548,7 +548,7 @@ public interface CubismModel {
      * @return ArtPath collection for this model
      * @throws UnsupportedOperationException when the backend does not expose ArtPaths
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default ArtPaths artPaths() {
         throw new UnsupportedOperationException("Cubism ArtPath access is unavailable.");
     }

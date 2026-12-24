@@ -26,7 +26,7 @@ import java.util.regex.Pattern;
  * @param motionSyncSettings the motion sync settings
  * @param passThroughGuids the pass through guids
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ProtectedExportPlan(
         List<String> deformerOrderLeafToRoot,
         Map<String, Target> artMeshTargets,
@@ -87,7 +87,7 @@ public record ProtectedExportPlan(
      * @param name the name
      * @param idToken the ID token
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     public record Target(String name, String idToken) {
         /**
          * Creates a new {@code Target} instance.

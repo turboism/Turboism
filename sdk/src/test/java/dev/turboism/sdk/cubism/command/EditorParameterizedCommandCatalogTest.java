@@ -19,14 +19,30 @@ class EditorParameterizedCommandCatalogTest {
                 .anyMatch(command -> command.id().startsWith("CMD_")));
         assertFalse(EditorParameterizedCommand.FADE_SETTING.supports("5.2.03"));
         Set<EditorParameterizedCommand> verified = Set.of(
+                EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER,
+                EditorParameterizedCommand.AUTO_BLEND_4_CORNER,
+                EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
+                EditorParameterizedCommand.CHANGE_ALL_MESH_DRAW_ORDER,
+                EditorParameterizedCommand.CHANGE_MESH_DRAW_ORDER,
                 EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS,
+                EditorParameterizedCommand.EDIT_EXTENSION_INTERPOLATION,
+                EditorParameterizedCommand.EDIT_MULTIKEY,
+                EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH,
+                EditorParameterizedCommand.EDIT_REVERSE_ALL_KEYS,
                 EditorParameterizedCommand.EXPORT_MODEL_AS_PNG,
                 EditorParameterizedCommand.EXPORT_MODEL_AS_PSD,
                 EditorParameterizedCommand.EXTERNAL_APP_SETTING,
+                EditorParameterizedCommand.FADE_SETTING,
+                EditorParameterizedCommand.GENERATE_MESH_IN_MESH_EDITOR_MODE,
+                EditorParameterizedCommand.GENERATE_MESH_IN_MODELING_MODE,
                 EditorParameterizedCommand.GRID_SETTING,
+                EditorParameterizedCommand.INVERSION_OF_MOVEMENT,
+                EditorParameterizedCommand.LIPSYNC,
                 EditorParameterizedCommand.MODELING_REFLECTION,
                 EditorParameterizedCommand.MODEL_SETTING,
                 EditorParameterizedCommand.NEW_ANIMATION,
+                EditorParameterizedCommand.REFLECT_FADE,
+                EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE,
                 EditorParameterizedCommand.RESIZE_MODEL_DOCUMENT);
         assertTrue(java.util.Arrays.stream(EditorParameterizedCommand.values())
                 .filter(command -> !verified.contains(command))

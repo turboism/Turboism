@@ -2,16 +2,320 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "atlas-interactive-render",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "editLayerDrawExe": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage",
+      "method": "draw_exe",
+      "descriptor": "(Ljp/noids/design/layer/core/a;)V",
+      "hostSlots": {
+        "this": 0,
+        "context": 1
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      }
+    },
+    "canvasPaint": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+      "method": "paint",
+      "descriptor": "(Ljava/awt/Graphics;)V",
+      "hostSlots": {
+        "this": 0,
+        "graphics": 1
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "finallyThrowable" ]
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        }
+      }
+    },
+    "canvasRender": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
+      "method": "a",
+      "descriptor": "(Ljava/awt/Graphics;Z)V",
+      "hostSlots": {
+        "this": 0,
+        "graphics": 1,
+        "flag": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/P"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        }
+      }
+    },
+    "unitLayerUpdated": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/V",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/b/a/a;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/R"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T"
+        }
+      }
+    },
+    "cameraWheelZoom": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H",
+      "method": "a",
+      "descriptor": "(Ljava/awt/event/MouseWheelEvent;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/D;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F",
+          "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F;Ljava/awt/event/MouseWheelEvent;)V"
+        }
+      }
+    },
+    "scrollDragMouseDragged": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/J",
+      "method": "mouseDragged",
+      "descriptor": "(Ljava/awt/event/MouseEvent;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/F"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/H"
+        }
+      }
+    },
+    "inspectorSync": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v",
+      "method": "x",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "method": "r"
+        },
+        "5.0.01": {
+          "method": "r"
+        },
+        "5.0.02": {
+          "method": "r"
+        },
+        "5.0.03": {
+          "method": "r"
+        },
+        "5.0.04": {
+          "method": "r"
+        },
+        "5.0.05": {
+          "method": "t"
+        },
+        "5.0.06": {
+          "method": "t"
+        },
+        "5.1.00": {
+          "method": "t"
+        },
+        "5.1.01": {
+          "method": "t"
+        },
+        "5.1.02": {
+          "method": "t"
+        },
+        "5.1.03": {
+          "method": "t"
+        }
       }
     }
   },

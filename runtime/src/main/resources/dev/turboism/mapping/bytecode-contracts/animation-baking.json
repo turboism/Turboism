@@ -2,13 +2,169 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "animation-baking",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
+    "bakePhysics": {
+      "owner": "com/live2d/cubism/appCtrlImpl/a",
+      "method": "h",
+      "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;)V",
+      "hostSlots": {
+        "appCtrl": 0
+      },
+      "scratchSlots": {
+        "budget": 2,
+        "safetyMargin": 0,
+        "names": [ "token", "throwable" ]
+      },
+      "overrides": {
+        "5.0.00": {
+          "method": "f"
+        },
+        "5.0.01": {
+          "method": "f"
+        },
+        "5.0.02": {
+          "method": "f"
+        },
+        "5.0.03": {
+          "method": "g"
+        },
+        "5.0.04": {
+          "method": "g"
+        },
+        "5.0.05": {
+          "method": "g"
+        },
+        "5.0.06": {
+          "method": "g"
+        },
+        "5.1.00": {
+          "method": "g"
+        },
+        "5.1.01": {
+          "method": "g"
+        },
+        "5.1.02": {
+          "method": "g"
+        },
+        "5.1.03": {
+          "method": "g"
+        },
+        "5.2.00": {
+          "method": "g"
+        },
+        "5.2.01": {
+          "method": "g"
+        },
+        "5.2.02": {
+          "method": "g"
+        }
+      }
+    },
+    "bakeMotionSync": {
+      "owner": "com/live2d/cubism/appCtrlImpl/a",
+      "method": "g",
+      "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;)V",
+      "hostSlots": {
+        "appCtrl": 0
+      },
+      "scratchSlots": {
+        "budget": 2,
+        "safetyMargin": 0,
+        "names": [ "token", "throwable" ]
+      },
+      "overrides": {
+        "5.0.00": {
+          "method": "e"
+        },
+        "5.0.01": {
+          "method": "e"
+        },
+        "5.0.02": {
+          "method": "e"
+        },
+        "5.0.03": {
+          "method": "f"
+        },
+        "5.0.04": {
+          "method": "f"
+        },
+        "5.0.05": {
+          "method": "f"
+        },
+        "5.0.06": {
+          "method": "f"
+        },
+        "5.1.00": {
+          "method": "f"
+        },
+        "5.1.01": {
+          "method": "f"
+        },
+        "5.1.02": {
+          "method": "f"
+        },
+        "5.1.03": {
+          "method": "f"
+        },
+        "5.2.00": {
+          "method": "f"
+        },
+        "5.2.01": {
+          "method": "f"
+        },
+        "5.2.02": {
+          "method": "f"
+        }
+      }
+    },
+    "trackGroupUpdateForFormAnimation": {
+      "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance",
+      "method": "updateTrackInstance_testImpl_forFA",
       "descriptor": "*",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "headerRowPaint": {
+      "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel",
+      "method": "paint_exe",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "graphics": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "graphEditorPaint": {
+      "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
+      "method": "paint_exe",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "graphics": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "viewportDisplay": {
+      "owner": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c",
+      "method": "display",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "drawable": 1
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

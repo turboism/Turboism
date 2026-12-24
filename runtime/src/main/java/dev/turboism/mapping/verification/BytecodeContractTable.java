@@ -279,6 +279,29 @@ public final class BytecodeContractTable {
             final boolean descOk = WILDCARD.equals(descriptor) || descriptor.equals(targetDesc);
             return ownerOk && methodOk && descOk;
         }
+
+        /**
+         * Resolves this contract or a declared per-version override whose signature admits
+         * {@code (targetOwner, targetMethod, targetDesc)}, or {@code null} when none matches.
+         *
+         * @param targetOwner internal class name
+         * @param targetMethod exact method name
+         * @param targetDesc exact JVM method descriptor
+         * @return matching resolved {@link MethodContract}, or {@code null}
+         */
+        public MethodContract matchVersioned(
+                final String targetOwner, final String targetMethod, final String targetDesc) {
+            if (matchesSignature(targetOwner, targetMethod, targetDesc)) {
+                return this;
+            }
+            for (final String version : overrides.keySet()) {
+                final MethodContract resolved = forVersion(version);
+                if (resolved.matchesSignature(targetOwner, targetMethod, targetDesc)) {
+                    return resolved;
+                }
+            }
+            return null;
+        }
     }
 
     // ---- schema conversion and fail-closed validation ----

@@ -2,15 +2,37 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "render-texture-color-pool",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "getPresetColorType": {
+      "owner": "com/live2d/graphics3d/texture/GRenderTexture",
+      "method": "getPresetColorType",
+      "descriptor": "()Lcom/live2d/graphics3d/texture/GRenderTexture$PresetColorType;",
+      "hostSlots": {
+        "this": 0
+      },
       "scratchSlots": {
         "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "acquireLease": {
+      "owner": "com/live2d/graphics3d/rendering/b",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/a;IILcom/live2d/graphics3d/texture/GRenderTexture$PresetColorType;Z)Lcom/live2d/graphics3d/rendering/a;",
+      "hostSlots": {
+        "this": 0,
+        "renderContext": 1,
+        "width": 2,
+        "height": 3,
+        "colorType": 4,
+        "useStencil": 5,
+        "selectedLease": 8,
+        "poolEntry": 13
+      },
+      "scratchSlots": {
+        "budget": 5,
         "safetyMargin": 0
       }
     }

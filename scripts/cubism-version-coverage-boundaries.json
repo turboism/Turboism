@@ -2,20 +2,10 @@
   "format": "turboism.cubism-version-coverage-boundaries/v1",
   "description": "Proven feature-introduction boundaries for verification-src families that genuinely did not exist in Cubism 5.0.x. Every omitted version must be backed by compatibility/cubism/version-boundaries.json; stale or unbacked entries fail closed in checkCubismVersionCoverage.",
   "families": {
-    "autobackup": {
-      "introducedIn": "5.1.00",
-      "boundaryIds": [ "cubism.autobackup.settings", "cubism.autobackup.backup" ],
-      "rationale": "Auto-backup requires CModelingDocument#getDocumentUID() introduced in Cubism 5.1.00."
-    },
     "integration-external-app": {
       "introducedIn": "5.1.00",
       "boundaryIds": [ "cubism.integration.external-app-settings.edit-toggle" ],
       "rationale": "External application WebSocket integration (com/live2d/cubism/doc/webSocket/*) was introduced in Cubism 5.1.00."
-    },
-    "protected-export": {
-      "introducedIn": "5.1.00",
-      "boundaryIds": [ "cubism.protected-export.orchestration" ],
-      "rationale": "Protected export orchestration requires the Cubism 5.1.00+ export driver signatures."
     }
   }
 }

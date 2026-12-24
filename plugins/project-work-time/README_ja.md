@@ -8,7 +8,7 @@ Cubism 下部ステータスバーに、エディタのセッション時間と�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.3` |
+| バージョン | `0.68.4` |
 | プラグイン ID | `dev.turboism.plugin.project-work-time` |
 | カテゴリ | `workflow` |
 | タグ | time, project, status-bar |
@@ -32,6 +32,7 @@ Cubism 下部ステータスバーに、エディタのセッション時間と�
 ## 権限とデータ
 
 - `turboism.cubism.project.read`：ランタイムのプロジェクト作業時間統計を読み取ります。
+- `turboism.event.subscribe`：`ProjectWorkTimeChangedEvent` を購読してステータスバーの作業時間指標を更新します。
 - `turboism.ui.status.notify`：ステータスバーに指標を表示します。
 - ネットワーク接続は行いません。累計時間とプロジェクト名は Turboism のランタイム状態ディレクトリに保存されます。
 

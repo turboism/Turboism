@@ -11,7 +11,7 @@ import java.util.Objects;
  * census the planner cannot rewrite deterministically; the runtime reports the key and
  * refuses the export.</p>
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public sealed interface ProtectedExportPlanResult {
 
     /**
@@ -19,7 +19,7 @@ public sealed interface ProtectedExportPlanResult {
      *
      * @param plan the plan
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record Admitted(ProtectedExportPlan plan) implements ProtectedExportPlanResult {
         /**
          * Creates a new {@code Admitted} instance.
@@ -36,7 +36,7 @@ public sealed interface ProtectedExportPlanResult {
      *
      * @param reasonKey the reason key
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record Rejected(String reasonKey) implements ProtectedExportPlanResult {
         /**
          * Creates a new {@code Rejected} instance.

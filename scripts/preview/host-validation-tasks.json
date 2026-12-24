@@ -128,7 +128,7 @@
     "backup": {
       "description": "Automated backup host validation.",
       "command": "scripts/preview/run-backup-host-validation.sh",
-      "versions": [ "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "resources": {
         "host-slot": 1
       },
@@ -144,7 +144,7 @@
     "backup-webdav": {
       "description": "WebDAV backup end-to-end host validation: production webdav plugin uploads to the probe's recording WebDAV mock after a semantic SAVE.",
       "command": "scripts/preview/run-backup-webdav-host-validation.sh",
-      "versions": [ "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "defaultVariant": "standard",
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
@@ -158,7 +158,7 @@
     "backup-interactive": {
       "description": "Human-operated WebDAV backup session.",
       "command": "scripts/preview/run-backup-interactive-session.sh",
-      "versions": [ "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "arguments": [ "{version}", "{runLabel}" ],
       "resources": {
         "host-slot": 1,
@@ -417,7 +417,7 @@
     "protected-export": {
       "description": "Protected-export export-settings hook validation for the reviewed 5.2.03, 5.3.02 and 5.3.03 editors: the contributed option must be visible in the native Embedded-Model Export Settings dialog and default-off, an unchecked confirmation must continue the native export path unchanged, a checked candidate must be rejected by the decision gate without a continuation window, and a cancel must reach the bridge cleanup without a continuation window. The copy-binding variant additionally proves the disposable-copy open/restore path before any mutation is admitted. The staged candidate plugin is not part of any release.",
       "command": "scripts/preview/run-protected-export-host-validation.sh",
-      "versions": [ "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "variants": {
         "dialog": [ "{version}", "{runLabel}", "dialog" ],
         "dialog-assisted": [ "{version}", "{runLabel}", "dialog", "--aux-agent", "build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar", "--jvm-option", "-Dturboism.validation.startupAssistance=true", "--jvm-option", "-Dturboism.optimization.mesaGlThread=false", "--linux-env", "mesa_glthread=false" ],
@@ -600,7 +600,7 @@
     "edit-protocol": {
       "description": "Cubism 5.4-compat external edit API protocol bridge validation: a task-local stdlib WebSocket client replays the official 1.1.0 wire sequence (RegisterPlugin, token persistence, approval polling, EditBegin/End, S1-S6 matrix) against the host's own loopback service on port 22033, then a native 1.0.x regression stage; the probe plugin enables the external-app service, pre-seeds native token authorization and auto-answers the Turboism edit-approval dialog under a kill-switch file.",
       "command": "scripts/preview/run-edit-protocol-host-validation.sh",
-      "versions": [ "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "defaultVariant": "standard",
       "variants": {
         "standard": [ "{version}", "{runLabel}" ],
@@ -1469,9 +1469,9 @@
       }
     },
     "cubism5-art-path": {
-      "description": "Cubism 5 ArtPath real-host probe: CubismModel.artPaths() inspection and provider verification on Cubism 5.1+.",
+      "description": "Cubism 5 ArtPath real-host probe: CubismModel.artPaths() inspection and provider verification on Cubism 5.0+.",
       "command": "scripts/preview/run-cubism5-art-path-host-validation.sh",
-      "versions": [ "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "resources": {
         "host-slot": 1
       },

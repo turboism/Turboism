@@ -268,7 +268,6 @@ final class McpHttpServer implements AutoCloseable {
         this.labelStyles = labelStyles;
         this.history = history;
         this.sessionCleanups = List.copyOf(sessionCleanups);
-        fileGrants.startMaintenance();
         graphReady.countDown();
     }
 
@@ -565,6 +564,8 @@ final class McpHttpServer implements AutoCloseable {
         final McpPhysicsDomain physics = new McpPhysicsDomain(
                 checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
         final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
+        final McpDeformerLifecycleDomain deformerLifecycle =
+                new McpDeformerLifecycleDomain(execution, storedAuthoring::context);
         final McpRotate3DDomain rotate3d = new McpRotate3DDomain(execution, storedAuthoring::context);
         final McpParameterControllerDomain parameterControllers =
                 new McpParameterControllerDomain(execution, storedAuthoring::context);
@@ -655,6 +656,7 @@ final class McpHttpServer implements AutoCloseable {
                         spatialSummary.tools(),
                         physics.tools(),
                         autoYure.tools(),
+                        deformerLifecycle.tools(),
                         rotate3d.tools(),
                         parameterControllers.tools(),
                         autoFace.tools(),

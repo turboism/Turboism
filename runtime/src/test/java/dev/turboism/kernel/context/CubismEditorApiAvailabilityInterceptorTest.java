@@ -115,8 +115,10 @@ class CubismEditorApiAvailabilityInterceptorTest {
         version.set(Optional.of("5.4.00"));
         assertThrows(CubismEditorApiUnavailableException.class, () -> api.isEditApproved(null));
         version.set(Optional.of("5.1.01"));
+        assertTrue(api.isEditApproved(null));
+        version.set(Optional.of("5.0.06"));
         assertThrows(CubismEditorApiUnavailableException.class, () -> api.isEditApproved(null));
-        assertEquals(1, calls.get());
+        assertEquals(2, calls.get());
     }
 
     @Test
@@ -145,8 +147,10 @@ class CubismEditorApiAvailabilityInterceptorTest {
         assertThrows(CubismEditorApiUnavailableException.class, () -> service.updateSettings(target));
         capabilities.set(java.util.Set.of("cubism.autobackup.settings", "cubism.autobackup.backup"));
         version.set(Optional.of("5.0.06"));
+        assertEquals(target, service.updateSettings(target));
+        version.set(Optional.of("4.2.04"));
         assertThrows(CubismEditorApiUnavailableException.class, () -> service.updateSettings(target));
-        assertEquals(1, mutations.get());
+        assertEquals(2, mutations.get());
     }
 
     @Test

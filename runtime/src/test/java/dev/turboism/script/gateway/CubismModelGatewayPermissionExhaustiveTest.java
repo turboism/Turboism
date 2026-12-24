@@ -95,6 +95,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             CubismModel.class.getName() + "#bakePhysics",
             CubismModel.class.getName() + "#replaceEffectParameterGroups",
             CubismModel.class.getName() + "#replaceMotionSyncSettings",
+            Deformers.class.getName() + "#autoCreate",
             Deformers.class.getName() + "#createRotation",
             Deformers.class.getName() + "#createWarp",
             Drawable.class.getName() + "#autoConnectMesh",
@@ -125,7 +126,8 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             Parts.class.getName() + "#add",
             Parts.class.getName() + "#copy",
             Parts.class.getName() + "#create",
-            Parts.class.getName() + "#createMany");
+            Parts.class.getName() + "#createMany",
+            RotationDeformer.class.getName() + "#addRotationParameter");
 
     private static final Set<Class<?>> CORE_MODEL_INTERFACES = Set.of(
             CubismModel.class,

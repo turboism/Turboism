@@ -66,20 +66,15 @@ class StaticGateTest(unittest.TestCase):
                 self.assertIn("assisted", anim_req.variant)
 
     def test_cubism5_domain_tasks_enforce_static_capability_boundaries(self):
-        # cubism5-art-path requires 5.1+ art-path capability slice (skips 5006, admits 5100).
-        art_task = self.manifest.tasks["cubism5-art-path"]
-        with self.assertRaises(gates.StaticGateRefusal) as art_caught:
-            gates.evaluate(
-                scheduler.Request(art_task, "5006", "assisted", "test-run"),
-                scheduler.Request,
-                self.manifest,
-                {},
-            )
-        self.assertEqual("SKIP_STATIC", art_caught.exception.skip)
-        self.assertEqual("admission", art_caught.exception.reason)
-        self.assertIn("cubism.editor-model.art-path.", art_caught.exception.detail)
-        art_req, _ = self.evaluate("cubism5-art-path:5100@assisted")
-        self.assertEqual("assisted", art_req.variant)
+        # cubism5-art-path is supported from 5.0.00 onward (admits 5000, 5006, and 5100).
+        for spec in (
+            "cubism5-art-path:5000@assisted",
+            "cubism5-art-path:5006@assisted",
+            "cubism5-art-path:5100@assisted",
+        ):
+            with self.subTest(spec=spec):
+                art_req, _ = self.evaluate(spec)
+                self.assertEqual("assisted", art_req.variant)
 
         # cubism5-modeling-extensions requires 5.2+ modeling extension slices (skips 5103, admits 5200).
         ext_task = self.manifest.tasks["cubism5-modeling-extensions"]

@@ -109,6 +109,22 @@ class RuntimeHostDialogAutomationServiceTest {
     }
 
     @Test
+    void wakesViaAwtWindowEventWhenDialogOpensAfterActStarts() throws Exception {
+        final java.util.concurrent.CompletableFuture<HostDialogOutcome> outcomeFuture =
+                java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                        service.act(HostDialogMatcher.anyConfirmation(), HostDialogAction.OK, Duration.ofSeconds(3)));
+        Thread.sleep(60L);
+        final ShownDialog shown = showOptionPaneDialog(List.of("OK", "Cancel"), JOptionPane.OK_CANCEL_OPTION);
+        try {
+            assertEquals(HostDialogOutcome.ACTED, outcomeFuture.get(3, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(shown.clicked().get(0).get(), "OK button must be clicked after AWT wakeup");
+            assertTrue(closed(shown.dialog()), "dialog must close after clicking OK");
+        } finally {
+            dispose(shown.dialog());
+        }
+    }
+
+    @Test
     void twoButtonsMatchingTheSameSemanticActionAreAmbiguousAndNeverClicked() {
         final ShownDialog shown = showOptionPaneDialog(List.of("OK", "OK"), JOptionPane.DEFAULT_OPTION);
         try {

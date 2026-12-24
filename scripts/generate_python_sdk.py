@@ -1039,6 +1039,7 @@ _MUTATING_VERBS = (
     "apply",
     "assign",
     "attach",
+    "autoCreate",
     "autoGenerate",
     "backup",
     "bake",

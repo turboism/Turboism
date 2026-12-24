@@ -1,0 +1,6 @@
+id: no-java-util-timer
+valid:
+  - 'class Safe { void run() { System.nanoTime(); } }'
+invalid:
+  - 'import java.util.Timer; class Bad { Timer t; }'
+  - 'class Bad { void run() { new java.util.Timer("poll", true); } }'

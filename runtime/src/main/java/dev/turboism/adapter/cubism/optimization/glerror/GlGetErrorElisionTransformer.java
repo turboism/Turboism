@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -29,6 +30,9 @@ import org.objectweb.asm.Opcodes;
 public final class GlGetErrorElisionTransformer implements ClassFileTransformer {
     /** Opt-in system property; the experiment is off by default. */
     public static final String ENABLE_PROPERTY = "turboism.validation.glGetErrorElision";
+
+    private static final String CONTRACT_ID = "gl-get-error-elision";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String GL_OWNER = "com/jogamp/opengl/GL";
     private static final String GL_METHOD = "glGetError";
@@ -68,7 +72,12 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         this.target = Objects.requireNonNull(target, "target");
-        shape = ReviewedMethodShape.read(reference, target.owner(), target.method(), target.descriptor());
+        shape = ReviewedMethodShape.resolveExpected(
+                CONTRACT.method("default", target.version()),
+                reference,
+                target.owner(),
+                target.method(),
+                target.descriptor());
         if (shape == null) {
             throw new IllegalArgumentException("reviewed error-check method absent");
         }
@@ -149,7 +158,15 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
                 failure = "glGetError elision source mismatch";
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.read(bytes, target.owner(), target.method(), target.descriptor()))) {
+            if (!ReviewedMethodShape.matches(
+                    CONTRACT_ID,
+                    "default",
+                    target.version(),
+                    shape,
+                    bytes,
+                    target.owner(),
+                    target.method(),
+                    target.descriptor())) {
                 failure = "glGetError check method changed";
                 return null;
             }

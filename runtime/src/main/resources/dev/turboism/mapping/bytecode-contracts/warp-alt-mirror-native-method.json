@@ -2,13 +2,306 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "warp-alt-mirror-native-method",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "artMeshMove": {
+      "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRefEx",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;F)V",
+      "hostSlots": {
+        "this": 0,
+        "target": 1,
+        "weight": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "pointMove": {
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpPointRef",
+      "method": "moveToOnLocal",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;F)V",
+      "hostSlots": {
+        "this": 0,
+        "target": 1,
+        "weight": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "dragTick": {
+      "owner": "com/live2d/cubism/view/context/temporaryHandler/a",
+      "method": "b",
+      "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/cubism/view/context/actionManager/aG;)V",
+      "hostSlots": {
+        "this": 0,
+        "position": 1,
+        "event": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "stripMount": {
+      "owner": "com/live2d/cubism/view/context/b/b",
+      "method": "R",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.2.00": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.2.01": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.2.02": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.2.03": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "L"
+        },
+        "5.3.00": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "R"
+        },
+        "5.3.01": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "R"
+        },
+        "5.3.02": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "R"
+        },
+        "5.3.03": {
+          "owner": "com/live2d/cubism/view/context/a/b",
+          "method": "R"
+        }
+      }
+    },
+    "stripLayout": {
+      "owner": "com/live2d/cubism/view/context/b/b",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;Lcom/live2d/graphics3d/entity/GEntity;)V",
+      "hostSlots": {
+        "this": 0,
+        "action": 1,
+        "entity": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.2.00": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.2.01": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.2.02": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.2.03": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.3.00": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.3.01": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.3.02": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        },
+        "5.3.03": {
+          "owner": "com/live2d/cubism/view/context/a/b"
+        }
+      }
+    },
+    "greenTick": {
+      "owner": "com/live2d/cubism/doc/model/deformer/warp/a$b",
+      "method": "b",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "weightAdd": {
+      "owner": "com/live2d/doc/selection/PointSelector",
+      "method": "add",
+      "descriptor": "(Lcom/live2d/doc/selection/IPointRef;FZ)Z",
+      "hostSlots": {
+        "this": 0,
+        "pointRef": 1,
+        "weight": 2,
+        "flag": 3
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "weightSet": {
+      "owner": "com/live2d/doc/selection/PointSelector",
+      "method": "setWeight",
+      "descriptor": "(Lcom/live2d/doc/selection/IPointRef;F)V",
+      "hostSlots": {
+        "this": 0,
+        "pointRef": 1,
+        "weight": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "actionDispatch": {
+      "owner": "com/live2d/cubism/view/context/actionManager/CEActionManager",
+      "method": "mouseAction",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "actionClaim": {
+      "owner": "com/live2d/cubism/view/context/actionManager/CEActionManager",
+      "method": "setCurrentAction",
+      "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/a;Lcom/live2d/cubism/view/context/actionManager/N;)V",
+      "hostSlots": {
+        "this": 0,
+        "action": 1,
+        "event": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "inputIngress": {
+      "owner": "com/live2d/cubism/view/context/CEViewContext",
+      "method": "onInputEvent_exe",
+      "descriptor": "(Lcom/live2d/ui/event/h;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "renderScene": {
+      "owner": "com/live2d/cubism/view/context/CEViewContext",
+      "method": "renderScene_exe",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Lcom/live2d/type/CRect;)V",
+      "hostSlots": {
+        "this": 0,
+        "renderContext": 1,
+        "rect1": 2,
+        "rect2": 3
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

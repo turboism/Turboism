@@ -2,15 +2,51 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "physics-viewer",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "viewerFpsApply": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Main",
+      "method": "B",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
       "scratchSlots": {
         "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.05": {
+          "method": "A"
+        },
+        "5.0.06": {
+          "method": "A"
+        },
+        "5.1.00": {
+          "method": "A"
+        },
+        "5.1.01": {
+          "method": "A"
+        },
+        "5.1.02": {
+          "method": "A"
+        },
+        "5.1.03": {
+          "method": "A"
+        }
+      }
+    },
+    "attributePanelParameterMap": {
+      "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/attribute/a/c",
+      "method": "a",
+      "descriptor": "(Ljava/util/Map;)V",
+      "hostSlots": {
+        "this": 0,
+        "parameterMap": 1
+      },
+      "scratchSlots": {
+        "budget": 8,
         "safetyMargin": 0
       }
     }

@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -26,6 +27,12 @@ import org.objectweb.asm.Opcodes;
  * in {@code GMaterial} uniform accessors on Cubism 5.3.x.
  */
 public final class RenderEntityMaterialTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "render-entity-material";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
+
     /** Internal name of {@code GMaterial}. */
     public static final String MATERIAL_OWNER = "com/live2d/graphics3d/material/GMaterial";
 
@@ -123,8 +130,13 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         Objects.requireNonNull(entityReference, "entityReference");
 
-        entityRendererShape = ReviewedMethodShape.read(
-                entityReference, RenderPassTraversalTarget.ENTITY_OWNER, GET_RENDERER_METHOD, GET_RENDERER_DESCRIPTOR);
+        entityRendererShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "entityGetRenderer",
+                entityReference,
+                RenderPassTraversalTarget.ENTITY_OWNER,
+                GET_RENDERER_METHOD,
+                GET_RENDERER_DESCRIPTOR);
         if (entityRendererShape == null) {
             throw new IllegalArgumentException("reviewed GEntity.getRenderer method absent");
         }
@@ -133,8 +145,13 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
         }
 
         if (materialReference != null) {
-            materialClearValuesShape = ReviewedMethodShape.read(
-                    materialReference, MATERIAL_OWNER, CLEAR_VALUES_METHOD, CLEAR_VALUES_DESCRIPTOR);
+            materialClearValuesShape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    "materialClearValues",
+                    materialReference,
+                    MATERIAL_OWNER,
+                    CLEAR_VALUES_METHOD,
+                    CLEAR_VALUES_DESCRIPTOR);
             if (materialClearValuesShape == null) {
                 throw new IllegalArgumentException("reviewed GMaterial.clearValues method absent");
             }
@@ -212,9 +229,14 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
     }
 
     private byte[] transformEntity(final byte[] bytes) {
-        final List<String> observed = ReviewedMethodShape.read(
-                bytes, RenderPassTraversalTarget.ENTITY_OWNER, GET_RENDERER_METHOD, GET_RENDERER_DESCRIPTOR);
-        if (!entityRendererShape.equals(observed)) {
+        if (!ReviewedMethodShape.matches(
+                CONTRACT_ID,
+                "entityGetRenderer",
+                entityRendererShape,
+                bytes,
+                RenderPassTraversalTarget.ENTITY_OWNER,
+                GET_RENDERER_METHOD,
+                GET_RENDERER_DESCRIPTOR)) {
             throw new IllegalArgumentException("GEntity.getRenderer shape mismatch");
         }
         final ClassReader reader = HostClassWriters.newClassReader(bytes);
@@ -247,15 +269,26 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
     }
 
     private byte[] transformMaterial(final byte[] bytes) {
-        final List<String> observedClear =
-                ReviewedMethodShape.read(bytes, MATERIAL_OWNER, CLEAR_VALUES_METHOD, CLEAR_VALUES_DESCRIPTOR);
-        if (!materialClearValuesShape.equals(observedClear)) {
+        if (!ReviewedMethodShape.matches(
+                CONTRACT_ID,
+                "materialClearValues",
+                materialClearValuesShape,
+                bytes,
+                MATERIAL_OWNER,
+                CLEAR_VALUES_METHOD,
+                CLEAR_VALUES_DESCRIPTOR)) {
             throw new IllegalArgumentException("GMaterial.clearValues shape mismatch");
         }
         for (final Map.Entry<MethodKey, List<String>> expected : materialPairShapes.entrySet()) {
             final MethodKey key = expected.getKey();
-            final List<String> observed = ReviewedMethodShape.read(bytes, MATERIAL_OWNER, key.name(), key.descriptor());
-            if (!expected.getValue().equals(observed)) {
+            if (!ReviewedMethodShape.matches(
+                    CONTRACT_ID,
+                    pairContractKey(key.name()),
+                    expected.getValue(),
+                    bytes,
+                    MATERIAL_OWNER,
+                    key.name(),
+                    key.descriptor())) {
                 throw new IllegalArgumentException("GMaterial." + key.name() + " shape mismatch");
             }
         }
@@ -326,11 +359,20 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
         return Map.copyOf(methods);
     }
 
+    private static String pairContractKey(final String methodName) {
+        return "material" + Character.toUpperCase(methodName.charAt(0)) + methodName.substring(1);
+    }
+
     private static Map<MethodKey, List<String>> readPairMethodShapes(final byte[] materialReference) {
         final Map<MethodKey, List<String>> shapes = new LinkedHashMap<>();
         for (final MethodKey key : PAIR_KEY_METHODS.keySet()) {
-            final List<String> shape =
-                    ReviewedMethodShape.read(materialReference, MATERIAL_OWNER, key.name(), key.descriptor());
+            final List<String> shape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    pairContractKey(key.name()),
+                    materialReference,
+                    MATERIAL_OWNER,
+                    key.name(),
+                    key.descriptor());
             if (shape == null) {
                 throw new IllegalArgumentException("reviewed GMaterial." + key.name() + " method absent");
             }

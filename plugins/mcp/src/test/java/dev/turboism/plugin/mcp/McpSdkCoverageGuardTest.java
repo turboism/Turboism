@@ -177,7 +177,23 @@ final class McpSdkCoverageGuardTest {
                         Map.entry(McpArtMeshGeometryDomain.TOPOLOGY_OP, Set.of("fit_contour", "auto_connect", "reset")),
                         Map.entry(
                                 McpMeshEditDomain.EDIT_POINTS_EDGES,
-                                Set.of("add_points", "move_points", "delete_points", "add_edges", "delete_edges")));
+                                Set.of("add_points", "move_points", "delete_points", "add_edges", "delete_edges")),
+                        Map.entry(
+                                McpDeformerLifecycleDomain.AUTO_CREATE,
+                                Set.of(McpDeformerLifecycleDomain.OP_AUTO_CREATE)),
+                        Map.entry(
+                                McpDeformerLifecycleDomain.SMART_EXPAND,
+                                Set.of(McpDeformerLifecycleDomain.OP_SMART_EXPAND)),
+                        Map.entry(McpDeformerLifecycleDomain.RESHAPE, Set.of(McpDeformerLifecycleDomain.OP_RESHAPE)),
+                        Map.entry(
+                                McpDeformerLifecycleDomain.ORIGINAL_SHAPE,
+                                Set.of(
+                                        McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_RESTORE,
+                                        McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_UPDATE,
+                                        McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_DELETE)),
+                        Map.entry(
+                                McpDeformerLifecycleDomain.ADD_ROTATION_PARAMETER,
+                                Set.of(McpDeformerLifecycleDomain.OP_ADD_ROTATION_PARAMETER)));
                 final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(

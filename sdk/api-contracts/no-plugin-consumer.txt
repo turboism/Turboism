@@ -97,19 +97,11 @@ dev.turboism.sdk.cubism.hook.PartHooks
 dev.turboism.sdk.cubism.hook.SemanticOperationHooks
 dev.turboism.sdk.cubism.id.RawLayerId
 dev.turboism.sdk.cubism.mesh.MeshDeletion
-dev.turboism.sdk.cubism.mesh.MeshEdgeKind
-dev.turboism.sdk.cubism.mesh.MeshEdgeRef
 dev.turboism.sdk.cubism.mesh.MeshEditParticipant
-dev.turboism.sdk.cubism.mesh.MeshEditResult
-dev.turboism.sdk.cubism.mesh.MeshEditService
 dev.turboism.sdk.cubism.mesh.MeshEditor
 dev.turboism.sdk.cubism.mesh.MeshMirrorCounterpartResolver
-dev.turboism.sdk.cubism.mesh.MeshPointPosition
-dev.turboism.sdk.cubism.mesh.MeshPointRef
-dev.turboism.sdk.cubism.mesh.MeshSnapshot
 dev.turboism.sdk.cubism.mesh.MirrorAxisState
 dev.turboism.sdk.cubism.mesh.VertexSelection
-dev.turboism.sdk.cubism.mesh.automesh.AutoMeshComputeException
 dev.turboism.sdk.cubism.model.AnimationAttributeKind
 dev.turboism.sdk.cubism.model.ArtMeshKeyform
 dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform
@@ -178,6 +170,7 @@ dev.turboism.sdk.script.ScriptRunStatus
 dev.turboism.sdk.script.ScriptService
 dev.turboism.sdk.storage.StorageEntry
 dev.turboism.sdk.storage.StorageError
+dev.turboism.sdk.task.FixedDelayTaskRequest
 dev.turboism.sdk.task.PluginTaskAction
 dev.turboism.sdk.task.TaskFailure
 dev.turboism.sdk.task.TaskProgress

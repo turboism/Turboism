@@ -1,8 +1,10 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
 
 /** Deformers in one Cubism model. */
@@ -95,6 +97,34 @@ public interface Deformers {
     @CubismEditor(from = "5.0.00")
     default void applyToChildren(Deformer deformer) {
         throw unavailable("Apply deformer to child elements");
+    }
+
+    /**
+     * Automatically creates the standard Cubism deformer hierarchy and binds the supplied ArtMeshes
+     * to their assigned structural slots in one native Undo entry.
+     *
+     * <p>Requires Cubism Editor 5.1.00 or later. Earlier Editor releases fail closed with
+     * {@link UnsupportedOperationException}.
+     *
+     * @param assignments mapping from ArtMesh IDs to their target auto-deformer slots
+     * @return summary of newly created deformers and assigned ArtMeshes
+     * @throws IllegalArgumentException when {@code assignments} is null or empty
+     * @throws UnsupportedOperationException when the host Editor does not support auto-create deformers
+     */
+    @CubismEditor(from = "5.1.00")
+    default AutoCreateDeformersResult autoCreate(Map<ArtMeshId, AutoDeformerSlot> assignments) {
+        throw unavailable("Auto-create deformers");
+    }
+
+    /**
+     * Validates evaluated parent-child containment across all Warp Deformers in this model without
+     * mutating model state, selection, or Undo history.
+     *
+     * @return read-only containment validation reports, one per Warp Deformer in host order
+     */
+    @CubismEditor(from = "5.0.00")
+    default List<DeformerContainmentReport> validateContainment() {
+        throw unavailable("Deformer containment validation");
     }
 
     private static UnsupportedOperationException unavailable(final String feature) {

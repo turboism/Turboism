@@ -35,6 +35,7 @@
   "performance-render-scene",
   "startup-suppression",
   "protected-export",
+  "deformer-lifecycle",
   "core-model-read"
  ],
  "overrides": {
@@ -63,7 +64,8 @@
     "cubism-${version}-workspace-control",
     "cubism-${version}-autobackup",
     "cubism-${version}-protected-export",
-    "cubism-${version}-startup-suppression"
+    "cubism-${version}-startup-suppression",
+    "cubism-${version}-deformer-lifecycle"
    ]
   },
   "5.3.02": {
@@ -92,7 +94,8 @@
     "cubism-${version}-editor-command-export",
     "cubism-${version}-editor-command-modeling",
     "cubism-${version}-workspace-control",
-    "cubism-${version}-startup-suppression"
+    "cubism-${version}-startup-suppression",
+    "cubism-${version}-deformer-lifecycle"
    ]
   },
   "5.3.03": {
@@ -117,7 +120,8 @@
     "cubism-${version}-core-model-read",
     "cubism-${version}-startup-suppression",
     "cubism-5.3.02-core-model-read",
-    "cubism-${version}-protected-export"
+    "cubism-${version}-protected-export",
+    "cubism-${version}-deformer-lifecycle"
    ]
   }
  }

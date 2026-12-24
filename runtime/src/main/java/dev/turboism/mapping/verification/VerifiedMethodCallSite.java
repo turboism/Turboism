@@ -30,6 +30,7 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
     private final String targetMismatchMessage;
     private final String inaccessibleMessage;
     private final boolean staticMethod;
+    private final boolean privateMethodVerified;
     private final int parameterCount;
     private volatile Method method;
     private volatile MethodHandle methodHandle;
@@ -52,6 +53,7 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
         this.alias = Objects.requireNonNull(selector, "selector").alias();
         this.method = Objects.requireNonNull(method, "method");
         this.staticMethod = Modifier.isStatic(method.getModifiers());
+        this.privateMethodVerified = (selector.requiredAccessFlags() & StaticSelector.ACCESS_PRIVATE) != 0;
         this.parameterCount = method.getParameterCount();
         this.resolutionFailureMessage = Objects.requireNonNull(resolutionFailureMessage, "resolutionFailureMessage");
         this.targetMismatchMessage = Objects.requireNonNull(targetMismatchMessage, "targetMismatchMessage");
@@ -209,11 +211,13 @@ public final class VerifiedMethodCallSite implements AutoCloseable {
 
     private MethodHandle createInvocationHandle(final Method resolved, final Object target) {
         if (!resolved.canAccess(target)) {
-            // Only a public method declared by a non-public owner may be opened. Non-public
+            // Public methods on non-public owners and private methods explicitly pinned with
+            // StaticSelector.ACCESS_PRIVATE in the verified record may be opened. Other non-public
             // methods keep failing closed even if reflection would allow setAccessible().
             final boolean publicMethodOnNonPublicOwner = Modifier.isPublic(resolved.getModifiers())
                     && !Modifier.isPublic(resolved.getDeclaringClass().getModifiers());
-            if (!publicMethodOnNonPublicOwner || !resolved.trySetAccessible()) {
+            final boolean verifiedPrivateMethod = privateMethodVerified && Modifier.isPrivate(resolved.getModifiers());
+            if ((!publicMethodOnNonPublicOwner && !verifiedPrivateMethod) || !resolved.trySetAccessible()) {
                 throw resolutionFailure(inaccessibleMessage);
             }
         }

@@ -1,10 +1,15 @@
 package dev.turboism.exportsettings;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import java.io.File;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import kotlin.jvm.functions.Function1;
+import kotlin.jvm.functions.Function2;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -58,6 +63,38 @@ class ProtectedExportHostExportSurfaceOpsTest {
 
         assertThrows(VerifiedAccessException.class, () -> ops.isExportDialog(new Object()));
         assertThrows(VerifiedAccessException.class, () -> ops.dialogModelSource(new Object()));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void exportCompletionProxyUsesFunction1OnCubism50AndFunction2OnCubism51Plus() {
+        final ProtectedExportHostExportSurfaceOps ops50 = new ProtectedExportHostExportSurfaceOps(
+                ProtectedExportHostOpsTestSupport.resolverWithoutProtectedExportAliases("5.0.00"));
+        final AtomicReference<File> receivedFile50 = new AtomicReference<>();
+        final AtomicReference<List<String>> receivedOutputs50 = new AtomicReference<>();
+        final Object proxy50 = ops50.newExportCompletionProxy((file, outputs) -> {
+            receivedFile50.set(file);
+            receivedOutputs50.set(outputs);
+        });
+        final Function1<File, Object> fn1 = assertInstanceOf(Function1.class, proxy50);
+        final File staged50 = new File("staged-50.moc3");
+        fn1.invoke(staged50);
+        assertEquals(staged50, receivedFile50.get());
+        assertEquals(List.of(), receivedOutputs50.get());
+
+        final ProtectedExportHostExportSurfaceOps ops51 = new ProtectedExportHostExportSurfaceOps(
+                ProtectedExportHostOpsTestSupport.resolverWithoutProtectedExportAliases("5.1.00"));
+        final AtomicReference<File> receivedFile51 = new AtomicReference<>();
+        final AtomicReference<List<String>> receivedOutputs51 = new AtomicReference<>();
+        final Object proxy51 = ops51.newExportCompletionProxy((file, outputs) -> {
+            receivedFile51.set(file);
+            receivedOutputs51.set(outputs);
+        });
+        final Function2<File, List<String>, Object> fn2 = assertInstanceOf(Function2.class, proxy51);
+        final File staged51 = new File("staged-51.moc3");
+        fn2.invoke(staged51, List.of("staged-51.moc3", "staged-51.model3.json"));
+        assertEquals(staged51, receivedFile51.get());
+        assertEquals(List.of("staged-51.moc3", "staged-51.model3.json"), receivedOutputs51.get());
     }
 
     private static ProtectedExportHostExportSurfaceOps ops() {

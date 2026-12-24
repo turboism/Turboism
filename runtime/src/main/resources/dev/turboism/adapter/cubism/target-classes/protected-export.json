@@ -5,14 +5,22 @@
   "values": {
     "default": {
       "windowPanel": "com/live2d/ui/window/V",
-      "legacySurface": "false"
+      "legacySurface": "false",
+      "motionSyncCorrection": "true",
+      "exportCallback": "kotlin/jvm/functions/Function2"
     },
     "overrides": {
       "5.0.00..5.0.02": {
-        "windowPanel": "com/live2d/ui/window/Y"
+        "windowPanel": "com/live2d/ui/window/Y",
+        "legacySurface": "true",
+        "motionSyncCorrection": "false",
+        "exportCallback": "kotlin/jvm/functions/Function1"
       },
       "5.0.03..5.0.06": {
-        "windowPanel": "com/live2d/ui/window/X"
+        "windowPanel": "com/live2d/ui/window/X",
+        "legacySurface": "true",
+        "motionSyncCorrection": "false",
+        "exportCallback": "kotlin/jvm/functions/Function1"
       },
       "5.1.00..5.2.03": {
         "windowPanel": "com/live2d/ui/window/X",

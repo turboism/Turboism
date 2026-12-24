@@ -7,8 +7,14 @@ import java.util.*;
 /** Diagnostics of the bilinear proxy of stored control cells, never the native evaluated surface. */
 final class McpWarpQuality {
     static final int MAX_CELL_SAMPLES = 8192;
+    static final String CHECK_EVALUATED_CHILD_CONTAINMENT = "EVALUATED_CHILD_CONTAINMENT";
     static final List<String> IMPLEMENTED =
             List.of("BILINEAR_CELL_DEGENERACY", "BILINEAR_CELL_LOCAL_FOLD", "BILINEAR_CELL_ORIENTATION_VS_REFERENCE");
+    static final List<String> IMPLEMENTED_WITH_CONTAINMENT = List.of(
+            "BILINEAR_CELL_DEGENERACY",
+            "BILINEAR_CELL_LOCAL_FOLD",
+            "BILINEAR_CELL_ORIENTATION_VS_REFERENCE",
+            CHECK_EVALUATED_CHILD_CONTAINMENT);
     static final List<String> OMITTED = List.of(
             "NATIVE_WARP_INTERPOLATION",
             "EVALUATED_GEOMETRY",
@@ -16,6 +22,48 @@ final class McpWarpQuality {
             "PARENT_TRANSFORMS",
             "POSE_CONTINUITY",
             "VISUAL_ART_QUALITY");
+
+    static Map<String, Object> projectContainmentReport(DeformerContainmentReport report) {
+        var violations = projectContainmentFindings(report);
+        var map = new LinkedHashMap<String, Object>();
+        map.put("parentDeformerId", report.parentDeformerId().value());
+        map.put("contained", report.contained());
+        map.put("checkedChildCount", report.checkedChildCount());
+        map.put("checkedVertexCount", report.checkedVertexCount());
+        map.put("outOfBoundsVertexCount", report.outOfBoundsVertexCount());
+        map.put("violationCount", report.violations().size());
+        map.put("violations", violations);
+        return Collections.unmodifiableMap(map);
+    }
+
+    static final int MAX_CONTAINMENT_VIOLATIONS = DeformerContainmentValidator.DEFAULT_MAX_VIOLATIONS;
+
+    static List<Map<String, Object>> projectContainmentFindings(DeformerContainmentReport report) {
+        var list =
+                new ArrayList<Map<String, Object>>(Math.min(report.violations().size(), MAX_CONTAINMENT_VIOLATIONS));
+        for (DeformerContainmentViolation v : report.violations()) {
+            if (list.size() >= MAX_CONTAINMENT_VIOLATIONS) {
+                break;
+            }
+            var row = new LinkedHashMap<String, Object>();
+            row.put("code", "CHILD_OUTSIDE_PARENT_WARP_BOUNDS");
+            row.put("severity", "WARNING");
+            row.put("parentDeformerId", v.parentDeformerId().value());
+            row.put("childId", v.childId());
+            row.put("childKind", v.childKind());
+            row.put("vertexIndex", v.vertexIndex());
+            row.put(
+                    "evaluatedPosition",
+                    Map.of(
+                            "x",
+                            v.evaluatedPosition().x(),
+                            "y",
+                            v.evaluatedPosition().y()));
+            row.put("distanceOutside", v.distanceOutside());
+            list.add(Collections.unmodifiableMap(row));
+        }
+        return Collections.unmodifiableList(list);
+    }
 
     record Cell(double minimumRatio, int sign, boolean folded, boolean degenerate) {
         boolean regular() {

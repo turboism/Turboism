@@ -2,13 +2,64 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "cursor-validation-elision",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "validate": {
+      "owner": "java/awt/Container",
+      "method": "validate",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "getMousePosition": {
+      "owner": "java/awt/Container",
+      "method": "getMousePosition",
+      "descriptor": "(Z)Ljava/awt/Point;",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "setCursor": {
+      "owner": "java/awt/Component",
+      "method": "setCursor",
+      "descriptor": "(Ljava/awt/Cursor;)V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "show": {
+      "owner": "java/awt/Component",
+      "method": "show",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "hide": {
+      "owner": "java/awt/Component",
+      "method": "hide",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -17,6 +68,6 @@
   },
   "metadata": {
     "transformer": "CursorValidationElisionTransformer",
-    "description": "Versioned bytecode method-shape contract for CursorValidationElisionTransformer."
+    "description": "Verified bytecode method-shape and slot contract for CursorValidationElisionTransformer."
   }
 }

@@ -3,17 +3,33 @@ package dev.turboism.plugin.mcp;
 import static dev.turboism.plugin.mcp.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.McpSchemas.immutableMap;
 
+import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
+import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
+import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
+import dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest;
+import dev.turboism.sdk.cubism.command.EditorChangeMeshDrawOrderRequest;
 import dev.turboism.sdk.cubism.command.EditorCreateSceneFromSoundsRequest;
+import dev.turboism.sdk.cubism.command.EditorEditExtensionInterpolationRequest;
+import dev.turboism.sdk.cubism.command.EditorEditMultiKeyForArtPathRequest;
+import dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest;
+import dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
 import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
+import dev.turboism.sdk.cubism.command.EditorFadeSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorGenerateMeshInMeshEditorModeRequest;
+import dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest;
 import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
+import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
+import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingReflectionRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorNewAnimationRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
+import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.ArrayList;
@@ -23,6 +39,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -30,21 +47,31 @@ import java.util.stream.Collectors;
  * Metadata-driven registry of MCP-safe typed {@link EditorParameterizedRequest} contracts.
  *
  * <p>All MCP tool schemas, resource capability listings ({@code turboism://host/editor-commands}),
- * and argument-to-request dispatching derive from this single registry. File-grant requests
- * (requiring {@code UserFileHandle}) are intentionally excluded from MCP.</p>
+ * and argument-to-request dispatching derive from this single registry. Only commands whose
+ * {@link EditorParameterizedCommand#availability()} is
+ * {@link EditorParameterizedCommand.Availability#TYPED_CONTRACT_VERIFIED} and that have a runtime
+ * executor are registered. File-grant requests (requiring {@code UserFileHandle}) and fail-closed
+ * unavailable requests are intentionally excluded from MCP.</p>
  */
 final class McpParameterizedCommandRegistry {
 
     private static final int MAX_ARGUMENT_STRING_LENGTH = 256;
 
     /**
-     * Parameterized request types requiring a {@code UserFileHandle} write grant and therefore
+     * Parameterized request types requiring a {@code UserFileHandle} grant and therefore
      * intentionally excluded from {@code turboism.editor_commands.execute}.
      */
     static final Set<Class<? extends EditorParameterizedRequest>> EXCLUDED_FILE_GRANT_REQUESTS = Set.of(
             EditorCreateSceneFromSoundsRequest.class,
             EditorExportModelAsPngRequest.class,
             EditorExportModelAsPsdRequest.class);
+
+    /**
+     * Parameterized request types that remain fail-closed ({@code EVIDENCE_REQUIRED} /
+     * {@code UNAVAILABLE}) without a verified runtime executor and are therefore excluded from MCP.
+     */
+    static final Set<Class<? extends EditorParameterizedRequest>> EXCLUDED_UNAVAILABLE_REQUESTS =
+            Set.of(EditorModelingStatisticsRequest.class);
 
     @FunctionalInterface
     interface RequestFactory {
@@ -128,18 +155,6 @@ final class McpParameterizedCommandRegistry {
                             McpHistoryCommandDomain.requiredInteger(arguments, "spacingPixels"),
                             color(McpHistoryCommandDomain.requiredObject(arguments, "color")))),
             new Contract(
-                    "modeling_statistics",
-                    EditorParameterizedCommand.MODELING_STATISTICS,
-                    EditorModelingStatisticsRequest.class,
-                    List.of("autoUpdate"),
-                    objectSchema(
-                            immutableMap(
-                                    entry("kind", constantSchema("modeling_statistics")),
-                                    entry("autoUpdate", booleanSchema())),
-                            List.of("kind", "autoUpdate")),
-                    arguments -> new EditorModelingStatisticsRequest(
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "autoUpdate"))),
-            new Contract(
                     "resize_model",
                     EditorParameterizedCommand.RESIZE_MODEL_DOCUMENT,
                     EditorResizeModelRequest.class,
@@ -184,19 +199,274 @@ final class McpParameterizedCommandRegistry {
                                                     MAX_ARGUMENT_STRING_LENGTH))),
                             List.of("kind", "name")),
                     arguments ->
-                            new EditorNewAnimationRequest(McpHistoryCommandDomain.requiredString(arguments, "name")))));
+                            new EditorNewAnimationRequest(McpHistoryCommandDomain.requiredString(arguments, "name"))),
+            new Contract(
+                    "resize_artmesh_with_scale",
+                    EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE,
+                    EditorResizeArtMeshWithScaleRequest.class,
+                    List.of("scaleX", "scaleY"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("resize_artmesh_with_scale")),
+                                    entry("scaleX", numberSchema()),
+                                    entry("scaleY", numberSchema())),
+                            List.of("kind", "scaleX", "scaleY")),
+                    arguments -> new EditorResizeArtMeshWithScaleRequest(
+                            McpHistoryCommandDomain.requiredFloat(arguments, "scaleX"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "scaleY"))),
+            new Contract(
+                    "generate_mesh_in_modeling_mode",
+                    EditorParameterizedCommand.GENERATE_MESH_IN_MODELING_MODE,
+                    EditorGenerateMeshInModelingModeRequest.class,
+                    List.of("outerDensity", "innerDensity", "margin"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("generate_mesh_in_modeling_mode")),
+                                    entry("outerDensity", integerSchema("Outer polygon density.", 1, 1000)),
+                                    entry("innerDensity", integerSchema("Inner polygon density.", 1, 1000)),
+                                    entry("margin", integerSchema("Outer polygon margin in pixels.", 0, 1000))),
+                            List.of("kind", "outerDensity", "innerDensity", "margin")),
+                    arguments -> new EditorGenerateMeshInModelingModeRequest(
+                            McpHistoryCommandDomain.requiredInteger(arguments, "outerDensity"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "innerDensity"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "margin"))),
+            new Contract(
+                    "generate_mesh_in_mesh_editor_mode",
+                    EditorParameterizedCommand.GENERATE_MESH_IN_MESH_EDITOR_MODE,
+                    EditorGenerateMeshInMeshEditorModeRequest.class,
+                    List.of("outerDensity", "innerDensity", "margin"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("generate_mesh_in_mesh_editor_mode")),
+                                    entry("outerDensity", integerSchema("Outer polygon density.", 1, 1000)),
+                                    entry("innerDensity", integerSchema("Inner polygon density.", 1, 1000)),
+                                    entry("margin", integerSchema("Outer polygon margin in pixels.", 0, 1000))),
+                            List.of("kind", "outerDensity", "innerDensity", "margin")),
+                    arguments -> new EditorGenerateMeshInMeshEditorModeRequest(
+                            McpHistoryCommandDomain.requiredInteger(arguments, "outerDensity"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "innerDensity"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "margin"))),
+            new Contract(
+                    "auto_blend_4_corner",
+                    EditorParameterizedCommand.AUTO_BLEND_4_CORNER,
+                    EditorAutoBlend4CornerRequest.class,
+                    List.of("blendMesh", "blendDeformer", "blendOpacity", "blendDrawOrder"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("auto_blend_4_corner")),
+                                    entry("blendMesh", booleanSchema()),
+                                    entry("blendDeformer", booleanSchema()),
+                                    entry("blendOpacity", booleanSchema()),
+                                    entry("blendDrawOrder", booleanSchema())),
+                            List.of("kind", "blendMesh", "blendDeformer", "blendOpacity", "blendDrawOrder")),
+                    arguments -> new EditorAutoBlend4CornerRequest(
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendMesh"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendDeformer"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendOpacity"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "blendDrawOrder"))),
+            new Contract(
+                    "edit_extension_interpolation",
+                    EditorParameterizedCommand.EDIT_EXTENSION_INTERPOLATION,
+                    EditorEditExtensionInterpolationRequest.class,
+                    List.of("parameterId", "interpolationType", "divisionCount", "radius"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("edit_extension_interpolation")),
+                                    entry("parameterId", stringSchema("Parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry(
+                                            "interpolationType",
+                                            immutableMap(
+                                                    entry("type", "string"),
+                                                    entry("enum", List.of("LINEAR", "ELLIPTICAL")))),
+                                    entry("divisionCount", integerSchema("Division count.", 1, 1000)),
+                                    entry("radius", numberSchema())),
+                            List.of("kind", "parameterId", "interpolationType", "divisionCount", "radius")),
+                    arguments -> new EditorEditExtensionInterpolationRequest(
+                            McpHistoryCommandDomain.requiredString(arguments, "parameterId"),
+                            interpolationType(McpHistoryCommandDomain.requiredString(arguments, "interpolationType")),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "divisionCount"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "radius"))),
+            new Contract(
+                    "inversion_of_movement",
+                    EditorParameterizedCommand.INVERSION_OF_MOVEMENT,
+                    EditorInversionOfMovementRequest.class,
+                    List.of("parameterId", "invertHorizontal", "invertVertical"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("inversion_of_movement")),
+                                    entry("parameterId", stringSchema("Parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("invertHorizontal", booleanSchema()),
+                                    entry("invertVertical", booleanSchema())),
+                            List.of("kind", "parameterId", "invertHorizontal", "invertVertical")),
+                    arguments -> new EditorInversionOfMovementRequest(
+                            McpHistoryCommandDomain.requiredString(arguments, "parameterId"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "invertHorizontal"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "invertVertical"))),
+            new Contract(
+                    "edit_reverse_all_keys",
+                    EditorParameterizedCommand.EDIT_REVERSE_ALL_KEYS,
+                    EditorEditReverseAllKeysRequest.class,
+                    List.of("parameterId"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("edit_reverse_all_keys")),
+                                    entry("parameterId", stringSchema("Parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH))),
+                            List.of("kind", "parameterId")),
+                    arguments -> new EditorEditReverseAllKeysRequest(
+                            McpHistoryCommandDomain.requiredString(arguments, "parameterId"))),
+            new Contract(
+                    "edit_multikey",
+                    EditorParameterizedCommand.EDIT_MULTIKEY,
+                    EditorEditMultiKeyRequest.class,
+                    List.of("opacity", "drawOrder"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("edit_multikey")),
+                                    entry("opacity", numberSchema()),
+                                    entry("drawOrder", integerSchema("Draw order in [0, 1000].", 0, 1000))),
+                            List.of("kind")),
+                    arguments -> new EditorEditMultiKeyRequest(
+                            optionalFloat(arguments, "opacity"), optionalInteger(arguments, "drawOrder"))),
+            new Contract(
+                    "edit_multikey_for_artpath",
+                    EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH,
+                    EditorEditMultiKeyForArtPathRequest.class,
+                    List.of("opacity", "drawOrder"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("edit_multikey_for_artpath")),
+                                    entry("opacity", numberSchema()),
+                                    entry("drawOrder", integerSchema("Draw order in [0, 1000].", 0, 1000))),
+                            List.of("kind")),
+                    arguments -> new EditorEditMultiKeyForArtPathRequest(
+                            optionalFloat(arguments, "opacity"), optionalInteger(arguments, "drawOrder"))),
+            new Contract(
+                    "auto_create_deformers",
+                    EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
+                    EditorAutoCreateDeformersRequest.class,
+                    List.of("rootDeformerName", "includeHiddenObjects"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("auto_create_deformers")),
+                                    entry(
+                                            "rootDeformerName",
+                                            stringSchema("Root deformer name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("includeHiddenObjects", booleanSchema())),
+                            List.of("kind", "rootDeformerName", "includeHiddenObjects")),
+                    arguments -> new EditorAutoCreateDeformersRequest(
+                            McpHistoryCommandDomain.requiredString(arguments, "rootDeformerName"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "includeHiddenObjects"))),
+            new Contract(
+                    "change_mesh_draw_order",
+                    EditorParameterizedCommand.CHANGE_MESH_DRAW_ORDER,
+                    EditorChangeMeshDrawOrderRequest.class,
+                    List.of("drawOrder"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("change_mesh_draw_order")),
+                                    entry("drawOrder", integerSchema("Draw order in [0, 1000].", 0, 1000))),
+                            List.of("kind", "drawOrder")),
+                    arguments -> new EditorChangeMeshDrawOrderRequest(
+                            McpHistoryCommandDomain.requiredInteger(arguments, "drawOrder"))),
+            new Contract(
+                    "change_all_mesh_draw_order",
+                    EditorParameterizedCommand.CHANGE_ALL_MESH_DRAW_ORDER,
+                    EditorChangeAllMeshDrawOrderRequest.class,
+                    List.of("drawOrder"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("change_all_mesh_draw_order")),
+                                    entry("drawOrder", integerSchema("Draw order in [0, 1000].", 0, 1000))),
+                            List.of("kind", "drawOrder")),
+                    arguments -> new EditorChangeAllMeshDrawOrderRequest(
+                            McpHistoryCommandDomain.requiredInteger(arguments, "drawOrder"))),
+            new Contract(
+                    "fade_setting",
+                    EditorParameterizedCommand.FADE_SETTING,
+                    EditorFadeSettingRequest.class,
+                    List.of("fadeInMillis", "fadeOutMillis"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("fade_setting")),
+                                    entry("fadeInMillis", integerSchema("Fade-in duration in ms.", 0, 600_000)),
+                                    entry("fadeOutMillis", integerSchema("Fade-out duration in ms.", 0, 600_000))),
+                            List.of("kind", "fadeInMillis", "fadeOutMillis")),
+                    arguments -> new EditorFadeSettingRequest(
+                            McpHistoryCommandDomain.requiredInteger(arguments, "fadeInMillis"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "fadeOutMillis"))),
+            new Contract(
+                    "reflect_fade",
+                    EditorParameterizedCommand.REFLECT_FADE,
+                    EditorReflectFadeRequest.class,
+                    List.of("applyFadeIn", "applyFadeOut"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("reflect_fade")),
+                                    entry("applyFadeIn", booleanSchema()),
+                                    entry("applyFadeOut", booleanSchema())),
+                            List.of("kind", "applyFadeIn", "applyFadeOut")),
+                    arguments -> new EditorReflectFadeRequest(
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "applyFadeIn"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "applyFadeOut"))),
+            new Contract(
+                    "lipsync",
+                    EditorParameterizedCommand.LIPSYNC,
+                    EditorLipSyncRequest.class,
+                    List.of("modelTrackName", "invert", "relative"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("lipsync")),
+                                    entry(
+                                            "modelTrackName",
+                                            stringSchema("Model track name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("invert", booleanSchema()),
+                                    entry("relative", booleanSchema())),
+                            List.of("kind", "modelTrackName", "invert", "relative")),
+                    arguments -> new EditorLipSyncRequest(
+                            McpHistoryCommandDomain.requiredString(arguments, "modelTrackName"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "invert"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "relative"))),
+            new Contract(
+                    "add_parameter_for_rotation_deformer",
+                    EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER,
+                    EditorAddParameterForRotationDeformerRequest.class,
+                    List.of("parameterName", "parameterId", "angleRange", "insertIndex"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("add_parameter_for_rotation_deformer")),
+                                    entry(
+                                            "parameterName",
+                                            stringSchema("Parameter display name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("parameterId", stringSchema("Parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("angleRange", numberSchema()),
+                                    entry("insertIndex", integerSchema("Insertion index.", 0, 10_000))),
+                            List.of("kind", "parameterName", "parameterId", "angleRange", "insertIndex")),
+                    arguments -> new EditorAddParameterForRotationDeformerRequest(
+                            McpHistoryCommandDomain.requiredString(arguments, "parameterName"),
+                            McpHistoryCommandDomain.requiredString(arguments, "parameterId"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "angleRange"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "insertIndex")))));
 
     private final List<Contract> contracts;
     private final Map<String, Contract> byKind;
 
     private McpParameterizedCommandRegistry(final List<Contract> contracts) {
-        this.contracts = List.copyOf(contracts);
+        final List<Contract> verified = new ArrayList<>();
         final LinkedHashMap<String, Contract> map = new LinkedHashMap<>();
-        for (Contract contract : this.contracts) {
+        for (Contract contract : contracts) {
+            if (contract.command().availability() != EditorParameterizedCommand.Availability.TYPED_CONTRACT_VERIFIED) {
+                continue;
+            }
+            if (EXCLUDED_UNAVAILABLE_REQUESTS.contains(contract.requestType())
+                    || EXCLUDED_FILE_GRANT_REQUESTS.contains(contract.requestType())) {
+                continue;
+            }
             if (map.put(contract.kind(), contract) != null) {
                 throw new IllegalStateException("Duplicate MCP parameterized command kind: " + contract.kind());
             }
+            verified.add(contract);
         }
+        this.contracts = List.copyOf(verified);
         this.byKind = Collections.unmodifiableMap(map);
     }
 
@@ -239,6 +509,30 @@ final class McpParameterizedCommandRegistry {
         } catch (IllegalArgumentException failure) {
             throw new McpHistoryCommandDomain.InputException("axis must be HORIZONTAL, VERTICAL, or BOTH");
         }
+    }
+
+    private static EditorEditExtensionInterpolationRequest.InterpolationType interpolationType(final String raw) {
+        try {
+            return EditorEditExtensionInterpolationRequest.InterpolationType.valueOf(raw.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException failure) {
+            throw new McpHistoryCommandDomain.InputException("interpolationType must be LINEAR or ELLIPTICAL");
+        }
+    }
+
+    private static Optional<Float> optionalFloat(final Map<String, Object> arguments, final String key) {
+        final Object value = arguments.get(key);
+        if (value == null) {
+            return Optional.empty();
+        }
+        return Optional.of(McpHistoryCommandDomain.requiredFloat(arguments, key));
+    }
+
+    private static Optional<Integer> optionalInteger(final Map<String, Object> arguments, final String key) {
+        final Object value = arguments.get(key);
+        if (value == null) {
+            return Optional.empty();
+        }
+        return Optional.of(McpHistoryCommandDomain.requiredInteger(arguments, key));
     }
 
     private static Color color(final Map<String, Object> values) {
