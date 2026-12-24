@@ -8,6 +8,28 @@ Turboism のすべての重要な変更はこのファイルに記録されて�
 
 ## [Unreleased]
 
+## [0.70.19] - 2026-12-25
+
+### 追加
+
+- Cubism 5.3 向けオーサリング API を追加し、Part コンポジットモード、Model Alias 管理、ArtPath 属性とカスタムブラシテクスチャ、フォームアニメーション編集、および Cubism 5.0–5.1 テクスチャアトラスに対応しました。
+- SDK と MCP の機能を拡張し、Wave 1–3 パラメータ化 `EditorCommand`、デフォーマ包含検証（`validateContainment`）、ArtMesh トポロジ操作と描画順シフト（`shiftDrawOrders`）、統合補間と BlendShape ベイク、Parameter Controller、非同期物理・MotionSync ベイク、アニメーションエフェクト／テンプレート、表情・ポーズサービスを追加しました。
+- 履歴パネルの語彙を統一し、46 種のネイティブ `ACUndoable` デコーダー、17 種の `SimpleUndo` ペイロード、構造化ワープ帰属、および Tier-2 Swing `UndoManager` 連携（`TURBOISM_SWING_UNDO_HOOK`）を実装しました。
+- Python SDK v3 を強化し、パラメータ名・列挙型・ストリームヘルパー、プリフライト検証、EDT 読み取り専用コールバック、ワーカーごとの Windows Job Object および PEP 578 サンドボックス保護を追加しました。
+
+### 変更
+
+- FlatLaf 起動（`EarlyThemeAppearanceBootstrap`）、`RecentPreview`、`ExternalPsdEdit`、`PasteInPlace`、設定画面および監視処理のポーリングを廃止し、イベント駆動ライフサイクルと O(1) プレフィックスルーティングへ移行しました。
+- `ClipMaskScissorBridge`、`GlDeleteQueue` VBO 高速パス、`EditableMeshRenderOptimizer`、`SkippedFrameMeshSetupElisionBridge`、`WarpDeformEditBridge`、`ANIMATION_BAKING` ダーティパラメータキャッシュ、`FastPngEncoder` デフレータプール、ストリーミング XML 保存、`TURBOISM_MEMORY_LEAK_MITIGATION` により描画・編集・保存性能を向上しました。
+- 21 ファミリーの静的ホスト検証（Cubism 5.3.04 で `1,952` セレクター全件通過）をメンバーバインディング sidecar で拡張しました。
+- 自動メッシュのパラメータスライダーをドラッグ中はメモリ内のみ更新し、明示的なプリセット保存時のみディスクへ書き込むように変更しました。
+
+### 修正
+
+- 実機 Cubism の Bootstrap `ClassLoader` 環境で `EditorSwingHistorySliceLoader`（`TURBOISM_SWING_UNDO_HOOK`）および `DeformerLifecycleSliceLoader` が `getClassLoader()` の `null` により NullPointerException を起こす不具合を修正しました。
+- `external-psd-edit` と `recent-preview` に不足していた `turboism.event.subscribe` および `turboism.plugin.lifecycle.observe` 権限を追加し、`recent-project-board` を含む全 42 個の同梱プラグインが正常に起動するようにしました。
+- 履歴パネルの仮名混入、`invertClippingMask` 契約の整合性、および更新された公式同梱プラグインのバージョン整合を修正しました。
+
 ## [0.70.18] - 2026-12-22
 
 ### 追加

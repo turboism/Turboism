@@ -91,6 +91,7 @@ The manifest declares `cubism.psd.external-edit` for the ArtMesh-to-PSD editing 
 - `turboism.action.register` — register the action invoked from the context menus.
 - `turboism.ui.context-menu.contribute` — contribute the menu entry to ArtMesh-capable context menus.
 - `turboism.ui.context-source.read` — read the captured context-menu selection that triggered editing.
+- `turboism.event.subscribe` — subscribe to history and texture-atlas lifecycle events to refresh raw-image relations.
 
 ## Privacy and data
 

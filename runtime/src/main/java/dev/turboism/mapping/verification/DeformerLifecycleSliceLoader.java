@@ -106,8 +106,10 @@ public final class DeformerLifecycleSliceLoader {
     }
 
     private static byte[] readVerificationRecordBytes(final String resourcePath, final String fileName) {
-        try (InputStream stream =
-                DeformerLifecycleSliceLoader.class.getClassLoader().getResourceAsStream(resourcePath)) {
+        final ClassLoader loader = DeformerLifecycleSliceLoader.class.getClassLoader();
+        try (InputStream stream = loader != null
+                ? loader.getResourceAsStream(resourcePath)
+                : ClassLoader.getSystemResourceAsStream(resourcePath)) {
             if (stream != null) {
                 return stream.readAllBytes();
             }

@@ -448,8 +448,10 @@ public final class EditorSwingHistorySliceLoader {
     }
 
     private static byte[] readVerificationRecordBytes(final String resourcePath, final String fileName) {
-        try (InputStream stream =
-                EditorSwingHistorySliceLoader.class.getClassLoader().getResourceAsStream(resourcePath)) {
+        final ClassLoader loader = EditorSwingHistorySliceLoader.class.getClassLoader();
+        try (InputStream stream = loader != null
+                ? loader.getResourceAsStream(resourcePath)
+                : ClassLoader.getSystemResourceAsStream(resourcePath)) {
             if (stream != null) {
                 return stream.readAllBytes();
             }

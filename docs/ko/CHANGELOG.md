@@ -8,6 +8,28 @@ Turboism의 모든 주요 변경 사항은 이 파일에 기록됩니다.
 
 ## [Unreleased]
 
+## [0.70.19] - 2026-12-25
+
+### 추가
+
+- Part 합성 모드, Model Alias 관리, ArtPath 속성 및 사용자 정의 브러시 텍스처, 폼 애니메이션 편집, Cubism 5.0–5.1 텍스처 아틀라스 지원을 포함한 Cubism 5.3 저작 API를 추가했습니다.
+- Wave 1–3 매개변수화 `EditorCommand`, 디포머 포함 검증(`validateContainment`), ArtMesh 토폴로지 및 그리기 순서 이동(`shiftDrawOrders`), 통합 보간 및 BlendShape 베이크, Parameter Controller, 비동기 물리 및 MotionSync 베이크, 애니메이션 이펙트/템플릿, 표정/포즈 서비스로 SDK 및 MCP 도구를 확장했습니다.
+- 46개 기본 `ACUndoable` 디코더, 17개 `SimpleUndo` 페이로드, 구조화된 워프 귀속, Tier-2 Swing `UndoManager` 연동(`TURBOISM_SWING_UNDO_HOOK`)으로 기록 패널 어휘를 통합했습니다.
+- 파라미터 이름/열거형/스트림 헬퍼, 사전 점검(preflight), EDT 읽기 전용 콜백, 워커별 Windows Job Object 및 PEP 578 샌드박스 강화를 포함한 Python SDK v3로 업그레이드했습니다.
+
+### 변경
+
+- FlatLaf 시작(`EarlyThemeAppearanceBootstrap`), `RecentPreview`, `ExternalPsdEdit`, `PasteInPlace`, 설정 및 런타임 감시자의 폴링 루프를 제거하고 이벤트 기반 수명 주기와 O(1) 접두사 라우팅으로 전환했습니다.
+- `ClipMaskScissorBridge`, `GlDeleteQueue` VBO 고속 경로, `EditableMeshRenderOptimizer`, `SkippedFrameMeshSetupElisionBridge`, `WarpDeformEditBridge`, `ANIMATION_BAKING` 변경 파라미터 캐시, `FastPngEncoder` 디플레이터 풀, 스트리밍 XML 저장 및 `TURBOISM_MEMORY_LEAK_MITIGATION`으로 뷰포트 렌더링·편집·저장 성능을 개선했습니다.
+- 21개 패밀리 정적 호스트 검증(Cubism 5.3.04 기준 `1,952`개 셀렉터 전체 통과)을 멤버 바인딩 sidecar와 함께 확장했습니다.
+- 자동 메시 파라미터 슬라이더 드래그 시 메모리에서만 갱신하고 명시적으로 프리셋을 저장할 때만 디스크에 기록하도록 변경했습니다.
+
+### 수정
+
+- 실제 Cubism 호스트의 Bootstrap `ClassLoader` 환경에서 `getClassLoader()`가 `null`을 반환해 `EditorSwingHistorySliceLoader`(`TURBOISM_SWING_UNDO_HOOK`) 및 `DeformerLifecycleSliceLoader`에서 발생하던 NullPointerException을 수정했습니다.
+- `external-psd-edit` 및 `recent-preview`에 누락된 `turboism.event.subscribe`, `turboism.plugin.lifecycle.observe` 권한을 선언해 `recent-project-board`를 포함한 42개 번들 플러그인이 모두 정상 로드되도록 수정했습니다.
+- 기록 패널의 일본어 가나 노출, `invertClippingMask` 계약 정렬 및 변경된 공식 번들 플러그인 버전 동기화를 수정했습니다.
+
 ## [0.70.18] - 2026-12-22
 
 ### 추가
