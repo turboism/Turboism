@@ -13,7 +13,7 @@ import java.util.Optional;
  * items, respect the declared rotation mode and margins, and transformed outlines
  * must not overlap. Any failure leaves the page untouched.</p>
  */
-@CubismEditor(from = "5.2.00")
+@CubismEditor(from = "5.0.00")
 public interface TextureAtlasPolygonLayoutService {
 
     /**
