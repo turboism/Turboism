@@ -76442,108 +76442,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-model.part-form.set-multiply-color",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartForm",
-        "memberName": "setMultiplyColor",
-        "descriptor": "(Lcom/live2d/type/CFloatColor;)V",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.3.00-",
-      "mappingId": [
-        {
-          "versions": "5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.part_form_set_multiply_color"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.part_form_set_multiply_color"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-model.part-form.set-screen-color",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartForm",
-        "memberName": "setScreenColor",
-        "descriptor": "(Lcom/live2d/type/CFloatColor;)V",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.3.00-",
-      "mappingId": [
-        {
-          "versions": "5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.part_form_set_screen_color"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.part_form_set_screen_color"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-model.part-source.default-key-form",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
-        "memberName": "getDefaultKeyForm",
-        "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartForm;",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.3.00-",
-      "mappingId": [
-        {
-          "versions": "5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.part_source_default_key_form"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.part_source_default_key_form"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-model.part-source.alias-list",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartSource",
@@ -76573,40 +76471,6 @@
         {
           "versions": "5.3.02",
           "id": "cubism.mapping.v5_3_02.editor_model.method.part_source_alias_list"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-model.part-handler.create-undo-for-keyform-edit",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/parts/PartHandler",
-        "memberName": "createUndo_forKeyformEdit",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.3.00-",
-      "mappingId": [
-        {
-          "versions": "5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.part_handler_create_undo_for_keyform_edit"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.part_handler_create_undo_for_keyform_edit"
         }
       ]
     },
@@ -76709,40 +76573,6 @@
         {
           "versions": "5.3.02",
           "id": "cubism.mapping.v5_3_02.editor_model.class.alias_source_set_class"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-model.alias-source-set.sources",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasSourceSet",
-        "memberName": "getSources",
-        "descriptor": "()Ljava/util/List;",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.3.00-",
-      "mappingId": [
-        {
-          "versions": "5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.alias_source_set_sources"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.alias_source_set_sources"
         }
       ]
     },
@@ -77530,40 +77360,6 @@
     },
     {
       "base": {
-        "alias": "cubism.editor-model.alias-form.set-multiply-color",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
-        "memberName": "setMultiplyColor",
-        "descriptor": "(Lcom/live2d/type/CFloatColor;)V",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.3.00-",
-      "mappingId": [
-        {
-          "versions": "5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.alias_form_set_multiply_color"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.alias_form_set_multiply_color"
-        }
-      ]
-    },
-    {
-      "base": {
         "alias": "cubism.editor-model.alias-form.screen-color",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
@@ -77593,40 +77389,6 @@
         {
           "versions": "5.3.02",
           "id": "cubism.mapping.v5_3_02.editor_model.method.alias_form_screen_color"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-model.alias-form.set-screen-color",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
-        "memberName": "setScreenColor",
-        "descriptor": "(Lcom/live2d/type/CFloatColor;)V",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.3.00-",
-      "mappingId": [
-        {
-          "versions": "5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.alias_form_set_screen_color"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.alias_form_set_screen_color"
         }
       ]
     },
@@ -77695,74 +77457,6 @@
         {
           "versions": "5.3.02",
           "id": "cubism.mapping.v5_3_02.editor_model.method.alias_handler_create_undo_for_all_edit"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-model.alias-handler.create-undo-for-basic-setting",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasHandler",
-        "memberName": "createUndo_forBasicSetting",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.3.00-",
-      "mappingId": [
-        {
-          "versions": "5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.alias_handler_create_undo_for_basic_setting"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.alias_handler_create_undo_for_basic_setting"
-        }
-      ]
-    },
-    {
-      "base": {
-        "alias": "cubism.editor-model.alias-handler.create-undo-for-keyform-edit",
-        "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasHandler",
-        "memberName": "createUndo_forKeyformEdit",
-        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/ACUndoable;",
-        "requiredAccessFlags": 1,
-        "forbiddenAccessFlags": 8,
-        "status": "VERIFIED_STATIC"
-      },
-      "keyOrder": [
-        "mappingId",
-        "alias",
-        "kind",
-        "ownerInternalName",
-        "memberName",
-        "descriptor",
-        "requiredAccessFlags",
-        "forbiddenAccessFlags",
-        "status"
-      ],
-      "versions": "5.3.00-",
-      "mappingId": [
-        {
-          "versions": "5.3.00-5.3.01,5.3.03-",
-          "id": "cubism.mapping.v5_3_03.editor_model.method.alias_handler_create_undo_for_keyform_edit"
-        },
-        {
-          "versions": "5.3.02",
-          "id": "cubism.mapping.v5_3_02.editor_model.method.alias_handler_create_undo_for_keyform_edit"
         }
       ]
     },
@@ -94527,16 +94221,7 @@
         2029,
         2030,
         2031,
-        2032,
-        2033,
-        2034,
-        2035,
-        2036,
-        2037,
-        2038,
-        2039,
-        2040,
-        2041
+        2032
       ]
     },
     {
@@ -96404,16 +96089,7 @@
         2029,
         2030,
         2031,
-        2032,
-        2033,
-        2034,
-        2035,
-        2036,
-        2037,
-        2038,
-        2039,
-        2040,
-        2041
+        2032
       ]
     },
     {
@@ -98281,16 +97957,7 @@
         2029,
         2030,
         2031,
-        2032,
-        2033,
-        2034,
-        2035,
-        2036,
-        2037,
-        2038,
-        2039,
-        2040,
-        2041
+        2032
       ]
     },
     {
@@ -100158,16 +99825,7 @@
         2029,
         2030,
         2031,
-        2032,
-        2033,
-        2034,
-        2035,
-        2036,
-        2037,
-        2038,
-        2039,
-        2040,
-        2041
+        2032
       ]
     },
     {
@@ -102035,16 +101693,7 @@
         2029,
         2030,
         2031,
-        2032,
-        2033,
-        2034,
-        2035,
-        2036,
-        2037,
-        2038,
-        2039,
-        2040,
-        2041
+        2032
       ]
     }
   ],

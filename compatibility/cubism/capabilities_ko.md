@@ -27,7 +27,7 @@
 | 통합 브리지 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 메시 도구 세션 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 메시 도구 모음 기여 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 기타 모델 표면 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 기타 모델 표면 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 모델 인스턴스 읽기 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 모델링 사용자 도구 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 오브젝트 계층 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -61,12 +61,14 @@
 - `cubism.integration.edit-api-bridge.dispatch`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.integration.external-app-settings.edit-toggle` (외부 앱 편집 토글): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 검증된 레코드 없음 5.0.00–5.0.06
+- `cubism.editor-model.alias.write`: 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.motion-sync.bake`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.read`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.write`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.parameter-controller.read` (파라미터 컨트롤러 읽기): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.parameter-controller.write` (파라미터 컨트롤러 쓰기): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (파트 인스펙터 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
+- `cubism.editor-model.part-keyform.write`: 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (파트 불투명도 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.rotate-3d.read` (3D 회전 읽기): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.rotate-3d.write` (3D 회전 쓰기): 검증된 레코드 없음 5.0.00–5.0.06
@@ -116,6 +118,12 @@
 | `dev.turboism.sdk.cubism.edit.ParameterStructureOps` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.PartObjectOps` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.SelectionOps` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Alias` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot#AliasAuthoringSnapshot()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasId#AliasId()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasKeyform` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AliasKeyformValues#AliasKeyformValues()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Aliases` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult#AutoCreateDeformersResult()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | type | 5.1.00–5.3.05 |
@@ -126,6 +134,7 @@
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#aliases()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
@@ -178,20 +187,30 @@
 | `dev.turboism.sdk.cubism.model.ParameterControllers#splitLineController()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#upsertController()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#authoringSnapshot()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#blendMode()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#enableDrawOrderGroup()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#getParameterBindings()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#invertClippingMask()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#maskIds()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#multiplyColor()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#ordinaryKeyform()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#ordinaryKeyformWriteSupport()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#screenColor()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setAlphaComposition()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setColorComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setEnableDrawOrderGroup()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setInvertClippingMask()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setMaskIds()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setMultiplyColor()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setOpacity()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Part#setOrdinaryKeyformValues()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setScreenColor()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#setUseOffscreen()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#useOffscreen()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.PartAuthoringSnapshot#PartAuthoringSnapshot()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.PartKeyform` | type | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.PartKeyformValues#PartKeyformValues()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3D` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3D#BindingSpec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3D#applyBinding()` | method | 5.1.00–5.3.05 |
@@ -372,6 +391,23 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape deletion was introduced in Cubism Editor 5.2.00. |
 | `cubism.editor-model.deformer.smart-expand` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Smart warp deformer expansion was introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Smart warp deformer expansion was introduced in Cubism Editor 5.3.00. |
+| `dev.turboism.sdk.cubism.model.Part#blendMode` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Part color composition (blend mode) was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.Part#setColorComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Part color composition editing was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.Part#getParameterBindings` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Offscreen Part parameter keyform binding was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.Part#ordinaryKeyformWriteSupport` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Offscreen Part ordinary keyform authoring was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.Part#authoringSnapshot` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Offscreen Part stored keyform authoring snapshot was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.Part#ordinaryKeyform` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Offscreen Part ordinary keyform lookup was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.Part#setOrdinaryKeyformValues` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Offscreen Part ordinary keyform batch editing was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.PartAuthoringSnapshot` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Offscreen Part stored keyform authoring snapshot was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.PartKeyform` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Offscreen Part ordinary keyform handle was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.PartKeyformValues` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Offscreen Part ordinary keyform batch values were introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.CubismModel#aliases` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias objects (CAliasSource/CAliasForm) were introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.Alias` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias objects (CAliasSource/CAliasForm) were introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.Aliases` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias collection access was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.AliasId` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias identity (CAliasId) was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias stored keyform authoring snapshot was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.AliasKeyform` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias ordinary keyform handle was introduced in Cubism 5.3. |
+| `dev.turboism.sdk.cubism.model.AliasKeyformValues` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Model Alias ordinary keyform batch values were introduced in Cubism 5.3. |
 
 ## 런타임 허용 핀
 

@@ -12305,31 +12305,7 @@
         "template": 6
       }
     ],
-    "cubism.editor-model.part-form.set-multiply-color": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.part-form.set-screen-color": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.part-source.default-key-form": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 6
-      }
-    ],
     "cubism.editor-model.part-source.alias-list": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.part-handler.create-undo-for-keyform-edit": [
       {
         "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 6
@@ -12348,12 +12324,6 @@
       }
     ],
     "cubism.editor-model.alias-source-set.class": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.alias-source-set.sources": [
       {
         "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 6
@@ -12497,19 +12467,7 @@
         "template": 6
       }
     ],
-    "cubism.editor-model.alias-form.set-multiply-color": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 6
-      }
-    ],
     "cubism.editor-model.alias-form.screen-color": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.alias-form.set-screen-color": [
       {
         "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 6
@@ -12522,18 +12480,6 @@
       }
     ],
     "cubism.editor-model.alias-handler.create-undo-for-all-edit": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.alias-handler.create-undo-for-basic-setting": [
-      {
-        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.alias-handler.create-undo-for-keyform-edit": [
       {
         "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 6

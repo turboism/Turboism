@@ -2342,6 +2342,9 @@ public final class WindowsParameterValidationProbe implements CubismPlugin {
                                 model.glues()
                                         .find(new dev.turboism.sdk.cubism.model.GlueId(target.id()))
                                         .intensity();
+                            case PART, ALIAS ->
+                                throw new IllegalArgumentException(
+                                        "Unexpected " + target.type() + " target in probe: " + target);
                         });
             }
             return java.util.Map.copyOf(states);

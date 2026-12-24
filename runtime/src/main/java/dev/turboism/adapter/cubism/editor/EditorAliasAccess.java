@@ -864,26 +864,28 @@ final class EditorAliasAccess {
                 final List<Object> targetGuids = resolveArtMeshGuids(source, requested);
                 final Object clipListObj =
                         resolver.invoke("cubism.editor-model.alias-source.clip-guid-list", cur.source());
-                if (!(clipListObj instanceof List<?>)) {
+                if (!(clipListObj instanceof List<?> currentList)) {
                     throw new IllegalStateException("Alias clip-guid list is unavailable.");
                 }
-                @SuppressWarnings("unchecked")
-                final List<Object> clipList = (List<Object>) clipListObj;
-                final List<Object> before = List.copyOf(clipList);
+                final List<Object> before = List.copyOf(currentList);
                 writeAlias(
                         source,
                         cur,
                         "Turboism: Set Alias Clipping Masks",
                         () -> {
-                            clipList.clear();
-                            clipList.addAll(targetGuids);
+                            resolver.invoke("cubism.editor-model.id-list.clear", clipListObj);
+                            if (!targetGuids.isEmpty()) {
+                                resolver.invoke("cubism.editor-model.id-list.add-all", clipListObj, targetGuids);
+                            }
                         },
-                        () -> clipList.equals(targetGuids),
+                        () -> clipListObj instanceof List<?> actual && actual.equals(targetGuids),
                         () -> {
-                            clipList.clear();
-                            clipList.addAll(before);
+                            resolver.invoke("cubism.editor-model.id-list.clear", clipListObj);
+                            if (!before.isEmpty()) {
+                                resolver.invoke("cubism.editor-model.id-list.add-all", clipListObj, before);
+                            }
                         },
-                        () -> clipList.equals(before));
+                        () -> clipListObj instanceof List<?> actual && actual.equals(before));
                 return null;
             });
         }

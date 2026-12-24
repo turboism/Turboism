@@ -109,15 +109,15 @@ final class EditorObjectBindingReadAccess {
                         .forEach(result::add);
             }
         }
-        if (resolver.hasAlias("cubism.editor-model.model-source.aliases")
+        if (resolver.hasAlias("cubism.editor-model.model-source.all-aliases")
                 && resolver.hasAlias("cubism.editor-model.alias-source.class")) {
-            for (Object aliasSource :
-                    list(resolver.invoke("cubism.editor-model.model-source.aliases", source), "Editor Alias sources")) {
+            for (Object aliasSource : list(
+                    resolver.invoke("cubism.editor-model.model-source.all-aliases", source), "Editor Alias sources")) {
                 if (!resolver.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
                 final String aliasId = text(
                         resolver.invoke(
                                 "cubism.editor-model.id.value",
-                                resolver.invoke("cubism.editor-model.alias-source.id", aliasSource)),
+                                resolver.invoke("cubism.editor-model.parameter-controllable-source.id", aliasSource)),
                         "Editor Alias ID");
                 parameterBindings(
                                 identity,
@@ -198,18 +198,20 @@ final class EditorObjectBindingReadAccess {
                 throw stale("Part", target.id());
             }
             case ALIAS -> {
-                if (!resolver.hasAlias("cubism.editor-model.model-source.aliases")
+                if (!resolver.hasAlias("cubism.editor-model.model-source.all-aliases")
                         || !resolver.hasAlias("cubism.editor-model.alias-source.class")) {
                     throw new UnsupportedOperationException(
                             "Alias parameter bindings require Cubism 5.3+ verified host evidence.");
                 }
                 for (Object aliasSource : list(
-                        resolver.invoke("cubism.editor-model.model-source.aliases", source), "Editor Alias sources")) {
+                        resolver.invoke("cubism.editor-model.model-source.all-aliases", source),
+                        "Editor Alias sources")) {
                     if (!resolver.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
                     final String aliasId = text(
                             resolver.invoke(
                                     "cubism.editor-model.id.value",
-                                    resolver.invoke("cubism.editor-model.alias-source.id", aliasSource)),
+                                    resolver.invoke(
+                                            "cubism.editor-model.parameter-controllable-source.id", aliasSource)),
                             "Editor Alias ID");
                     if (aliasId.equals(target.id())) {
                         yield aliasSource;

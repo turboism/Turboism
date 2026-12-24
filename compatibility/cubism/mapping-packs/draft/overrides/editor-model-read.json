@@ -34095,17 +34095,17 @@
       {
         "op": "replace",
         "path": "/metadata/selectorCount",
-        "value": 1830
+        "value": 1863
       },
       {
         "op": "replace",
         "path": "/metadata/capabilityCount",
-        "value": 143
+        "value": 145
       },
       {
         "op": "replace",
         "path": "/metadata/mergedFrom/entryUnionCount",
-        "value": 1830
+        "value": 1863
       },
       {
         "op": "replace",
@@ -34114,6 +34114,7 @@
           "cubism.editor-history.move",
           "cubism.editor-history.read",
           "cubism.editor-history.semantic-read",
+          "cubism.editor-model.alias.write",
           "cubism.editor-model.animation-eval",
           "cubism.editor-model.animation-playback",
           "cubism.editor-model.animation-scene-edit",
@@ -34212,6 +34213,7 @@
           "cubism.editor-model.part-basic-settings.write",
           "cubism.editor-model.part-inspector.id-write",
           "cubism.editor-model.part-inspector.write",
+          "cubism.editor-model.part-keyform.write",
           "cubism.editor-model.part-name.read",
           "cubism.editor-model.part-name.write",
           "cubism.editor-model.part-opacity.read",
