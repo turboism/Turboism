@@ -78,6 +78,10 @@
     "id": "turboism.ui.file-chooser.request",
     "scope": "application",
     "reason": "Let the user select an external editor executable."
+  }, {
+    "id": "turboism.event.subscribe",
+    "scope": "application",
+    "reason": "Subscribe to history and texture-atlas lifecycle events to refresh raw-image relations."
   } ],
   "capabilities": [ "cubism.psd.external-edit", "ui.context-menu.contribute", "ui.status.notify", "ui.dialog.contribute" ],
   "environment": {

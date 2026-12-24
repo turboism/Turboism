@@ -8,6 +8,28 @@ Turboism 的所有重要变更都记录在本文件中。
 
 ## [Unreleased]
 
+## [0.70.19] - 2026-12-25
+
+### 新增
+
+- 新增 Cubism 5.3 创作能力：支持 Part 混合/合成模式、模型别名（Model Alias）管理、ArtPath 属性与自定义笔刷纹理、形态动画（FormAnimation）编辑，以及 Cubism 5.0–5.1 纹理图集支持。
+- 扩展 SDK 与 MCP 创作工具：新增 Wave 1–3 参数化 `EditorCommand` 命令、变形器包含关系校验（`validateContainment`）、ArtMesh 拓扑编辑与绘制顺序平移（`shiftDrawOrders`）、统一插值与 BlendShape 烘焙、参数控制器（Parameter Controller）、异步物理与 MotionSync 烘焙、动画特效与模板以及表情/姿势服务。
+- 统一历史面板词汇体系，完整覆盖 46 类原生 `ACUndoable` 解码器、17 种 `SimpleUndo` 载荷、结构化曲面变形归因以及二层 Swing `UndoManager` 接入（`TURBOISM_SWING_UNDO_HOOK`）。
+- 升级 Python SDK v3，提供参数名、枚举与流式辅助接口、预检机制、EDT 只读回调，以及加固的每工作进程 Windows Job Object 与 PEP 578 沙箱。
+
+### 变更
+
+- 将 FlatLaf 启动（`EarlyThemeAppearanceBootstrap`）、`RecentPreview`、`ExternalPsdEdit`、`PasteInPlace`、设置界面及运行时监视器全面改为事件驱动并结合 O(1) 前缀路由，消除轮询开销。
+- 优化视口渲染、编辑响应与存档性能：引入 `ClipMaskScissorBridge`、`GlDeleteQueue` VBO 快速路径、`EditableMeshRenderOptimizer`、`SkippedFrameMeshSetupElisionBridge`、`WarpDeformEditBridge`、`ANIMATION_BAKING` 脏参数缓存、`FastPngEncoder` 压缩器池、流式 XML 存档以及 `TURBOISM_MEMORY_LEAK_MITIGATION`。
+- 扩展 21 类宿主静态校验体系（Cubism 5.3.04 共 `1,952` 项选择器全部静态通过）并引入成员绑定 sidecar。
+- 调整自动网格参数滑块行为：拖动过程仅在内存中实时生效，仅在手动点击保存预设时写入磁盘。
+
+### 修复
+
+- 修复 `EditorSwingHistorySliceLoader`（`TURBOISM_SWING_UNDO_HOOK`）与 `DeformerLifecycleSliceLoader` 在真实 Cubism 宿主 Bootstrap `ClassLoader` 环境下因 `getClassLoader()` 为 `null` 导致的空指针异常。
+- 为 `external-psd-edit` 与 `recent-preview` 补全 `turboism.event.subscribe` 与 `turboism.plugin.lifecycle.observe` 权限声明，确保全部 42 个内置插件（含 `recent-project-board`）正常加载启用。
+- 修复历史面板日文假名残留、`invertClippingMask` 契约对齐问题，并同步递增已变更内置插件的版本号。
+
 ## [0.70.18] - 2026-12-22
 
 ### 新增

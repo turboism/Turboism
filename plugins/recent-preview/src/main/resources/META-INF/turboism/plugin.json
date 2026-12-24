@@ -63,6 +63,10 @@
     "id": "turboism.cubism.project.read",
     "scope": "application",
     "reason": "Receives project-document lifecycle event states that identify the active document."
+  }, {
+    "id": "turboism.plugin.lifecycle.observe",
+    "scope": "application",
+    "reason": "Observes plugin lifecycle events to re-broadcast cached preview thumbnails when consumer plugins load."
   } ],
   "capabilities": [ ],
   "environment": {

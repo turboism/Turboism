@@ -22,6 +22,86 @@
   },
   "releases": [
     {
+      "version": "0.70.19",
+      "channel": "stable",
+      "date": "2026-12-25",
+      "previousVersion": "0.70.18",
+      "sections": {
+        "added": [
+          {
+            "en": "Added Cubism 5.3 authoring APIs for Part compositing modes, Model Aliases, ArtPath attributes and custom brush textures, FormAnimation editing, and Cubism 5.0–5.1 Texture Atlas support.",
+            "zh": "新增 Cubism 5.3 创作能力：支持 Part 混合/合成模式、模型别名（Model Alias）管理、ArtPath 属性与自定义笔刷纹理、形态动画（FormAnimation）编辑，以及 Cubism 5.0–5.1 纹理图集支持。",
+            "ja": "Cubism 5.3 向けオーサリング API を追加し、Part コンポジットモード、Model Alias 管理、ArtPath 属性とカスタムブラシテクスチャ、フォームアニメーション編集、および Cubism 5.0–5.1 テクスチャアトラスに対応しました。",
+            "ko": "Part 합성 모드, Model Alias 관리, ArtPath 속성 및 사용자 정의 브러시 텍스처, 폼 애니메이션 편집, Cubism 5.0–5.1 텍스처 아틀라스 지원을 포함한 Cubism 5.3 저작 API를 추가했습니다."
+          },
+          {
+            "en": "Expanded SDK and MCP tooling with Wave 1–3 parameterized `EditorCommand` actions, deformer containment validation (`validateContainment`), ArtMesh topology and draw-order shifting (`shiftDrawOrders`), unified interpolation and BlendShape baking, Parameter Controllers, asynchronous Physics and MotionSync baking, Animation effects/templates, and Expression/Pose services.",
+            "zh": "扩展 SDK 与 MCP 创作工具：新增 Wave 1–3 参数化 `EditorCommand` 命令、变形器包含关系校验（`validateContainment`）、ArtMesh 拓扑编辑与绘制顺序平移（`shiftDrawOrders`）、统一插值与 BlendShape 烘焙、参数控制器（Parameter Controller）、异步物理与 MotionSync 烘焙、动画特效与模板以及表情/姿势服务。",
+            "ja": "SDK と MCP の機能を拡張し、Wave 1–3 パラメータ化 `EditorCommand`、デフォーマ包含検証（`validateContainment`）、ArtMesh トポロジ操作と描画順シフト（`shiftDrawOrders`）、統合補間と BlendShape ベイク、Parameter Controller、非同期物理・MotionSync ベイク、アニメーションエフェクト／テンプレート、表情・ポーズサービスを追加しました。",
+            "ko": "Wave 1–3 매개변수화 `EditorCommand`, 디포머 포함 검증(`validateContainment`), ArtMesh 토폴로지 및 그리기 순서 이동(`shiftDrawOrders`), 통합 보간 및 BlendShape 베이크, Parameter Controller, 비동기 물리 및 MotionSync 베이크, 애니메이션 이펙트/템플릿, 표정/포즈 서비스로 SDK 및 MCP 도구를 확장했습니다."
+          },
+          {
+            "en": "Unified History Panel vocabulary across 46 native `ACUndoable` decoders, 17 `SimpleUndo` payloads, structured warp attribution, and Tier-2 Swing `UndoManager` ingress (`TURBOISM_SWING_UNDO_HOOK`).",
+            "zh": "统一历史面板词汇体系，完整覆盖 46 类原生 `ACUndoable` 解码器、17 种 `SimpleUndo` 载荷、结构化曲面变形归因以及二层 Swing `UndoManager` 接入（`TURBOISM_SWING_UNDO_HOOK`）。",
+            "ja": "履歴パネルの語彙を統一し、46 種のネイティブ `ACUndoable` デコーダー、17 種の `SimpleUndo` ペイロード、構造化ワープ帰属、および Tier-2 Swing `UndoManager` 連携（`TURBOISM_SWING_UNDO_HOOK`）を実装しました。",
+            "ko": "46개 기본 `ACUndoable` 디코더, 17개 `SimpleUndo` 페이로드, 구조화된 워프 귀속, Tier-2 Swing `UndoManager` 연동(`TURBOISM_SWING_UNDO_HOOK`)으로 기록 패널 어휘를 통합했습니다."
+          },
+          {
+            "en": "Upgraded Python SDK v3 with parameter-name, enum, and stream helpers, preflight checks, EDT read-only callbacks, and hardened per-worker Windows Job Object and PEP 578 sandboxing.",
+            "zh": "升级 Python SDK v3，提供参数名、枚举与流式辅助接口、预检机制、EDT 只读回调，以及加固的每工作进程 Windows Job Object 与 PEP 578 沙箱。",
+            "ja": "Python SDK v3 を強化し、パラメータ名・列挙型・ストリームヘルパー、プリフライト検証、EDT 読み取り専用コールバック、ワーカーごとの Windows Job Object および PEP 578 サンドボックス保護を追加しました。",
+            "ko": "파라미터 이름/열거형/스트림 헬퍼, 사전 점검(preflight), EDT 읽기 전용 콜백, 워커별 Windows Job Object 및 PEP 578 샌드박스 강화를 포함한 Python SDK v3로 업그레이드했습니다."
+          }
+        ],
+        "changed": [
+          {
+            "en": "Replaced timer-based polling with event-driven lifecycles across FlatLaf startup (`EarlyThemeAppearanceBootstrap`), `RecentPreview`, `ExternalPsdEdit`, `PasteInPlace`, Settings, and runtime watchers, paired with O(1) prefix routing.",
+            "zh": "将 FlatLaf 启动（`EarlyThemeAppearanceBootstrap`）、`RecentPreview`、`ExternalPsdEdit`、`PasteInPlace`、设置界面及运行时监视器全面改为事件驱动并结合 O(1) 前缀路由，消除轮询开销。",
+            "ja": "FlatLaf 起動（`EarlyThemeAppearanceBootstrap`）、`RecentPreview`、`ExternalPsdEdit`、`PasteInPlace`、設定画面および監視処理のポーリングを廃止し、イベント駆動ライフサイクルと O(1) プレフィックスルーティングへ移行しました。",
+            "ko": "FlatLaf 시작(`EarlyThemeAppearanceBootstrap`), `RecentPreview`, `ExternalPsdEdit`, `PasteInPlace`, 설정 및 런타임 감시자의 폴링 루프를 제거하고 이벤트 기반 수명 주기와 O(1) 접두사 라우팅으로 전환했습니다."
+          },
+          {
+            "en": "Accelerated viewport rendering, editing, and persistence with `ClipMaskScissorBridge`, `GlDeleteQueue` VBO fast paths, `EditableMeshRenderOptimizer`, `SkippedFrameMeshSetupElisionBridge`, `WarpDeformEditBridge`, `ANIMATION_BAKING` dirty-parameter caching, `FastPngEncoder` deflater pooling, streaming XML saves, and `TURBOISM_MEMORY_LEAK_MITIGATION`.",
+            "zh": "优化视口渲染、编辑响应与存档性能：引入 `ClipMaskScissorBridge`、`GlDeleteQueue` VBO 快速路径、`EditableMeshRenderOptimizer`、`SkippedFrameMeshSetupElisionBridge`、`WarpDeformEditBridge`、`ANIMATION_BAKING` 脏参数缓存、`FastPngEncoder` 压缩器池、流式 XML 存档以及 `TURBOISM_MEMORY_LEAK_MITIGATION`。",
+            "ja": "`ClipMaskScissorBridge`、`GlDeleteQueue` VBO 高速パス、`EditableMeshRenderOptimizer`、`SkippedFrameMeshSetupElisionBridge`、`WarpDeformEditBridge`、`ANIMATION_BAKING` ダーティパラメータキャッシュ、`FastPngEncoder` デフレータプール、ストリーミング XML 保存、`TURBOISM_MEMORY_LEAK_MITIGATION` により描画・編集・保存性能を向上しました。",
+            "ko": "`ClipMaskScissorBridge`, `GlDeleteQueue` VBO 고속 경로, `EditableMeshRenderOptimizer`, `SkippedFrameMeshSetupElisionBridge`, `WarpDeformEditBridge`, `ANIMATION_BAKING` 변경 파라미터 캐시, `FastPngEncoder` 디플레이터 풀, 스트리밍 XML 저장 및 `TURBOISM_MEMORY_LEAK_MITIGATION`으로 뷰포트 렌더링·편집·저장 성능을 개선했습니다."
+          },
+          {
+            "en": "Extended 21-family static host verification (`1,952` selectors verified on Cubism 5.3.04) with member-binding sidecars.",
+            "zh": "扩展 21 类宿主静态校验体系（Cubism 5.3.04 共 `1,952` 项选择器全部静态通过）并引入成员绑定 sidecar。",
+            "ja": "21 ファミリーの静的ホスト検証（Cubism 5.3.04 で `1,952` セレクター全件通過）をメンバーバインディング sidecar で拡張しました。",
+            "ko": "21개 패밀리 정적 호스트 검증(Cubism 5.3.04 기준 `1,952`개 셀렉터 전체 통과)을 멤버 바인딩 sidecar와 함께 확장했습니다."
+          },
+          {
+            "en": "Changed Auto Mesh parameter sliders to stay in-memory during drag and persist presets only on explicit save.",
+            "zh": "调整自动网格参数滑块行为：拖动过程仅在内存中实时生效，仅在手动点击保存预设时写入磁盘。",
+            "ja": "自動メッシュのパラメータスライダーをドラッグ中はメモリ内のみ更新し、明示的なプリセット保存時のみディスクへ書き込むように変更しました。",
+            "ko": "자동 메시 파라미터 슬라이더 드래그 시 메모리에서만 갱신하고 명시적으로 프리셋을 저장할 때만 디스크에 기록하도록 변경했습니다."
+          }
+        ],
+        "fixed": [
+          {
+            "en": "Fixed bootstrap `ClassLoader` null-pointer failures in `EditorSwingHistorySliceLoader` (`TURBOISM_SWING_UNDO_HOOK`) and `DeformerLifecycleSliceLoader` when running from `turboism-agent.jar` on real Cubism hosts.",
+            "zh": "修复 `EditorSwingHistorySliceLoader`（`TURBOISM_SWING_UNDO_HOOK`）与 `DeformerLifecycleSliceLoader` 在真实 Cubism 宿主 Bootstrap `ClassLoader` 环境下因 `getClassLoader()` 为 `null` 导致的空指针异常。",
+            "ja": "実機 Cubism の Bootstrap `ClassLoader` 環境で `EditorSwingHistorySliceLoader`（`TURBOISM_SWING_UNDO_HOOK`）および `DeformerLifecycleSliceLoader` が `getClassLoader()` の `null` により NullPointerException を起こす不具合を修正しました。",
+            "ko": "실제 Cubism 호스트의 Bootstrap `ClassLoader` 환경에서 `getClassLoader()`가 `null`을 반환해 `EditorSwingHistorySliceLoader`(`TURBOISM_SWING_UNDO_HOOK`) 및 `DeformerLifecycleSliceLoader`에서 발생하던 NullPointerException을 수정했습니다."
+          },
+          {
+            "en": "Declared missing `turboism.event.subscribe` and `turboism.plugin.lifecycle.observe` permissions on `external-psd-edit` and `recent-preview` so all 42 bundled plugins (including `recent-project-board`) load cleanly.",
+            "zh": "为 `external-psd-edit` 与 `recent-preview` 补全 `turboism.event.subscribe` 与 `turboism.plugin.lifecycle.observe` 权限声明，确保全部 42 个内置插件（含 `recent-project-board`）正常加载启用。",
+            "ja": "`external-psd-edit` と `recent-preview` に不足していた `turboism.event.subscribe` および `turboism.plugin.lifecycle.observe` 権限を追加し、`recent-project-board` を含む全 42 個の同梱プラグインが正常に起動するようにしました。",
+            "ko": "`external-psd-edit` 및 `recent-preview`에 누락된 `turboism.event.subscribe`, `turboism.plugin.lifecycle.observe` 권한을 선언해 `recent-project-board`를 포함한 42개 번들 플러그인이 모두 정상 로드되도록 수정했습니다."
+          },
+          {
+            "en": "Fixed History Panel kana leakage, `invertClippingMask` contract alignment, and bundled plugin version parity across updated official plugins.",
+            "zh": "修复历史面板日文假名残留、`invertClippingMask` 契约对齐问题，并同步递增已变更内置插件的版本号。",
+            "ja": "履歴パネルの仮名混入、`invertClippingMask` 契約の整合性、および更新された公式同梱プラグインのバージョン整合を修正しました。",
+            "ko": "기록 패널의 일본어 가나 노출, `invertClippingMask` 계약 정렬 및 변경된 공식 번들 플러그인 버전 동기화를 수정했습니다."
+          }
+        ]
+      }
+    },
+    {
       "version": "0.70.18",
       "channel": "stable",
       "date": "2026-12-22",

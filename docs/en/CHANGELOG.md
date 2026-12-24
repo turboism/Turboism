@@ -8,6 +8,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.70.19] - 2026-12-25
+
+### Added
+
+- Added Cubism 5.3 authoring APIs for Part compositing modes, Model Aliases, ArtPath attributes and custom brush textures, FormAnimation editing, and Cubism 5.0–5.1 Texture Atlas support.
+- Expanded SDK and MCP tooling with Wave 1–3 parameterized `EditorCommand` actions, deformer containment validation (`validateContainment`), ArtMesh topology and draw-order shifting (`shiftDrawOrders`), unified interpolation and BlendShape baking, Parameter Controllers, asynchronous Physics and MotionSync baking, Animation effects/templates, and Expression/Pose services.
+- Unified History Panel vocabulary across 46 native `ACUndoable` decoders, 17 `SimpleUndo` payloads, structured warp attribution, and Tier-2 Swing `UndoManager` ingress (`TURBOISM_SWING_UNDO_HOOK`).
+- Upgraded Python SDK v3 with parameter-name, enum, and stream helpers, preflight checks, EDT read-only callbacks, and hardened per-worker Windows Job Object and PEP 578 sandboxing.
+
+### Changed
+
+- Replaced timer-based polling with event-driven lifecycles across FlatLaf startup (`EarlyThemeAppearanceBootstrap`), `RecentPreview`, `ExternalPsdEdit`, `PasteInPlace`, Settings, and runtime watchers, paired with O(1) prefix routing.
+- Accelerated viewport rendering, editing, and persistence with `ClipMaskScissorBridge`, `GlDeleteQueue` VBO fast paths, `EditableMeshRenderOptimizer`, `SkippedFrameMeshSetupElisionBridge`, `WarpDeformEditBridge`, `ANIMATION_BAKING` dirty-parameter caching, `FastPngEncoder` deflater pooling, streaming XML saves, and `TURBOISM_MEMORY_LEAK_MITIGATION`.
+- Extended 21-family static host verification (`1,952` selectors verified on Cubism 5.3.04) with member-binding sidecars.
+- Changed Auto Mesh parameter sliders to stay in-memory during drag and persist presets only on explicit save.
+
+### Fixed
+
+- Fixed bootstrap `ClassLoader` null-pointer failures in `EditorSwingHistorySliceLoader` (`TURBOISM_SWING_UNDO_HOOK`) and `DeformerLifecycleSliceLoader` when running from `turboism-agent.jar` on real Cubism hosts.
+- Declared missing `turboism.event.subscribe` and `turboism.plugin.lifecycle.observe` permissions on `external-psd-edit` and `recent-preview` so all 42 bundled plugins (including `recent-project-board`) load cleanly.
+- Fixed History Panel kana leakage, `invertClippingMask` contract alignment, and bundled plugin version parity across updated official plugins.
+
 ## [0.70.18] - 2026-12-22
 
 ### Added
