@@ -44,6 +44,8 @@ final class McpAtlasSchemas {
             input.put("edgeMargin", integer(0, McpAtlasLayout.MAX_DIMENSION));
             input.put("itemPadding", integer(0, McpAtlasLayout.MAX_DIMENSION));
             input.put("maxPages", integer(1, McpAtlasLayout.MAX_PAGES));
+            input.put("allowRotation", Map.of("type", "boolean"));
+            input.put("allowScaling", Map.of("type", "boolean"));
             input.put("pageNames", array(text(128), 1, McpAtlasLayout.MAX_PAGES));
             input.put(
                     "pageSizes",
@@ -56,8 +58,11 @@ final class McpAtlasSchemas {
             var updateProps = new LinkedHashMap<String, Object>();
             updateProps.put("textureId", text(4096));
             updateProps.put("pageIndex", integer(0, McpAtlasLayout.MAX_PAGES - 1));
-            updateProps.put("x", integer(0, McpAtlasLayout.MAX_DIMENSION));
-            updateProps.put("y", integer(0, McpAtlasLayout.MAX_DIMENSION));
+            updateProps.put("x", Map.of("type", "number"));
+            updateProps.put("y", Map.of("type", "number"));
+            updateProps.put("rotated", Map.of("type", "boolean"));
+            updateProps.put("rotationDegrees", Map.of("type", "number"));
+            updateProps.put("scale", Map.of("type", "number", "exclusiveMinimum", 0));
             input.put(
                     "placementUpdates", array(object(updateProps, List.of("textureId")), 1, McpAtlasLayout.MAX_ITEMS));
         }
@@ -80,17 +85,15 @@ final class McpAtlasSchemas {
                     nullable(text(64)),
                     "outlineVertexCount",
                     integer(0, McpAtlasLayout.MAX_VERTICES)));
-            var constraints = object(Map.of(
-                    "pageWidth",
-                    integer(1, McpAtlasLayout.MAX_DIMENSION),
-                    "pageHeight",
-                    integer(1, McpAtlasLayout.MAX_DIMENSION),
-                    "edgeMargin",
-                    integer(0, Integer.MAX_VALUE),
-                    "itemPadding",
-                    integer(0, Integer.MAX_VALUE),
-                    "maxPages",
-                    integer(1, McpAtlasLayout.MAX_PAGES)));
+            var constraintsProps = new LinkedHashMap<String, Object>();
+            constraintsProps.put("pageWidth", integer(1, McpAtlasLayout.MAX_DIMENSION));
+            constraintsProps.put("pageHeight", integer(1, McpAtlasLayout.MAX_DIMENSION));
+            constraintsProps.put("edgeMargin", integer(0, Integer.MAX_VALUE));
+            constraintsProps.put("itemPadding", integer(0, Integer.MAX_VALUE));
+            constraintsProps.put("maxPages", integer(1, McpAtlasLayout.MAX_PAGES));
+            constraintsProps.put("allowRotation", Map.of("type", "boolean"));
+            constraintsProps.put("allowScaling", Map.of("type", "boolean"));
+            var constraints = object(constraintsProps);
             var atlasProps = new LinkedHashMap<String, Object>();
             atlasProps.put("documentId", text(4096));
             atlasProps.put("modelId", text(4096));
@@ -115,9 +118,9 @@ final class McpAtlasSchemas {
                     "maxTotalPixels",
                     integer(1, McpAtlasLayout.MAX_PIXELS),
                     "mode",
-                    Map.of("const", "COMPLETE_RECTANGLES"),
+                    Map.of("enum", List.of("COMPLETE_RECTANGLES", "COMPLETE_POLYGONS")),
                     "outlinesUsedForPacking",
-                    Map.of("const", false)));
+                    Map.of("type", "boolean")));
         } else if (plan) {
             var request = new LinkedHashMap<String, Object>();
             request.put("documentId", text(4096));
@@ -220,16 +223,14 @@ final class McpAtlasSchemas {
         var placementProps = new LinkedHashMap<String, Object>();
         placementProps.put("textureId", text(4096));
         placementProps.put("pageIndex", integer(0, 31));
-        placementProps.put("x", integer(0, McpAtlasLayout.MAX_DIMENSION));
-        placementProps.put("y", integer(0, McpAtlasLayout.MAX_DIMENSION));
+        placementProps.put("x", Map.of("type", "number"));
+        placementProps.put("y", Map.of("type", "number"));
         placementProps.put("width", integer(1, McpAtlasLayout.MAX_DIMENSION));
         placementProps.put("height", integer(1, McpAtlasLayout.MAX_DIMENSION));
-        placementProps.put("rotated", write ? Map.of("const", false) : Map.of("type", "boolean"));
+        placementProps.put("rotated", Map.of("type", "boolean"));
         var placementRequired = new ArrayList<>(placementProps.keySet());
-        if (!write) {
-            placementProps.put("rotationDegrees", Map.of("type", "number"));
-            placementProps.put("scale", Map.of("type", "number"));
-        }
+        placementProps.put("rotationDegrees", Map.of("type", "number"));
+        placementProps.put("scale", Map.of("type", "number", "exclusiveMinimum", 0));
         return object(Map.of(
                 "pageWidth",
                 integer(1, McpAtlasLayout.MAX_DIMENSION),
@@ -310,6 +311,9 @@ final class McpAtlasSchemas {
                 "open",
                 "select_algorithm",
                 "select_page",
+                "add_page",
+                "delete_page",
+                "resize_page",
                 "run_layout",
                 "transform_items",
                 "confirm",
@@ -328,6 +332,8 @@ final class McpAtlasSchemas {
         input.put("parallel", Map.of("type", "boolean"));
         input.put("pageIndex", integer(0, McpAtlasLayout.MAX_PAGES - 1));
         input.put("pageName", text(256));
+        input.put("widthPixels", integer(1, McpAtlasLayout.MAX_DIMENSION));
+        input.put("heightPixels", integer(1, McpAtlasLayout.MAX_DIMENSION));
         input.put("includeItems", Map.of("type", "boolean"));
         input.put("margin", integer(0, McpAtlasLayout.MAX_DIMENSION));
         input.put("allowRotation", Map.of("type", "boolean"));

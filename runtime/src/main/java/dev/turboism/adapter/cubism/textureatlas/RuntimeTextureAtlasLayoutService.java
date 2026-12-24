@@ -302,7 +302,12 @@ public final class RuntimeTextureAtlasLayoutService
             var inputs = new java.util.ArrayList<dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonItem>();
             if (page.placements().isEmpty()) return Optional.of("Empty polygon output page.");
             for (var placement : page.placements()) {
-                if (placement.scale() != 1D) return Optional.of("Complete atlas requires source scale.");
+                if (!Double.isFinite(placement.scale()) || placement.scale() <= 0D) {
+                    return Optional.of("Polygon placement scale must be finite and positive.");
+                }
+                if (!state.constraints().allowScaling() && Math.abs(placement.scale() - 1D) > 1e-6) {
+                    return Optional.of("Complete atlas requires source scale.");
+                }
                 var item = items.get(placement.textureId());
                 if (item == null || !placed.add(placement.textureId()))
                     return Optional.of("Unknown or duplicate polygon image.");
@@ -326,7 +331,9 @@ public final class RuntimeTextureAtlasLayoutService
                     page.pageWidth(),
                     page.pageHeight(),
                     state.constraints().edgeMargin(),
-                    dev.turboism.sdk.cubism.textureatlas.TextureAtlasRotationMode.NONE,
+                    state.constraints().allowRotation()
+                            ? dev.turboism.sdk.cubism.textureatlas.TextureAtlasRotationMode.FREE
+                            : dev.turboism.sdk.cubism.textureatlas.TextureAtlasRotationMode.NONE,
                     1D,
                     page.backend(),
                     dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutQuality.BALANCED);

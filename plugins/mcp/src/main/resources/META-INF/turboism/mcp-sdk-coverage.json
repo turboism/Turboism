@@ -7752,6 +7752,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Standalone native-Undo texture atlas page append with expectedState CAS, capability gating, and AtlasPageAppendPlan bounds enforcement."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#resizeTextureAtlas(Ldev/turboism/sdk/cubism/id/TextureAtlasId;II)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.textures.write",
+    "operation": "resize_texture_atlas",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Resizes an existing texture atlas page in-place preserving page identity and valid placements under the native Undo envelope or ambient authoring transaction."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#atlasPixels(Ldev/turboism/sdk/cubism/id/TextureAtlasId;)Ljava/util/Optional;",
     "classification": "MCP_READ",
     "endpoint": "turboism.render.texture_atlas",
@@ -11482,6 +11492,36 @@
     "supportedVersions": [ ],
     "reason": "Texture atlas algorithm/editor plugin SPI; MCP exposes bounded atlas planning and apply via turboism.texture_atlas.* tools."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession#addPage(Ljava/lang/String;II)I",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Texture atlas algorithm/editor plugin SPI; MCP exposes bounded atlas window controls via turboism.atlas.window."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession#deletePage(I)Z",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Texture atlas algorithm/editor plugin SPI; MCP exposes bounded atlas window controls via turboism.atlas.window."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession#resizePage(III)Z",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Texture atlas algorithm/editor plugin SPI; MCP exposes bounded atlas window controls via turboism.atlas.window."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession#pages()Ljava/util/List;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -11657,10 +11697,10 @@
     "endpoint": "turboism.atlas.apply",
     "operation": "complete_rectangle_apply_job",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Bounded session-retained complete rectangle target with full history/native CAS; native atlas Undo is standalone, no SDK transaction receipt or rollback promise. Runtime exact-host admission remains authoritative."
+    "reason": "Bounded session-retained complete atlas target with full history/native CAS; supports synchronous execution inside authoring transactions and standalone native Undo jobs outside transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService#current()Ljava/util/Optional;",
     "classification": "MCP_READ",

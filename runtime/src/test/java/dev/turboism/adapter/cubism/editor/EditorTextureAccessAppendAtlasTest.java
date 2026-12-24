@@ -543,6 +543,92 @@ class EditorTextureAccessAppendAtlasTest {
         assertFalse(texturesKillSwitch.supportsAppendTextureAtlasPages());
     }
 
+    @Test
+    void resizesExistingAtlasPreservingIdEntriesAndUndoRedo() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final EditorTextureAccess access = createAccess(VERSION, true, null);
+        final ModelTextures textures = access.textures(IDENTITY, fixture.source, fixture.model);
+
+        final AtlasTexture before = textures.textureAtlases().get(0);
+        assertEquals(new TextureAtlasId("atlas-1"), before.id());
+        assertEquals(2048, before.width());
+        assertEquals(1024, before.height());
+
+        textures.resizeTextureAtlas(new TextureAtlasId("atlas-1"), 1024, 512);
+
+        final List<AtlasTexture> after = textures.textureAtlases();
+        assertEquals(1, after.size());
+        assertEquals(before.id(), after.get(0).id());
+        assertEquals(before.name(), after.get(0).name());
+        assertEquals(1024, after.get(0).width());
+        assertEquals(512, after.get(0).height());
+        assertEquals(1, fixture.manager.textureAtlases.get(0).entries.size());
+
+        fixture.editMode.undo();
+        assertEquals(1, textures.textureAtlases().size());
+        assertEquals(before.id(), textures.textureAtlases().get(0).id());
+        assertEquals(2048, textures.textureAtlases().get(0).width());
+        assertEquals(1024, textures.textureAtlases().get(0).height());
+
+        fixture.editMode.redo();
+        assertEquals(1, textures.textureAtlases().size());
+        assertEquals(before.id(), textures.textureAtlases().get(0).id());
+        assertEquals(1024, textures.textureAtlases().get(0).width());
+        assertEquals(512, textures.textureAtlases().get(0).height());
+    }
+
+    @Test
+    void resizeAtlasJoinsAmbientTransactionAndRollsBackOnFailure() {
+        EditorHostThread.dispatch("resizeAtlasJoinsAmbientTransactionAndRollsBackOnFailure", () -> {
+            final Fixture fixture = new Fixture();
+            Host.document = fixture.document;
+            final TestTxHost txHost = new TestTxHost(fixture.document, fixture.source, fixture.model);
+            final EditorAuthoringTransactionCoordinator coordinator = new EditorAuthoringTransactionCoordinator(txHost);
+            final EditorTextureAccess access = createAccess(VERSION, true, coordinator);
+            final ModelTextures textures = access.textures(IDENTITY, fixture.source, fixture.model);
+
+            final var binding = new EditorAuthoringTransactionCoordinator.Binding(
+                    "test-plugin", "doc-1", 1L, "model-1", 1L, Thread.currentThread());
+
+            final AuthoringTransactionResult<Void> result =
+                    coordinator.execute(binding, AuthoringTransactionOptions.of("Failing Resize"), () -> {
+                        textures.resizeTextureAtlas(new TextureAtlasId("atlas-1"), 512, 512);
+                        assertEquals(512, textures.textureAtlases().get(0).width());
+                        assertEquals(512, textures.textureAtlases().get(0).height());
+                        throw new RuntimeException("Simulated resize failure");
+                    });
+
+            assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, result.outcome());
+            assertEquals(1, textures.textureAtlases().size());
+            assertEquals(
+                    new TextureAtlasId("atlas-1"),
+                    textures.textureAtlases().get(0).id());
+            assertEquals(2048, textures.textureAtlases().get(0).width());
+            assertEquals(1024, textures.textureAtlases().get(0).height());
+            return null;
+        });
+    }
+
+    @Test
+    void resizeAtlasRejectsBoundsViolationAndUnknownId() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final EditorTextureAccess access = createAccess(VERSION, true, null);
+        final ModelTextures textures = access.textures(IDENTITY, fixture.source, fixture.model);
+
+        // image-1 on atlas-1 is 256x128; resizing to 100x100 violates placement bounds
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> textures.resizeTextureAtlas(new TextureAtlasId("atlas-1"), 100, 100));
+        assertEquals(2048, textures.textureAtlases().get(0).width());
+        assertEquals(1024, textures.textureAtlases().get(0).height());
+
+        assertThrows(
+                java.util.NoSuchElementException.class,
+                () -> textures.resizeTextureAtlas(new TextureAtlasId("missing-atlas"), 512, 512));
+    }
+
     /**
      * Builds the texture access over the same authoring coordinator the production wiring uses, so
      * both the joined and the standalone append paths run the real authoring envelope.
@@ -1027,7 +1113,7 @@ class EditorTextureAccessAppendAtlasTest {
     }
 
     public static final class HostTextureAtlas {
-        final Id guid;
+        Id guid;
         final String name;
         final int width;
         final int height;
@@ -1094,6 +1180,10 @@ class EditorTextureAccessAppendAtlasTest {
             this.atlas = atlas;
             this.imageGuid = imageGuid;
             this.affine = affine;
+        }
+
+        public Affine affine() {
+            return affine;
         }
 
         public HostModelImage image() {

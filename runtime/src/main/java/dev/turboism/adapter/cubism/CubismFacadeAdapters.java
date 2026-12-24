@@ -265,6 +265,24 @@ final class CubismFacadeAdapters {
             }
 
             @Override
+            public int addPage(final String name, final int widthPixels, final int heightPixels) {
+                facade.requireActiveScope();
+                return delegate.addPage(name, widthPixels, heightPixels);
+            }
+
+            @Override
+            public boolean deletePage(final int pageIndex) {
+                facade.requireActiveScope();
+                return delegate.deletePage(pageIndex);
+            }
+
+            @Override
+            public boolean resizePage(final int pageIndex, final int widthPixels, final int heightPixels) {
+                facade.requireActiveScope();
+                return delegate.resizePage(pageIndex, widthPixels, heightPixels);
+            }
+
+            @Override
             public boolean runAutoLayout(
                     final dev.turboism.sdk.cubism.textureatlas.TextureAtlasAutoLayoutOptions options) {
                 facade.requireActiveScope();

@@ -264,6 +264,11 @@ final class EditorTextureAccess {
         }
 
         @Override
+        public void resizeTextureAtlas(final TextureAtlasId id, final int widthPixels, final int heightPixels) {
+            atlasAppendAccess.resizeTextureAtlas(identity, source, model, id, widthPixels, heightPixels);
+        }
+
+        @Override
         public boolean supportsAppendTextureAtlasPages() {
             return atlasAppendAccess.supportsAppendTextureAtlasPages(identity, model);
         }
