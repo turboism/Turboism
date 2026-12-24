@@ -1,12 +1,17 @@
 package dev.turboism.plugin.mcp;
 
+import static dev.turboism.plugin.mcp.McpDomainSupport.optionalBoolean;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requiredText;
+import static dev.turboism.plugin.mcp.McpDomainSupport.unsupportedError;
+import static dev.turboism.plugin.mcp.McpExpectedState.matchesOptionalBindingWave1State;
+import static dev.turboism.plugin.mcp.McpExpectedState.optionalBindingWave1Schema;
+import static dev.turboism.plugin.mcp.McpExpectedState.parseOptionalBindingWave1State;
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
-import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileReadResult;
@@ -18,7 +23,6 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -58,13 +62,6 @@ final class McpMotionSyncDomain {
             "startFrame",
             "options",
             "target");
-    private static final Set<String> STATE_KEYS = Set.of(
-            "documentId",
-            "modelId",
-            "historyGeneration",
-            "historyRevision",
-            "historyDocumentBinding",
-            "historyManagerBinding");
 
     private final UserFileAccessService userFiles;
     private final McpFileGrantDomain grants;
@@ -148,7 +145,7 @@ final class McpMotionSyncDomain {
             output.put("settings", projectSettings(settings.settings()));
             return envelope(Collections.unmodifiableMap(output));
         } catch (RuntimeException failure) {
-            return error(failure);
+            return unsupportedError(failure);
         }
     }
 
@@ -157,15 +154,15 @@ final class McpMotionSyncDomain {
             if (!APPLY_KEYS.containsAll(args.keySet())) {
                 throw new IllegalArgumentException("Unknown argument in motion_sync.apply");
             }
-            final Map<String, Object> expectedState = parseExpectedState(args.get("expectedState"));
+            final Map<String, Object> expectedState = parseOptionalBindingWave1State(args.get("expectedState"));
             final String operation = requiredText(args, "operation");
             if (!OPERATIONS.contains(operation)) {
                 throw new IllegalArgumentException("operation must be one of " + String.join(", ", OPERATIONS));
             }
 
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            if (!matchesState(expectedState, active.binding())) {
-                return error(
+            if (!matchesOptionalBindingWave1State(expectedState, active.binding())) {
+                return unsupportedError(
                         "STALE_STATE",
                         "Document, model, or history state changed since expectedState was captured; "
                                 + "re-read motion_sync.read.");
@@ -177,7 +174,7 @@ final class McpMotionSyncDomain {
             }
             return applyBake(model, args);
         } catch (RuntimeException failure) {
-            return error(failure);
+            return unsupportedError(failure);
         }
     }
 
@@ -506,14 +503,6 @@ final class McpMotionSyncDomain {
         return result;
     }
 
-    private static String requiredText(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof String text) || text.isBlank() || text.length() > MAX_ID_LENGTH) {
-            throw new IllegalArgumentException(key + " must be a non-blank string up to " + MAX_ID_LENGTH + " chars");
-        }
-        return text;
-    }
-
     private static String optionalText(final Map<String, Object> map, final String key, final String fallback) {
         final Object raw = map.get(key);
         if (raw == null) {
@@ -570,95 +559,6 @@ final class McpMotionSyncDomain {
             throw new IllegalArgumentException(key + " must be an integer");
         }
         return number.intValue();
-    }
-
-    private static boolean optionalBoolean(final Map<String, Object> map, final String key, final boolean fallback) {
-        final Object raw = map.get(key);
-        if (raw == null) {
-            return fallback;
-        }
-        if (!(raw instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
-    }
-
-    private static Map<String, Object> parseExpectedState(final Object raw) {
-        if (!(raw instanceof Map<?, ?> map)) {
-            throw new IllegalArgumentException("expectedState must be an object");
-        }
-        final Map<String, Object> result = new LinkedHashMap<>();
-        for (final Map.Entry<?, ?> entry : map.entrySet()) {
-            if (!(entry.getKey() instanceof String key) || !STATE_KEYS.contains(key)) {
-                throw new IllegalArgumentException("Unknown key in expectedState: " + entry.getKey());
-            }
-            result.put(key, entry.getValue());
-        }
-        if (!result.keySet().containsAll(List.of("documentId", "modelId", "historyGeneration", "historyRevision"))) {
-            throw new IllegalArgumentException(
-                    "expectedState must include documentId, modelId, historyGeneration, and historyRevision");
-        }
-        return result;
-    }
-
-    private static boolean matchesState(final Map<String, Object> expected, final Map<String, Object> actual) {
-        if (!Objects.equals(expected.get("documentId"), actual.get("documentId"))
-                || !Objects.equals(expected.get("modelId"), actual.get("modelId"))) {
-            return false;
-        }
-        if (!longEquals(expected.get("historyGeneration"), actual.get("historyGeneration"))
-                || !longEquals(expected.get("historyRevision"), actual.get("historyRevision"))) {
-            return false;
-        }
-        if (expected.containsKey("historyDocumentBinding")
-                && !Objects.equals(expected.get("historyDocumentBinding"), actual.get("historyDocumentBinding"))) {
-            return false;
-        }
-        if (expected.containsKey("historyManagerBinding")
-                && !Objects.equals(expected.get("historyManagerBinding"), actual.get("historyManagerBinding"))) {
-            return false;
-        }
-        return true;
-    }
-
-    private static boolean longEquals(final Object left, final Object right) {
-        if (!(left instanceof Number l) || !(right instanceof Number r)) {
-            return false;
-        }
-        return l.longValue() == r.longValue();
-    }
-
-    private static Map<String, Object> error(final RuntimeException failure) {
-        final String code;
-        if (failure instanceof CubismPermissionException) {
-            code = "PERMISSION_DENIED";
-        } else if (failure instanceof UnsupportedOperationException) {
-            code = "UNSUPPORTED";
-        } else if (failure instanceof NoSuchElementException) {
-            code = "NOT_FOUND";
-        } else if (failure instanceof IllegalArgumentException) {
-            code = "INVALID_ARGUMENT";
-        } else {
-            code = "FAILED";
-        }
-        return error(code, McpJsonSupport.safeMessage(failure));
-    }
-
-    private static Map<String, Object> error(final String code, final String message) {
-        return McpWriteResults.toolResult(
-                linked(entry("ok", false), entry("error", code), entry("message", message)), true);
-    }
-
-    private static Map<String, Object> stateSchema() {
-        return object(
-                linked(
-                        entry("documentId", text(MAX_ID_LENGTH)),
-                        entry("modelId", text(MAX_ID_LENGTH)),
-                        entry("historyGeneration", nonNegativeInteger()),
-                        entry("historyRevision", nonNegativeInteger()),
-                        entry("historyDocumentBinding", text(MAX_ID_LENGTH)),
-                        entry("historyManagerBinding", text(MAX_ID_LENGTH))),
-                List.of("documentId", "modelId", "historyGeneration", "historyRevision"));
     }
 
     private static Map<String, Object> settingSchema() {
@@ -724,7 +624,7 @@ final class McpMotionSyncDomain {
         return object(
                 linked(
                         entry("ok", Map.of("type", "boolean")),
-                        entry("state", stateSchema()),
+                        entry("state", optionalBindingWave1Schema()),
                         entry("settingCount", nonNegativeInteger()),
                         entry("settings", Map.of("type", "array", "items", settingSchema())),
                         entry("error", Map.of("type", "string")),
@@ -746,7 +646,7 @@ final class McpMotionSyncDomain {
                         entry("ok", Map.of("type", "boolean")),
                         entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
                         entry("undoEnvelope", Map.of("type", "string")),
-                        entry("state", stateSchema()),
+                        entry("state", optionalBindingWave1Schema()),
                         entry("settingCount", nonNegativeInteger()),
                         entry("settings", Map.of("type", "array", "items", settingSchema())),
                         entry("settingId", text(MAX_ID_LENGTH)),
@@ -763,28 +663,19 @@ final class McpMotionSyncDomain {
     }
 
     private static Map<String, Object> readDefinition() {
-        return linked(
-                entry("name", READ),
-                entry("title", "Read MotionSync Settings"),
-                entry(
-                        "description",
-                        "Reads the active model's MotionSync settings (CMotionSyncSettingSourceSet) on Cubism "
-                                + "5.1.00–5.3.05 and returns a fresh state token for turboism.motion_sync.apply."),
-                entry("inputSchema", object(Map.of(), List.of())),
-                entry("outputSchema", readOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", true,
-                                "destructiveHint", false,
-                                "idempotentHint", true,
-                                "openWorldHint", false)));
+        return readToolDefinition(
+                READ,
+                "Read MotionSync Settings",
+                "Reads the active model's MotionSync settings (CMotionSyncSettingSourceSet) on Cubism "
+                        + "5.1.00–5.3.05 and returns a fresh state token for turboism.motion_sync.apply.",
+                object(Map.of(), List.of()),
+                readOutputSchema());
     }
 
     private static Map<String, Object> applyDefinition() {
         final Map<String, Object> inputSchema = object(
                 linked(
-                        entry("expectedState", stateSchema()),
+                        entry("expectedState", optionalBindingWave1Schema()),
                         entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
                         entry("settings", Map.of("type", "array", "items", Map.of("type", "object"))),
                         entry("settingId", text(MAX_ID_LENGTH)),
@@ -794,23 +685,14 @@ final class McpMotionSyncDomain {
                         entry("options", Map.of("type", "object")),
                         entry("target", Map.of("type", "object"))),
                 List.of("expectedState", "operation"));
-        return linked(
-                entry("name", APPLY),
-                entry("title", "Replace or Bake MotionSync Settings"),
-                entry(
-                        "description",
-                        "Replaces MotionSync settings (operation='replace') or runs non-dialog MotionSync analysis "
-                                + "and curve baking from an authorized WAV grant (operation='bake') on Cubism "
-                                + "5.1.00–5.3.05. All parameter IDs are validated against the active model before "
-                                + "mutation. Requires a fresh expectedState token from turboism.motion_sync.read."),
-                entry("inputSchema", inputSchema),
-                entry("outputSchema", applyOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", false,
-                                "destructiveHint", false,
-                                "idempotentHint", false,
-                                "openWorldHint", false)));
+        return writeToolDefinition(
+                APPLY,
+                "Replace or Bake MotionSync Settings",
+                "Replaces MotionSync settings (operation='replace') or runs non-dialog MotionSync analysis "
+                        + "and curve baking from an authorized WAV grant (operation='bake') on Cubism "
+                        + "5.1.00–5.3.05. All parameter IDs are validated against the active model before "
+                        + "mutation. Requires a fresh expectedState token from turboism.motion_sync.read.",
+                inputSchema,
+                applyOutputSchema());
     }
 }
