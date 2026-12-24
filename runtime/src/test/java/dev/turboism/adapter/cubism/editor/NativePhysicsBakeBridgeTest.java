@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorPhysicsBakeSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
@@ -508,6 +509,247 @@ final class NativePhysicsBakeBridgeTest {
         assertEquals(0, host.editMode.beginCount);
     }
 
+    @Test
+    void multiParameterMultiFrameEveryFrameBakeWritesExactSimulatedValuesInSingleUndo() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.startFrame = 0;
+        host.movieInfo.duration = 40;
+        host.movieInfo.loopMotion = true;
+        for (int frame = 0; frame < 40; frame++) {
+            host.angleAttr.sequence.points.put(frame, frame * 0.25);
+        }
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(0),
+                Optional.of(39),
+                Set.of(),
+                Set.of(),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult result = NativePhysicsBakeBridge.bake(
+                resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
+
+        assertEquals(80, FakePhysicsControllerCompanion.stepCalls);
+        assertEquals(40, result.keyframeCountsByParameter().get(new ParameterId("ParamHairFront")));
+        assertEquals(40, result.keyframeCountsByParameter().get(new ParameterId("ParamRibbon")));
+        assertEquals(80, result.totalKeyframesWritten());
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertFalse(host.editMode.lastCanceled);
+        assertEquals(2, host.editMode.lastEdit.undos.size());
+
+        // Pass 1 ran 40 ticks; Pass 2 frame i runs at tick (40 + i + 1) with drive = i * 0.25f.
+        for (int frame = 0; frame < 40; frame++) {
+            final float expected = (frame * 0.25f) * 0.5f + (40 + frame + 1) * 0.01f;
+            assertEquals(expected, host.hairAttr.sequence.points.get(frame), 1e-6);
+            assertEquals(expected, host.ribbonAttr.sequence.points.get(frame), 1e-6);
+        }
+    }
+
+    @Test
+    void partialRangeEveryFrameBakePreservesOutOfRangeKeysAndReplacesInRangeKeys() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.startFrame = 0;
+        host.movieInfo.duration = 25;
+        host.movieInfo.loopMotion = true;
+        host.hairAttr.sequence.points.put(2, 0.25);
+        host.hairAttr.sequence.points.put(12, 9.5);
+        host.hairAttr.sequence.points.put(20, -0.75);
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(10),
+                Optional.of(14),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult result = NativePhysicsBakeBridge.bake(
+                resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
+
+        assertEquals(0, host.hairAttr.sequence.clearCount);
+        assertEquals(0, host.hairAttr.sequence.optimizeCount);
+        assertEquals(5, result.totalKeyframesWritten());
+        assertEquals(7, host.hairAttr.sequence.points.size());
+        assertEquals(0.25, host.hairAttr.sequence.points.get(2));
+        assertEquals(-0.75, host.hairAttr.sequence.points.get(20));
+        assertFalse(Double.valueOf(9.5).equals(host.hairAttr.sequence.points.get(12)));
+        for (int frame = 10; frame <= 14; frame++) {
+            assertTrue(host.hairAttr.sequence.points.containsKey(frame));
+        }
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertFalse(host.editMode.lastCanceled);
+    }
+
+    @Test
+    void partialRangeOptimalCurveWithoutOutOfRangeKeysAndEmptyOptimizedPointsFallback() {
+        // Case 1: partialRange == true, OPTIMAL_CURVE, but track has no out-of-range keys -> full clear + optimize.
+        final FakeHost noOutOfRangeHost = new FakeHost();
+        noOutOfRangeHost.movieInfo.startFrame = 0;
+        noOutOfRangeHost.movieInfo.duration = 31;
+        noOutOfRangeHost.movieInfo.loopMotion = true;
+        noOutOfRangeHost.hairAttr.sequence.points.put(12, 4.0);
+        final VerifiedMemberResolver resolver1 =
+                noOutOfRangeHost.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(10),
+                Optional.of(15),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.OPTIMAL_CURVE,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult result1 = NativePhysicsBakeBridge.bake(
+                resolver1,
+                (id, m) -> {},
+                null,
+                "model-1",
+                noOutOfRangeHost.modelSource,
+                noOutOfRangeHost.model,
+                request);
+
+        assertEquals(1, noOutOfRangeHost.hairAttr.sequence.clearCount);
+        assertEquals(1, noOutOfRangeHost.hairAttr.sequence.optimizeCount);
+        assertEquals(0, FakeMutableSequence.detachedInstances.size());
+        assertEquals(3, result1.totalKeyframesWritten());
+
+        // Case 2: partialRange == true, OPTIMAL_CURVE, out-of-range keys exist, but detached optimizer yields empty
+        // points -> falls back to every-frame write while preserving out-of-range keys.
+        final FakeHost emptyPointsHost = new FakeHost();
+        emptyPointsHost.movieInfo.startFrame = 0;
+        emptyPointsHost.movieInfo.duration = 31;
+        emptyPointsHost.movieInfo.loopMotion = true;
+        emptyPointsHost.hairAttr.returnEmptyDetachedPoints = true;
+        emptyPointsHost.hairAttr.sequence.points.put(2, 0.25);
+        emptyPointsHost.hairAttr.sequence.points.put(25, -0.75);
+        final VerifiedMemberResolver resolver2 =
+                emptyPointsHost.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        final PhysicsSettings.PhysicsBakeResult result2 = NativePhysicsBakeBridge.bake(
+                resolver2, (id, m) -> {}, null, "model-1", emptyPointsHost.modelSource, emptyPointsHost.model, request);
+
+        assertEquals(0, emptyPointsHost.hairAttr.sequence.clearCount);
+        assertEquals(1, FakeMutableSequence.detachedInstances.size());
+        assertEquals(6, result2.totalKeyframesWritten());
+        assertEquals(0.25, emptyPointsHost.hairAttr.sequence.points.get(2));
+        assertEquals(-0.75, emptyPointsHost.hairAttr.sequence.points.get(25));
+        for (int frame = 10; frame <= 15; frame++) {
+            assertTrue(emptyPointsHost.hairAttr.sequence.points.containsKey(frame));
+        }
+    }
+
+    @Test
+    void stage3WriteFailureCancelsUndoAndRestoresPlayheadAndSession() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        host.sceneTime.frame = 11;
+        host.hairAttr.sequence.failOnSetDouble = true;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        assertThrows(
+                RuntimeException.class,
+                () -> NativePhysicsBakeBridge.bake(
+                        resolver,
+                        (id, m) -> {},
+                        null,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        defaultRequest(false, PhysicsSettings.CurveMode.EVERY_FRAME, false)));
+
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertTrue(host.editMode.lastCanceled);
+        assertEquals(11, host.sceneTime.frame);
+        assertEquals(1, host.sceneTime.setFrameCalls);
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(1, host.simModel.loadParamsCalls);
+    }
+
+    @Test
+    void commitCallSitesBindsOnDemandAndClosesAllBoundSitesNormallyAndOnBindFailure() {
+        final FakeHost host = new FakeHost();
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        // 1. Full-range EVERY_FRAME binds only seqSetDoubleAuto (1 site) and closes it.
+        final List<VerifiedMethodCallSite> fullEveryFrameSites = new ArrayList<>();
+        try (NativePhysicsBakeBridge.CommitCallSites sites = new NativePhysicsBakeBridge.CommitCallSites(
+                alias -> {
+                    final VerifiedMethodCallSite site = resolver.bind(alias);
+                    fullEveryFrameSites.add(site);
+                    return site;
+                },
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME)) {
+            assertEquals(1, fullEveryFrameSites.size());
+            assertFalse(sites.seqSetDoubleAuto.isClosed());
+        }
+        assertTrue(fullEveryFrameSites.stream().allMatch(VerifiedMethodCallSite::isClosed));
+
+        // 2. Partial-range EVERY_FRAME binds 2 sites and closes all.
+        final List<VerifiedMethodCallSite> partialEveryFrameSites = new ArrayList<>();
+        try (NativePhysicsBakeBridge.CommitCallSites sites = new NativePhysicsBakeBridge.CommitCallSites(
+                alias -> {
+                    final VerifiedMethodCallSite site = resolver.bind(alias);
+                    partialEveryFrameSites.add(site);
+                    return site;
+                },
+                true,
+                PhysicsSettings.CurveMode.EVERY_FRAME)) {
+            assertEquals(2, partialEveryFrameSites.size());
+            assertFalse(sites.attrRemoveValueAuto.isClosed());
+        }
+        assertTrue(partialEveryFrameSites.stream().allMatch(VerifiedMethodCallSite::isClosed));
+
+        // 3. Partial-range OPTIMAL_CURVE binds all 15 sites and closes all.
+        final List<VerifiedMethodCallSite> partialOptimalSites = new ArrayList<>();
+        try (NativePhysicsBakeBridge.CommitCallSites sites = new NativePhysicsBakeBridge.CommitCallSites(
+                alias -> {
+                    final VerifiedMethodCallSite site = resolver.bind(alias);
+                    partialOptimalSites.add(site);
+                    return site;
+                },
+                true,
+                PhysicsSettings.CurveMode.OPTIMAL_CURVE)) {
+            assertEquals(15, partialOptimalSites.size());
+            assertFalse(sites.bezierCtrlSetCorner.isClosed());
+        }
+        assertTrue(partialOptimalSites.stream().allMatch(VerifiedMethodCallSite::isClosed));
+
+        // 4. Failure mid-construction closes every already-bound site and rethrows the original failure.
+        final List<VerifiedMethodCallSite> partialFailureSites = new ArrayList<>();
+        final IllegalStateException boom = new IllegalStateException("bind failure on handle setter");
+        final IllegalStateException thrown = assertThrows(
+                IllegalStateException.class,
+                () -> new NativePhysicsBakeBridge.CommitCallSites(
+                        alias -> {
+                            if ("cubism.editor-model.bezier-ctrl-point.set-pos".equals(alias)) {
+                                throw boom;
+                            }
+                            final VerifiedMethodCallSite site = resolver.bind(alias);
+                            partialFailureSites.add(site);
+                            return site;
+                        },
+                        true,
+                        PhysicsSettings.CurveMode.OPTIMAL_CURVE));
+        assertEquals(boom, thrown);
+        assertEquals(12, partialFailureSites.size());
+        assertTrue(partialFailureSites.stream().allMatch(VerifiedMethodCallSite::isClosed));
+    }
+
     private static PhysicsSettings.PhysicsBakeRequest defaultRequest(
             final boolean includeBreath, final PhysicsSettings.CurveMode mode, final boolean backup) {
         return new PhysicsSettings.PhysicsBakeRequest(
@@ -728,6 +970,7 @@ final class NativePhysicsBakeBridgeTest {
         int clearCount;
         int optimizeCount;
         int forceUpdateCount;
+        boolean failOnSetDouble;
 
         FakeMutableSequence() {
             this.ownerAttr = null;
@@ -753,6 +996,9 @@ final class NativePhysicsBakeBridgeTest {
         }
 
         public void setDoubleValueAuto(final int frame, final double value) {
+            if (failOnSetDouble) {
+                throw new IllegalStateException("simulated stage 3 write failure");
+            }
             points.put(frame, value);
             bezierPoints.put(frame, new FakeBezierPt(frame, value));
         }
@@ -780,6 +1026,9 @@ final class NativePhysicsBakeBridgeTest {
         }
 
         public Object[] getPoints() {
+            if (ownerAttr != null && ownerAttr.returnEmptyDetachedPoints) {
+                return new Object[0];
+            }
             final FakeBezierPt[] result = new FakeBezierPt[points.size()];
             int i = 0;
             for (final var entry : points.entrySet()) {
@@ -796,6 +1045,7 @@ final class NativePhysicsBakeBridgeTest {
     public static final class FakeAttrF {
         final FakeId id;
         final FakeMutableSequence sequence = new FakeMutableSequence();
+        boolean returnEmptyDetachedPoints;
 
         FakeAttrF(final String id) {
             this.id = new FakeId(id);
