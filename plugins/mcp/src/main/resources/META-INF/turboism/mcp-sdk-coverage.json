@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "trackedOwners": [ "dev.turboism.sdk.cubism.CubismFacade", "dev.turboism.sdk.cubism.CubismPlugin", "dev.turboism.sdk.cubism.ModelObjectSnapshot", "dev.turboism.sdk.cubism.backup.BackupArtifactHandle", "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent", "dev.turboism.sdk.cubism.backup.BackupSyncTarget", "dev.turboism.sdk.cubism.backup.EditorAutoBackupService", "dev.turboism.sdk.cubism.command.EditorCommandService", "dev.turboism.sdk.cubism.command.EditorFileCommandOptions", "dev.turboism.sdk.cubism.command.EditorParameterizedRequest", "dev.turboism.sdk.cubism.core.CoreRuntimeInfo", "dev.turboism.sdk.cubism.core.MocInspector", "dev.turboism.sdk.cubism.core.MocLoader", "dev.turboism.sdk.cubism.core.OwnedMoc", "dev.turboism.sdk.cubism.core.OwnedModel", "dev.turboism.sdk.cubism.deformpath.DeformPathService", "dev.turboism.sdk.cubism.edit.DeformerOps", "dev.turboism.sdk.cubism.edit.EditObjectData", "dev.turboism.sdk.cubism.edit.EditParameterStructureEntry", "dev.turboism.sdk.cubism.edit.EditSession", "dev.turboism.sdk.cubism.edit.EditSessionListener", "dev.turboism.sdk.cubism.edit.EditSessionService", "dev.turboism.sdk.cubism.edit.ParameterKeyOps", "dev.turboism.sdk.cubism.edit.ParameterStructureOps", "dev.turboism.sdk.cubism.edit.PartObjectOps", "dev.turboism.sdk.cubism.edit.SelectionOps", "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent", "dev.turboism.sdk.cubism.event.DeformerLockEvent", "dev.turboism.sdk.cubism.event.DeformerOpacityEvent", "dev.turboism.sdk.cubism.event.DeformerVisibilityEvent", "dev.turboism.sdk.cubism.event.DrawableGeometryEvent", "dev.turboism.sdk.cubism.event.DrawableLockEvent", "dev.turboism.sdk.cubism.event.DrawableOpacityEvent", "dev.turboism.sdk.cubism.event.DrawableVisibilityEvent", "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent", "dev.turboism.sdk.cubism.event.EditorExitEvent", "dev.turboism.sdk.cubism.event.EditorStartupEvent", "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent", "dev.turboism.sdk.cubism.event.ModelUpdateEvent", "dev.turboism.sdk.cubism.event.ParameterValueEvent", "dev.turboism.sdk.cubism.event.PartNameEvent", "dev.turboism.sdk.cubism.event.PartOpacityEvent", "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent", "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent", "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent", "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent", "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent", "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent", "dev.turboism.sdk.cubism.export.ExportSettingsContributionService", "dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback", "dev.turboism.sdk.cubism.export.ProtectedExportPlanResult", "dev.turboism.sdk.cubism.export.ProtectedExportPlanner", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService$Provider", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService$Registration", "dev.turboism.sdk.cubism.guide.ModelingGuideService", "dev.turboism.sdk.cubism.history.CubismHistory", "dev.turboism.sdk.cubism.hook.AnimationFileHooks", "dev.turboism.sdk.cubism.hook.DeformerHooks", "dev.turboism.sdk.cubism.hook.DrawableHooks", "dev.turboism.sdk.cubism.hook.EditorLifecycleHooks", "dev.turboism.sdk.cubism.hook.ModelFileHooks", "dev.turboism.sdk.cubism.hook.ParameterHooks", "dev.turboism.sdk.cubism.hook.PartHooks", "dev.turboism.sdk.cubism.hook.SemanticOperationHooks", "dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService", "dev.turboism.sdk.cubism.mesh.MeshBrush", "dev.turboism.sdk.cubism.mesh.MeshCanvasSession", "dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface", "dev.turboism.sdk.cubism.mesh.MeshEditParticipant", "dev.turboism.sdk.cubism.mesh.MeshEditService", "dev.turboism.sdk.cubism.mesh.MeshEditor", "dev.turboism.sdk.cubism.mesh.MeshMirrorControl", "dev.turboism.sdk.cubism.mesh.MeshMirrorCounterpartResolver", "dev.turboism.sdk.cubism.mesh.MeshTool", "dev.turboism.sdk.cubism.mesh.MeshToolContext", "dev.turboism.sdk.cubism.mesh.MeshToolRegistry", "dev.turboism.sdk.cubism.mesh.MeshToolbarSlider", "dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshCompute", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult", "dev.turboism.sdk.cubism.mirror.MirrorRelationListener", "dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService", "dev.turboism.sdk.cubism.mirror.WarpMirrorService", "dev.turboism.sdk.cubism.model.AnimationAttribute", "dev.turboism.sdk.cubism.model.AnimationDocument", "dev.turboism.sdk.cubism.model.AnimationFormAnimation", "dev.turboism.sdk.cubism.model.AnimationKeyframe", "dev.turboism.sdk.cubism.model.AnimationScene", "dev.turboism.sdk.cubism.model.AnimationTrack", "dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding", "dev.turboism.sdk.cubism.model.ArtMeshKeyform", "dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform", "dev.turboism.sdk.cubism.model.ArtPath", "dev.turboism.sdk.cubism.model.ArtPathKeyform", "dev.turboism.sdk.cubism.model.ArtPaths", "dev.turboism.sdk.cubism.model.AtlasTexture", "dev.turboism.sdk.cubism.model.AutoFace", "dev.turboism.sdk.cubism.model.AutoYure", "dev.turboism.sdk.cubism.model.AutoYureBinding", "dev.turboism.sdk.cubism.model.AutoYureConfig", "dev.turboism.sdk.cubism.model.BlendShapeOperations", "dev.turboism.sdk.cubism.model.Canvas", "dev.turboism.sdk.cubism.model.CubismModel", "dev.turboism.sdk.cubism.model.CubismModel$ReadScope", "dev.turboism.sdk.cubism.model.CubismModelAccess", "dev.turboism.sdk.cubism.model.Deformer", "dev.turboism.sdk.cubism.model.Deformers", "dev.turboism.sdk.cubism.model.Drawable", "dev.turboism.sdk.cubism.model.Drawables", "dev.turboism.sdk.cubism.model.EffectParameterGroups", "dev.turboism.sdk.cubism.model.FloatSequence", "dev.turboism.sdk.cubism.model.Glue", "dev.turboism.sdk.cubism.model.Glues", "dev.turboism.sdk.cubism.model.IntSequence", "dev.turboism.sdk.cubism.model.ModelImageEntry", "dev.turboism.sdk.cubism.model.ModelImageGroup", "dev.turboism.sdk.cubism.model.ModelInstance", "dev.turboism.sdk.cubism.model.ModelObjectCreateRequest", "dev.turboism.sdk.cubism.model.ModelObjectService", "dev.turboism.sdk.cubism.model.ModelProfile", "dev.turboism.sdk.cubism.model.ModelTextures", "dev.turboism.sdk.cubism.model.MorphTarget", "dev.turboism.sdk.cubism.model.MorphTargets", "dev.turboism.sdk.cubism.model.MotionSyncSettings", "dev.turboism.sdk.cubism.model.MotionSyncSettings$MappingDetail", "dev.turboism.sdk.cubism.model.Parameter", "dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations", "dev.turboism.sdk.cubism.model.ParameterBindingOperations", "dev.turboism.sdk.cubism.model.ParameterControllerMarker", "dev.turboism.sdk.cubism.model.ParameterControllers", "dev.turboism.sdk.cubism.model.ParameterDefinitions", "dev.turboism.sdk.cubism.model.ParameterGroup", "dev.turboism.sdk.cubism.model.ParameterGroups", "dev.turboism.sdk.cubism.model.Parameters", "dev.turboism.sdk.cubism.model.Part", "dev.turboism.sdk.cubism.model.PartAppearanceAccess", "dev.turboism.sdk.cubism.model.Parts", "dev.turboism.sdk.cubism.model.PhysicsSettings", "dev.turboism.sdk.cubism.model.PhysicsSettingsSource", "dev.turboism.sdk.cubism.model.RawTexture", "dev.turboism.sdk.cubism.model.Rotate3D", "dev.turboism.sdk.cubism.model.Rotate3DBinding", "dev.turboism.sdk.cubism.model.Rotate3DConfig", "dev.turboism.sdk.cubism.model.RotationDeformer", "dev.turboism.sdk.cubism.model.RotationDeformers", "dev.turboism.sdk.cubism.model.WarpDeformer", "dev.turboism.sdk.cubism.model.WarpDeformers", "dev.turboism.sdk.cubism.model.YureDeformConfig", "dev.turboism.sdk.cubism.modeling.ModelingBrush", "dev.turboism.sdk.cubism.modeling.ModelingTool", "dev.turboism.sdk.cubism.modeling.ModelingToolContext", "dev.turboism.sdk.cubism.modeling.ModelingToolRegistry", "dev.turboism.sdk.cubism.physics.PhysicsEditorService", "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService", "dev.turboism.sdk.cubism.preview.PreviewFrameService", "dev.turboism.sdk.cubism.preview.PreviewFrameSource", "dev.turboism.sdk.cubism.psd.PsdEditFile", "dev.turboism.sdk.cubism.psd.PsdFileRevision", "dev.turboism.sdk.cubism.recentfile.RecentFileService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService$DeletionHandler", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService$ReplayHandler", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewContributionService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer", "dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureService", "dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService", "dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService", "dev.turboism.sdk.cubism.service.query.SelectionQueryService", "dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService", "dev.turboism.sdk.cubism.skinning.SkinningService", "dev.turboism.sdk.cubism.template.ModelTemplateService", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$ArtMeshTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$DeformTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$RotationDeformerTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$WarpDeformerTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformOption", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformSession", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformTool", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlanner", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutPlanner", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlanner", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork", "dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation", "dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService", "dev.turboism.sdk.ui.UserFileAccessService" ],
+  "trackedOwners": [ "dev.turboism.sdk.cubism.CubismFacade", "dev.turboism.sdk.cubism.CubismPlugin", "dev.turboism.sdk.cubism.ModelObjectSnapshot", "dev.turboism.sdk.cubism.backup.BackupArtifactHandle", "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent", "dev.turboism.sdk.cubism.backup.BackupSyncTarget", "dev.turboism.sdk.cubism.backup.EditorAutoBackupService", "dev.turboism.sdk.cubism.command.EditorCommandService", "dev.turboism.sdk.cubism.command.EditorFileCommandOptions", "dev.turboism.sdk.cubism.command.EditorParameterizedRequest", "dev.turboism.sdk.cubism.core.CoreRuntimeInfo", "dev.turboism.sdk.cubism.core.MocInspector", "dev.turboism.sdk.cubism.core.MocLoader", "dev.turboism.sdk.cubism.core.OwnedMoc", "dev.turboism.sdk.cubism.core.OwnedModel", "dev.turboism.sdk.cubism.deformpath.DeformPathService", "dev.turboism.sdk.cubism.edit.DeformerOps", "dev.turboism.sdk.cubism.edit.EditObjectData", "dev.turboism.sdk.cubism.edit.EditParameterStructureEntry", "dev.turboism.sdk.cubism.edit.EditSession", "dev.turboism.sdk.cubism.edit.EditSessionListener", "dev.turboism.sdk.cubism.edit.EditSessionService", "dev.turboism.sdk.cubism.edit.ParameterKeyOps", "dev.turboism.sdk.cubism.edit.ParameterStructureOps", "dev.turboism.sdk.cubism.edit.PartObjectOps", "dev.turboism.sdk.cubism.edit.SelectionOps", "dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent", "dev.turboism.sdk.cubism.event.DeformerLockEvent", "dev.turboism.sdk.cubism.event.DeformerOpacityEvent", "dev.turboism.sdk.cubism.event.DeformerVisibilityEvent", "dev.turboism.sdk.cubism.event.DrawableGeometryEvent", "dev.turboism.sdk.cubism.event.DrawableLockEvent", "dev.turboism.sdk.cubism.event.DrawableOpacityEvent", "dev.turboism.sdk.cubism.event.DrawableVisibilityEvent", "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent", "dev.turboism.sdk.cubism.event.EditorExitEvent", "dev.turboism.sdk.cubism.event.EditorStartupEvent", "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent", "dev.turboism.sdk.cubism.event.ModelUpdateEvent", "dev.turboism.sdk.cubism.event.ParameterValueEvent", "dev.turboism.sdk.cubism.event.PartNameEvent", "dev.turboism.sdk.cubism.event.PartOpacityEvent", "dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent", "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent", "dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent", "dev.turboism.sdk.cubism.event.RotationDeformerFormEvent", "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent", "dev.turboism.sdk.cubism.event.WarpDeformerGridEvent", "dev.turboism.sdk.cubism.export.ExportSettingsContributionService", "dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback", "dev.turboism.sdk.cubism.export.ProtectedExportPlanResult", "dev.turboism.sdk.cubism.export.ProtectedExportPlanner", "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService$Provider", "dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService$Registration", "dev.turboism.sdk.cubism.guide.ModelingGuideService", "dev.turboism.sdk.cubism.history.CubismHistory", "dev.turboism.sdk.cubism.hook.AnimationFileHooks", "dev.turboism.sdk.cubism.hook.DeformerHooks", "dev.turboism.sdk.cubism.hook.DrawableHooks", "dev.turboism.sdk.cubism.hook.EditorLifecycleHooks", "dev.turboism.sdk.cubism.hook.ModelFileHooks", "dev.turboism.sdk.cubism.hook.ParameterHooks", "dev.turboism.sdk.cubism.hook.PartHooks", "dev.turboism.sdk.cubism.hook.SemanticOperationHooks", "dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService", "dev.turboism.sdk.cubism.mesh.MeshBrush", "dev.turboism.sdk.cubism.mesh.MeshCanvasSession", "dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface", "dev.turboism.sdk.cubism.mesh.MeshEditParticipant", "dev.turboism.sdk.cubism.mesh.MeshEditService", "dev.turboism.sdk.cubism.mesh.MeshEditor", "dev.turboism.sdk.cubism.mesh.MeshMirrorControl", "dev.turboism.sdk.cubism.mesh.MeshMirrorCounterpartResolver", "dev.turboism.sdk.cubism.mesh.MeshTool", "dev.turboism.sdk.cubism.mesh.MeshToolContext", "dev.turboism.sdk.cubism.mesh.MeshToolRegistry", "dev.turboism.sdk.cubism.mesh.MeshToolbarSlider", "dev.turboism.sdk.cubism.mesh.automesh.AlgorithmParameterDescriptor", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshCompute", "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult", "dev.turboism.sdk.cubism.mirror.MirrorRelationListener", "dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService", "dev.turboism.sdk.cubism.mirror.WarpMirrorService", "dev.turboism.sdk.cubism.model.AnimationAttribute", "dev.turboism.sdk.cubism.model.AnimationDocument", "dev.turboism.sdk.cubism.model.AnimationFormAnimation", "dev.turboism.sdk.cubism.model.AnimationKeyframe", "dev.turboism.sdk.cubism.model.AnimationScene", "dev.turboism.sdk.cubism.model.AnimationTrack", "dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding", "dev.turboism.sdk.cubism.model.ArtMeshKeyform", "dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform", "dev.turboism.sdk.cubism.model.ArtPath", "dev.turboism.sdk.cubism.model.ArtPathKeyform", "dev.turboism.sdk.cubism.model.ArtPaths", "dev.turboism.sdk.cubism.model.AtlasTexture", "dev.turboism.sdk.cubism.model.AutoFace", "dev.turboism.sdk.cubism.model.AutoYure", "dev.turboism.sdk.cubism.model.AutoYureBinding", "dev.turboism.sdk.cubism.model.AutoYureConfig", "dev.turboism.sdk.cubism.model.BlendShapeOperations", "dev.turboism.sdk.cubism.model.Canvas", "dev.turboism.sdk.cubism.model.CubismModel", "dev.turboism.sdk.cubism.model.CubismModel$ReadScope", "dev.turboism.sdk.cubism.model.CubismModelAccess", "dev.turboism.sdk.cubism.model.Deformer", "dev.turboism.sdk.cubism.model.Deformers", "dev.turboism.sdk.cubism.model.Drawable", "dev.turboism.sdk.cubism.model.Drawables", "dev.turboism.sdk.cubism.model.EffectParameterGroups", "dev.turboism.sdk.cubism.model.FloatSequence", "dev.turboism.sdk.cubism.model.Glue", "dev.turboism.sdk.cubism.model.Glues", "dev.turboism.sdk.cubism.model.IntSequence", "dev.turboism.sdk.cubism.model.ModelImageEntry", "dev.turboism.sdk.cubism.model.ModelImageGroup", "dev.turboism.sdk.cubism.model.ModelInstance", "dev.turboism.sdk.cubism.model.ModelObjectCreateRequest", "dev.turboism.sdk.cubism.model.ModelObjectService", "dev.turboism.sdk.cubism.model.ModelProfile", "dev.turboism.sdk.cubism.model.ModelTextures", "dev.turboism.sdk.cubism.model.MorphTarget", "dev.turboism.sdk.cubism.model.MorphTargets", "dev.turboism.sdk.cubism.model.MotionSyncSettings", "dev.turboism.sdk.cubism.model.MotionSyncSettings$MappingDetail", "dev.turboism.sdk.cubism.model.Parameter", "dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations", "dev.turboism.sdk.cubism.model.ParameterBindingOperations", "dev.turboism.sdk.cubism.model.ParameterControllerMarker", "dev.turboism.sdk.cubism.model.ParameterControllers", "dev.turboism.sdk.cubism.model.ParameterDefinitions", "dev.turboism.sdk.cubism.model.ParameterGroup", "dev.turboism.sdk.cubism.model.ParameterGroups", "dev.turboism.sdk.cubism.model.Parameters", "dev.turboism.sdk.cubism.model.Part", "dev.turboism.sdk.cubism.model.PartAppearanceAccess", "dev.turboism.sdk.cubism.model.Parts", "dev.turboism.sdk.cubism.model.PhysicsSettings", "dev.turboism.sdk.cubism.model.PhysicsSettingsSource", "dev.turboism.sdk.cubism.model.RawTexture", "dev.turboism.sdk.cubism.model.Rotate3D", "dev.turboism.sdk.cubism.model.Rotate3DBinding", "dev.turboism.sdk.cubism.model.Rotate3DConfig", "dev.turboism.sdk.cubism.model.RotationDeformer", "dev.turboism.sdk.cubism.model.RotationDeformers", "dev.turboism.sdk.cubism.model.WarpDeformer", "dev.turboism.sdk.cubism.model.WarpDeformers", "dev.turboism.sdk.cubism.model.YureDeformConfig", "dev.turboism.sdk.cubism.modeling.ModelingBrush", "dev.turboism.sdk.cubism.modeling.ModelingTool", "dev.turboism.sdk.cubism.modeling.ModelingToolContext", "dev.turboism.sdk.cubism.modeling.ModelingToolRegistry", "dev.turboism.sdk.cubism.physics.PhysicsEditorService", "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService", "dev.turboism.sdk.cubism.preview.PreviewFrameService", "dev.turboism.sdk.cubism.preview.PreviewFrameSource", "dev.turboism.sdk.cubism.psd.PsdEditFile", "dev.turboism.sdk.cubism.psd.PsdFileRevision", "dev.turboism.sdk.cubism.recentfile.RecentFileService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService$DeletionHandler", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService$ReplayHandler", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewContributionService", "dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer", "dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureService", "dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService", "dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService", "dev.turboism.sdk.cubism.service.query.SelectionQueryService", "dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService", "dev.turboism.sdk.cubism.skinning.SkinningService", "dev.turboism.sdk.cubism.template.ModelTemplateService", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$ArtMeshTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$DeformTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$RotationDeformerTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext$WarpDeformerTarget", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformOption", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformSession", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformTool", "dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlanner", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutPlanner", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService", "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonPlanner", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService", "dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork", "dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation", "dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService", "dev.turboism.sdk.ui.UserFileAccessService" ],
   "entries": [ {
     "classification": "MCP_READ",
     "endpoint": "turboism.atlas.plan",
@@ -3902,26 +3902,6 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#fadeInMillis()Ljava/util/OptionalInt;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#fadeOutMillis()Ljava/util/OptionalInt;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#guid()Ljava/lang/String;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -4072,36 +4052,6 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setFadeInMillis(Ljava/util/OptionalInt;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setFadeMillis(Ljava/util/OptionalInt;Ljava/util/OptionalInt;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setFadeOutMillis(Ljava/util/OptionalInt;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setInHandle(ILdev/turboism/sdk/cubism/model/AnimationBezierHandle;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -4157,6 +4107,56 @@
     "endpoint": "",
     "operation": "",
     "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#fadeInMillis()Ljava/util/OptionalInt;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#fadeOutMillis()Ljava/util/OptionalInt;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setFadeInMillis(Ljava/util/OptionalInt;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setFadeMillis(Ljava/util/OptionalInt;Ljava/util/OptionalInt;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationAttribute accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationAttribute#setFadeOutMillis(Ljava/util/OptionalInt;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
@@ -4407,26 +4407,6 @@
     "endpoint": "",
     "operation": "",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#applyTemplate(Ldev/turboism/sdk/cubism/model/AnimationTemplate;Ljava/lang/String;IZ)Ldev/turboism/sdk/cubism/model/AnimationTemplateApplyResult;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#captureTemplate(Ljava/lang/String;II)Ldev/turboism/sdk/cubism/model/AnimationTemplate;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
@@ -4742,6 +4722,26 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#applyTemplate(Ldev/turboism/sdk/cubism/model/AnimationTemplate;Ljava/lang/String;IZ)Ldev/turboism/sdk/cubism/model/AnimationTemplateApplyResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationScene#captureTemplate(Ljava/lang/String;II)Ldev/turboism/sdk/cubism/model/AnimationTemplate;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationScene accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#addChildGroup(Ljava/lang/String;)Ldev/turboism/sdk/cubism/model/AnimationTrack;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -4822,16 +4822,6 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#eyeBlinkEffect()Ljava/util/Optional;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#formAnimation()Ljava/util/Optional;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -4883,16 +4873,6 @@
     "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#linkedSceneGuid()Ljava/util/Optional;",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#lipSyncEffect()Ljava/util/Optional;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
@@ -4977,26 +4957,6 @@
     "endpoint": "",
     "operation": "",
     "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setEyeBlinkEffect(Ldev/turboism/sdk/cubism/model/AnimationEyeBlinkEffect;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setLipSyncEffect(Ldev/turboism/sdk/cubism/model/AnimationLipSyncEffect;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
@@ -5103,6 +5063,46 @@
     "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#visible()Z",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#eyeBlinkEffect()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#lipSyncEffect()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setEyeBlinkEffect(Ldev/turboism/sdk/cubism/model/AnimationEyeBlinkEffect;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setLipSyncEffect(Ldev/turboism/sdk/cubism/model/AnimationLipSyncEffect;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
@@ -5241,16 +5241,6 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads detached stored ArtPath authoring snapshots through turboism.authoring.art_paths.read."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#blendMode()Ldev/turboism/sdk/cubism/model/BlendMode;",
-    "classification": "MCP_READ",
-    "endpoint": "turboism.art_paths.read",
-    "operation": "get",
-    "effect": "READ",
-    "transactionEligible": true,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#brushGuid()Ljava/util/Optional;",
     "classification": "MCP_READ",
@@ -5422,16 +5412,6 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#multiplyColor()Ldev/turboism/sdk/cubism/model/Color;",
-    "classification": "MCP_READ",
-    "endpoint": "turboism.art_paths.read",
-    "operation": "get",
-    "effect": "READ",
-    "transactionEligible": true,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#name()Ljava/lang/String;",
     "classification": "MCP_READ",
     "endpoint": "turboism.art_paths.read",
@@ -5482,16 +5462,6 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#screenColor()Ldev/turboism/sdk/cubism/model/Color;",
-    "classification": "MCP_READ",
-    "endpoint": "turboism.art_paths.read",
-    "operation": "get",
-    "effect": "READ",
-    "transactionEligible": true,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setBrushGuid(Ljava/util/Optional;)V",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.art_paths.write",
@@ -5516,16 +5486,6 @@
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.art_paths.write",
     "operation": "set_geometry",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setColorComposition(Ldev/turboism/sdk/cubism/model/ColorComposition;)V",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.art_paths.write",
-    "operation": "edit",
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
@@ -5592,16 +5552,6 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.art_paths.write",
-    "operation": "edit",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setName(Ljava/lang/String;)V",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.art_paths.write",
@@ -5652,26 +5602,6 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setScreenColor(Ldev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.art_paths.write",
-    "operation": "edit",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setUserData(Ljava/lang/String;)V",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.art_paths.write",
-    "operation": "edit",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setVisible(Z)V",
     "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.art_paths.write",
@@ -5681,16 +5611,6 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#userData()Ljava/lang/String;",
-    "classification": "MCP_READ",
-    "endpoint": "turboism.art_paths.read",
-    "operation": "get",
-    "effect": "READ",
-    "transactionEligible": true,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#visible()Z",
     "classification": "MCP_READ",
@@ -5752,27 +5672,7 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on ArtPathKeyform accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPathKeyform#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on ArtPathKeyform accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPathKeyform#setOpacity(F)V",
-    "classification": "EXCLUDED_WITH_REASON",
-    "endpoint": "",
-    "operation": "",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": false,
-    "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ ],
-    "reason": "SDK model handle method on ArtPathKeyform accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPathKeyform#setScreenColor(Ldev/turboism/sdk/cubism/model/Color;)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
@@ -5832,16 +5732,6 @@
     "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Creates an ArtPath through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPaths#createBrush(Ldev/turboism/sdk/cubism/model/ArtPathBrushSpec;)Ldev/turboism/sdk/cubism/model/ArtPathBrushPreset;",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.art_paths.write",
-    "operation": "create_brush",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Creates a custom ArtPath brush preset through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPaths#find(Ldev/turboism/sdk/cubism/id/ArtPathId;)Ldev/turboism/sdk/cubism/model/ArtPath;",
     "classification": "MCP_READ",
     "endpoint": "turboism.art_paths.read",
@@ -5881,26 +5771,6 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "Convenience overload; MCP deletes ArtPaths by explicit ArtPathId via remove(ArtPathId)."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPaths#removeBrush(Ljava/lang/String;)V",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.art_paths.write",
-    "operation": "delete_brush",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Deletes an unreferenced custom ArtPath brush preset through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPaths#updateBrush(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/ArtPathBrushSpec;)Ldev/turboism/sdk/cubism/model/ArtPathBrushPreset;",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.art_paths.write",
-    "operation": "update_brush",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Updates a custom ArtPath brush preset through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AtlasTexture#atlasVersion()I",
     "classification": "EXCLUDED_WITH_REASON",
@@ -6412,6 +6282,26 @@
     "supportedVersions": [ ],
     "reason": "Path-free UserFileHandle MotionSync bake overload for sandboxed Python and plugin callers; MCP turboism.motion_sync.apply bake uses the validated BakeRequest overload."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest;)Ljava/util/concurrent/CompletionStage;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Event-driven asynchronous MotionSync bake overload for Swing EDT plugin callers; MCP turboism.motion_sync.apply bake uses the validated BakeRequest entry off-EDT."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)Ljava/util/concurrent/CompletionStage;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Event-driven asynchronous path-free UserFileHandle MotionSync bake overload for sandboxed Python and plugin EDT callers; MCP turboism.motion_sync.apply bake uses the validated BakeRequest entry."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakePhysics(Ldev/turboism/sdk/cubism/model/PhysicsSettings$PhysicsBakeRequest;)Ldev/turboism/sdk/cubism/model/PhysicsSettings$PhysicsBakeResult;",
     "classification": "MCP_WRITE_STANDALONE_UNDO",
     "endpoint": "turboism.animation.bake",
@@ -6841,16 +6731,6 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#shiftDrawOrders(Ljava/util/List;)V",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.authoring.meshes.shift_draw_orders",
-    "operation": "shift_artmesh_draw_orders",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Applies relative delta or absolute draw-order updates clamped to [0, 1000] across ArtMeshes in one Undo step via turboism.authoring.meshes.shift_draw_orders."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#statistics()Ldev/turboism/sdk/cubism/model/ModelStatistics;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -7402,26 +7282,6 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads Drawable#authoringSnapshot through MCP drawable, geometry, mask, keyform, and source-properties read tools."
   }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoConnectMesh()Z",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.authoring.meshes.topology_op",
-    "operation": "auto_connect",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Runs target-addressed native auto-connect triangulation via turboism.authoring.meshes.topology_op without UI selection."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoGenerateMesh(Ldev/turboism/sdk/cubism/model/NativeAutoMeshOptions;)Z",
-    "classification": "MCP_TRANSACTION_CONTROL",
-    "endpoint": "turboism.authoring.meshes.auto_mesh",
-    "operation": "auto_mesh_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Executes typed NativeAutoMeshOptions native AutoMesh generation via turboism.authoring.meshes.auto_mesh across batched authoring transactions."
-  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoGenerateMesh(Ljava/lang/String;)Z",
     "classification": "MCP_TRANSACTION_CONTROL",
     "endpoint": "turboism.authoring.meshes.auto_mesh",
@@ -7521,16 +7381,6 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Reads Drawable#evaluationState through MCP drawable, geometry, mask, keyform, and source-properties read tools."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#fitMeshContour()Z",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.authoring.meshes.topology_op",
-    "operation": "fit_contour",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Runs target-addressed native contour-fit via turboism.authoring.meshes.topology_op without UI selection."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#geometry()Ldev/turboism/sdk/cubism/model/ArtMeshGeometry;",
     "classification": "MCP_READ",
@@ -7821,26 +7671,6 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "Exposed via turboism.authoring.art_mesh.geometry.write with explicit topology validation and transactional undo."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#resetMesh()Z",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.authoring.meshes.topology_op",
-    "operation": "reset",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Resets an ArtMesh to its texture-rect quad via turboism.authoring.meshes.topology_op without UI selection."
-  }, {
-    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#resizeWithScale(FFLdev/turboism/sdk/cubism/model/Point2;)V",
-    "classification": "MCP_WRITE_UNDOABLE",
-    "endpoint": "turboism.authoring.meshes.resize_with_scale",
-    "operation": "resize_artmesh_with_scale",
-    "effect": "UNDOABLE_WRITE",
-    "transactionEligible": true,
-    "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Scales an ArtMesh's source geometry and all stored keyforms around an anchor point in one Undo group via turboism.authoring.meshes.resize_with_scale."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#screenColor()Ldev/turboism/sdk/cubism/model/Color;",
     "classification": "MCP_READ",
@@ -9562,6 +9392,26 @@
     "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Imports a .paramctrl3.json document headlessly via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#movePoint(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/ParameterControllers$PointPosition;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "move_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Moves a Parameter Controller point by GUID via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#points()Ljava/util/List;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.parameter_controller.read",
+    "operation": "points",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads Cubism 5.2+ Parameter Controller points (ArtMesh triangle-bound and InstantDragEdit canvas-space points) on turboism.parameter_controller.read."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#previewBake()Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
     "classification": "MCP_WRITE_STANDALONE_UNDO",
     "endpoint": "turboism.parameter_controller.apply",
@@ -9581,6 +9431,16 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Removes one Parameter Controller by GUID via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#removePoint(Ljava/lang/String;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "remove_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Removes an unreferenced Parameter Controller point by GUID via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#reverseLineControllerDirection(Ljava/lang/String;)Ljava/lang/String;",
     "classification": "MCP_WRITE_UNDOABLE",
@@ -9620,7 +9480,17 @@
     "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Creates or updates one Single-point or Direction Parameter Controller with optional target tracking (0–100) via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
+    "reason": "Creates or updates one Single-point or Direction Parameter Controller with optional point bindings and target tracking (0–100) via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#upsertPoint(Ldev/turboism/sdk/cubism/model/ParameterControllers$PointSpec;)Ljava/lang/String;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "upsert_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates or updates a Parameter Controller point (ArtMesh triangle-bound or InstantDragEdit canvas-space) via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterDefinitions#all()Ljava/util/List;",
     "classification": "MCP_READ",
@@ -13531,6 +13401,346 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
     "reason": "Not exposed by grant bridge. Requires separate session grant consumer, bounded binary/content transfer, mode checks and operation outcome contract; no raw paths or serialized native handles."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoGenerateMesh(Ldev/turboism/sdk/cubism/model/NativeAutoMeshOptions;)Z",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.meshes.auto_mesh",
+    "operation": "auto_mesh_batch",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executes typed NativeAutoMeshOptions native AutoMesh generation via turboism.authoring.meshes.auto_mesh across batched authoring transactions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#resizeWithScale(FFLdev/turboism/sdk/cubism/model/Point2;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.resize_with_scale",
+    "operation": "resize_artmesh_with_scale",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Scales an ArtMesh's source geometry and all stored keyforms around an anchor point in one Undo group via turboism.authoring.meshes.resize_with_scale."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#fitMeshContour()Z",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.topology_op",
+    "operation": "fit_contour",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Runs target-addressed native contour-fit via turboism.authoring.meshes.topology_op without UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoConnectMesh()Z",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.topology_op",
+    "operation": "auto_connect",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Runs target-addressed native auto-connect triangulation via turboism.authoring.meshes.topology_op without UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#resetMesh()Z",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.topology_op",
+    "operation": "reset",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Resets an ArtMesh to its texture-rect quad via turboism.authoring.meshes.topology_op without UI selection."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#shiftDrawOrders(Ljava/util/List;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.authoring.meshes.shift_draw_orders",
+    "operation": "shift_artmesh_draw_orders",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Applies relative delta or absolute draw-order updates clamped to [0, 1000] across ArtMeshes in one Undo step via turboism.authoring.meshes.shift_draw_orders."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.CubismFacade#expressionPose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Top-level SDK facade/handle (CubismFacade) injected into MCP domains; individual capabilities are exposed through scoped MCP tools."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#exportExpressionJson(Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;)Ljava/lang/String;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#exportPoseJson(Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;)Ljava/lang/String;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#expression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#listExpressions()Ljava/util/List;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#pose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#previewExpression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpression(Ljava/lang/String;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#saveExpressionTo(Ljava/lang/String;Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePose()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#savePoseTo(Ljava/nio/file/Path;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#syncPosePreview()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#updateExpression(Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionUpdateRequest;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ExpressionSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#updatePose(Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseUpdateRequest;)Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$PoseSnapshot;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService#windowState()Ldev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService$ViewerWindowState;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Native Original Workflow Viewer expression/pose domain service (NativeExpressionPoseService) operates on live OWViewer window state outside MCP model-transaction boundaries."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#blendMode()Ldev/turboism/sdk/cubism/model/BlendMode;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.art_paths.read",
+    "operation": "get",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#multiplyColor()Ldev/turboism/sdk/cubism/model/Color;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.art_paths.read",
+    "operation": "get",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#screenColor()Ldev/turboism/sdk/cubism/model/Color;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.art_paths.read",
+    "operation": "get",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setColorComposition(Ldev/turboism/sdk/cubism/model/ColorComposition;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "edit",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "edit",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setScreenColor(Ldev/turboism/sdk/cubism/model/Color;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "edit",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setUserData(Ljava/lang/String;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "edit",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Executed through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#userData()Ljava/lang/String;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.art_paths.read",
+    "operation": "get",
+    "effect": "READ",
+    "transactionEligible": true,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Projected by the exact-version Cubism 5.1+ ArtPath read domain."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPathKeyform#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on ArtPathKeyform accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPathKeyform#setScreenColor(Ldev/turboism/sdk/cubism/model/Color;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on ArtPathKeyform accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPaths#createBrush(Ldev/turboism/sdk/cubism/model/ArtPathBrushSpec;)Ldev/turboism/sdk/cubism/model/ArtPathBrushPreset;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "create_brush",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates a custom ArtPath brush preset through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPaths#removeBrush(Ljava/lang/String;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "delete_brush",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Deletes an unreferenced custom ArtPath brush preset through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPaths#updateBrush(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/ArtPathBrushSpec;)Ldev/turboism/sdk/cubism/model/ArtPathBrushPreset;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.art_paths.write",
+    "operation": "update_brush",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Updates a custom ArtPath brush preset through the exact-version Cubism 5.1+ ArtPath write domain inside the native Editor Undo envelope."
   } ],
   "temporaryPublicExceptions": [ ]
 }

@@ -178,7 +178,10 @@ final class McpSdkCoverageGuardTest {
                                         McpParameterControllerDomain.OP_CONVERT_TO_LINE,
                                         McpParameterControllerDomain.OP_SPLIT_LINE,
                                         McpParameterControllerDomain.OP_REVERSE_LINE_DIRECTION,
-                                        McpParameterControllerDomain.OP_SET_CALCULATION_ORDER)),
+                                        McpParameterControllerDomain.OP_SET_CALCULATION_ORDER,
+                                        McpParameterControllerDomain.OP_UPSERT_POINT,
+                                        McpParameterControllerDomain.OP_MOVE_POINT,
+                                        McpParameterControllerDomain.OP_REMOVE_POINT)),
                         Map.entry(
                                 McpAutoFaceDomain.APPLY,
                                 Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION)),

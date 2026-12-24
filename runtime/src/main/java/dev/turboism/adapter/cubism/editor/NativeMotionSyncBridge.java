@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorMotionSyncWriteSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -24,9 +25,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 
 /**
@@ -241,25 +244,18 @@ final class NativeMotionSyncBridge {
             final CubismModel sdkModel,
             final MotionSyncSettings.BakeRequest request) {
         validateBakeRequest(request);
+        if (EditorHostThread.isCurrent()) {
+            throw new IllegalStateException(
+                    "Synchronous bakeMotionSync cannot be invoked on the Swing EDT; use bakeMotionSyncAsync instead.");
+        }
 
         // Stage 1: brief EDT snapshot of model readiness, sampleRate, detached setting copy, and bakeSetting.
         final BakeSnapshot snapshot = EditorHostThread.dispatch(
                 BAKE_LABEL,
                 () -> captureBakeSnapshotOnEdt(resolver, modelGuard, identity, modelSource, model, request));
 
-        // Stage 2: run audio analysis, resampling, and frame stepping completely off the Swing EDT.
-        final BakeComputation computed;
-        if (EditorHostThread.isCurrent()) {
-            try {
-                computed = CompletableFuture.supplyAsync(
-                                () -> analyzeOffEdt(resolver, request, snapshot), defaultBakeWorkerExecutor())
-                        .join();
-            } catch (final CompletionException failure) {
-                throw unwrapCompletionException(failure);
-            }
-        } else {
-            computed = analyzeOffEdt(resolver, request, snapshot);
-        }
+        // Stage 2: run audio analysis, resampling, and frame stepping directly on the calling background thread.
+        final BakeComputation computed = analyzeOffEdt(resolver, request, snapshot, null);
 
         // Stage 3: single EDT commit only when an animation target is requested.
         final int keyframesWritten = request.target().isPresent()
@@ -316,6 +312,7 @@ final class NativeMotionSyncBridge {
             final Executor workerExecutor) {
         validateBakeRequest(request);
         Objects.requireNonNull(workerExecutor, "workerExecutor");
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
 
         // Stage 1: brief EDT snapshot (runs inline when already on the EDT, or dispatches once).
         final BakeSnapshot snapshot = EditorHostThread.dispatch(
@@ -323,22 +320,35 @@ final class NativeMotionSyncBridge {
                 () -> captureBakeSnapshotOnEdt(resolver, modelGuard, identity, modelSource, model, request));
 
         // Stage 2: off-EDT analysis on the event-driven worker executor.
-        final CompletableFuture<BakeComputation> analysisFuture =
-                CompletableFuture.supplyAsync(() -> analyzeOffEdt(resolver, request, snapshot), workerExecutor);
+        final CompletableFuture<BakeComputation> analysisFuture = CompletableFuture.supplyAsync(
+                () -> analyzeOffEdt(resolver, request, snapshot, cancelled), workerExecutor);
 
         // Stage 3: deliver commit to the Swing EDT via invokeLater callback when a target is present.
-        return analysisFuture.thenCompose(computed -> {
+        final CompletableFuture<MotionSyncSettings.BakeResult> resultFuture = new CompletableFuture<>();
+        analysisFuture.whenComplete((computed, failure) -> {
+            if (failure != null) {
+                final Throwable cause =
+                        failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                resultFuture.completeExceptionally(cause);
+                return;
+            }
+            if (resultFuture.isCancelled() || cancelled.get()) {
+                return;
+            }
             if (request.target().isEmpty()) {
-                return CompletableFuture.completedFuture(new MotionSyncSettings.BakeResult(
+                resultFuture.complete(new MotionSyncSettings.BakeResult(
                         request.settingId(),
                         request.framesPerSecond(),
                         request.startFrame(),
                         computed.frameCount(),
                         0,
                         computed.keyframesByParam()));
+                return;
             }
-            final CompletableFuture<MotionSyncSettings.BakeResult> commitFuture = new CompletableFuture<>();
             SwingUtilities.invokeLater(() -> {
+                if (resultFuture.isCancelled() || cancelled.get()) {
+                    return;
+                }
                 try {
                     final int keyframesWritten = commitBakeOnEdt(
                             modelGuard,
@@ -351,20 +361,26 @@ final class NativeMotionSyncBridge {
                             request.startFrame(),
                             computed.frameCount(),
                             request.options());
-                    commitFuture.complete(new MotionSyncSettings.BakeResult(
+                    resultFuture.complete(new MotionSyncSettings.BakeResult(
                             request.settingId(),
                             request.framesPerSecond(),
                             request.startFrame(),
                             computed.frameCount(),
                             keyframesWritten,
                             computed.keyframesByParam()));
-                } catch (final Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                    commitFuture.completeExceptionally(failure);
+                } catch (final Throwable commitFailure) {
+                    FatalErrors.rethrowIfFatal(commitFailure);
+                    resultFuture.completeExceptionally(commitFailure);
                 }
             });
-            return commitFuture;
         });
+        resultFuture.whenComplete((ignored, failure) -> {
+            if (resultFuture.isCancelled()) {
+                cancelled.set(true);
+                analysisFuture.cancel(true);
+            }
+        });
+        return resultFuture;
     }
 
     private static void validateBakeRequest(final MotionSyncSettings.BakeRequest request) {
@@ -375,15 +391,10 @@ final class NativeMotionSyncBridge {
         }
     }
 
-    private static RuntimeException unwrapCompletionException(final CompletionException failure) {
-        final Throwable cause = failure.getCause();
-        if (cause instanceof RuntimeException runtime) {
-            return runtime;
+    private static void checkNotCancelled(final AtomicBoolean cancelled) {
+        if ((cancelled != null && cancelled.get()) || Thread.currentThread().isInterrupted()) {
+            throw new CancellationException("MotionSync bake was cancelled.");
         }
-        if (cause instanceof Error error) {
-            throw error;
-        }
-        return new IllegalStateException("MotionSync background analysis failed.", cause);
     }
 
     private static BakeSnapshot captureBakeSnapshotOnEdt(
@@ -428,7 +439,9 @@ final class NativeMotionSyncBridge {
     private static BakeComputation analyzeOffEdt(
             final VerifiedMemberResolver resolver,
             final MotionSyncSettings.BakeRequest request,
-            final BakeSnapshot snapshot) {
+            final BakeSnapshot snapshot,
+            final AtomicBoolean cancelled) {
+        checkNotCancelled(cancelled);
         final Object analyzer = resolver.construct(ALIAS_ANALYZER_CREATE, snapshot.detachedSetting());
         final Object analyzedRaw = resolver.invoke(
                 ALIAS_ANALYZER_ANALYZE,
@@ -439,6 +452,7 @@ final class NativeMotionSyncBridge {
         if (!(analyzedRaw instanceof float[][] analyzed) || analyzed.length == 0) {
             throw new IllegalStateException("MotionSync audio analysis produced no frames for " + request.audioFile());
         }
+        checkNotCancelled(cancelled);
         final float[][] frames;
         if (Double.compare(snapshot.sampleRate(), request.framesPerSecond()) != 0) {
             final Object resampler = resolver.readStaticField(ALIAS_RESAMPLER_INSTANCE);
@@ -451,33 +465,44 @@ final class NativeMotionSyncBridge {
         } else {
             frames = analyzed;
         }
+        checkNotCancelled(cancelled);
 
         final int offsetFrames = (int) (MOTIONSYNC_TIME_OFFSET_SECONDS * request.framesPerSecond());
         final int startFrame = request.startFrame();
-        final Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> keyframesByParam = new LinkedHashMap<>();
+        final int estimatedKeyframes = Math.max(1, frames.length - offsetFrames);
+        final Map<String, List<MotionSyncSettings.BakedKeyframe>> keyframesByRawId = new LinkedHashMap<>();
 
         @SuppressWarnings("unchecked")
         final Map<String, Float> prevParams = (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
         @SuppressWarnings("unchecked")
         final Map<String, Float> workParams = (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
-        recordFrameValues(keyframesByParam, startFrame, prevParams);
+        recordFrameValues(keyframesByRawId, startFrame, prevParams, estimatedKeyframes);
 
-        for (int i = 1; i < frames.length; i++) {
-            final float[] sample = frames[i];
-            if (sample == null) {
-                continue;
+        try (VerifiedMethodCallSite stepSite = resolver.bind(ALIAS_ANALYZER_STEP)) {
+            for (int i = 1; i < frames.length; i++) {
+                checkNotCancelled(cancelled);
+                final float[] sample = frames[i];
+                if (sample == null) {
+                    continue;
+                }
+                final int evalFrame = startFrame + i;
+                final int outputFrame = evalFrame - offsetFrames;
+                @SuppressWarnings("unchecked")
+                final Map<String, Float> evaluated =
+                        (Map<String, Float>) stepSite.invoke(analyzer, sample, evalFrame, prevParams, workParams);
+                if (evaluated == null) {
+                    throw new IllegalStateException("MotionSync frame evaluation failed at frame " + evalFrame);
+                }
+                if (outputFrame > startFrame) {
+                    recordFrameValues(keyframesByRawId, outputFrame, evaluated, estimatedKeyframes);
+                }
             }
-            final int evalFrame = startFrame + i;
-            final int outputFrame = evalFrame - offsetFrames;
-            @SuppressWarnings("unchecked")
-            final Map<String, Float> evaluated = (Map<String, Float>)
-                    resolver.invoke(ALIAS_ANALYZER_STEP, analyzer, sample, evalFrame, prevParams, workParams);
-            if (evaluated == null) {
-                throw new IllegalStateException("MotionSync frame evaluation failed at frame " + evalFrame);
-            }
-            if (outputFrame > startFrame) {
-                recordFrameValues(keyframesByParam, outputFrame, evaluated);
-            }
+        }
+
+        final Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> keyframesByParam =
+                new LinkedHashMap<>(Math.max(16, keyframesByRawId.size() * 2));
+        for (final Map.Entry<String, List<MotionSyncSettings.BakedKeyframe>> entry : keyframesByRawId.entrySet()) {
+            keyframesByParam.put(new ParameterId(entry.getKey()), entry.getValue());
         }
         return new BakeComputation(frames.length, keyframesByParam);
     }
@@ -507,9 +532,10 @@ final class NativeMotionSyncBridge {
     }
 
     private static void recordFrameValues(
-            final Map<ParameterId, List<MotionSyncSettings.BakedKeyframe>> out,
+            final Map<String, List<MotionSyncSettings.BakedKeyframe>> out,
             final int frame,
-            final Map<String, Float> values) {
+            final Map<String, Float> values,
+            final int estimatedKeyframes) {
         if (values == null) {
             return;
         }
@@ -519,7 +545,7 @@ final class NativeMotionSyncBridge {
             if (key == null || key.isBlank() || value == null || !Float.isFinite(value)) {
                 continue;
             }
-            out.computeIfAbsent(new ParameterId(key), ignored -> new ArrayList<>())
+            out.computeIfAbsent(key, ignored -> new ArrayList<>(estimatedKeyframes))
                     .add(new MotionSyncSettings.BakedKeyframe(frame, value));
         }
     }

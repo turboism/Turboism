@@ -8,8 +8,12 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
+import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
+import dev.turboism.sdk.cubism.model.ParameterControllerPointKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
+import dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -69,6 +73,21 @@ final class NativeParameterControllerBridge {
 
     private static final String PREVIEW_BAKE_WRITE_LABEL = "Preview Bake Parameter Controllers";
     private static final String PREVIEW_BAKE_ACTION_NAME = "Turboism: Preview Bake Parameter Controllers";
+
+    private static final String UPSERT_POINT_WRITE_LABEL = "Upsert Parameter Controller Point";
+    private static final String UPSERT_POINT_OPERATION_ID = "cubism.model.parameter-controller.upsert-point";
+    private static final String UPSERT_POINT_ACTION_NAME = "Turboism: Upsert Parameter Controller Point";
+    private static final String UPSERT_POINT_REFUSAL_LABEL = "ParameterControllers.upsertPoint";
+
+    private static final String MOVE_POINT_WRITE_LABEL = "Move Parameter Controller Point";
+    private static final String MOVE_POINT_OPERATION_ID = "cubism.model.parameter-controller.move-point";
+    private static final String MOVE_POINT_ACTION_NAME = "Turboism: Move Parameter Controller Point";
+    private static final String MOVE_POINT_REFUSAL_LABEL = "ParameterControllers.movePoint";
+
+    private static final String REMOVE_POINT_WRITE_LABEL = "Remove Parameter Controller Point";
+    private static final String REMOVE_POINT_OPERATION_ID = "cubism.model.parameter-controller.remove-point";
+    private static final String REMOVE_POINT_ACTION_NAME = "Turboism: Remove Parameter Controller Point";
+    private static final String REMOVE_POINT_REFUSAL_LABEL = "ParameterControllers.removePoint";
 
     private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
     private static final String ALIAS_CURRENT_PROJECT = "cubism.editor-model.app-controller.current-project";
@@ -180,6 +199,54 @@ final class NativeParameterControllerBridge {
     private static final String ALIAS_PC_BAKE_UTILS_PREVIEW_BAKE =
             "cubism.editor-model.param-ctrl-bake-utils.preview-bake";
 
+    private static final String ALIAS_TRACK_SOURCE_GUID = "cubism.editor-model.track-source.guid";
+    private static final String ALIAS_DRAWABLE_ID_CREATE = "cubism.editor-model.drawable-id.create";
+    private static final String ALIAS_VECTOR2_CREATE = "cubism.editor-model.vector2.create";
+    private static final String ALIAS_VECTOR2_SET = "cubism.editor-model.vector2.set";
+    private static final String ALIAS_VECTOR2_X = "cubism.editor-model.vector2.x";
+    private static final String ALIAS_VECTOR2_Y = "cubism.editor-model.vector2.y";
+
+    private static final String ALIAS_PC_GROUP_SET_POINT_LIST = "cubism.editor-model.param-ctrl-group-set.point-list";
+    private static final String ALIAS_PC_GROUP_SET_ADD_POINT = "cubism.editor-model.param-ctrl-group-set.add-point";
+    private static final String ALIAS_PC_GROUP_SET_REMOVE_POINT =
+            "cubism.editor-model.param-ctrl-group-set.remove-point";
+    private static final String ALIAS_PC_GROUP_SET_SET_DIRTY = "cubism.editor-model.param-ctrl-group-set.set-dirty";
+
+    private static final String ALIAS_PC_POINT_GUID = "cubism.editor-model.param-ctrl-point.guid";
+    private static final String ALIAS_PC_POINT_CAN_USE_EFFECTOR =
+            "cubism.editor-model.param-ctrl-point.can-use-effector";
+    private static final String ALIAS_ART_MESH_POINT_CLASS = "cubism.editor-model.art-mesh-param-ctrl-point.class";
+    private static final String ALIAS_ART_MESH_POINT_CREATE = "cubism.editor-model.art-mesh-param-ctrl-point.create";
+    private static final String ALIAS_ART_MESH_POINT_OWNER_ID =
+            "cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id";
+    private static final String ALIAS_ART_MESH_POINT_SET_OWNER_ID =
+            "cubism.editor-model.art-mesh-param-ctrl-point.set-owner-art-mesh-id";
+    private static final String ALIAS_ART_MESH_POINT_TRIANGLE =
+            "cubism.editor-model.art-mesh-param-ctrl-point.triangle";
+    private static final String ALIAS_ART_MESH_POINT_SET_TRIANGLE =
+            "cubism.editor-model.art-mesh-param-ctrl-point.set-triangle";
+    private static final String ALIAS_ART_MESH_POINT_RECOVERY_POINT =
+            "cubism.editor-model.art-mesh-param-ctrl-point.recovery-point";
+    private static final String ALIAS_INSTANT_DRAG_POINT_CLASS = "cubism.editor-model.instant-drag-edit-point.class";
+    private static final String ALIAS_INSTANT_DRAG_POINT_CREATE = "cubism.editor-model.instant-drag-edit-point.create";
+    private static final String ALIAS_INSTANT_DRAG_POINT_CANVAS_POS =
+            "cubism.editor-model.instant-drag-edit-point.canvas-pos";
+
+    private static final String ALIAS_TRIANGLE_CREATE = "cubism.editor-model.point-in-triangle.create";
+    private static final String ALIAS_TRIANGLE_PT1 = "cubism.editor-model.point-in-triangle.pt-index-1";
+    private static final String ALIAS_TRIANGLE_W1 = "cubism.editor-model.point-in-triangle.weight-1";
+    private static final String ALIAS_TRIANGLE_PT2 = "cubism.editor-model.point-in-triangle.pt-index-2";
+    private static final String ALIAS_TRIANGLE_W2 = "cubism.editor-model.point-in-triangle.weight-2";
+    private static final String ALIAS_TRIANGLE_PT3 = "cubism.editor-model.point-in-triangle.pt-index-3";
+    private static final String ALIAS_TRIANGLE_W3 = "cubism.editor-model.point-in-triangle.weight-3";
+
+    private static final String ALIAS_PC_SINGLE_SET_POINT_GUID =
+            "cubism.editor-model.param-ctrl-single-marker.set-point-guid";
+    private static final String ALIAS_PC_LINE_SET_START_POINT_GUID =
+            "cubism.editor-model.param-ctrl-line-marker.set-start-point-guid";
+    private static final String ALIAS_PC_LINE_SET_END_POINT_GUID =
+            "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid";
+
     private NativeParameterControllerBridge() {}
 
     static List<ParameterControllerMarker> listControllers(
@@ -224,6 +291,253 @@ final class NativeParameterControllerBridge {
         return List.copyOf(out);
     }
 
+    static List<ParameterControllerPoint> listPoints(final VerifiedMemberResolver resolver, final Object modelSource) {
+        if (!resolver.authorizesFeature(
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                        .ADAPTER_SLICE_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                        .REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controllers point inspection requires Cubism Editor 5.2+ verified selectors.");
+        }
+        final Object track = findModelTrack(resolver, modelSource);
+        if (track == null) {
+            return List.of();
+        }
+        final Object groupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, track);
+        if (groupSet == null || !resolver.isInstance(ALIAS_PC_GROUP_SET_CLASS, groupSet)) {
+            return List.of();
+        }
+        final Object rawPoints = resolver.invoke(ALIAS_PC_GROUP_SET_POINT_LIST, groupSet);
+        if (!(rawPoints instanceof List<?> points)) {
+            return List.of();
+        }
+        final List<ParameterControllerPoint> out = new ArrayList<>(points.size());
+        for (final Object point : points) {
+            if (point == null) continue;
+            final ParameterControllerPoint projected = projectPoint(resolver, point);
+            if (projected != null) {
+                out.add(projected);
+            }
+        }
+        return List.copyOf(out);
+    }
+
+    static String upsertPoint(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterControllers.PointSpec spec) {
+        Objects.requireNonNull(spec, "spec");
+        if (authoringRuntime == null) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller point authoring requires a verified authoring transaction runtime.");
+        }
+        return EditorHostThread.dispatch(UPSERT_POINT_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object groupSet = requireGroupSet(resolver, st.track());
+            final Object existing =
+                    spec.pointGuid() == null ? null : findPointByGuid(resolver, groupSet, spec.pointGuid());
+            if (spec.pointGuid() != null && existing == null) {
+                throw new NoSuchElementException("Parameter controller point not found: " + spec.pointGuid());
+            }
+            if (existing != null) {
+                requireMatchingPointKind(resolver, existing, spec.kind());
+            }
+            final String[] resultGuid = new String[1];
+            final String subjectId = identity + ":parameter-controller-point:"
+                    + (spec.pointGuid() != null ? spec.pointGuid() : spec.kind().name());
+            authoringRuntime
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(UPSERT_POINT_OPERATION_ID, UPSERT_POINT_ACTION_NAME)
+                            .subject(subjectId)
+                            .refusalLabel(UPSERT_POINT_REFUSAL_LABEL)
+                            .admit((edit, transactionLabel) -> {
+                                final Object point;
+                                if (existing != null) {
+                                    point = existing;
+                                    authoringRuntime.admitSimpleUndo(edit, transactionLabel, point, () -> {});
+                                    applyPointSpecToHostPoint(resolver, point, spec);
+                                } else {
+                                    point = createHostPoint(resolver, spec);
+                                    admitUndoIfPresent(
+                                            resolver,
+                                            edit,
+                                            resolver.invoke(ALIAS_PC_GROUP_SET_ADD_POINT, groupSet, point),
+                                            transactionLabel);
+                                }
+                                resultGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_POINT_GUID, point));
+                                resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                            })
+                            .mutate(() -> {})
+                            .verifyApplied(() ->
+                                    resultGuid[0] != null && findPointByGuid(resolver, groupSet, resultGuid[0]) != null)
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, UPSERT_POINT_ACTION_NAME))
+                            .build());
+            modelGuard.requireCurrent(identity, model);
+            return resultGuid[0];
+        });
+    }
+
+    static void movePoint(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String pointGuid,
+            final ParameterControllers.PointPosition position) {
+        Objects.requireNonNull(pointGuid, "pointGuid");
+        Objects.requireNonNull(position, "position");
+        if (pointGuid.isBlank()) {
+            throw new IllegalArgumentException("pointGuid must not be blank.");
+        }
+        if (authoringRuntime == null) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller point authoring requires a verified authoring transaction runtime.");
+        }
+        EditorHostThread.dispatch(MOVE_POINT_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object groupSet = requireGroupSet(resolver, st.track());
+            final Object existing = findPointByGuid(resolver, groupSet, pointGuid);
+            if (existing == null) {
+                throw new NoSuchElementException("Parameter controller point not found: " + pointGuid);
+            }
+            final boolean isArtMesh = resolver.isInstance(ALIAS_ART_MESH_POINT_CLASS, existing);
+            final boolean isInstantDrag = !isArtMesh && resolver.isInstance(ALIAS_INSTANT_DRAG_POINT_CLASS, existing);
+            if (!isArtMesh && !isInstantDrag) {
+                throw new UnsupportedOperationException(
+                        "Cannot move unsupported Parameter Controller point subtype: " + pointGuid);
+            }
+            if (isInstantDrag) {
+                if (position.drawableId() != null || position.triangle() != null) {
+                    throw new IllegalArgumentException(
+                            "INSTANT_DRAG points only support canvasPosition updates, not drawableId or triangle.");
+                }
+                if (position.canvasPosition() == null) {
+                    throw new IllegalArgumentException("INSTANT_DRAG move requires non-null canvasPosition.");
+                }
+            }
+            final String subjectId = identity + ":parameter-controller-point:" + pointGuid;
+            authoringRuntime
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(MOVE_POINT_OPERATION_ID, MOVE_POINT_ACTION_NAME)
+                            .subject(subjectId)
+                            .refusalLabel(MOVE_POINT_REFUSAL_LABEL)
+                            .admit((edit, transactionLabel) -> {
+                                authoringRuntime.admitSimpleUndo(edit, transactionLabel, existing, () -> {});
+                                if (isArtMesh) {
+                                    if (position.drawableId() != null) {
+                                        final Object drawableIdObj =
+                                                resolver.construct(ALIAS_DRAWABLE_ID_CREATE, position.drawableId());
+                                        resolver.invoke(ALIAS_ART_MESH_POINT_SET_OWNER_ID, existing, drawableIdObj);
+                                    }
+                                    if (position.triangle() != null) {
+                                        final Object triObj = createHostTriangle(resolver, position.triangle());
+                                        resolver.invoke(ALIAS_ART_MESH_POINT_SET_TRIANGLE, existing, triObj);
+                                    }
+                                    if (position.canvasPosition() != null) {
+                                        final Object recovery =
+                                                resolver.invoke(ALIAS_ART_MESH_POINT_RECOVERY_POINT, existing);
+                                        if (recovery != null) {
+                                            resolver.invoke(
+                                                    ALIAS_VECTOR2_SET,
+                                                    recovery,
+                                                    Float.valueOf(position.canvasPosition()
+                                                            .x()),
+                                                    Float.valueOf(position.canvasPosition()
+                                                            .y()));
+                                        }
+                                    }
+                                } else {
+                                    final Object canvasPos =
+                                            resolver.invoke(ALIAS_INSTANT_DRAG_POINT_CANVAS_POS, existing);
+                                    if (canvasPos != null) {
+                                        resolver.invoke(
+                                                ALIAS_VECTOR2_SET,
+                                                canvasPos,
+                                                Float.valueOf(position.canvasPosition()
+                                                        .x()),
+                                                Float.valueOf(position.canvasPosition()
+                                                        .y()));
+                                    }
+                                }
+                                resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                            })
+                            .mutate(() -> {})
+                            .verifyApplied(() -> verifyPointMoved(resolver, groupSet, pointGuid, position))
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, MOVE_POINT_ACTION_NAME))
+                            .build());
+            modelGuard.requireCurrent(identity, model);
+            return null;
+        });
+    }
+
+    static void removePoint(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String pointGuid) {
+        Objects.requireNonNull(pointGuid, "pointGuid");
+        if (pointGuid.isBlank()) {
+            throw new IllegalArgumentException("pointGuid must not be blank.");
+        }
+        if (authoringRuntime == null) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller point authoring requires a verified authoring transaction runtime.");
+        }
+        EditorHostThread.dispatch(REMOVE_POINT_WRITE_LABEL, () -> {
+            modelGuard.requireCurrent(identity, model);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object groupSet = requireGroupSet(resolver, st.track());
+            final Object existing = findPointByGuid(resolver, groupSet, pointGuid);
+            if (existing == null) {
+                throw new NoSuchElementException("Parameter controller point not found: " + pointGuid);
+            }
+            final String referencingMarker = findReferencingMarkerGuid(resolver, groupSet, pointGuid);
+            if (referencingMarker != null) {
+                throw new IllegalStateException("Cannot remove Parameter Controller point '"
+                        + pointGuid
+                        + "' because it is still referenced by controller '"
+                        + referencingMarker
+                        + "'.");
+            }
+            final String subjectId = identity + ":parameter-controller-point:" + pointGuid;
+            authoringRuntime
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(REMOVE_POINT_OPERATION_ID, REMOVE_POINT_ACTION_NAME)
+                            .subject(subjectId)
+                            .refusalLabel(REMOVE_POINT_REFUSAL_LABEL)
+                            .admit((edit, transactionLabel) -> {
+                                admitUndoIfPresent(
+                                        resolver,
+                                        edit,
+                                        resolver.invoke(ALIAS_PC_GROUP_SET_REMOVE_POINT, groupSet, existing),
+                                        transactionLabel);
+                                resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                            })
+                            .mutate(() -> {})
+                            .verifyApplied(() -> findPointByGuid(resolver, groupSet, pointGuid) == null)
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, REMOVE_POINT_ACTION_NAME))
+                            .build());
+            modelGuard.requireCurrent(identity, model);
+            return null;
+        });
+    }
+
     static String exportJson(final VerifiedMemberResolver resolver, final Object modelSource) {
         final Object track = requireModelTrack(resolver, modelSource);
         final Object groupSet = requireGroupSet(resolver, track);
@@ -265,6 +579,24 @@ final class NativeParameterControllerBridge {
                 throw new NoSuchElementException("Target parameter controller marker not found: "
                         + spec.targetTracking().targetControllerGuid());
             }
+            final List<Object> preResolvedPoints = new ArrayList<>();
+            for (final String pointGuid : spec.pointGuids()) {
+                final Object pt = findPointByGuid(resolver, groupSet, pointGuid);
+                if (pt == null) {
+                    throw new NoSuchElementException("Parameter controller point not found: " + pointGuid);
+                }
+                preResolvedPoints.add(pt);
+            }
+            for (final ParameterControllers.PointSpec inlinePoint : spec.points()) {
+                if (inlinePoint.pointGuid() != null) {
+                    final Object pt = findPointByGuid(resolver, groupSet, inlinePoint.pointGuid());
+                    if (pt == null) {
+                        throw new NoSuchElementException(
+                                "Parameter controller point not found: " + inlinePoint.pointGuid());
+                    }
+                    requireMatchingPointKind(resolver, pt, inlinePoint.kind());
+                }
+            }
             final Object[] activeMarker = new Object[1];
             final String[] resultGuid = new String[1];
             final String subjectId = identity + ":parameter-controller:"
@@ -276,14 +608,54 @@ final class NativeParameterControllerBridge {
                             .subject(subjectId)
                             .refusalLabel(UPSERT_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> {
+                                final List<Object> boundPoints = new ArrayList<>(preResolvedPoints);
+                                if (!spec.points().isEmpty()) {
+                                    for (final ParameterControllers.PointSpec inlinePoint : spec.points()) {
+                                        if (inlinePoint.pointGuid() != null) {
+                                            final Object existingPt =
+                                                    findPointByGuid(resolver, groupSet, inlinePoint.pointGuid());
+                                            authoringRuntime.admitSimpleUndo(
+                                                    edit, transactionLabel, existingPt, () -> {});
+                                            applyPointSpecToHostPoint(resolver, existingPt, inlinePoint);
+                                            boundPoints.add(existingPt);
+                                        } else {
+                                            final Object createdPt = createHostPoint(resolver, inlinePoint);
+                                            admitUndoIfPresent(
+                                                    resolver,
+                                                    edit,
+                                                    resolver.invoke(ALIAS_PC_GROUP_SET_ADD_POINT, groupSet, createdPt),
+                                                    transactionLabel);
+                                            boundPoints.add(createdPt);
+                                        }
+                                    }
+                                }
                                 final Object marker;
                                 if (existing != null) {
                                     marker = existing;
                                     authoringRuntime.admitSimpleUndo(edit, transactionLabel, marker, () -> {});
+                                    if (!boundPoints.isEmpty()) {
+                                        applyMarkerPointBindings(resolver, marker, spec.kind(), boundPoints);
+                                    }
                                 } else {
-                                    marker = spec.kind() == ParameterControllerKind.DIRECTION
-                                            ? resolver.construct(ALIAS_PC_LINE_CREATE)
-                                            : resolver.construct(ALIAS_PC_SINGLE_CREATE);
+                                    if (!boundPoints.isEmpty()) {
+                                        final Object trackGuid = resolver.invoke(ALIAS_TRACK_SOURCE_GUID, track);
+                                        marker = spec.kind() == ParameterControllerKind.DIRECTION
+                                                ? resolver.construct(
+                                                        ALIAS_PC_LINE_CREATE_WITH_POINTS,
+                                                        trackGuid,
+                                                        boundPoints.get(0),
+                                                        boundPoints.get(1),
+                                                        spec.name())
+                                                : resolver.construct(
+                                                        ALIAS_PC_SINGLE_CREATE_WITH_POINT,
+                                                        trackGuid,
+                                                        boundPoints.get(0),
+                                                        spec.name());
+                                    } else {
+                                        marker = spec.kind() == ParameterControllerKind.DIRECTION
+                                                ? resolver.construct(ALIAS_PC_LINE_CREATE)
+                                                : resolver.construct(ALIAS_PC_SINGLE_CREATE);
+                                    }
                                     addMarkerAndAttrs(resolver, edit, track, groupSet, marker, transactionLabel);
                                 }
                                 activeMarker[0] = marker;
@@ -318,6 +690,9 @@ final class NativeParameterControllerBridge {
                                             resultGuid[0],
                                             spec.targetTracking().weight(),
                                             transactionLabel);
+                                }
+                                if (!boundPoints.isEmpty()) {
+                                    resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
                                 }
                                 refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
                             })
@@ -1264,6 +1639,198 @@ final class NativeParameterControllerBridge {
             }
         }
         return null;
+    }
+
+    private static Object findPointByGuid(
+            final VerifiedMemberResolver resolver, final Object groupSet, final String pointGuid) {
+        final Object rawPoints = resolver.invoke(ALIAS_PC_GROUP_SET_POINT_LIST, groupSet);
+        if (!(rawPoints instanceof List<?> points)) {
+            return null;
+        }
+        for (final Object point : points) {
+            if (point == null) continue;
+            final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_POINT_GUID, point));
+            if (pointGuid.equals(guid)) {
+                return point;
+            }
+        }
+        return null;
+    }
+
+    private static String findReferencingMarkerGuid(
+            final VerifiedMemberResolver resolver, final Object groupSet, final String pointGuid) {
+        final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_SET_MARKERS, groupSet);
+        if (!(rawMarkers instanceof List<?> markers)) {
+            return null;
+        }
+        for (final Object marker : markers) {
+            if (marker == null || !resolver.isInstance(ALIAS_PC_MARKER_CLASS, marker)) continue;
+            final List<String> bound = readPointGuids(resolver, marker);
+            if (bound.contains(pointGuid)) {
+                return guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
+            }
+        }
+        return null;
+    }
+
+    private static ParameterControllerPoint projectPoint(final VerifiedMemberResolver resolver, final Object point) {
+        final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_POINT_GUID, point));
+        if (guid == null) {
+            return null;
+        }
+        final boolean canUseEffector = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_POINT_CAN_USE_EFFECTOR, point));
+        if (resolver.isInstance(ALIAS_ART_MESH_POINT_CLASS, point)) {
+            final String drawableId = idValue(resolver, resolver.invoke(ALIAS_ART_MESH_POINT_OWNER_ID, point));
+            final Object rawTriangle = resolver.invoke(ALIAS_ART_MESH_POINT_TRIANGLE, point);
+            final ParameterControllerTrianglePoint triangle =
+                    rawTriangle == null ? null : readTriangle(resolver, rawTriangle);
+            final Point2 recovery = readPoint2(resolver, resolver.invoke(ALIAS_ART_MESH_POINT_RECOVERY_POINT, point));
+            return new ParameterControllerPoint(
+                    guid, ParameterControllerPointKind.ART_MESH, canUseEffector, drawableId, triangle, recovery);
+        }
+        if (resolver.isInstance(ALIAS_INSTANT_DRAG_POINT_CLASS, point)) {
+            final Point2 canvasPos = readPoint2(resolver, resolver.invoke(ALIAS_INSTANT_DRAG_POINT_CANVAS_POS, point));
+            return new ParameterControllerPoint(
+                    guid, ParameterControllerPointKind.INSTANT_DRAG, canUseEffector, null, null, canvasPos);
+        }
+        return new ParameterControllerPoint(guid, ParameterControllerPointKind.OTHER, canUseEffector, null, null, null);
+    }
+
+    private static ParameterControllerTrianglePoint readTriangle(
+            final VerifiedMemberResolver resolver, final Object rawTriangle) {
+        final int pt1 = ((Number) resolver.invoke(ALIAS_TRIANGLE_PT1, rawTriangle)).intValue();
+        final double w1 = ((Number) resolver.invoke(ALIAS_TRIANGLE_W1, rawTriangle)).doubleValue();
+        final int pt2 = ((Number) resolver.invoke(ALIAS_TRIANGLE_PT2, rawTriangle)).intValue();
+        final double w2 = ((Number) resolver.invoke(ALIAS_TRIANGLE_W2, rawTriangle)).doubleValue();
+        final int pt3 = ((Number) resolver.invoke(ALIAS_TRIANGLE_PT3, rawTriangle)).intValue();
+        final double w3 = ((Number) resolver.invoke(ALIAS_TRIANGLE_W3, rawTriangle)).doubleValue();
+        return new ParameterControllerTrianglePoint(pt1, w1, pt2, w2, pt3, w3);
+    }
+
+    private static Point2 readPoint2(final VerifiedMemberResolver resolver, final Object vec2) {
+        if (vec2 == null) {
+            return null;
+        }
+        final float x = ((Number) resolver.invoke(ALIAS_VECTOR2_X, vec2)).floatValue();
+        final float y = ((Number) resolver.invoke(ALIAS_VECTOR2_Y, vec2)).floatValue();
+        return new Point2(x, y);
+    }
+
+    private static Object createHostTriangle(
+            final VerifiedMemberResolver resolver, final ParameterControllerTrianglePoint triangle) {
+        return resolver.construct(
+                ALIAS_TRIANGLE_CREATE,
+                Integer.valueOf(triangle.vertexIndex1()),
+                Double.valueOf(triangle.weight1()),
+                Integer.valueOf(triangle.vertexIndex2()),
+                Double.valueOf(triangle.weight2()),
+                Integer.valueOf(triangle.vertexIndex3()),
+                Double.valueOf(triangle.weight3()));
+    }
+
+    private static Object createHostPoint(
+            final VerifiedMemberResolver resolver, final ParameterControllers.PointSpec spec) {
+        if (spec.kind() == ParameterControllerPointKind.ART_MESH) {
+            final Object point = resolver.construct(ALIAS_ART_MESH_POINT_CREATE);
+            applyPointSpecToHostPoint(resolver, point, spec);
+            return point;
+        }
+        final Object vec = resolver.construct(
+                ALIAS_VECTOR2_CREATE,
+                Float.valueOf(spec.canvasPosition().x()),
+                Float.valueOf(spec.canvasPosition().y()));
+        return resolver.construct(ALIAS_INSTANT_DRAG_POINT_CREATE, vec);
+    }
+
+    private static void applyPointSpecToHostPoint(
+            final VerifiedMemberResolver resolver, final Object point, final ParameterControllers.PointSpec spec) {
+        if (spec.kind() == ParameterControllerPointKind.ART_MESH) {
+            final Object drawableIdObj = resolver.construct(ALIAS_DRAWABLE_ID_CREATE, spec.drawableId());
+            resolver.invoke(ALIAS_ART_MESH_POINT_SET_OWNER_ID, point, drawableIdObj);
+            resolver.invoke(ALIAS_ART_MESH_POINT_SET_TRIANGLE, point, createHostTriangle(resolver, spec.triangle()));
+            if (spec.canvasPosition() != null) {
+                final Object recovery = resolver.invoke(ALIAS_ART_MESH_POINT_RECOVERY_POINT, point);
+                if (recovery != null) {
+                    resolver.invoke(
+                            ALIAS_VECTOR2_SET,
+                            recovery,
+                            Float.valueOf(spec.canvasPosition().x()),
+                            Float.valueOf(spec.canvasPosition().y()));
+                }
+            }
+            return;
+        }
+        final Object canvasPos = resolver.invoke(ALIAS_INSTANT_DRAG_POINT_CANVAS_POS, point);
+        if (canvasPos != null) {
+            resolver.invoke(
+                    ALIAS_VECTOR2_SET,
+                    canvasPos,
+                    Float.valueOf(spec.canvasPosition().x()),
+                    Float.valueOf(spec.canvasPosition().y()));
+        }
+    }
+
+    private static void requireMatchingPointKind(
+            final VerifiedMemberResolver resolver,
+            final Object existingPoint,
+            final ParameterControllerPointKind expectedKind) {
+        final boolean matches =
+                switch (expectedKind) {
+                    case ART_MESH -> resolver.isInstance(ALIAS_ART_MESH_POINT_CLASS, existingPoint);
+                    case INSTANT_DRAG -> resolver.isInstance(ALIAS_INSTANT_DRAG_POINT_CLASS, existingPoint);
+                    case OTHER -> false;
+                };
+        if (!matches) {
+            throw new IllegalArgumentException(
+                    "Existing Parameter Controller point does not match requested kind " + expectedKind);
+        }
+    }
+
+    private static void applyMarkerPointBindings(
+            final VerifiedMemberResolver resolver,
+            final Object marker,
+            final ParameterControllerKind kind,
+            final List<Object> boundPoints) {
+        if (kind == ParameterControllerKind.DIRECTION) {
+            if (!resolver.isInstance(ALIAS_PC_LINE_CLASS, marker)) {
+                throw new IllegalArgumentException("Cannot bind two points to a non-DIRECTION controller.");
+            }
+            final Object startGuid = resolver.invoke(ALIAS_PC_POINT_GUID, boundPoints.get(0));
+            final Object endGuid = resolver.invoke(ALIAS_PC_POINT_GUID, boundPoints.get(1));
+            resolver.invoke(ALIAS_PC_LINE_SET_START_POINT_GUID, marker, startGuid);
+            resolver.invoke(ALIAS_PC_LINE_SET_END_POINT_GUID, marker, endGuid);
+        } else {
+            if (!resolver.isInstance(ALIAS_PC_SINGLE_CLASS, marker)) {
+                throw new IllegalArgumentException("Cannot bind one point to a non-SINGLE_POINT controller.");
+            }
+            final Object ptGuid = resolver.invoke(ALIAS_PC_POINT_GUID, boundPoints.get(0));
+            resolver.invoke(ALIAS_PC_SINGLE_SET_POINT_GUID, marker, ptGuid);
+        }
+    }
+
+    private static boolean verifyPointMoved(
+            final VerifiedMemberResolver resolver,
+            final Object groupSet,
+            final String pointGuid,
+            final ParameterControllers.PointPosition position) {
+        final Object hostPoint = findPointByGuid(resolver, groupSet, pointGuid);
+        if (hostPoint == null) {
+            return false;
+        }
+        final ParameterControllerPoint projected = projectPoint(resolver, hostPoint);
+        if (projected == null) {
+            return false;
+        }
+        if (position.drawableId() != null && !position.drawableId().equals(projected.drawableId())) {
+            return false;
+        }
+        if (position.triangle() != null && !position.triangle().equals(projected.triangle())) {
+            return false;
+        }
+        if (position.canvasPosition() != null && !position.canvasPosition().equals(projected.canvasPosition())) {
+            return false;
+        }
+        return true;
     }
 
     private static List<ParameterId> readControlParamIds(final VerifiedMemberResolver resolver, final Object marker) {
