@@ -2464,6 +2464,7 @@ def render_class_def(
         if any(b in active_enclosing or b in deferred_nested_set for b in child_bases):
             deferred_nested_set.add(child.name)
 
+    enum_constants: list[str] = []
     if is_enum:
         py_lines.append(f"{indent}class {py_class_name}(SdkEnum):")
         py_lines.append(f'{indent}    __turboism_type__ = "{bname}"')
@@ -2477,7 +2478,7 @@ def render_class_def(
         enum_type_ann = _qual_name_in_module(cls.name, admitted_by_name)
         for c_name in enum_constants:
             safe_c = _safe_ident(c_name)
-            py_lines.append(f'{indent}    {safe_c} = SdkEnumValue("{bname}", "{c_name}")')
+            py_lines.append(f"{indent}    {safe_c}: Any")
             pyi_lines.append(f"{indent}    {safe_c}: {enum_type_ann}")
         if not enum_constants and not nested and not cls_members and not cls_constants:
             py_lines.append(f"{indent}    pass")
@@ -2684,7 +2685,13 @@ def render_class_def(
                 sig_params = ", ".join(["self", *m.param_names])
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
-                py_lines.append(f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
+                if is_exc and len(m.params) == 0:
+                    if emitted_name == "message":
+                        py_lines.append(f'{indent}        return self._sdk_fields.get("message", str(self))')
+                    else:
+                        py_lines.append(f'{indent}        return self._sdk_fields.get("{emitted_name}")')
+                else:
+                    py_lines.append(f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
                 typed_params = ", ".join(
                     [
                         "self",
@@ -2723,6 +2730,11 @@ def render_class_def(
                     if len(deduped) > 1:
                         pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
+
+    if is_enum:
+        for c_name in enum_constants:
+            safe_c = _safe_ident(c_name)
+            py_lines.append(f'{indent}{py_class_name}.{safe_c} = {py_class_name}("{bname}", "{c_name}")')
 
     return py_lines, pyi_lines, deferred_py_classes
 
