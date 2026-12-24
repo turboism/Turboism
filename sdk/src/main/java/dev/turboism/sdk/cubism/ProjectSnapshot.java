@@ -12,6 +12,12 @@ import java.util.Optional;
  * <p>The project is not itself a model or animation. Its contents include model files, animation
  * files, layered image/PSD resources, game-data files, and other reviewed project entries;
  * documents are their currently available editor views.</p>
+ *
+ * @param projectId the project ID
+ * @param name the name
+ * @param projectDirectory the project directory
+ * @param documents the documents
+ * @param contents the contents
  */
 @CubismEditor
 public record ProjectSnapshot(
@@ -20,6 +26,15 @@ public record ProjectSnapshot(
         Optional<Path> projectDirectory,
         List<DocumentSnapshot> documents,
         List<ProjectContentSnapshot> contents) {
+    /**
+     * Creates a new {@code ProjectSnapshot} instance.
+     *
+     * @param projectId the project ID
+     * @param name the name
+     * @param projectDirectory the project directory
+     * @param documents the documents
+     * @param contents the contents
+     */
     public ProjectSnapshot {
         projectId = ProjectContracts.requireText(projectId, "projectId");
         name = ProjectContracts.requireText(name, "name");
@@ -31,7 +46,14 @@ public record ProjectSnapshot(
         }
     }
 
-    /** Legacy constructor for callers that have not yet separated file content from documents. */
+    /**
+     * Legacy constructor for callers that have not yet separated file content from documents.
+     *
+     * @param projectId the project ID
+     * @param name the name
+     * @param projectDirectory the project directory
+     * @param documents the documents
+     */
     public ProjectSnapshot(
             final String projectId,
             final String name,

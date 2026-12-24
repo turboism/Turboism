@@ -13,8 +13,12 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public enum TextureAtlasLayoutBackend {
+    /** Auto option. */
     AUTO,
+    /** Maxrects rectangle option. */
     MAXRECTS_RECTANGLE,
+    /** Dalsoo polygon option. */
     DALSOO_POLYGON,
+    /** Host native option. */
     HOST_NATIVE
 }

@@ -30,7 +30,17 @@ public record TextureAtlasLayoutConstraints(
         boolean allowScaling,
         TextureAtlasSinglePageOptions singlePageOptions) {
 
-    /** Retains the complete-atlas contract of the original constructor. */
+    /**
+     * Retains the complete-atlas contract of the original constructor.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param edgeMargin the edge margin
+     * @param itemPadding the item padding
+     * @param maxPages the max pages
+     * @param allowRotation the allow rotation
+     * @param allowScaling the allow scaling
+     */
     public TextureAtlasLayoutConstraints(
             int pageWidth,
             int pageHeight,
@@ -45,6 +55,13 @@ public record TextureAtlasLayoutConstraints(
     /**
      * Creates the native single-page contract. Margin is per image side: images have
      * margin at the page edge and twice that gap between them, independent of scale.
+     *
+     * @param width the width
+     * @param height the height
+     * @param margin the margin
+     * @param rotate the rotate
+     * @param requestedScale the requested scale
+     * @return the current page
      */
     public static TextureAtlasLayoutConstraints currentPage(
             int width, int height, int margin, boolean rotate, double requestedScale) {
@@ -59,6 +76,18 @@ public record TextureAtlasLayoutConstraints(
                 new TextureAtlasSinglePageOptions(requestedScale));
     }
 
+    /**
+     * Creates a new {@code TextureAtlasLayoutConstraints} instance.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param edgeMargin the edge margin
+     * @param itemPadding the item padding
+     * @param maxPages the max pages
+     * @param allowRotation the allow rotation
+     * @param allowScaling the allow scaling
+     * @param singlePageOptions the single page options
+     */
     public TextureAtlasLayoutConstraints {
         if (pageWidth < 1 || pageHeight < 1) {
             throw new IllegalArgumentException("Atlas page dimensions must be positive.");

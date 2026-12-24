@@ -60,6 +60,7 @@ public final class AuthorizedImageContent {
      * @throws IllegalArgumentException when the container exceeds the byte
      *     budget, is not a PNG, or does not declare exactly
      *     {@value #REQUIRED_WIDTH}×{@value #REQUIRED_HEIGHT}
+     * @return the resulting {@code AuthorizedImageContent}
      */
     public static AuthorizedImageContent of(final byte[] pngBytes, final String sourceDescription) {
         return ofDimensions(pngBytes, sourceDescription, REQUIRED_WIDTH, REQUIRED_HEIGHT);
@@ -70,6 +71,12 @@ public final class AuthorizedImageContent {
      * Source model images need not have atlas-page dimensions. This permits lossless
      * cropping or edge padding; it does not resample or decode the PNG.
      * The runtime must verify decoded dimensions against this declaration.
+     *
+     * @param pngBytes the PNG bytes
+     * @param sourceDescription the source description
+     * @param width the width
+     * @param height the height
+     * @return the resulting {@code AuthorizedImageContent}
      */
     public static AuthorizedImageContent ofDimensions(
             final byte[] pngBytes, final String sourceDescription, final int width, final int height) {
@@ -83,6 +90,11 @@ public final class AuthorizedImageContent {
      * Registration retains the same single-use, permission and transaction rules.
      *
      * @throws IllegalArgumentException if dimensions or container exceed these budgets
+     * @param pngBytes the PNG bytes
+     * @param sourceDescription the source description
+     * @param width the width
+     * @param height the height
+     * @return the resulting {@code AuthorizedImageContent}
      */
     public static AuthorizedImageContent ofDimensionsBounded(
             final byte[] pngBytes, final String sourceDescription, final int width, final int height) {
@@ -160,22 +172,38 @@ public final class AuthorizedImageContent {
                 | (bytes[offset + 3] & 0xFF);
     }
 
-    /** Declared PNG width, verified again after native decoding. */
+    /**
+     * Declared PNG width, verified again after native decoding.
+     *
+     * @return the width
+     */
     public int width() {
         return width;
     }
 
-    /** Declared PNG height, verified again after native decoding. */
+    /**
+     * Declared PNG height, verified again after native decoding.
+     *
+     * @return the height
+     */
     public int height() {
         return height;
     }
 
-    /** Container size in bytes. */
+    /**
+     * Container size in bytes.
+     *
+     * @return the byte count
+     */
     public int byteCount() {
         return bytes.length;
     }
 
-    /** Free-text origin description supplied at authorization. */
+    /**
+     * Free-text origin description supplied at authorization.
+     *
+     * @return the source description
+     */
     public String sourceDescription() {
         return sourceDescription;
     }
@@ -186,6 +214,8 @@ public final class AuthorizedImageContent {
      * <p>Callers that hand bytes to stateful native constructors must use this
      * copy: the native side retains the array reference, so the value object
      * must never leak its internal array.</p>
+     *
+     * @return the copy bytes
      */
     public byte[] copyBytes() {
         return bytes.clone();
@@ -203,7 +233,11 @@ public final class AuthorizedImageContent {
         }
     }
 
-    /** Returns whether this grant has already been consumed. */
+    /**
+     * Returns whether this grant has already been consumed.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     public boolean consumed() {
         return consumed.get();
     }

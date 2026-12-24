@@ -19,6 +19,7 @@ import java.util.Optional;
  * @param after reobserved current raw-image identity, empty when not established
  * @param consumedRevision version consumed only after verified application
  * @param relations optional available post-operation relation snapshot
+ * @param status the status
  */
 @CubismEditor
 public record PsdReplaceResult(
@@ -28,6 +29,16 @@ public record PsdReplaceResult(
         Optional<RawImageId> after,
         Optional<PsdFileRevision> consumedRevision,
         Optional<TextureRelationsSnapshot> relations) {
+    /**
+     * Creates a new {@code PsdReplaceResult} instance.
+     *
+     * @param status the status
+     * @param diagnostic the diagnostic
+     * @param before the before
+     * @param after the after
+     * @param consumedRevision the consumed revision
+     * @param relations the relations
+     */
     public PsdReplaceResult {
         status = Objects.requireNonNull(status, "status");
         diagnostic = Objects.requireNonNull(diagnostic, "diagnostic");
@@ -56,11 +67,17 @@ public record PsdReplaceResult(
     /** Outcome of one explicit raw-image replacement request. */
     @CubismEditor
     public enum Status {
+        /** Applied option. */
         APPLIED,
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Stale target option. */
         STALE_TARGET,
+        /** Rejected option. */
         REJECTED,
+        /** Failed option. */
         FAILED,
+        /** Partial failure option. */
         PARTIAL_FAILURE
     }
 }

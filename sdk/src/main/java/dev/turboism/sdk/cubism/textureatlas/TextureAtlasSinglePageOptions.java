@@ -10,6 +10,11 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public record TextureAtlasSinglePageOptions(double requestedScale) {
+    /**
+     * Creates a new {@code TextureAtlasSinglePageOptions} instance.
+     *
+     * @param requestedScale the requested scale
+     */
     public TextureAtlasSinglePageOptions {
         if (!Double.isFinite(requestedScale) || requestedScale < 0) {
             throw new IllegalArgumentException("Requested scale must be finite and nonnegative.");

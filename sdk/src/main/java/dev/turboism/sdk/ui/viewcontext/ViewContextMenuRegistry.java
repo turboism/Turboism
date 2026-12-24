@@ -26,6 +26,7 @@ public interface ViewContextMenuRegistry {
      * broken by contribution id, rather than by registration time.
      *
      * @param contribution descriptor of the state button
+     * @return the contribute state buttons
      */
     Registration contributeStateButtons(StateButtonContribution contribution);
 
@@ -78,6 +79,7 @@ public interface ViewContextMenuRegistry {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements ViewContextMenuRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override
@@ -97,7 +99,14 @@ public interface ViewContextMenuRegistry {
         }
     }
 
-    /** A state-cycling icon button owned by a plugin. */
+    /**
+     * A state-cycling icon button owned by a plugin.
+     *
+     * @param contributionId the contribution ID
+     * @param stateIcons the state icons
+     * @param initialState the initial state
+     * @param onClick the on click
+     */
     record StateButtonContribution(
             String contributionId,
             Map<Integer, UiRasterImage> stateIcons,

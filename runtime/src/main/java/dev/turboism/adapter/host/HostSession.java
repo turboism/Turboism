@@ -94,11 +94,22 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
             final java.util.function.Supplier<java.util.Locale> effectiveLocale,
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
                     textureAtlasSelectionPersistence) {
+        this(source, effectiveLocale, textureAtlasSelectionPersistence, HostSessionComposition.currentWiring());
+    }
+
+    private HostSession(
+            final HostInstanceSource source,
+            final java.util.function.Supplier<java.util.Locale> effectiveLocale,
+            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
+                    textureAtlasSelectionPersistence,
+            final HostSessionComposition.Wiring wiring) {
         this(
                 source,
-                createVerifiedConnectorFactory(effectiveLocale),
+                createVerifiedConnectorFactory(
+                        effectiveLocale, wiring.recentPreviewDiagnosticSink(), wiring.meshToolbarProviderFactory()),
                 textureAtlasSelectionPersistence,
-                effectiveLocale);
+                effectiveLocale,
+                wiring.recentPreviewDiagnosticSink());
     }
 
     HostSession(final HostInstanceSource source, final HostAdapterConnector connector) {
@@ -106,7 +117,8 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 source,
                 ignored -> Objects.requireNonNull(connector, "connector"),
                 null,
-                dev.turboism.i18n.CubismHostLocale::resolve);
+                dev.turboism.i18n.CubismHostLocale::resolve,
+                ignored -> {});
     }
 
     private HostSession(
@@ -114,10 +126,13 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
             final java.util.function.Function<HostSessionCoordinators, HostAdapterConnector> connectorFactory,
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
                     textureAtlasSelectionPersistence,
-            final java.util.function.Supplier<java.util.Locale> effectiveLocale) {
+            final java.util.function.Supplier<java.util.Locale> effectiveLocale,
+            final java.util.function.Consumer<String> recentPreviewDiagnosticSink) {
         this.source = Objects.requireNonNull(source, "source");
         this.coordinators = new HostSessionCoordinators(
-                textureAtlasSelectionPersistence, Objects.requireNonNull(effectiveLocale, "effectiveLocale"));
+                textureAtlasSelectionPersistence,
+                Objects.requireNonNull(effectiveLocale, "effectiveLocale"),
+                Objects.requireNonNull(recentPreviewDiagnosticSink, "recentPreviewDiagnosticSink"));
         this.connector = Objects.requireNonNull(
                 Objects.requireNonNull(connectorFactory, "connectorFactory").apply(this.coordinators), "connector");
         this.binding = new HostConnectionBinding(coordinators, lifecycleMonitor);
@@ -128,13 +143,19 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     }
 
     private static java.util.function.Function<HostSessionCoordinators, HostAdapterConnector>
-            createVerifiedConnectorFactory(final java.util.function.Supplier<java.util.Locale> effectiveLocale) {
+            createVerifiedConnectorFactory(
+                    final java.util.function.Supplier<java.util.Locale> effectiveLocale,
+                    final java.util.function.Consumer<String> recentPreviewDiagnosticSink,
+                    final MeshToolbarProviderFactory meshToolbarProviderFactory) {
         final java.util.function.Supplier<java.util.Locale> checkedLocale =
                 Objects.requireNonNull(effectiveLocale, "effectiveLocale");
+        final java.util.function.Consumer<String> checkedSink =
+                Objects.requireNonNull(recentPreviewDiagnosticSink, "recentPreviewDiagnosticSink");
+        final MeshToolbarProviderFactory checkedMeshToolbarFactory =
+                Objects.requireNonNull(meshToolbarProviderFactory, "meshToolbarProviderFactory");
         return sessionCoordinators -> VerifiedHostAdapterConnector.builder()
                 .factory(VerifiedHostAdapterConnector.verifiedAdapterFactory(
-                        new dev.turboism.adapter.VerifiedRuntimeHostAdaptersFactory(
-                                checkedLocale, dev.turboism.kernel.RecentPreviewDiagnostics::emit)))
+                        new dev.turboism.adapter.VerifiedRuntimeHostAdaptersFactory(checkedLocale, checkedSink)))
                 .editorUiPluginResources(sessionCoordinators.editorUiPluginResources())
                 .editorUiActionRouter(sessionCoordinators.editorUiActionRouter())
                 .embeddedPanelActivation(sessionCoordinators.embeddedPanelActivation())
@@ -145,6 +166,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 .meshToolCoordinator(sessionCoordinators.meshToolCoordinator())
                 .modelingToolCoordinator(sessionCoordinators.modelingToolCoordinator())
                 .projectFileLifecycle(sessionCoordinators.projectFileLifecycle())
+                .meshToolbarProviderFactory(checkedMeshToolbarFactory)
                 .build();
     }
 

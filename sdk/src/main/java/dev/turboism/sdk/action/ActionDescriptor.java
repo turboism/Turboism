@@ -14,6 +14,14 @@ import java.util.Optional;
  */
 public record ActionDescriptor(String pluginId, String actionId, String label, Optional<String> defaultShortcut) {
 
+    /**
+     * Creates a new {@code ActionDescriptor} instance.
+     *
+     * @param pluginId the plugin ID
+     * @param actionId the action ID
+     * @param label the label
+     * @param defaultShortcut the default shortcut
+     */
     public ActionDescriptor {
         pluginId = requireText(pluginId, "pluginId");
         actionId = requireText(actionId, "actionId");

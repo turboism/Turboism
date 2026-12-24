@@ -19,6 +19,8 @@ public interface TextureAtlasLayoutService {
      * after switching away from the document captured by that editor.
      * This does not create an atlas or open a window. A captured background
      * document is never substituted for the active document.
+     *
+     * @return an optional current
      */
     Optional<TextureAtlasLayoutSnapshot> current();
 
@@ -28,6 +30,7 @@ public interface TextureAtlasLayoutService {
      * @param target the atlas scope the plan applies to
      * @param plan a complete layout plan; outside a packing invocation every image
      *             must be placed, inside one only the issued images may be placed
+     * @return the apply
      */
     TextureAtlasLayoutApplyResult apply(TextureAtlasLayoutTarget target, TextureAtlasLayoutPlan plan);
 
@@ -55,6 +58,7 @@ public interface TextureAtlasLayoutService {
      * {@link TextureAtlasLayoutFailureCode#CAPABILITY_UNAVAILABLE}.
      */
     enum Unavailable implements TextureAtlasLayoutService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

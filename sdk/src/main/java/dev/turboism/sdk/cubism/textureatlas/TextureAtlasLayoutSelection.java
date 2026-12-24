@@ -24,6 +24,9 @@ import dev.turboism.sdk.CubismEditor;
  * <p>{@code parallel} is a request forwarded to
  * {@link TextureAtlasLayoutPlanner#plan(java.util.List, TextureAtlasLayoutConstraints, boolean)};
  * algorithms that do not declare {@code supportsParallel} ignore it.</p>
+ *
+ * @param algorithmId the algorithm ID
+ * @param parallel the parallel
  */
 @CubismEditor(from = "5.0.00")
 public record TextureAtlasLayoutSelection(String algorithmId, boolean parallel) {
@@ -34,6 +37,12 @@ public record TextureAtlasLayoutSelection(String algorithmId, boolean parallel) 
      */
     public static final String NATIVE_ALGORITHM_ID = "native";
 
+    /**
+     * Creates a new {@code TextureAtlasLayoutSelection} instance.
+     *
+     * @param algorithmId the algorithm ID
+     * @param parallel the parallel
+     */
     public TextureAtlasLayoutSelection {
         algorithmId = algorithmId == null || algorithmId.isBlank() ? null : algorithmId.strip();
     }

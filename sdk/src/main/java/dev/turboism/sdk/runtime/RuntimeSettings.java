@@ -3,7 +3,19 @@ package dev.turboism.sdk.runtime;
 import java.util.Objects;
 import java.util.Set;
 
-/** Immutable global runtime settings edited by Turboism's built-in settings panel. */
+/**
+ * Immutable global runtime settings edited by Turboism's built-in settings panel.
+ *
+ * @param safeMode the safe mode
+ * @param logLevel the log level
+ * @param maxLogStorageMiB the max log storage mi b
+ * @param skipStartupUpdateCheck the skip startup update check
+ * @param skipStartupSplash the skip startup splash
+ * @param skipStartupInformation the skip startup information
+ * @param separateExportSaveDirectory the separate export save directory
+ * @param locale the locale
+ * @param useTextIcon the use text icon
+ */
 public record RuntimeSettings(
         boolean safeMode,
         String logLevel,
@@ -14,14 +26,31 @@ public record RuntimeSettings(
         boolean separateExportSaveDirectory,
         String locale,
         boolean useTextIcon) {
+    /** Constant for default max log storage mib. */
     public static final int DEFAULT_MAX_LOG_STORAGE_MIB = 100;
+    /** Constant for min max log storage mib. */
     public static final int MIN_MAX_LOG_STORAGE_MIB = 1;
+    /** Constant for max max log storage mib. */
     public static final int MAX_MAX_LOG_STORAGE_MIB = 4_096;
+    /** Constant for default locale. */
     public static final String DEFAULT_LOCALE = "system";
+    /** Constant for locale options. */
     public static final java.util.List<String> LOCALE_OPTIONS =
             java.util.List.of("system", "en", "ja", "ko", "zh-Hans", "zh-Hant");
+
     private static final Set<String> LOG_LEVEL_OPTIONS = Set.of("TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL");
 
+    /**
+     * Creates a new {@code RuntimeSettings} instance.
+     *
+     * @param safeMode the safe mode
+     * @param logLevel the log level
+     * @param maxLogStorageMiB the max log storage mi b
+     * @param skipStartupUpdateCheck the skip startup update check
+     * @param skipStartupSplash the skip startup splash
+     * @param skipStartupInformation the skip startup information
+     * @param separateExportSaveDirectory the separate export save directory
+     */
     public RuntimeSettings(
             final boolean safeMode,
             final String logLevel,
@@ -42,7 +71,18 @@ public record RuntimeSettings(
                 false);
     }
 
-    /** Source-compatible constructor retaining the pre-useTextIcon canonical signature. */
+    /**
+     * Source-compatible constructor retaining the pre-useTextIcon canonical signature.
+     *
+     * @param safeMode the safe mode
+     * @param logLevel the log level
+     * @param maxLogStorageMiB the max log storage mi b
+     * @param skipStartupUpdateCheck the skip startup update check
+     * @param skipStartupSplash the skip startup splash
+     * @param skipStartupInformation the skip startup information
+     * @param separateExportSaveDirectory the separate export save directory
+     * @param locale the locale
+     */
     public RuntimeSettings(
             final boolean safeMode,
             final String logLevel,
@@ -64,6 +104,15 @@ public record RuntimeSettings(
                 false);
     }
 
+    /**
+     * Creates a new {@code RuntimeSettings} instance.
+     *
+     * @param safeMode the safe mode
+     * @param logLevel the log level
+     * @param skipStartupUpdateCheck the skip startup update check
+     * @param skipStartupSplash the skip startup splash
+     * @param skipStartupInformation the skip startup information
+     */
     public RuntimeSettings(
             final boolean safeMode,
             final String logLevel,
@@ -82,6 +131,19 @@ public record RuntimeSettings(
                 false);
     }
 
+    /**
+     * Creates a new {@code RuntimeSettings} instance.
+     *
+     * @param safeMode the safe mode
+     * @param logLevel the log level
+     * @param maxLogStorageMiB the max log storage mi b
+     * @param skipStartupUpdateCheck the skip startup update check
+     * @param skipStartupSplash the skip startup splash
+     * @param skipStartupInformation the skip startup information
+     * @param separateExportSaveDirectory the separate export save directory
+     * @param locale the locale
+     * @param useTextIcon the use text icon
+     */
     public RuntimeSettings {
         logLevel = Objects.requireNonNull(logLevel, "logLevel");
         locale = Objects.requireNonNull(locale, "locale");

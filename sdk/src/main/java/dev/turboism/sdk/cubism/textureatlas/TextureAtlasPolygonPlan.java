@@ -15,6 +15,14 @@ import java.util.Optional;
  * at (equal to {@code requestedScale} for fixed-scale runs). {@code diagnostics}
  * carries planner-emitted key/value facts such as the chosen backend, attempt
  * counts, or conservative outline handling.</p>
+ *
+ * @param pageWidth the page width
+ * @param pageHeight the page height
+ * @param scale the scale
+ * @param placements the placements
+ * @param overflowTextureIds the overflow texture IDs
+ * @param backend the backend
+ * @param diagnostics the diagnostics
  */
 @CubismEditor
 public record TextureAtlasPolygonPlan(
@@ -26,6 +34,17 @@ public record TextureAtlasPolygonPlan(
         TextureAtlasLayoutBackend backend,
         Map<String, String> diagnostics) {
 
+    /**
+     * Creates a new {@code TextureAtlasPolygonPlan} instance.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param scale the scale
+     * @param placements the placements
+     * @param overflowTextureIds the overflow texture IDs
+     * @param backend the backend
+     * @param diagnostics the diagnostics
+     */
     public TextureAtlasPolygonPlan {
         if (pageWidth <= 0 || pageHeight <= 0) {
             throw new IllegalArgumentException("pageWidth/pageHeight must be positive");
@@ -39,7 +58,12 @@ public record TextureAtlasPolygonPlan(
         diagnostics = Map.copyOf(Objects.requireNonNull(diagnostics, "diagnostics"));
     }
 
-    /** The placement for one texture, empty when it overflowed. */
+    /**
+     * The placement for one texture, empty when it overflowed.
+     *
+     * @param textureId the texture ID
+     * @return an optional placement for
+     */
     public Optional<TextureAtlasPolygonPlacement> placementFor(final String textureId) {
         Objects.requireNonNull(textureId, "textureId");
         return placements.stream().filter(p -> p.textureId().equals(textureId)).findFirst();

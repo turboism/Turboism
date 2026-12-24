@@ -7,6 +7,8 @@ package dev.turboism.sdk.ui;
  * reverse, fails with {@link UserFileErrorCode#MODE_MISMATCH}.</p>
  */
 public enum UserFileMode {
+    /** Read option. */
     READ,
+    /** Write option. */
     WRITE
 }

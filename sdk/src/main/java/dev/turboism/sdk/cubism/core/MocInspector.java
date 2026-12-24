@@ -6,7 +6,11 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor
 public interface MocInspector {
 
-    /** Returns the newest MOC format version the runtime understands. */
+    /**
+     * Returns the newest MOC format version the runtime understands.
+     *
+     * @return the latest version
+     */
     MocVersion latestVersion();
 
     /**

@@ -1159,6 +1159,125 @@ def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
     assert malformed.returncode == 2, f"malformed allowlist must fail closed with rc=2, got:\n{malformed.stderr}"
 
 
+def case_per_module_depth_ratchets(root: Path) -> None:
+    """Per-module ratchets isolate modules: a regression in sdk fails even if runtime improves."""
+    import json
+
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/Sample.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Documented. */\n"
+        "public final class Sample {\n"
+        "    /** Documented constructor. */\n"
+        "    public Sample() { }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/internal/Legacy.java",
+        "package dev.turboism.internal;\n\n"
+        "/** Documented. */\n"
+        "public final class Legacy {\n"
+        "    public Legacy() { }\n"
+        "}\n",
+    )
+    overrides = json.dumps({"javadoc-constructors": {"sdk": 0, "runtime": 1}})
+    hold = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--ratchet",
+            "--rules",
+            "javadoc-constructors",
+            "--module-backlog-maximums",
+            overrides,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert hold.returncode == 0, f"per-module match must pass, got:\n{hold.stdout}\n{hold.stderr}"
+
+    # Adding an undocumented constructor in sdk must fail even if runtime drops from 1 to 0.
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/Sample.java",
+        "package dev.turboism.sample;\n\n"
+        "/** Documented. */\n"
+        "public final class Sample {\n"
+        "    public Sample() { }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/internal/Legacy.java",
+        "package dev.turboism.internal;\n\n"
+        "/** Documented. */\n"
+        "public final class Legacy {\n"
+        "    /** Documented constructor. */\n"
+        "    public Legacy() { }\n"
+        "}\n",
+    )
+    regressed = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--ratchet",
+            "--rules",
+            "javadoc-constructors",
+            "--module-backlog-maximums",
+            overrides,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert regressed.returncode == 1, "sdk regression must fail even when total count is unchanged"
+    assert "new javadoc-constructors finding(s) in sdk" in regressed.stdout
+    assert "JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE['runtime']" in regressed.stdout
+
+
+def case_python_runtime_docstrings(root: Path) -> None:
+    """python-runtime-docstrings rejects undocumented public classes or callables in _runtime.py."""
+    write(
+        root,
+        "scripts/python_sdk_template/_runtime.py",
+        '"""Runtime module."""\n\n'
+        "class PublicClass:\n"
+        "    def missing_method(self) -> None:\n"
+        "        pass\n"
+        "    def _private_method(self) -> None:\n"
+        "        pass\n\n"
+        "def missing_func() -> None:\n"
+        "    pass\n",
+    )
+    bad = run(root, "python-runtime-docstrings")
+    assert bad.returncode == 1, "undocumented _runtime.py symbols must fail"
+    assert "undocumented public Python runtime class PublicClass" in bad.stdout
+    assert "undocumented public Python runtime callable missing_method" in bad.stdout
+    assert "undocumented public Python runtime callable missing_func" in bad.stdout
+    assert "_private_method" not in bad.stdout
+
+    write(
+        root,
+        "scripts/python_sdk_template/_runtime.py",
+        '"""Runtime module."""\n\n'
+        "class PublicClass:\n"
+        '    """Documented class."""\n'
+        "    def documented_method(self) -> None:\n"
+        '        """Documented method."""\n'
+        "        pass\n"
+        "    def _private_method(self) -> None:\n"
+        "        pass\n\n"
+        "def documented_func() -> None:\n"
+        '    """Documented function."""\n'
+        "    pass\n",
+    )
+    good = run(root, "python-runtime-docstrings")
+    assert good.returncode == 0, f"fully documented _runtime.py must pass, got:\n{good.stdout}"
+
+
 def case_validation_catalog_passes_and_fails_closed_on_parity_drift(root: Path) -> None:
     write(
         root,
@@ -1257,6 +1376,8 @@ CASES = (
     case_missing_param_and_return_tags,
     case_package_info_check,
     case_depth_ratchet_ceilings,
+    case_per_module_depth_ratchets,
+    case_python_runtime_docstrings,
     case_no_timers_rejects_forbidden_primitives,
     case_no_timers_ignores_comments_strings_and_tests,
     case_no_timers_allowlist_and_stale_entry_rejection,

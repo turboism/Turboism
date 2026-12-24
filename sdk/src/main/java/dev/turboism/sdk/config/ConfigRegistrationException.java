@@ -10,8 +10,14 @@ import java.util.Objects;
  */
 public final class ConfigRegistrationException extends RuntimeException {
 
+    /** Serialized configuration registration error. */
     private final ConfigRegistrationError error;
 
+    /**
+     * Creates a new {@code ConfigRegistrationException} instance.
+     *
+     * @param error the error
+     */
     public ConfigRegistrationException(final ConfigRegistrationError error) {
         super("typed config schema registration failed: "
                 + Objects.requireNonNull(error, "error").name());

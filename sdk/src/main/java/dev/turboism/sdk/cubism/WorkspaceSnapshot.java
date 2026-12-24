@@ -21,7 +21,13 @@ import java.util.List;
 @CubismEditor
 public record WorkspaceSnapshot(
         String workspaceId, String displayName, String rootRelativePath, List<String> recentProjectIds) {
-    /** Convenience constructor that uses the workspace identifier as its display name. */
+    /**
+     * Convenience constructor that uses the workspace identifier as its display name.
+     *
+     * @param workspaceId the workspace ID
+     * @param rootRelativePath the root relative path
+     * @param recentProjectIds the recent project IDs
+     */
     public WorkspaceSnapshot(
             final String workspaceId, final String rootRelativePath, final List<String> recentProjectIds) {
         this(workspaceId, workspaceId, rootRelativePath, recentProjectIds);
@@ -33,6 +39,10 @@ public record WorkspaceSnapshot(
      * @throws IllegalArgumentException if any text component is null or blank, or
      *     {@code rootRelativePath} escapes the host root
      * @throws NullPointerException if {@code recentProjectIds} is null
+     * @param workspaceId the workspace ID
+     * @param displayName the display name
+     * @param rootRelativePath the root relative path
+     * @param recentProjectIds the recent project IDs
      */
     public WorkspaceSnapshot {
         if (workspaceId == null || workspaceId.isBlank()) {

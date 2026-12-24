@@ -18,6 +18,9 @@ public interface ScreenshotCaptureService {
      * synchronously; otherwise the host's capture stage is returned, completing with the
      * captured image or exceptionally (for example when the surface is unavailable or the
      * target changed).
+     *
+     * @param request the request
+     * @return the capture
      */
     CompletionStage<ScreenshotCaptureResult> capture(ScreenshotCaptureRequest request);
 
@@ -31,13 +34,18 @@ public interface ScreenshotCaptureService {
         return true;
     }
 
-    /** Safe-mode instance: every call returns an already-failed stage (fail closed). */
+    /**
+     * Safe-mode instance: every call returns an already-failed stage (fail closed).
+     *
+     * @return the unavailable
+     */
     static ScreenshotCaptureService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements ScreenshotCaptureService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

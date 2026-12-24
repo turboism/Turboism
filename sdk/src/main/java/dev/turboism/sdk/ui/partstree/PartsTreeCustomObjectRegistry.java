@@ -77,6 +77,7 @@ public interface PartsTreeCustomObjectRegistry {
 
     /** Fail-closed sentinel throwing {@link UnsupportedOperationException} on writes. */
     enum Unavailable implements PartsTreeCustomObjectRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override

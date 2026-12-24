@@ -10,10 +10,18 @@ public interface ModelingBrush extends AutoCloseable {
     /** Maximum radius in active component pixels. */
     int MAX_RADIUS_PIXELS = 128;
 
-    /** Returns the radius used at the next primary press. */
+    /**
+     * Returns the radius used at the next primary press.
+     *
+     * @return the radius pixels
+     */
     int radiusPixels();
 
-    /** Sets the next stroke radius (8–128); an in-flight stroke retains its press-time radius. */
+    /**
+     * Sets the next stroke radius (8–128); an in-flight stroke retains its press-time radius.
+     *
+     * @param radiusPixels the radius pixels
+     */
     void setRadiusPixels(int radiusPixels);
 
     /** Idempotently cancels the stroke and removes this activation's overlay and input listeners. */

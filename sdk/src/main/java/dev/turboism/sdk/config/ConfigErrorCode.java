@@ -8,13 +8,22 @@ package dev.turboism.sdk.config;
  * write-side subset (schema, validation, revision conflict, permission, persistence, runtime).
  */
 public enum ConfigErrorCode {
+    /** Schema not registered option. */
     SCHEMA_NOT_REGISTERED,
+    /** Invalid value option. */
     INVALID_VALUE,
+    /** Future schema version option. */
     FUTURE_SCHEMA_VERSION,
+    /** Migration gap option. */
     MIGRATION_GAP,
+    /** Migration failed option. */
     MIGRATION_FAILED,
+    /** Revision conflict option. */
     REVISION_CONFLICT,
+    /** Permission denied option. */
     PERMISSION_DENIED,
+    /** Persistence failed option. */
     PERSISTENCE_FAILED,
+    /** Runtime unavailable option. */
     RUNTIME_UNAVAILABLE
 }

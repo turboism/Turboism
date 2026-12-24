@@ -15,10 +15,18 @@ import dev.turboism.sdk.cubism.model.Drawable;
 @CubismEditor(from = "5.0.00")
 public interface MeshEditor {
 
-    /** Returns the active ArtMesh; brush projection uses the runtime-owned editable-mesh positions. */
+    /**
+     * Returns the active ArtMesh; brush projection uses the runtime-owned editable-mesh positions.
+     *
+     * @return the mesh
+     */
     Drawable mesh();
 
-    /** Returns the current canonical native vertex selection. */
+    /**
+     * Returns the current canonical native vertex selection.
+     *
+     * @return the selection
+     */
     VertexSelection selection();
 
     /**

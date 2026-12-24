@@ -8,16 +8,39 @@ import java.util.Objects;
 @CubismEditor(from = "5.0.00")
 public sealed interface TemporaryDeformOption permits TemporaryDeformOption.Choice, TemporaryDeformOption.Toggle {
 
-    /** Unique identifier within the owning tool. */
+    /**
+     * Unique identifier within the owning tool.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** Localized label displayed beside the control. */
+    /**
+     * Localized label displayed beside the control.
+     *
+     * @return the label
+     */
     String label();
 
-    /** Single-choice option rendered as a selector in Tool Details. */
+    /**
+     * Single-choice option rendered as a selector in Tool Details.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param items the items
+     * @param selectedValue the selected value
+     */
     @CubismEditor(from = "5.0.00")
     record Choice(String id, String label, List<ChoiceItem> items, String selectedValue)
             implements TemporaryDeformOption {
+        /**
+         * Creates a new {@code Choice} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param items the items
+         * @param selectedValue the selected value
+         */
         public Choice {
             id = requireText(id, "id");
             label = requireText(label, "label");
@@ -35,18 +58,42 @@ public sealed interface TemporaryDeformOption permits TemporaryDeformOption.Choi
         }
     }
 
-    /** Individual item inside a {@link Choice} option. */
+    /**
+     * Individual item inside a {@link Choice} option.
+     *
+     * @param value the value
+     * @param label the label
+     */
     @CubismEditor(from = "5.0.00")
     record ChoiceItem(String value, String label) {
+        /**
+         * Creates a new {@code ChoiceItem} instance.
+         *
+         * @param value the value
+         * @param label the label
+         */
         public ChoiceItem {
             value = requireText(value, "value");
             label = requireText(label, "label");
         }
     }
 
-    /** Boolean toggle option rendered as a checkbox in Tool Details. */
+    /**
+     * Boolean toggle option rendered as a checkbox in Tool Details.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param selected the selected
+     */
     @CubismEditor(from = "5.0.00")
     record Toggle(String id, String label, boolean selected) implements TemporaryDeformOption {
+        /**
+         * Creates a new {@code Toggle} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param selected the selected
+         */
         public Toggle {
             id = requireText(id, "id");
             label = requireText(label, "label");

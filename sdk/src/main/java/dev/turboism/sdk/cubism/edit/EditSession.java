@@ -29,6 +29,8 @@ public interface EditSession {
      * Returns the document this session edits.
      *
      * @throws EditUnavailableException when the session is unavailable
+     * @return the document
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     DocumentId document() throws EditSessionException;
 
@@ -36,6 +38,8 @@ public interface EditSession {
      * Returns the current lifecycle state.
      *
      * @throws EditUnavailableException when the session is unavailable
+     * @return the state
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     EditSessionState state() throws EditSessionException;
 
@@ -43,6 +47,8 @@ public interface EditSession {
      * Returns the typed evidence of this session's admission.
      *
      * @throws EditUnavailableException when the session is unavailable
+     * @return the open result
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     EditSessionOpenResult openResult() throws EditSessionException;
 
@@ -50,12 +56,16 @@ public interface EditSession {
      * Returns who cancelled this session; empty while the session is open or was committed.
      *
      * @throws EditUnavailableException when the session is unavailable
+     * @return an optional cancelled by
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     Optional<CancelSource> cancelledBy() throws EditSessionException;
 
     /**
      * Returns {@code true} while the session admits edit operations. This is the only member that
      * is safe to call on {@link #unavailable()}: it returns {@code false} there.
+     *
+     * @return {@code true} if is open, otherwise {@code false}
      */
     boolean isOpen();
 
@@ -63,6 +73,7 @@ public interface EditSession {
      * Sends a log line to the editor's editing dialog ({@code EditSendLog}).
      *
      * @throws EditSessionException when the session cannot accept work
+     * @param message the detail message
      */
     void log(String message) throws EditSessionException;
 
@@ -91,25 +102,47 @@ public interface EditSession {
      */
     EditSessionCloseResult close() throws EditSessionException;
 
-    /** Returns the parameter-key (keyform) operation family. */
+    /**
+     * Returns the parameter-key (keyform) operation family.
+     *
+     * @return the parameter keys
+     */
     ParameterKeyOps parameterKeys();
 
-    /** Returns the parameter-structure operation family. */
+    /**
+     * Returns the parameter-structure operation family.
+     *
+     * @return the parameter structure
+     */
     ParameterStructureOps parameterStructure();
 
-    /** Returns the selection operation family. */
+    /**
+     * Returns the selection operation family.
+     *
+     * @return the selection
+     */
     SelectionOps selection();
 
-    /** Returns the parts/object operation family. */
+    /**
+     * Returns the parts/object operation family.
+     *
+     * @return the part objects
+     */
     PartObjectOps partObjects();
 
-    /** Returns the deformer operation family. */
+    /**
+     * Returns the deformer operation family.
+     *
+     * @return the deformers
+     */
     DeformerOps deformers();
 
     /**
      * Returns a fail-closed session handle: {@link #isOpen()} is {@code false} and every other
      * member fails with {@link EditUnavailableException}. Returned by {@link
      * EditSessionService#unavailable()} so call sites can stay branch-free.
+     *
+     * @return the unavailable
      */
     static EditSession unavailable() {
         return Unavailable.INSTANCE;
@@ -117,6 +150,7 @@ public interface EditSession {
 
     /** Singleton fail-closed session returned by {@link #unavailable()}. */
     enum Unavailable implements EditSession {
+        /** Instance option. */
         INSTANCE;
 
         @Override

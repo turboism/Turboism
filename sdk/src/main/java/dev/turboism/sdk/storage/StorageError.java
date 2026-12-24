@@ -12,6 +12,13 @@ import java.util.Objects;
  * @param path the path the operation was attempting when it failed
  */
 public record StorageError(StorageErrorCode code, String message, StoragePath path) {
+    /**
+     * Creates a new {@code StorageError} instance.
+     *
+     * @param code the code
+     * @param message the detail message
+     * @param path the path
+     */
     public StorageError {
         code = Objects.requireNonNull(code, "code");
         message = StorageContracts.requireText(message, "message");

@@ -44,7 +44,26 @@ public record MirrorRelationDefinition(
         boolean defaultInvertNewParams,
         MirrorSyncChannels channels,
         boolean enabled) {
-    /** Validates required identifiers, endpoints, and collections. */
+    /**
+     * Validates required identifiers, endpoints, and collections.
+     *
+     * @param relationId the relation ID
+     * @param modelGuid the model guid
+     * @param displayName the display name
+     * @param kind the kind
+     * @param leftGuid the left guid
+     * @param rightGuid the right guid
+     * @param leftId the left ID
+     * @param rightId the right ID
+     * @param parentPartId the parent part ID
+     * @param axis the axis
+     * @param vertexMapAtoB the vertex map ato b
+     * @param parameterRules the parameter rules
+     * @param defaultParamPolicy the default param policy
+     * @param defaultInvertNewParams the default invert new params
+     * @param channels the channels
+     * @param enabled the enabled
+     */
     public MirrorRelationDefinition {
         relationId = MirrorContracts.requireText(relationId, "relationId");
         modelGuid = MirrorContracts.requireText(modelGuid, "modelGuid");
@@ -65,7 +84,12 @@ public record MirrorRelationDefinition(
         channels = Objects.requireNonNull(channels, "channels");
     }
 
-    /** Returns a copy with updated enabled flag. */
+    /**
+     * Returns a copy with updated enabled flag.
+     *
+     * @param nextEnabled the next enabled
+     * @return the resulting {@code MirrorRelationDefinition}
+     */
     public MirrorRelationDefinition withEnabled(final boolean nextEnabled) {
         return new MirrorRelationDefinition(
                 relationId,
@@ -86,7 +110,12 @@ public record MirrorRelationDefinition(
                 nextEnabled);
     }
 
-    /** Returns a copy with updated Parts tree parent Part. */
+    /**
+     * Returns a copy with updated Parts tree parent Part.
+     *
+     * @param nextParentPartId the next parent part ID
+     * @return the resulting {@code MirrorRelationDefinition}
+     */
     public MirrorRelationDefinition withParentPartId(final Optional<PartId> nextParentPartId) {
         return new MirrorRelationDefinition(
                 relationId,
@@ -107,7 +136,12 @@ public record MirrorRelationDefinition(
                 enabled);
     }
 
-    /** Returns a copy with updated parameter mapping rules. */
+    /**
+     * Returns a copy with updated parameter mapping rules.
+     *
+     * @param nextRules the next rules
+     * @return the resulting {@code MirrorRelationDefinition}
+     */
     public MirrorRelationDefinition withParameterRules(final List<MirrorParameterRule> nextRules) {
         return new MirrorRelationDefinition(
                 relationId,

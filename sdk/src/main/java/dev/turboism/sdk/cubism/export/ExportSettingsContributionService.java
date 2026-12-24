@@ -45,7 +45,11 @@ public interface ExportSettingsContributionService {
         throw new UnsupportedOperationException("protected export contribution is not available");
     }
 
-    /** Safe-mode instance: contribution is refused. */
+    /**
+     * Safe-mode instance: contribution is refused.
+     *
+     * @return the unavailable
+     */
     static ExportSettingsContributionService unavailable() {
         return Unavailable.INSTANCE;
     }
@@ -53,6 +57,7 @@ public interface ExportSettingsContributionService {
     /** Fail-closed {@link #unavailable()} sentinel: every contribution is refused. */
     @CubismEditor(from = "5.1.00")
     enum Unavailable implements ExportSettingsContributionService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

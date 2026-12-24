@@ -17,6 +17,12 @@ import java.util.Set;
  * @param <T> the config value type
  */
 public record ConfigReadResult<T>(ConfigValue<T> value, Optional<ConfigError> error) {
+    /**
+     * Creates a new {@code ConfigReadResult} instance.
+     *
+     * @param value the value
+     * @param error the error
+     */
     public ConfigReadResult {
         value = Objects.requireNonNull(value, "value");
         error = Objects.requireNonNull(error, "error");

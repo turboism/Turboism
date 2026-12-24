@@ -66,6 +66,7 @@ public interface AuthoringTransactionService {
 
     /** Fail-closed implementation that never invokes authoring work. */
     enum Unavailable implements AuthoringTransactionService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

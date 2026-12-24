@@ -21,7 +21,11 @@ import java.util.Optional;
 @CubismEditor
 public interface CubismModel {
 
-    /** Returns this model's stable identity when the model-read contract is admitted. */
+    /**
+     * Returns this model's stable identity when the model-read contract is admitted.
+     *
+     * @return the ID
+     */
     @CubismEditor(from = "5.0.00")
     ModelId id();
 
@@ -29,6 +33,7 @@ public interface CubismModel {
      * Returns the model's display name.
      *
      * @throws UnsupportedOperationException when the backend does not expose it
+     * @return the name
      */
     default String name() {
         throw new UnsupportedOperationException("Cubism model name is unavailable.");
@@ -38,6 +43,7 @@ public interface CubismModel {
      * Renames the model through the Editor authoring path.
      *
      * @throws UnsupportedOperationException when the backend does not support name editing
+     * @param name the name
      */
     default void setName(final String name) {
         throw new UnsupportedOperationException("Cubism model-name editing is unavailable.");
@@ -47,6 +53,7 @@ public interface CubismModel {
      * Returns the model's MOC metadata.
      *
      * @throws UnsupportedOperationException when the backend does not expose MOC inspection
+     * @return the MOC info
      */
     default MocInfo mocInfo() {
         throw new UnsupportedOperationException("Cubism MOC metadata is unavailable.");
@@ -55,6 +62,7 @@ public interface CubismModel {
     /**
      * Returns the model's parameter-definition document projection.
      * @throws UnsupportedOperationException when the backend does not expose parameter definitions
+     * @return the parameter definitions
      */
     @CubismEditor(from = "5.0.00")
     default ParameterDefinitions parameterDefinitions() {
@@ -67,6 +75,7 @@ public interface CubismModel {
      * <p>Read-only: instance creation and switching are Editor-internal operations with
      * no verified authoring/undo evidence, so no write projection is declared.</p>
      * @throws UnsupportedOperationException when the backend does not expose model instances
+     * @return the model instances
      */
     default List<ModelInstance> modelInstances() {
         throw new UnsupportedOperationException("Cubism model-instance access is unavailable.");
@@ -75,6 +84,7 @@ public interface CubismModel {
     /**
      * Returns the Editor's current model instance, when one is selected.
      * @throws UnsupportedOperationException when the backend does not expose model instances
+     * @return an optional current model instance
      */
     default Optional<ModelInstance> currentModelInstance() {
         throw new UnsupportedOperationException("Cubism current-model-instance access is unavailable.");
@@ -83,6 +93,7 @@ public interface CubismModel {
     /**
      * Returns whether the Editor is currently editing the model source.
      * @throws UnsupportedOperationException when the backend does not expose the editing state
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
     default boolean modelEditing() {
         throw new UnsupportedOperationException("Cubism model-editing state is unavailable.");
@@ -91,6 +102,7 @@ public interface CubismModel {
     /**
      * Returns the model's read-only physics settings document projection.
      * @throws UnsupportedOperationException when the backend does not expose the physics settings document
+     * @return the physics settings
      */
     default PhysicsSettings physicsSettings() {
         throw new UnsupportedOperationException("Cubism physics-settings document access is unavailable.");
@@ -114,6 +126,7 @@ public interface CubismModel {
      * non-dialog native Auto Sway creator and persist {@code CAutoYureConfigExtension} inside
      * a single native Editor Undo step.</p>
      * @throws UnsupportedOperationException when the backend does not expose auto-Yure access
+     * @return the auto yure
      */
     @CubismEditor(from = "5.1.00")
     default AutoYure autoYure() {
@@ -168,6 +181,7 @@ public interface CubismModel {
      * deleteScene / setCurrentSceneDoc}) has no reviewed Undo registration in Cubism
      * 5.2.03, 5.3.02, or 5.3.03, so scene writes stay unavailable (fail closed).</p>
      * @throws UnsupportedOperationException when the backend does not expose animation documents
+     * @return the animation documents
      */
     default List<AnimationDocument> animationDocuments() {
         throw new UnsupportedOperationException("Cubism animation-document access is unavailable.");
@@ -180,6 +194,7 @@ public interface CubismModel {
      * images, model image groups, texture atlases); writes are Editor-authoring
      * operations inside the native Undo envelope.</p>
      * @throws UnsupportedOperationException when the backend does not expose the texture library
+     * @return the textures
      */
     default ModelTextures textures() {
         throw new UnsupportedOperationException("Cubism texture-library access is unavailable.");
@@ -196,6 +211,10 @@ public interface CubismModel {
      * not match the requested dimensions, or when the temporary render instance
      * cannot be observed to leave the model unchanged — no cached, cropped,
      * rescaled or fallback image is ever substituted.</p>
+     *
+     * @param width the width
+     * @param height the height
+     * @return the render pixels
      */
     @CubismEditor(from = "5.0.00")
     default CubismRenderedPixels renderPixels(final int width, final int height) {
@@ -210,6 +229,8 @@ public interface CubismModel {
      * The ArtMesh display information option requires a verified Cubism 5.3.05 host or later.
      *
      * @throws UnsupportedOperationException if the host cannot provide the requested format or output
+     * @param settings the settings
+     * @return the export MOC
      */
     @CubismEditor
     default CubismMocExport exportMoc(final CubismMocExportSettings settings) {
@@ -270,7 +291,11 @@ public interface CubismModel {
         return dev.turboism.sdk.cubism.export.RuntimeAnimationExporter.exportPose3Json(this, settings);
     }
 
-    /** Returns the model's structural and render-resource statistics. */
+    /**
+     * Returns the model's structural and render-resource statistics.
+     *
+     * @return the statistics
+     */
     default ModelStatistics statistics() {
         return ModelStatisticsCalculator.calculate(this);
     }
@@ -278,6 +303,7 @@ public interface CubismModel {
     /**
      * Immutable PSD resource snapshots associated with this Editor model.
      * @throws UnsupportedOperationException when the backend does not expose PSD snapshots
+     * @return the PSD documents
      */
     default List<PsdClipMaskDocumentSnapshot> psdDocuments() {
         throw new UnsupportedOperationException("Cubism PSD snapshot access is unavailable.");
@@ -286,6 +312,7 @@ public interface CubismModel {
     /**
      * Returns whether the Editor's default keyform is locked.
      * @throws UnsupportedOperationException when the backend does not expose the default-keyform lock state
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
     default boolean defaultKeyformLocked() {
         throw new UnsupportedOperationException("Cubism default-keyform lock state is unavailable.");
@@ -294,6 +321,7 @@ public interface CubismModel {
     /**
      * Changes whether the Editor's default keyform is locked.
      * @throws UnsupportedOperationException when the backend does not support default-keyform lock editing
+     * @param locked the locked
      */
     default void setDefaultKeyformLocked(final boolean locked) {
         throw new UnsupportedOperationException("Cubism default-keyform lock editing is unavailable.");
@@ -302,6 +330,7 @@ public interface CubismModel {
     /**
      * Returns the active Cubism Editor model editing level.
      * @throws UnsupportedOperationException when the backend does not expose the edit level
+     * @return the edit level
      */
     default ModelEditLevel editLevel() {
         throw new UnsupportedOperationException("Cubism model edit-level state is unavailable.");
@@ -310,6 +339,7 @@ public interface CubismModel {
     /**
      * Switches the active Cubism Editor model editing level.
      * @throws UnsupportedOperationException when the backend does not support edit-level switching
+     * @param level the level
      */
     default void setEditLevel(final ModelEditLevel level) {
         throw new UnsupportedOperationException("Cubism model edit-level switching is unavailable.");
@@ -318,6 +348,7 @@ public interface CubismModel {
     /**
      * Returns the model's configured target Cubism SDK version, or empty when unselected.
      * @throws UnsupportedOperationException when the backend does not expose the target version
+     * @return an optional target version
      */
     @CubismEditor(from = "5.0.00")
     default Optional<ModelTargetVersion> targetVersion() {
@@ -327,6 +358,7 @@ public interface CubismModel {
     /**
      * Returns the selectable target versions supported by the running Cubism Editor host.
      * @throws UnsupportedOperationException when the backend does not expose supported target versions
+     * @return the supported target versions
      */
     @CubismEditor(from = "5.0.00")
     default List<ModelTargetVersion> supportedTargetVersions() {
@@ -348,6 +380,7 @@ public interface CubismModel {
     /**
      * Returns the model's immutable canvas metrics.
      * @throws UnsupportedOperationException when the backend does not expose canvas metrics
+     * @return the canvas
      */
     @CubismEditor(from = "5.0.00")
     default Canvas canvas() {
@@ -358,6 +391,7 @@ public interface CubismModel {
      * Returns the Editor model profile metrics (pixels-per-unit and origin).
      *
      * @throws UnsupportedOperationException when the backend does not expose them
+     * @return the profile
      */
     default ModelProfile profile() {
         throw new UnsupportedOperationException("Cubism model profile is unavailable.");
@@ -368,6 +402,8 @@ public interface CubismModel {
      *
      * <p>This is the recommended read/write entry: {@code parameters().find(id).setValue(v)}
      * performs a single validated, undoable Editor write.
+     *
+     * @return the parameters
      */
     Parameters parameters();
 
@@ -375,6 +411,7 @@ public interface CubismModel {
      * Returns the model's parameter-group collection.
      *
      * @throws UnsupportedOperationException when the backend does not expose parameter groups
+     * @return the parameter groups
      */
     default ParameterGroups parameterGroups() {
         throw new UnsupportedOperationException("Cubism parameter-group access is unavailable.");
@@ -385,6 +422,7 @@ public interface CubismModel {
      *
      * @param parameterId the parameter whose bindings are edited
      * @throws UnsupportedOperationException when the backend does not support binding edits
+     * @return the parameter bindings
      */
     default ParameterBindingOperations parameterBindings(final dev.turboism.sdk.cubism.id.ParameterId parameterId) {
         throw new UnsupportedOperationException("Cubism parameter-binding editing is unavailable.");
@@ -394,6 +432,7 @@ public interface CubismModel {
      * Returns the batch binding-edit operations spanning multiple parameters.
      *
      * @throws UnsupportedOperationException when the backend does not support batch edits
+     * @return the parameter binding batch
      */
     default ParameterBindingBatchOperations parameterBindingBatch() {
         throw new UnsupportedOperationException("Cubism parameter-binding batch editing is unavailable.");
@@ -408,26 +447,40 @@ public interface CubismModel {
      * later Editor edits.</p>
      *
      * @throws UnsupportedOperationException when the backend does not expose a batch naming read
+     * @return the naming index
      */
     default ModelNamingIndex namingIndex() {
         throw new UnsupportedOperationException("Cubism model naming index is unavailable.");
     }
 
-    /** Returns the model's part collection. */
+    /**
+     * Returns the model's part collection.
+     *
+     * @return the parts
+     */
     Parts parts();
 
-    /** Returns the model's drawable (ArtMesh) collection. */
+    /**
+     * Returns the model's drawable (ArtMesh) collection.
+     *
+     * @return the drawables
+     */
     Drawables drawables();
 
     /**
      * Applies one conditional clip-mask replacement batch as one Editor edit.
      * @throws UnsupportedOperationException when the backend does not support clip-mask authoring replacement
+     * @param replacements the replacements
      */
     default void replaceArtMeshClipMasks(final java.util.List<ClipMaskReplacement> replacements) {
         throw new UnsupportedOperationException("Cubism clip-mask authoring replacement is unavailable.");
     }
 
-    /** Returns the model's unified deformer collection. */
+    /**
+     * Returns the model's unified deformer collection.
+     *
+     * @return the deformers
+     */
     Deformers deformers();
 
     /**
@@ -450,6 +503,7 @@ public interface CubismModel {
      * Returns the model's Warp Deformer collection.
      *
      * @throws UnsupportedOperationException when the backend does not expose Warp Deformers
+     * @return the warp deformers
      */
     default WarpDeformers warpDeformers() {
         throw new UnsupportedOperationException("Cubism Warp Deformer access is unavailable.");
@@ -459,12 +513,17 @@ public interface CubismModel {
      * Returns the model's Rotation Deformer collection.
      *
      * @throws UnsupportedOperationException when the backend does not expose Rotation Deformers
+     * @return the rotation deformers
      */
     default RotationDeformers rotationDeformers() {
         throw new UnsupportedOperationException("Cubism Rotation Deformer access is unavailable.");
     }
 
-    /** Returns the model's glue collection. */
+    /**
+     * Returns the model's glue collection.
+     *
+     * @return the glues
+     */
     @CubismEditor(from = "5.0.00")
     Glues glues();
 

@@ -8,7 +8,10 @@ package dev.turboism.sdk.hostread;
  * {@code ACCEPTED} and still yields a handle.
  */
 public enum AsyncHostReadSubmissionStatus {
+    /** Accepted option. */
     ACCEPTED,
+    /** Coalesced option. */
     COALESCED,
+    /** Rejected option. */
     REJECTED
 }

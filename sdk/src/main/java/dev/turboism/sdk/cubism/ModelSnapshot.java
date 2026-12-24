@@ -26,6 +26,16 @@ public record ModelSnapshot(
         List<ParameterSnapshot> parameters,
         List<ArtMeshSnapshot> artMeshes,
         List<DeformerSnapshot> deformers) {
+    /**
+     * Creates a new {@code ModelSnapshot} instance.
+     *
+     * @param modelId the model ID
+     * @param name the name
+     * @param objects the objects
+     * @param parameters the parameters
+     * @param artMeshes the art meshes
+     * @param deformers the deformers
+     */
     public ModelSnapshot {
         modelId = Objects.requireNonNull(modelId, "modelId");
         name = Objects.requireNonNull(name, "name");

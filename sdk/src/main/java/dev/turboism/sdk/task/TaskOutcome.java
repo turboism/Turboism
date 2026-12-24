@@ -30,6 +30,11 @@ public record TaskOutcome(
      * @throws NullPointerException if {@code id}, {@code status} or either {@link java.util.Optional}
      *     is {@code null}
      * @throws IllegalArgumentException if any of the invariants above is violated
+     * @param id the ID
+     * @param status the status
+     * @param runCount the run count
+     * @param lastRunOutcome the last run outcome
+     * @param failure the failure
      */
     public TaskOutcome {
         id = Objects.requireNonNull(id, "id");
