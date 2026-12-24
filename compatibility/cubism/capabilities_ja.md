@@ -281,6 +281,10 @@
 | `SWITCH_LOOP_EDITING_SUPPORT` | EditorCommand | 5.2.00–5.3.05 | 実境界 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
 | `SYNC_PARAMETERS_ACROSS_TABS` | EditorCommand | 5.0.05–5.3.05 | 実境界 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `UPDATE_DEFORMER_ORIGINAL_SHAPE` | EditorCommand | 5.2.00–5.3.05 | 実境界 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `CHANGE_SYNC_PARAMETER_TO_SAME_MODEL` | EditorCommand | 5.0.00–5.0.04 | 実境界 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `CHANGE_VISIBLE_GUIDE_IMAGE` | EditorCommand | 5.2.00–5.3.05 | 実境界 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `HIDE_PALETTE` | EditorCommand | 5.0.00–5.0.02 | 実境界 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `TOOL_MODE_MESH_EDIT_DEFORM_BRUSH` | EditorCommand | 5.3.04–5.3.05 | 実境界 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `AUTO_CREATE_DEFORMERS` | EditorParameterizedCommand | 5.1.00–5.3.05 | 実境界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `CHANGE_ALL_MESH_DRAW_ORDER` | EditorParameterizedCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
 | `CHANGE_MESH_DRAW_ORDER` | EditorParameterizedCommand | 5.2.03–5.3.05 | 実境界 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
@@ -358,6 +362,10 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition (blend modes) was introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.model.Part#setMaskIds` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Part clipping masks (offscreen drawing) were introduced in Cubism 5.3.00. |
 | `command:HIDE_OR_RESTORE_PALETTE` | 5.0.00–5.0.02 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command added in Cubism 5.0.03 (replacing 5.0.00–5.0.02 CMD_HIDE_PALETTE). |
+| `command:HIDE_PALETTE` | 5.0.03–5.3.05 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command present in Cubism 5.0.00–5.0.02; replaced by CMD_HIDE_OR_RESTORE_PALETTE in 5.0.03. |
+| `command:CHANGE_SYNC_PARAMETER_TO_SAME_MODEL` | 5.0.05–5.3.05 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command present in Cubism 5.0.00–5.0.04; replaced by CMD_SYNC_PARAMETERS_ACROSS_TABS in 5.0.05. |
+| `command:CHANGE_VISIBLE_GUIDE_IMAGE` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Command added in Cubism 5.2.00. |
+| `command:TOOL_MODE_MESH_EDIT_DEFORM_BRUSH` | 5.0.00–5.3.03 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Command added in Cubism 5.3.04. |
 | `command:IMPORT_SCENE_FROM_ANIMATION` | 5.0.00–5.0.02 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command added in Cubism 5.0.03. |
 | `command:SYNC_PARAMETERS_ACROSS_TABS` | 5.0.00–5.0.04 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command added in Cubism 5.0.05 (replacing 5.0.00–5.0.04 CMD_CHANGE_SYNC_PARAMETER_TO_SAME_MODEL). |
 | `command:AUTO_CREATE_DEFORMERS` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Command added in Cubism 5.1.00 (automatic deformer generation). |

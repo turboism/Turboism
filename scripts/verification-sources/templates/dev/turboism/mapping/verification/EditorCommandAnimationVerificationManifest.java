@@ -223,7 +223,23 @@ public final class EditorCommandAnimationVerificationManifest {
         "cubism.editor-command.animation.setup",
         "cubism.editor-command.animation.verify",
         "cubism.editor-command.animation.opener-instance",
-        "cubism.editor-command.animation.open-content"
+        "cubism.editor-command.animation.open-content",
+        "cubism.editor-command.animation.scene-doc.edit-mode",
+        "cubism.editor-command.animation.scene-doc.scene-source",
+        "cubism.editor-command.animation.scene-doc.movie-info",
+        "cubism.editor-command.animation.scene-source.movie-info",
+        "cubism.editor-command.animation.scene-source.all-tracks",
+        "cubism.editor-command.animation.scene-edit-mode.is-editing",
+        "cubism.editor-command.animation.scene-edit-mode.begin-edit",
+        "cubism.editor-command.animation.scene-edit-mode.end-edit",
+        "cubism.editor-command.animation.movie-info.get-fade-in",
+        "cubism.editor-command.animation.movie-info.set-fade-in",
+        "cubism.editor-command.animation.movie-info.get-fade-out",
+        "cubism.editor-command.animation.movie-info.set-fade-out",
+        "cubism.editor-command.animation.model-track.get-lipsync",
+        "cubism.editor-command.animation.model-track.set-lipsync",
+        "cubism.editor-command.animation.lipsync.set-invert",
+        "cubism.editor-command.animation.lipsync.set-relative"
     );
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {

@@ -104,6 +104,51 @@ final class VerifiedTypedEditorCommandOperations {
         static final String MODELING_REFLECT_AXIS_HORIZONTAL = "cubism.editor-command.modeling.reflect-axis.horizontal";
         static final String MODELING_REFLECT_AXIS_VERTICAL = "cubism.editor-command.modeling.reflect-axis.vertical";
         static final String MODELING_REFLECT_AXIS_BOTH = "cubism.editor-command.modeling.reflect-axis.both";
+        static final String MODELING_EDIT_MODE_IS_EDITING = "cubism.editor-command.modeling.edit-mode.is-editing";
+        static final String MODELING_EDIT_MODE_BEGIN_EDIT = "cubism.editor-command.modeling.edit-mode.begin-edit";
+        static final String MODELING_EDIT_MODE_END_EDIT = "cubism.editor-command.modeling.edit-mode.end-edit";
+        static final String MODELING_ART_MESH_KEYFORMS = "cubism.editor-command.modeling.art-mesh.keyforms";
+        static final String MODELING_DRAWABLE_FORM_GET_DRAW_ORDER =
+                "cubism.editor-command.modeling.drawable-form.get-draw-order";
+        static final String MODELING_DRAWABLE_FORM_SET_DRAW_ORDER =
+                "cubism.editor-command.modeling.drawable-form.set-draw-order";
+        static final String MODELING_DRAWABLE_FORM_GET_OPACITY =
+                "cubism.editor-command.modeling.drawable-form.get-opacity";
+        static final String MODELING_DRAWABLE_FORM_SET_OPACITY =
+                "cubism.editor-command.modeling.drawable-form.set-opacity";
+        static final String MODELING_CONTROLLABLE_KEYFORM_GRID =
+                "cubism.editor-command.modeling.controllable.keyform-grid";
+        static final String MODELING_CONTROLLABLE_KEYFORMS = "cubism.editor-command.modeling.controllable.keyforms";
+        static final String MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER =
+                "cubism.editor-command.modeling.keyform-grid.reverse-on-parameter";
+        static final String MODELING_KEYFORM_GRID_CONTAINS_PARAMETER =
+                "cubism.editor-command.modeling.keyform-grid.contains-parameter";
+        static final String MODELING_MESH_GENERATOR_SETTING = "cubism.editor-command.modeling.mesh-generator.setting";
+        static final String MODELING_MESH_GENERATOR_SET_OUTER_DENSITY =
+                "cubism.editor-command.modeling.mesh-generator.set-outer-density";
+        static final String MODELING_MESH_GENERATOR_SET_INNER_DENSITY =
+                "cubism.editor-command.modeling.mesh-generator.set-inner-density";
+        static final String MODELING_MESH_GENERATOR_SET_MARGIN =
+                "cubism.editor-command.modeling.mesh-generator.set-margin";
+        static final String MODELING_MESH_GENERATOR_UPDATE_MESH =
+                "cubism.editor-command.modeling.mesh-generator.update-mesh";
+        static final String MODELING_AUTO_BLEND_INSTANCE = "cubism.editor-command.modeling.auto-blend.instance";
+        static final String MODELING_AUTO_BLEND_SETUP_EDIT_DATA =
+                "cubism.editor-command.modeling.auto-blend.setup-edit-data";
+        static final String MODELING_AUTO_BLEND_APPLY_4_CORNER =
+                "cubism.editor-command.modeling.auto-blend.apply-4-corner";
+        static final String MODELING_EXTENDED_INTERP_INSTANCE =
+                "cubism.editor-command.modeling.extended-interp.instance";
+        static final String MODELING_EXTENDED_INTERP_APPLY = "cubism.editor-command.modeling.extended-interp.apply";
+        static final String MODELING_EXTENDED_INTERP_TYPES = "cubism.editor-command.modeling.extended-interp.types";
+        static final String MODELING_PARAM_UTILS_INSTANCE = "cubism.editor-command.modeling.param-utils.instance";
+        static final String MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER =
+                "cubism.editor-command.modeling.param-utils.add-for-rotation-deformer";
+        static final String MODELING_PARAMETER_GUID = "cubism.editor-command.modeling.parameter.guid";
+        static final String MODELING_PARAMETER_ID = "cubism.editor-command.modeling.parameter.id";
+        static final String MODELING_PARAMETER_IS_REPEAT = "cubism.editor-command.modeling.parameter.is-repeat";
+        static final String MODELING_ART_MESH_FORM_ALL_POINT_REF =
+                "cubism.editor-command.modeling.art-mesh-form.all-point-ref";
 
         static final String ANIMATION_COMPANION = "cubism.editor-command.animation.companion";
         static final String ANIMATION_CREATE = "cubism.editor-command.animation.create";
@@ -111,6 +156,31 @@ final class VerifiedTypedEditorCommandOperations {
         static final String ANIMATION_VERIFY = "cubism.editor-command.animation.verify";
         static final String ANIMATION_OPENER_INSTANCE = "cubism.editor-command.animation.opener-instance";
         static final String ANIMATION_OPEN_CONTENT = "cubism.editor-command.animation.open-content";
+        static final String ANIMATION_SCENE_DOC_EDIT_MODE = "cubism.editor-command.animation.scene-doc.edit-mode";
+        static final String ANIMATION_SCENE_DOC_SCENE_SOURCE = "cubism.editor-command.animation.scene-doc.scene-source";
+        static final String ANIMATION_SCENE_DOC_MOVIE_INFO = "cubism.editor-command.animation.scene-doc.movie-info";
+        static final String ANIMATION_SCENE_SOURCE_MOVIE_INFO =
+                "cubism.editor-command.animation.scene-source.movie-info";
+        static final String ANIMATION_SCENE_SOURCE_ALL_TRACKS =
+                "cubism.editor-command.animation.scene-source.all-tracks";
+        static final String ANIMATION_SCENE_EDIT_MODE_IS_EDITING =
+                "cubism.editor-command.animation.scene-edit-mode.is-editing";
+        static final String ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT =
+                "cubism.editor-command.animation.scene-edit-mode.begin-edit";
+        static final String ANIMATION_SCENE_EDIT_MODE_END_EDIT =
+                "cubism.editor-command.animation.scene-edit-mode.end-edit";
+        static final String ANIMATION_MOVIE_INFO_GET_FADE_IN = "cubism.editor-command.animation.movie-info.get-fade-in";
+        static final String ANIMATION_MOVIE_INFO_SET_FADE_IN = "cubism.editor-command.animation.movie-info.set-fade-in";
+        static final String ANIMATION_MOVIE_INFO_GET_FADE_OUT =
+                "cubism.editor-command.animation.movie-info.get-fade-out";
+        static final String ANIMATION_MOVIE_INFO_SET_FADE_OUT =
+                "cubism.editor-command.animation.movie-info.set-fade-out";
+        static final String ANIMATION_MODEL_TRACK_GET_LIPSYNC =
+                "cubism.editor-command.animation.model-track.get-lipsync";
+        static final String ANIMATION_MODEL_TRACK_SET_LIPSYNC =
+                "cubism.editor-command.animation.model-track.set-lipsync";
+        static final String ANIMATION_LIPSYNC_SET_INVERT = "cubism.editor-command.animation.lipsync.set-invert";
+        static final String ANIMATION_LIPSYNC_SET_RELATIVE = "cubism.editor-command.animation.lipsync.set-relative";
 
         static final String EXPORT_VIEW_MODEL = "cubism.editor-command.export.view-model";
         static final String EXPORT_PARAMETER_SET = "cubism.editor-command.export.parameter-set";
@@ -225,7 +295,10 @@ final class VerifiedTypedEditorCommandOperations {
                 new VerifiedExternalAppCommandExecutor(support, externalAppResolver),
                 new VerifiedGridSettingsCommandExecutor(support),
                 new VerifiedModelingCommandExecutor(support, editorModelResolver, modelingCommandResolver),
+                new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver),
+                new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver),
                 new VerifiedAnimationCommandExecutor(support, animationCommandResolver),
+                new VerifiedAnimationEffectCommandExecutor(support, animationCommandResolver),
                 new VerifiedExportCommandExecutor(support, exportCommandResolver)));
     }
 
