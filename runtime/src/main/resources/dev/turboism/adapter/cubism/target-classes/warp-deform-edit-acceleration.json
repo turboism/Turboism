@@ -44,10 +44,15 @@
         "overlayViewOwner": "com/live2d/cubism/view/context/J",
         "overlayMethodDescriptor": "()V",
         "legacyOverlayModel": "true",
-        "supportsSubsetAffecters": "false"
+        "supportsSubsetAffecters": "false",
+        "conflictPolyOwner": null
       },
       "5.1.00..5.1.03": {
-        "supportsSubsetAffecters": "false"
+        "supportsSubsetAffecters": "false",
+        "conflictPolyOwner": null
+      },
+      "5.2.00..5.2.03": {
+        "conflictPolyOwner": null
       }
     }
   }
