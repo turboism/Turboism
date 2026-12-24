@@ -293,7 +293,13 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         this.variant = capture ? "on" : "off";
         this.scenario = scenario;
         PerformanceProbeCarrier.install(callback);
-        instrumentation.addTransformer(transformer, true);
+        HookInstrumentation.addTargetedTransformer(
+                instrumentation,
+                transformer,
+                true,
+                targets.stream()
+                        .map(PerformanceProbeMethodTransformer.Target::ownerInternalName)
+                        .collect(Collectors.toUnmodifiableSet()));
         try {
             final List<String> targetNames = targets.stream()
                     .map(target -> target.ownerInternalName().replace('/', '.'))

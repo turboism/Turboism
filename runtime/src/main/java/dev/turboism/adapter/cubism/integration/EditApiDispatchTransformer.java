@@ -3,10 +3,12 @@ package dev.turboism.adapter.cubism.integration;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import java.security.ProtectionDomain;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
@@ -31,7 +33,7 @@ import org.objectweb.asm.Type;
  * {@code private final}; a static or differently-shaped member is refused). Anything else is
  * returned untransformed.</p>
  */
-public final class EditApiDispatchTransformer implements ModuleClassFileTransformer {
+public final class EditApiDispatchTransformer implements ModuleClassFileTransformer, TargetedClassFileTransformer {
 
     /** What the transformer concluded, for diagnostics and tests. */
     public enum Outcome {
@@ -88,6 +90,11 @@ public final class EditApiDispatchTransformer implements ModuleClassFileTransfor
         this.forbiddenAccess = Opcodes.ACC_STATIC | Opcodes.ACC_NATIVE | Opcodes.ACC_ABSTRACT;
         this.expectedClassLoader = expectedClassLoader;
         this.callbackKey = Requirements.text(callbackKey, "callbackKey");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     /** Latest observed outcome; {@code NONE} until the owner class has been offered. */

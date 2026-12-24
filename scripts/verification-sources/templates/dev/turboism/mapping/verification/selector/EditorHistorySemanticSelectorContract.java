@@ -268,6 +268,127 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-model.id.value"
     );
 
+    /** Required selector aliases for decoding Physics domain history targets. */
+    public static final Set<String> PHYSICS_DOMAIN_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.physics-settings-source-set.class",
+        "cubism.editor-model.physics-settings-source.class",
+        "cubism.editor-model.physics-settings-source.id",
+        "cubism.editor-model.physics-settings-source.name",
+        "cubism.editor-model.id.value"
+    );
+
+    /** Required selector aliases for decoding Motion Sync domain history targets. */
+    public static final Set<String> MOTION_SYNC_DOMAIN_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.motion-sync-set.class",
+        "cubism.editor-model.motion-sync-source.class",
+        "cubism.editor-model.motion-sync-source.id",
+        "cubism.editor-model.motion-sync-source.name",
+        "cubism.editor-model.id.value"
+    );
+
+    /** Required selector aliases for decoding EffectParameterGroups domain history targets. */
+    public static final Set<String> EFFECT_PARAMETER_GROUPS_DOMAIN_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.effect-parameter-groups.class"
+    );
+
+    /** Required selector aliases for decoding Deform Path controller extension history targets. */
+    public static final Set<String> DEFORM_PATH_DOMAIN_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.controller-extension.class",
+        "cubism.editor-model.editable-mesh-extension.owner",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.id.value"
+    );
+
+    /** Required selector aliases for decoding {@code Undo_AddOrRemove_Extension} history entries. */
+    public static final Set<String> ADD_REMOVE_EXTENSION_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.add-remove-extension.class",
+        "cubism.editor-history.semantic.add-remove-extension.source",
+        "cubism.editor-history.semantic.add-remove-extension.item",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.id.value"
+    );
+
+    /** Required selector aliases for decoding BlendShape domain history targets. */
+    public static final Set<String> BLEND_SHAPE_DOMAIN_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.morph-target-set.class",
+        "cubism.editor-model.morph-target-set.owner",
+        "cubism.editor-model.morph-target.class",
+        "cubism.editor-model.morph-target.owner",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.id.value"
+    );
+
+    /** Required selector aliases for decoding BlendShape add/change-parameter undo entries. */
+    public static final Set<String> BLEND_SHAPE_UNDO_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.add-morph-target.class",
+        "cubism.editor-history.semantic.add-morph-target.obj",
+        "cubism.editor-history.semantic.add-morph-target.is-add",
+        "cubism.editor-history.semantic.change-morph-target-param.class",
+        "cubism.editor-history.semantic.change-morph-target-param.morph-target",
+        "cubism.editor-model.morph-target.owner",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.id.value"
+    );
+
+    /** Required selector aliases for decoding AutoYure extension history targets. */
+    public static final Set<String> AUTO_YURE_EXTENSION_DOMAIN_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.auto-yure-config-extension.class",
+        "cubism.editor-model.editable-mesh-extension.owner",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.id.value"
+    );
+
+    /** Required selector aliases for decoding {@code AutoYureEditStatus$YureUndoable} history entries. */
+    public static final Set<String> AUTO_YURE_UNDOABLE_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.auto-yure-undoable.class",
+        "cubism.editor-history.semantic.auto-yure-undoable.target-extensions",
+        "cubism.editor-model.auto-yure-config-extension.class",
+        "cubism.editor-model.editable-mesh-extension.owner",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.id.value"
+    );
+
+    /** Required selector aliases for decoding Rotate3D extension history targets. */
+    public static final Set<String> ROTATE_3D_DOMAIN_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.rotate-3d-extension.class",
+        "cubism.editor-model.editable-mesh-extension.owner",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.id.value"
+    );
+
+    /** Required selector aliases for decoding Animation document, scene, track, and attribute targets. */
+    public static final Set<String> ANIMATION_DOMAIN_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.animation.class",
+        "cubism.editor-model.animation.name",
+        "cubism.editor-model.scene-source.class",
+        "cubism.editor-model.scene-source.guid",
+        "cubism.editor-model.scene-source.scene-name",
+        "cubism.editor-model.track-source.class",
+        "cubism.editor-model.track-source.guid",
+        "cubism.editor-model.track-source.name",
+        "cubism.editor-model.attr.class",
+        "cubism.editor-model.attr.guid",
+        "cubism.editor-model.attr.id",
+        "cubism.editor-model.attr.name",
+        "cubism.editor-model.id.value",
+        "cubism.editor-model.guid.value"
+    );
+
+    /** Required selector aliases for decoding Animation basic-data, track, and form-animation undo entries. */
+    public static final Set<String> ANIMATION_UNDO_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.scene-basic-data.class",
+        "cubism.editor-history.semantic.scene-basic-data.original",
+        "cubism.editor-history.semantic.track-basic-data.class",
+        "cubism.editor-history.semantic.track-basic-data.original",
+        "cubism.editor-history.semantic.add-remove-track.class",
+        "cubism.editor-history.semantic.add-remove-track.child",
+        "cubism.editor-history.semantic.form-animation-undo.class",
+        "cubism.editor-history.semantic.form-animation-undo.selected-objects",
+        "cubism.editor-history.semantic.form-animation-undo-all.class",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.id.value"
+    );
+
     /** Admission union: every decoder subset this capability can project. */
     public static final Set<String> REQUIRED_ALIASES = unionAll(
         GROUP_REQUIRED_ALIASES,

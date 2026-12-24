@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.Optional;
+import java.util.Set;
 
 /** Projects verified Cubism model source objects into bounded {@link HistoryTarget} values. */
 public final class ModelTargetProjection {
@@ -36,9 +37,78 @@ public final class ModelTargetProjection {
         }
         final String targetType = exactNonPartType(resolver, source);
         if (targetType == null) {
-            return Optional.empty();
+            return resolveDomain(resolver, source);
         }
         return buildTarget(resolver, source, targetType, CONTROLLABLE_ID, ID_VALUE, CONTROLLABLE_NAME);
+    }
+
+    /**
+     * Resolves an exact verified Cubism 5 or Animation domain target using the JSON-driven catalog,
+     * gating each feature family on {@link VerifiedMemberResolver#authorizesFeature}.
+     *
+     * @param resolver verified member resolver for the active Cubism host
+     * @param source host object to inspect and project
+     * @return the projected domain target, or empty when the source is not an authorized domain
+     *     target
+     */
+    public static Optional<HistoryTarget> resolveDomain(final VerifiedMemberResolver resolver, final Object source) {
+        if (source == null) {
+            return Optional.empty();
+        }
+        for (final NativeHistoryDomainCatalog.TargetRule rule :
+                NativeHistoryDomainCatalog.instance().targets()) {
+            final Set<String> required = NativeHistoryDomainCatalog.requiredAliasesForFeatureGroup(rule.featureGroup());
+            if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
+                continue;
+            }
+            if (!resolver.isExactInstance(rule.classAlias(), source)) {
+                continue;
+            }
+            return Optional.of(projectDomainRule(resolver, source, rule));
+        }
+        return Optional.empty();
+    }
+
+    private static HistoryTarget projectDomainRule(
+            final VerifiedMemberResolver resolver,
+            final Object source,
+            final NativeHistoryDomainCatalog.TargetRule rule) {
+        String id = "";
+        String name = "";
+        if (rule.nameAlias().isPresent() && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
+            name = semanticString(resolver.invoke(rule.nameAlias().orElseThrow(), source));
+        }
+        switch (rule.idStrategy()) {
+            case ID_VALUE, GUID_VALUE -> {
+                if (rule.idAlias().isPresent() && rule.idValueAlias().isPresent()) {
+                    final Object rawId = resolver.invoke(rule.idAlias().orElseThrow(), source);
+                    if (rawId != null) {
+                        id = semanticString(resolver.invoke(rule.idValueAlias().orElseThrow(), rawId));
+                    }
+                }
+            }
+            case OWNER_CONTROLLABLE -> {
+                if (rule.ownerAlias().isPresent()) {
+                    final Object owner = resolver.invoke(rule.ownerAlias().orElseThrow(), source);
+                    if (owner != null && resolver.hasAlias(CONTROLLABLE_ID) && resolver.hasAlias(ID_VALUE)) {
+                        final Object rawId = resolver.invoke(CONTROLLABLE_ID, owner);
+                        if (rawId != null) {
+                            id = semanticString(resolver.invoke(ID_VALUE, rawId));
+                        }
+                        if (name.isEmpty() && resolver.hasAlias(CONTROLLABLE_NAME)) {
+                            name = semanticString(resolver.invoke(CONTROLLABLE_NAME, owner));
+                        }
+                    }
+                }
+            }
+            case NAME_OR_FALLBACK -> id = name;
+            case SINGLETON -> id = rule.fallbackId();
+        }
+        if (id.isEmpty()) {
+            id = !name.isEmpty() ? name : rule.fallbackId();
+        }
+        return new HistoryTarget(
+                rule.targetType(), Optional.of(id), name.isEmpty() ? Optional.empty() : Optional.of(name));
     }
 
     /** Resolves a known parameter-controllable source using an explicit target type. */

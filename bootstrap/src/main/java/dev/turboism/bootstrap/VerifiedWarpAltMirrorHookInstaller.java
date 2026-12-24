@@ -104,7 +104,19 @@ final class VerifiedWarpAltMirrorHookInstaller implements AutoCloseable {
                     throw new IllegalStateException("warp alt mirror retransform is not supported");
                 }
                 rejectLoadedTargets();
-                instrumentation.addTransformer(transformer, true);
+                HookInstrumentation.addTargetedTransformer(
+                        instrumentation,
+                        transformer,
+                        true,
+                        java.util.Set.copyOf(List.of(
+                                profile.artMeshMoveOwner(),
+                                profile.pointMoveOwner(),
+                                profile.dragTickOwner(),
+                                profile.stripOwner(),
+                                profile.greenTickOwner(),
+                                profile.weightWriteOwner(),
+                                profile.actionDispatchOwner(),
+                                profile.inputIngressOwner())));
                 installed = true;
                 report("WARP_ALT_MIRROR_DIAG stage=TRANSFORMER_REGISTERED");
             } catch (Throwable failure) {

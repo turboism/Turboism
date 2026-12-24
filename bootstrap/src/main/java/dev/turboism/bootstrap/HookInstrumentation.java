@@ -89,6 +89,26 @@ final class HookInstrumentation {
         return null;
     }
 
+    /** Returns the number of active wildcard entries in the requested lane, or {@code 0} if not multiplexed. */
+    static int wildcardCount(final Instrumentation instrumentation, final boolean canRetransform) {
+        if (instrumentation instanceof ReportingInstrumentation reporting) {
+            final Lane lane =
+                    canRetransform ? reporting.multiplexer.retransformLane : reporting.multiplexer.loadTimeLane;
+            return lane.wildcards.length;
+        }
+        return 0;
+    }
+
+    /** Returns the number of active entries in the requested lane, or {@code 0} if not multiplexed. */
+    static int entryCount(final Instrumentation instrumentation, final boolean canRetransform) {
+        if (instrumentation instanceof ReportingInstrumentation reporting) {
+            final Lane lane =
+                    canRetransform ? reporting.multiplexer.retransformLane : reporting.multiplexer.loadTimeLane;
+            return lane.allEntries.length;
+        }
+        return 0;
+    }
+
     /**
      * Runs a read-only bytecode capture retransformation without invalidating the phase
      * {@link LoadedBytesCache}.
@@ -178,8 +198,10 @@ final class HookInstrumentation {
             final Set<String> targets = targeted != null
                     ? normalizeTargets(targeted.targetInternalNames())
                     : normalizeTargets(explicitTargets);
+            final Set<String> prefixes = targeted != null ? normalizePrefixes(targeted.targetPackagePrefixes()) : null;
             final long sequence = nextSequence.incrementAndGet();
-            final Entry entry = new Entry(sequence, transformer, hookId, reported, canRetransform, targeted, targets);
+            final Entry entry =
+                    new Entry(sequence, transformer, hookId, reported, canRetransform, targeted, targets, prefixes);
             final Lane lane = canRetransform ? retransformLane : loadTimeLane;
             lane.add(entry);
             return entry;
@@ -231,6 +253,19 @@ final class HookInstrumentation {
             }
             return normalized.isEmpty() ? null : Set.copyOf(normalized);
         }
+
+        private static Set<String> normalizePrefixes(final Set<String> declared) {
+            if (declared == null || declared.isEmpty()) {
+                return null;
+            }
+            final Set<String> normalized = new LinkedHashSet<>(declared.size());
+            for (final String prefix : declared) {
+                if (prefix != null && !prefix.isEmpty()) {
+                    normalized.add(prefix.endsWith("/") ? prefix : prefix + "/");
+                }
+            }
+            return normalized.isEmpty() ? null : Set.copyOf(normalized);
+        }
     }
 
     /** Single JVM transformer lane (either {@code canRetransform = false} or {@code true}). */
@@ -241,9 +276,15 @@ final class HookInstrumentation {
         private final boolean canRetransform;
         private final Object mutationLock = new Object();
         private final ConcurrentHashMap<String, Entry[]> exactByName = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, Entry[]> prefixByPackage = new ConcurrentHashMap<>();
+        private volatile PrefixIndex prefixIndex = PrefixIndex.EMPTY;
         private volatile Entry[] wildcards = EMPTY;
         private volatile Entry[] allEntries = EMPTY;
         private boolean registeredWithDelegate;
+
+        private record PrefixIndex(String[] firstSegments, int[] slashCounts) {
+            private static final PrefixIndex EMPTY = new PrefixIndex(new String[0], new int[0]);
+        }
 
         private final ClassFileTransformer laneTransformer = new ClassFileTransformer() {
             @Override
@@ -283,7 +324,14 @@ final class HookInstrumentation {
                     for (final String target : entry.targets) {
                         exactByName.compute(target, (key, existing) -> appendSorted(existing, entry));
                     }
-                } else {
+                }
+                if (entry.prefixes != null) {
+                    for (final String prefix : entry.prefixes) {
+                        prefixByPackage.compute(prefix, (key, existing) -> appendSorted(existing, entry));
+                    }
+                    rebuildPrefixIndexLocked();
+                }
+                if (entry.targets == null && entry.prefixes == null) {
                     wildcards = appendSorted(wildcards, entry);
                 }
                 allEntries = appendSorted(allEntries, entry);
@@ -311,7 +359,14 @@ final class HookInstrumentation {
                     for (final String target : entry.targets) {
                         exactByName.computeIfPresent(target, (key, existing) -> removeFromArray(existing, entry));
                     }
-                } else {
+                }
+                if (entry.prefixes != null) {
+                    for (final String prefix : entry.prefixes) {
+                        prefixByPackage.computeIfPresent(prefix, (key, existing) -> removeFromArray(existing, entry));
+                    }
+                    rebuildPrefixIndexLocked();
+                }
+                if (entry.targets == null && entry.prefixes == null) {
                     wildcards = removeOrEmpty(wildcards, entry);
                 }
                 allEntries = removeOrEmpty(allEntries, entry);
@@ -323,6 +378,111 @@ final class HookInstrumentation {
             }
         }
 
+        private void rebuildPrefixIndexLocked() {
+            if (prefixByPackage.isEmpty()) {
+                prefixIndex = PrefixIndex.EMPTY;
+                return;
+            }
+            final Set<String> firstSegments = new LinkedHashSet<>();
+            final Set<Integer> slashCounts = new LinkedHashSet<>();
+            for (final String prefix : prefixByPackage.keySet()) {
+                final int firstSlash = prefix.indexOf('/');
+                if (firstSlash >= 0) {
+                    firstSegments.add(prefix.substring(0, firstSlash + 1));
+                }
+                int slashes = 0;
+                for (int i = 0; i < prefix.length(); i++) {
+                    if (prefix.charAt(i) == '/') {
+                        slashes++;
+                    }
+                }
+                if (slashes > 0) {
+                    slashCounts.add(slashes);
+                }
+            }
+            final int[] sortedSlashes = new int[slashCounts.size()];
+            int idx = 0;
+            for (final Integer count : slashCounts) {
+                sortedSlashes[idx++] = count;
+            }
+            Arrays.sort(sortedSlashes);
+            prefixIndex = new PrefixIndex(firstSegments.toArray(String[]::new), sortedSlashes);
+        }
+
+        private Entry[] lookupPrefixes(final String className) {
+            if (className == null) {
+                return null;
+            }
+            final PrefixIndex index = prefixIndex;
+            final String[] firstSegments = index.firstSegments;
+            if (firstSegments.length == 0 || !matchesAnyFirstSegment(className, firstSegments)) {
+                return null;
+            }
+            Entry[] matched = null;
+            final int[] slashCounts = index.slashCounts;
+            final int maxTargetSlashes = slashCounts[slashCounts.length - 1];
+            int slashCount = 0;
+            int targetIdx = 0;
+            final int len = className.length();
+            for (int i = 0; i < len; i++) {
+                if (className.charAt(i) == '/') {
+                    slashCount++;
+                    if (slashCount == slashCounts[targetIdx]) {
+                        final Entry[] bucket = prefixByPackage.get(className.substring(0, i + 1));
+                        if (bucket != null && bucket.length > 0) {
+                            matched = matched == null ? bucket : mergeSortedDeduplicated(matched, bucket);
+                        }
+                        targetIdx++;
+                        if (targetIdx == slashCounts.length) {
+                            break;
+                        }
+                    } else if (slashCount > maxTargetSlashes) {
+                        break;
+                    }
+                }
+            }
+            return matched;
+        }
+
+        private static boolean matchesAnyFirstSegment(final String className, final String[] firstSegments) {
+            for (final String segment : firstSegments) {
+                if (className.startsWith(segment)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static Entry[] mergeSortedDeduplicated(final Entry[] left, final Entry[] right) {
+            final Entry[] merged = new Entry[left.length + right.length];
+            int li = 0;
+            int ri = 0;
+            int out = 0;
+            long lastSeq = -1L;
+            while (li < left.length && ri < right.length) {
+                final Entry next = left[li].sequence <= right[ri].sequence ? left[li++] : right[ri++];
+                if (next.sequence != lastSeq) {
+                    merged[out++] = next;
+                    lastSeq = next.sequence;
+                }
+            }
+            while (li < left.length) {
+                final Entry next = left[li++];
+                if (next.sequence != lastSeq) {
+                    merged[out++] = next;
+                    lastSeq = next.sequence;
+                }
+            }
+            while (ri < right.length) {
+                final Entry next = right[ri++];
+                if (next.sequence != lastSeq) {
+                    merged[out++] = next;
+                    lastSeq = next.sequence;
+                }
+            }
+            return out == merged.length ? merged : Arrays.copyOf(merged, out);
+        }
+
         private byte[] dispatch(
                 final Module module,
                 final ClassLoader loader,
@@ -331,17 +491,19 @@ final class HookInstrumentation {
                 final ProtectionDomain domain,
                 final byte[] bytes) {
             final Entry[] exact = className == null ? null : exactByName.get(className);
+            final Entry[] prefix = lookupPrefixes(className);
             final Entry[] wild = wildcards;
             final boolean hasExact = exact != null && exact.length > 0;
+            final boolean hasPrefix = prefix != null && prefix.length > 0;
             final boolean hasWild = wild.length > 0;
-            if (!hasExact && !hasWild) {
+            if (!hasExact && !hasPrefix && !hasWild) {
                 return null;
             }
 
             byte[] current = bytes;
             boolean modified = false;
 
-            if (hasExact && !hasWild) {
+            if (hasExact && !hasPrefix && !hasWild) {
                 for (final Entry entry : exact) {
                     final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
                     if (next != null) {
@@ -349,7 +511,15 @@ final class HookInstrumentation {
                         modified = true;
                     }
                 }
-            } else if (!hasExact) {
+            } else if (!hasExact && hasPrefix && !hasWild) {
+                for (final Entry entry : prefix) {
+                    final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
+                    if (next != null) {
+                        current = next;
+                        modified = true;
+                    }
+                }
+            } else if (!hasExact && !hasPrefix) {
                 for (final Entry entry : wild) {
                     final byte[] next = invokeEntry(entry, module, loader, className, redefining, domain, current);
                     if (next != null) {
@@ -358,29 +528,32 @@ final class HookInstrumentation {
                     }
                 }
             } else {
-                // Two-pointer merge preserves global registration order with zero allocations.
-                int exactIdx = 0;
-                int wildIdx = 0;
-                while (exactIdx < exact.length && wildIdx < wild.length) {
-                    final Entry nextEntry =
-                            exact[exactIdx].sequence < wild[wildIdx].sequence ? exact[exactIdx++] : wild[wildIdx++];
+                // Multi-pointer merge preserves global registration order with zero allocations and deduplicates
+                // entries that match both exact and prefix routes.
+                final Entry[] a = hasExact ? exact : EMPTY;
+                final Entry[] b = hasPrefix ? prefix : EMPTY;
+                final Entry[] c = hasWild ? wild : EMPTY;
+                int ai = 0;
+                int bi = 0;
+                int ci = 0;
+                long lastSequence = -1L;
+                while (ai < a.length || bi < b.length || ci < c.length) {
+                    final long aSeq = ai < a.length ? a[ai].sequence : Long.MAX_VALUE;
+                    final long bSeq = bi < b.length ? b[bi].sequence : Long.MAX_VALUE;
+                    final long cSeq = ci < c.length ? c[ci].sequence : Long.MAX_VALUE;
+                    final Entry nextEntry;
+                    if (aSeq <= bSeq && aSeq <= cSeq) {
+                        nextEntry = a[ai++];
+                    } else if (bSeq <= cSeq) {
+                        nextEntry = b[bi++];
+                    } else {
+                        nextEntry = c[ci++];
+                    }
+                    if (nextEntry.sequence == lastSequence) {
+                        continue;
+                    }
+                    lastSequence = nextEntry.sequence;
                     final byte[] next = invokeEntry(nextEntry, module, loader, className, redefining, domain, current);
-                    if (next != null) {
-                        current = next;
-                        modified = true;
-                    }
-                }
-                while (exactIdx < exact.length) {
-                    final byte[] next =
-                            invokeEntry(exact[exactIdx++], module, loader, className, redefining, domain, current);
-                    if (next != null) {
-                        current = next;
-                        modified = true;
-                    }
-                }
-                while (wildIdx < wild.length) {
-                    final byte[] next =
-                            invokeEntry(wild[wildIdx++], module, loader, className, redefining, domain, current);
                     if (next != null) {
                         current = next;
                         modified = true;
@@ -481,6 +654,7 @@ final class HookInstrumentation {
         private final boolean canRetransform;
         private final TargetedClassFileTransformer targeted;
         private final Set<String> targets;
+        private final Set<String> prefixes;
         private final Set<String> remainingTargets;
         private volatile boolean active = true;
 
@@ -491,7 +665,8 @@ final class HookInstrumentation {
                 final Set<String> reported,
                 final boolean canRetransform,
                 final TargetedClassFileTransformer targeted,
-                final Set<String> targets) {
+                final Set<String> targets,
+                final Set<String> prefixes) {
             this.sequence = sequence;
             this.original = original;
             this.hookId = hookId;
@@ -499,7 +674,8 @@ final class HookInstrumentation {
             this.canRetransform = canRetransform;
             this.targeted = targeted;
             this.targets = targets;
-            if (!canRetransform && targets != null) {
+            this.prefixes = prefixes;
+            if (!canRetransform && targets != null && prefixes == null) {
                 final Set<String> remaining = ConcurrentHashMap.newKeySet(targets.size());
                 remaining.addAll(targets);
                 this.remainingTargets = remaining;
@@ -564,7 +740,7 @@ final class HookInstrumentation {
             if (captureCache == null || entry == null || !entry.canRetransform) {
                 return;
             }
-            if (entry.targets != null) {
+            if (entry.targets != null && entry.prefixes == null) {
                 captureCache.invalidateInternalNames(entry.targets);
             } else {
                 captureCache.invalidateAll();
