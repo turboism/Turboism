@@ -83,7 +83,29 @@ public final class EditorAnimationTimelineEditSelectorContract {
         "cubism.editor-model.track-sound.create",
         "cubism.editor-model.track-group.add-child",
         "cubism.editor-model.track-group.remove-child",
-        "cubism.editor-model.complete-pack.update-project"
+        "cubism.editor-model.complete-pack.update-project",
+        "cubism.editor-model.form-animation-set.create-keyframe",
+        "cubism.editor-model.form-animation-set.remove-keyframe",
+        "cubism.editor-model.form-animation-set.update-track-instance",
+        "cubism.editor-model.form-animation-set.prepare-undo",
+        "cubism.editor-model.point-ref.move-to-local",
+        "cubism.editor-model.vector2.create",
+        "cubism.editor-model.param-controllable-guid.create",
+        "cubism.editor-model.resource-linked-sound.create",
+        "cubism.editor-model.track-sound.replace-resource",
+        "cubism.editor-model.resource-linked-image.create",
+        "cubism.editor-model.track-image.replace-resource",
+        "cubism.editor-model.resource-linked-guide-images.create",
+        "cubism.editor-model.track-guide-image.replace-resource",
+        "cubism.editor-model.resource-linked-model.create",
+        "cubism.editor-model.track-model.set-model",
+        "cubism.editor-model.resource-linked-moc3.create",
+        "cubism.editor-model.track-moc3.set-moc3",
+        "cubism.editor-model.text-layer.create-sample",
+        "cubism.editor-model.text-layer.set-text",
+        "cubism.editor-model.track-text.set-text-layer",
+        "cubism.editor-model.scene-guid.from-string",
+        "cubism.editor-model.track-scene.replace-scene"
     );
 
     /**
@@ -114,7 +136,8 @@ public final class EditorAnimationTimelineEditSelectorContract {
         "cubism.editor-model.undo.add",
         "cubism.editor-model.undo.add-listener",
         "cubism.editor-model.undo-listener.class",
-        "cubism.editor-model.complete-pack.repaint-canvas"
+        "cubism.editor-model.complete-pack.repaint-canvas",
+        "cubism.editor-model.form.set-updated"
     );
 
     public static final Set<String> WRITE_REQUIRED_ALIASES = union(
