@@ -170,14 +170,6 @@ final class PythonPluginZipInstaller {
     }
 
     /**
-     * Validates and stages a private copy of a Python plugin ZIP inside {@code stagingDirectory}
-     * without mutating any live plugin directory.
-     */
-    static PreparationResult prepareZip(final Path zipPath, final Path stagingDirectory) {
-        return prepareZip(zipPath, stagingDirectory, null);
-    }
-
-    /**
      * Validates (including {@code python.requiresPython} against the configured CPython interpreter
      * for {@code turboismHome}) and stages a private copy of a Python plugin ZIP inside
      * {@code stagingDirectory} without mutating any live plugin directory.
@@ -185,6 +177,7 @@ final class PythonPluginZipInstaller {
     static PreparationResult prepareZip(final Path zipPath, final Path stagingDirectory, final Path turboismHome) {
         Objects.requireNonNull(zipPath, "zipPath");
         Objects.requireNonNull(stagingDirectory, "stagingDirectory");
+        Objects.requireNonNull(turboismHome, "turboismHome");
         final Path normalizedZip = zipPath.toAbsolutePath().normalize();
         final Path normalizedStaging = stagingDirectory.toAbsolutePath().normalize();
         if (!Files.isRegularFile(normalizedZip, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(normalizedZip)) {
@@ -204,12 +197,10 @@ final class PythonPluginZipInstaller {
                 return PreparationResult.rejected(inspected.code(), inspected.message());
             }
             final ValidatedPythonZip validated = inspected.value();
-            if (turboismHome != null) {
-                final PythonInterpreterPreflight.CheckResult pyCheck =
-                        PythonInterpreterPreflight.checkRequiresPython(turboismHome, validated.requiresPython());
-                if (!pyCheck.compatible()) {
-                    return PreparationResult.rejected(pyCheck.code(), pyCheck.message());
-                }
+            final PythonInterpreterPreflight.CheckResult pyCheck =
+                    PythonInterpreterPreflight.checkRequiresPython(turboismHome, validated.requiresPython());
+            if (!pyCheck.compatible()) {
+                return PreparationResult.rejected(pyCheck.code(), pyCheck.message());
             }
             final String fileName = sanitizeDirName(validated.descriptor().id()) + "-" + copied.sha256 + ZIP_SUFFIX;
             final Path stagedPath = normalizedStaging.resolve(fileName).normalize();
