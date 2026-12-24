@@ -24,7 +24,17 @@ public record EditorParameterBookmarkSettingRequest(
         boolean hideParameterBookmarkLabel)
         implements EditorParameterizedRequest {
 
-    /** Creates a validated parameter bookmark settings request. */
+    /**
+     * Creates a validated parameter bookmark settings request.
+     *
+     * @param windowPositionRecall whether bookmark window positions are recalled
+     * @param defaultLockPin whether bookmark pins default to locked
+     * @param labelCopyWithTrack whether bookmark labels copy with tracks
+     * @param windowOpacity window opacity percentage in {@code [0, 100]}
+     * @param labelOpacity label opacity percentage in {@code [0, 100]}
+     * @param labelSizeEffect label size effect percentage in {@code [0, 200]}
+     * @param hideParameterBookmarkLabel whether parameter bookmark labels are hidden
+     */
     public EditorParameterBookmarkSettingRequest {
         if (windowOpacity < 0 || windowOpacity > 100) {
             throw new IllegalArgumentException("windowOpacity must be in [0, 100]: " + windowOpacity);

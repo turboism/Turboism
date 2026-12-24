@@ -33,7 +33,15 @@ public record EditorMorphTargetConstraintEditRequest(
         CLEAR
     }
 
-    /** Creates a validated morph-target constraint edit request. */
+    /**
+     * Creates a validated morph-target constraint edit request.
+     *
+     * @param action constraint mutation action ({@link Action#ADD}, {@link Action#REMOVE}, or {@link Action#CLEAR})
+     * @param morphTargetParameterId morph-target parameter identifier (required for {@code ADD} and {@code REMOVE})
+     * @param constraintParameterId constraining parameter identifier (required for {@code ADD} and {@code REMOVE})
+     * @param constraintParameterValue finite key value on the constraining parameter
+     * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
+     */
     public EditorMorphTargetConstraintEditRequest {
         Objects.requireNonNull(action, "action");
         if (!Float.isFinite(constraintParameterValue)) {

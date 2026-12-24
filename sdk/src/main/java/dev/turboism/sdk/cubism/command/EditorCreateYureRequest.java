@@ -14,7 +14,13 @@ import java.util.Objects;
 public record EditorCreateYureRequest(boolean syncLeftRight, String rootDirection, boolean flip)
         implements EditorParameterizedRequest {
 
-    /** Creates a validated auto-yure request. */
+    /**
+     * Creates a validated auto-yure request.
+     *
+     * @param syncLeftRight whether left and right swing parameters are synchronized
+     * @param rootDirection root direction mode name (e.g., {@code "TOP"}, {@code "BOTTOM"}, {@code "LEFT"}, {@code "RIGHT"})
+     * @param flip whether to invert the swing direction
+     */
     public EditorCreateYureRequest {
         Objects.requireNonNull(rootDirection, "rootDirection");
         if (rootDirection.isBlank()) {

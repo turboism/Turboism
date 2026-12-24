@@ -271,9 +271,11 @@ final class VerifiedTypedEditorCommandOperations {
         static final String EXTENDED_MODELING_STATISTICS_SET_AUTO_UPDATE =
                 "cubism.editor-command.extended.modeling-statistics.set-auto-update";
         static final String EXTENDED_AUTO_YURE_CONFIG = "cubism.editor-command.extended.auto-yure-config";
-        static final String EXTENDED_MULTI_PASTE_INSTANCE = "cubism.editor-command.extended.multi-paste.instance";
-        static final String EXTENDED_MULTI_PASTE_GET_ENABLED = "cubism.editor-command.extended.multi-paste.get-enabled";
-        static final String EXTENDED_MULTI_PASTE_SET_ENABLED = "cubism.editor-command.extended.multi-paste.set-enabled";
+        static final String EXTENDED_MULTI_PASTE_INSTANCE = "cubism.editor-command.extended.multi-paste-shape.instance";
+        static final String EXTENDED_MULTI_PASTE_GET_ENABLED =
+                "cubism.editor-command.extended.multi-paste-shape.get-enabled";
+        static final String EXTENDED_MULTI_PASTE_SET_ENABLED =
+                "cubism.editor-command.extended.multi-paste-shape.set-enabled";
 
         private Aliases() {}
     }

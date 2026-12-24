@@ -14,7 +14,13 @@ import java.util.Objects;
 public record EditorParameterGroupSettingRequest(String groupId, String name, String description)
         implements EditorParameterizedRequest {
 
-    /** Creates a validated parameter group setting request. */
+    /**
+     * Creates a validated parameter group setting request.
+     *
+     * @param groupId identifier of the parameter group to update
+     * @param name new non-blank display name for the parameter group
+     * @param description new description (may be empty, never {@code null})
+     */
     public EditorParameterGroupSettingRequest {
         Objects.requireNonNull(groupId, "groupId");
         Objects.requireNonNull(name, "name");

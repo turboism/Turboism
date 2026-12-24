@@ -20,7 +20,13 @@ public record EditorTextureAtlasRequest(int width, int height, String atlasName)
     /** Maximum allowed texture atlas dimension in pixels. */
     public static final int MAX_DIMENSION = 16_384;
 
-    /** Creates a validated texture atlas configuration request. */
+    /**
+     * Creates a validated texture atlas configuration request.
+     *
+     * @param width target texture atlas width in pixels ({@code 128..16384})
+     * @param height target texture atlas height in pixels ({@code 128..16384})
+     * @param atlasName non-blank texture atlas name
+     */
     public EditorTextureAtlasRequest {
         if (width < MIN_DIMENSION || width > MAX_DIMENSION) {
             throw new IllegalArgumentException(

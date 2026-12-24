@@ -27,6 +27,8 @@
         "alias": "cubism.host-conflict-polygons.interface",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h",
+        "memberName": null,
+        "descriptor": null,
         "requiredAccessFlags": 1537,
         "forbiddenAccessFlags": 0,
         "status": "VERIFIED_STATIC"
@@ -36,6 +38,8 @@
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
         "status"

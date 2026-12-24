@@ -14,7 +14,12 @@ import java.util.Objects;
 @CubismEditor(from = "5.3.00")
 public record DrawableConflictPolygonCount(ArtMeshId drawableId, int conflictPolygonCount) {
 
-    /** Creates an immutable per-drawable conflict-polygon count entry. */
+    /**
+     * Creates an immutable per-drawable conflict-polygon count entry.
+     *
+     * @param drawableId stable identifier of the drawable
+     * @param conflictPolygonCount non-negative count of conflict polygons reported by the host
+     */
     public DrawableConflictPolygonCount {
         Objects.requireNonNull(drawableId, "drawableId");
         if (conflictPolygonCount < 0) {

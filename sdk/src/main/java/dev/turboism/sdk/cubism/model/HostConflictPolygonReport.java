@@ -16,7 +16,13 @@ import java.util.Objects;
 public record HostConflictPolygonReport(
         boolean hasConflictPolygons, int totalConflictPolygonCount, List<DrawableConflictPolygonCount> drawables) {
 
-    /** Creates an immutable host conflict-polygon diagnostic report. */
+    /**
+     * Creates an immutable host conflict-polygon diagnostic report.
+     *
+     * @param hasConflictPolygons {@code true} when at least one drawable reports a positive conflict-polygon count
+     * @param totalConflictPolygonCount sum of conflict-polygon counts across all reported drawables
+     * @param drawables immutable per-drawable conflict-polygon counts
+     */
     public HostConflictPolygonReport {
         Objects.requireNonNull(drawables, "drawables");
         drawables = List.copyOf(drawables);

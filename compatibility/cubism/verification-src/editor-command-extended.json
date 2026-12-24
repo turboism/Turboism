@@ -1377,6 +1377,8 @@
         "alias": "cubism.editor-command.extended.auto-yure-config",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureConfig",
+        "memberName": null,
+        "descriptor": null,
         "requiredAccessFlags": 49,
         "forbiddenAccessFlags": 0,
         "status": "VERIFIED_STATIC"
@@ -1386,6 +1388,8 @@
         "alias",
         "kind",
         "ownerInternalName",
+        "memberName",
+        "descriptor",
         "requiredAccessFlags",
         "forbiddenAccessFlags",
         "status"

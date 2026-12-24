@@ -19,7 +19,16 @@ public record EditorParameterSettingRequest(
         String parameterId, String name, float minValue, float defaultValue, float maxValue, boolean repeat)
         implements EditorParameterizedRequest {
 
-    /** Creates a validated parameter setting request. */
+    /**
+     * Creates a validated parameter setting request.
+     *
+     * @param parameterId identifier of the parameter to update
+     * @param name new non-blank parameter display name
+     * @param minValue finite minimum parameter value
+     * @param defaultValue finite default value in {@code [minValue, maxValue]}
+     * @param maxValue finite maximum parameter value ({@code maxValue > minValue})
+     * @param repeat whether the parameter wraps around (repeat mode)
+     */
     public EditorParameterSettingRequest {
         Objects.requireNonNull(parameterId, "parameterId");
         Objects.requireNonNull(name, "name");
