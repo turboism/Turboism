@@ -1070,6 +1070,24 @@ def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
             "    void waitBit() throws InterruptedException { TimeUnit.MILLISECONDS.sleep(10); }\n"
             "}\n",
         ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/SingleShotScheduleBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class SingleShotScheduleBad {\n"
+            "    void poll(java.util.concurrent.ScheduledExecutorService s) {\n"
+            "        s.schedule(this::pollAgain, 250L, java.util.concurrent.TimeUnit.MILLISECONDS);\n"
+            "    }\n"
+            "    void pollAgain() {}\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/SerialTimerBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.runtime.exec.RuntimeThreads;\n"
+            "public final class SerialTimerBad {\n"
+            "    Object lane = RuntimeThreads.serialTimer(RuntimeThreads.daemonThreads(\"x\"));\n"
+            "}\n",
+        ),
     ]
     for rel_path, content in samples:
         write(root, rel_path, content)
@@ -1088,6 +1106,8 @@ def case_no_timers_ignores_comments_strings_and_tests(root: Path) -> None:
         "/* Also avoid scheduleAtFixedRate( and java.util.Timer */\n"
         "public final class EventDriven {\n"
         '    static final String NOTE = "Thread.sleep(50) javax.swing.Timer";\n'
+        "    void triggerZeroArg(Runnable r) { this.schedule(); }\n"
+        "    void schedule() {}\n"
         "}\n",
     )
     write(
