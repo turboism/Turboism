@@ -46,6 +46,18 @@ final class SwingLegacyUiUndoDecoder {
 
     private record LegacyEditDescriptor(String classAlias, String slug, List<String> fieldAliases) {}
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("LEGACY_UI_EDIT");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("legacyUiState");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of("history.swing.legacy-ui.before-unavailable", "history.swing.legacy-ui.fields-unavailable");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         final String internalName = edit.getClass().getName().replace('.', '/');
         final LegacyEditDescriptor descriptor = descriptorIndex(resolver).get(internalName);

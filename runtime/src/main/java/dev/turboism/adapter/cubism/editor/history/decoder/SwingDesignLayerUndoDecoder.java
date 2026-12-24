@@ -68,6 +68,21 @@ final class SwingDesignLayerUndoDecoder {
     private static final String LAYER_STATE_AFTER =
             "cubism.editor-swing-history.domain.design-layer.jp-noids-design-layer-b-w.after";
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("DESIGN_LAYER");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("layerOrder", "layerIndex", "layerState");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of(
+                "history.swing.design-layer.reorder-partial",
+                "history.swing.design-layer.membership-partial",
+                "history.swing.design-layer.state-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (isExactInstance(resolver, REORDER_CLASS, edit)) {
             return decodeReorder(resolver, edit, label);

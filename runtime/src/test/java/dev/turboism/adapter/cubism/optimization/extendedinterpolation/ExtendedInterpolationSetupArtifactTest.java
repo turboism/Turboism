@@ -80,6 +80,8 @@ final class ExtendedInterpolationSetupArtifactTest {
     void tearDown() {
         ExtendedInterpolationSetupBridge.clearNativeEditIntent();
         System.getProperties().remove(ExtendedInterpolationSetupBridge.CONSULT_PROPERTY);
+        System.getProperties().remove(ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY);
+        System.getProperties().remove(ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY);
         System.getProperties().remove(ExtendedInterpolationSetupBridge.STATS_PROPERTY);
         System.getProperties().remove(ExtendedInterpolationSetupBridge.GENERAL_INCREMENTAL_PROPERTY);
     }

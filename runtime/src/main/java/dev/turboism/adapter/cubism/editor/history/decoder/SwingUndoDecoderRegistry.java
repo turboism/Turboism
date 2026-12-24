@@ -83,6 +83,58 @@ public final class SwingUndoDecoderRegistry {
     private final SwingUiCoreUndoDecoder uiCore = new SwingUiCoreUndoDecoder();
     private final SwingLegacyUiUndoDecoder legacyUi = new SwingLegacyUiUndoDecoder();
 
+    static Set<String> declaredTier2TargetTypes() {
+        final java.util.LinkedHashSet<String> types = new java.util.LinkedHashSet<>();
+        types.addAll(SwingPhysicsUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingTemplateUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingSceneBlendingUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingAtlasEditorUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingMovieTrackUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingMovieEditorUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingMorphEditorUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingDesignLayerUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingAnimeUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingUiCoreUndoDecoder.declaredTargetTypes());
+        types.addAll(SwingLegacyUiUndoDecoder.declaredTargetTypes());
+        return Set.copyOf(types);
+    }
+
+    static Set<String> declaredTier2Properties() {
+        final java.util.LinkedHashSet<String> properties = new java.util.LinkedHashSet<>();
+        properties.addAll(SwingPhysicsUndoDecoder.declaredProperties());
+        properties.addAll(SwingTemplateUndoDecoder.declaredProperties());
+        properties.addAll(SwingSceneBlendingUndoDecoder.declaredProperties());
+        properties.addAll(SwingAtlasEditorUndoDecoder.declaredProperties());
+        properties.addAll(SwingMovieTrackUndoDecoder.declaredProperties());
+        properties.addAll(SwingMovieEditorUndoDecoder.declaredProperties());
+        properties.addAll(SwingMorphEditorUndoDecoder.declaredProperties());
+        properties.addAll(SwingDesignLayerUndoDecoder.declaredProperties());
+        properties.addAll(SwingAnimeUndoDecoder.declaredProperties());
+        properties.addAll(SwingUiCoreUndoDecoder.declaredProperties());
+        properties.addAll(SwingLegacyUiUndoDecoder.declaredProperties());
+        return Set.copyOf(properties);
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        final java.util.LinkedHashSet<String> codes = new java.util.LinkedHashSet<>();
+        codes.add("history.swing.tier1-projected");
+        codes.add("history.swing.compound-partial");
+        codes.add("history.swing.depth-or-node-limit");
+        codes.add("history.swing.decoder-failed");
+        codes.addAll(SwingPhysicsUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingTemplateUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingSceneBlendingUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingAtlasEditorUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingMovieTrackUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingMovieEditorUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingMorphEditorUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingDesignLayerUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingAnimeUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingUiCoreUndoDecoder.declaredDiagnosticCodes());
+        codes.addAll(SwingLegacyUiUndoDecoder.declaredDiagnosticCodes());
+        return Set.copyOf(codes);
+    }
+
     /**
      * Decodes one Swing {@link UndoableEdit} using Tier-2 decoders when matched and Tier-1
      * universal projection otherwise.

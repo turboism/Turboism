@@ -11,6 +11,7 @@ import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryRelationChange;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -58,7 +59,7 @@ public final class HistoryPanelService {
     private static final String PROPERTY_OBJECT_SELECTION = "selection";
     private static final String PROPERTY_TRANSLATION = "translation";
     private static final String PROPERTY_KEYFORM_POSITIONS_BATCH = "keyformPositionsBatch";
-    private static final String PROPERTY_SELECTION = "selection";
+    private static final HistoryVocabulary VOCABULARY = HistoryVocabulary.standard();
     private static final String CONTROL_POINT_EDIT_KEY = "history.entry.action.control-point-move";
     private static final String WARP_KEYFORM_POSITIONS_OPERATION = "cubism.warp-deformer.keyforms.set-positions";
     private static final String LABEL_SEPARATOR = " · ";
@@ -599,10 +600,12 @@ public final class HistoryPanelService {
                         .map(property -> localization.format("history.entry.action.set", property));
             case ADD ->
                 change.property().isEmpty()
+                                || change.property().flatMap(this::property).isPresent()
                         ? Optional.of(localization.text("history.entry.action.add"))
                         : Optional.empty();
             case REMOVE ->
                 change.property().isEmpty()
+                                || change.property().flatMap(this::property).isPresent()
                         ? Optional.of(localization.text("history.entry.action.remove"))
                         : Optional.empty();
             case MOVE -> Optional.of(localization.text("history.entry.action.move"));
@@ -694,47 +697,49 @@ public final class HistoryPanelService {
         return result.toString();
     }
 
-    private String fallbackHeadline(final HistoryEntryDetail detail) {
+    String fallbackHeadline(final HistoryEntryDetail detail) {
         final String code = detail.degradationCode().orElse("");
         final boolean grouped = detail.group().isPresent();
         final boolean truncated = detail.group().map(HistoryGroup::truncated).orElse(false);
-        final String key =
-                switch (code) {
-                    case "history.detail.group-truncated", "history.detail.transaction-limit" ->
-                        "history.entry.fallback.group-truncated";
-                    case "history.detail.group-partial",
-                            "history.detail.group-scope-vary",
-                            "history.detail.group-values-vary",
-                            "history.detail.group-shape-invalid",
-                            "history.detail.transaction-partial" ->
-                        truncated ? "history.entry.fallback.group-truncated" : "history.entry.fallback.group";
-                    case "history.detail.post-state-unavailable",
-                            "history.after-value-unavailable",
-                            "history.before-value-unavailable",
-                            "history.capture.after-unavailable" -> "history.entry.fallback.post-state-unavailable";
-                    case "history.detail.node-or-depth-limit" -> "history.entry.fallback.limit";
-                    case "history.detail.class-unsupported",
-                            "history.semantic-operation-unmapped",
-                            "history.detail.label-only",
-                            "history.detail.legacy-contribution" ->
-                        grouped
-                                ? (truncated
-                                        ? "history.entry.fallback.group-truncated"
-                                        : "history.entry.fallback.group")
-                                : "history.entry.fallback.unmapped";
-                    default -> {
-                        if (grouped) {
-                            yield truncated ? "history.entry.fallback.group-truncated" : "history.entry.fallback.group";
-                        }
-                        if (detail.detailLevel() == HistoryAction.DetailLevel.PARTIAL) {
-                            yield "history.entry.fallback.partial";
-                        }
-                        if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY) {
-                            yield "history.entry.fallback.unmapped";
-                        }
-                        yield "history.entry.fallback.edit";
-                    }
-                };
+        final Optional<HistoryVocabulary.DegradationEntry> entry = VOCABULARY.degradation(code);
+        if (entry.isPresent()) {
+            final HistoryVocabulary.DegradationEntry degradation = entry.orElseThrow();
+            if (degradation.preferDomainTarget()) {
+                final String domainName = detail.targets().stream()
+                        .map(HistoryTarget::type)
+                        .filter(type -> type.startsWith("SWING."))
+                        .map(VOCABULARY::target)
+                        .flatMap(Optional::stream)
+                        .map(targetEntry -> localization.text(targetEntry.i18nKey()))
+                        .findFirst()
+                        .orElseGet(() -> localization.text("history.target.swing.unknown"));
+                return localization.format(degradation.i18nKey(), domainName);
+            }
+            final HistoryVocabulary.GroupFallbackBehavior groupBehavior = degradation.groupBehavior();
+            final String key =
+                    switch (groupBehavior) {
+                        case GROUP_OR_TRUNCATED ->
+                            truncated ? "history.entry.fallback.group-truncated" : degradation.i18nKey();
+                        case GROUP_IF_GROUPED ->
+                            grouped
+                                    ? (truncated
+                                            ? "history.entry.fallback.group-truncated"
+                                            : "history.entry.fallback.group")
+                                    : degradation.i18nKey();
+                        case NONE -> degradation.i18nKey();
+                    };
+            return localization.text(key);
+        }
+        final String key;
+        if (grouped) {
+            key = truncated ? "history.entry.fallback.group-truncated" : "history.entry.fallback.group";
+        } else if (detail.detailLevel() == HistoryAction.DetailLevel.PARTIAL) {
+            key = "history.entry.fallback.partial";
+        } else if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY) {
+            key = "history.entry.fallback.unmapped";
+        } else {
+            key = "history.entry.fallback.edit";
+        }
         return localization.text(key);
     }
 
@@ -858,189 +863,18 @@ public final class HistoryPanelService {
     }
 
     Optional<String> property(final String property) {
-        final String key =
-                switch (property) {
-                    case "value" -> "history.property.value";
-                    case "name" -> "history.property.name";
-                    case "id" -> "history.property.id";
-                    case "intensity" -> "history.property.intensity";
-                    case "drawableA" -> "history.property.drawable-a";
-                    case "drawableB" -> "history.property.drawable-b";
-                    case "opacity" -> "history.property.opacity";
-                    case "drawOrder" -> "history.property.draw-order";
-                    case "multiplyColor" -> "history.property.multiply-color";
-                    case "screenColor" -> "history.property.screen-color";
-                    case "vertexPositions" -> "history.property.vertex-positions";
-                    case "controlPointPositions" -> "history.property.control-point-positions";
-                    case "angle" -> "history.property.angle";
-                    case "origin" -> "history.property.origin";
-                    case "scale" -> "history.property.scale";
-                    case "reflectX" -> "history.property.reflect-x";
-                    case "reflectY" -> "history.property.reflect-y";
-                    case "translation" -> "history.property.translation";
-                    case "visible" -> "history.property.visible";
-                    case "locked" -> "history.property.locked";
-                    case "culling" -> "history.property.culling";
-                    case "col" -> "history.property.col";
-                    case "row" -> "history.property.row";
-                    case "meshTopology" -> "history.property.mesh-topology";
-                    case "keyforms" -> "history.property.keyforms";
-                    case "brushGuid" -> "history.property.brush-guid";
-                    case "curveType" -> "history.property.curve-type";
-                    case "labelColor" -> "history.property.label-color";
-                    case "autoYureConfig" -> "history.property.auto-yure-config";
-                    case "originalShape" -> "history.property.original-shape";
-                    case "keyValue" -> "history.property.key-value";
-                    case "baseParameterMap" -> "history.property.base-parameter-map";
-                    case "frame" -> "history.property.frame";
-                    case "frames" -> "history.property.frames";
-                    case "atlasLayout" -> "history.property.atlas-layout";
-                    case "sliderValue" -> "history.property.slider-value";
-                    case "config" -> "history.property.config";
-                    case "genericUndo" -> "history.property.generic-undo";
-                    case "invertClippingMask" -> "history.property.invert-clipping-mask";
-                    case "affineMatrix" -> "history.property.affine-matrix";
-                    case "atlasIndex" -> "history.property.atlas-index";
-                    case "atlasSize" -> "history.property.atlas-size";
-                    case "attrValue" -> "history.property.attr-value";
-                    case "effectIndex" -> "history.property.effect-index";
-                    case "effectSettings" -> "history.property.effect-settings";
-                    case "frameRange" -> "history.property.frame-range";
-                    case "layerIndex" -> "history.property.layer-index";
-                    case "layerOrder" -> "history.property.layer-order";
-                    case "layerState" -> "history.property.layer-state";
-                    case "legacyUiState" -> "history.property.legacy-ui-state";
-                    case "morphEditorState" -> "history.property.morph-editor-state";
-                    case "movieAttr" -> "history.property.movie-attr";
-                    case "movieEditorState" -> "history.property.movie-editor-state";
-                    case "physicsPreset" -> "history.property.physics-preset";
-                    case "physicsSettings" -> "history.property.physics-settings";
-                    case "physicsSettingsSet" -> "history.property.physics-settings-set";
-                    case "relocatorIndex" -> "history.property.relocator-index";
-                    case "sceneBlendingSettings" -> "history.property.scene-blending-settings";
-                    case "sceneBounds" -> "history.property.scene-bounds";
-                    case "state" -> "history.property.state";
-                    case "tabIndex" -> "history.property.tab-index";
-                    case "tableCell" -> "history.property.table-cell";
-                    case "tableEdits" -> "history.property.table-edits";
-                    case "textLayer" -> "history.property.text-layer";
-                    case "textureIndex" -> "history.property.texture-index";
-                    case "textureOrder" -> "history.property.texture-order";
-                    case "trackBounds" -> "history.property.track-bounds";
-                    case "trackDuration" -> "history.property.track-duration";
-                    case "trackIndex" -> "history.property.track-index";
-                    case "trackMarker" -> "history.property.track-marker";
-                    case "trackName" -> "history.property.track-name";
-                    case "trackOrder" -> "history.property.track-order";
-                    case "trackStart" -> "history.property.track-start";
-                    case "absoluteRangeEnd" -> "history.property.absolute-range-end";
-                    case "absoluteRangeStart" -> "history.property.absolute-range-start";
-                    case "alphaComposition" -> "history.property.alpha-composition";
-                    case "closed" -> "history.property.closed";
-                    case "colorComposition" -> "history.property.color-composition";
-                    case "currentFramePos" -> "history.property.current-frame-pos";
-                    case "defaultParameterCurveType" -> "history.property.default-parameter-curve-type";
-                    case "defaultPartCurveType" -> "history.property.default-part-curve-type";
-                    case "divNum" -> "history.property.div-num";
-                    case "dragOn" -> "history.property.drag-on";
-                    case "drawingCurveType" -> "history.property.drawing-curve-type";
-                    case "duration" -> "history.property.duration";
-                    case "editable" -> "history.property.editable";
-                    case "exportMotionFile" -> "history.property.export-motion-file";
-                    case "fixAspect" -> "history.property.fix-aspect";
-                    case "formAnimation" -> "history.property.form-animation";
-                    case "guide" -> "history.property.guide";
-                    case "internalOffset" -> "history.property.internal-offset";
-                    case "lineAlgorithm" -> "history.property.line-algorithm";
-                    case "lineAlignment" -> "history.property.line-alignment";
-                    case "lockMarker" -> "history.property.lock-marker";
-                    case "lockOnionSkinMarker" -> "history.property.lock-onion-skin-marker";
-                    case "mute" -> "history.property.mute";
-                    case "previousFramePos" -> "history.property.previous-frame-pos";
-                    case "referenceObjectGuid" -> "history.property.reference-object-guid";
-                    case "selectEndFrame" -> "history.property.select-end-frame";
-                    case "selectEndRow" -> "history.property.select-end-row";
-                    case "selectStartFrame" -> "history.property.select-start-frame";
-                    case "selectStartRow" -> "history.property.select-start-row";
-                    case "selectedTrack" -> "history.property.selected-track";
-                    case "start" -> "history.property.start";
-                    case "tag" -> "history.property.tag";
-                    case "targetVersion" -> "history.property.target-version";
-                    case "useOffscreen" -> "history.property.use-offscreen";
-                    case "widthCoefficient" -> "history.property.width-coefficient";
-                    case PROPERTY_SELECTION -> "history.property.selection";
-                    default -> null;
-                };
-        return key == null ? Optional.empty() : Optional.of(localization.text(key));
+        return VOCABULARY
+                .property(property)
+                .map(HistoryVocabulary.PropertyEntry::i18nKey)
+                .map(localization::text);
     }
 
     Optional<String> target(final HistoryTarget target) {
-        final String key =
-                switch (target.type()) {
-                    case "ART_MESH" -> "history.target.art-mesh";
-                    case "ART_PATH" -> "history.target.art-path";
-                    case "PARAMETER" -> "history.target.parameter";
-                    case "PART" -> "history.target.part";
-                    case "WARP_DEFORMER" -> "history.target.warp-deformer";
-                    case "ROTATION_DEFORMER" -> "history.target.rotation-deformer";
-                    case "GLUE" -> "history.target.glue";
-                    case "DOCUMENT" -> "history.target.document";
-                    case "DRAWABLE" -> "history.target.drawable";
-                    case "DEFORMER" -> "history.target.deformer";
-                    case "MORPH_TARGET" -> "history.target.morph-target";
-                    case "FORM_ANIMATION" -> "history.target.form-animation";
-                    case "TEXTURE_ATLAS" -> "history.target.texture-atlas";
-                    case "AUTO_FACE_DEFORMER" -> "history.target.auto-face-deformer";
-                    case "AUTO_YURE" -> "history.target.auto-yure";
-                    case "PARAMETER_GROUP" -> "history.target.parameter-group";
-                    case "PHYSICS_SETTINGS" -> "history.target.physics-settings";
-                    case "PHYSICS_PRESET" -> "history.target.physics-preset";
-                    case "PHYSICS_SETTINGS_SET" -> "history.target.physics-settings-set";
-                    case "ATLAS_ITEM" -> "history.target.atlas-item";
-                    case "ATLAS_LAYER" -> "history.target.atlas-layer";
-                    case "ATLAS_CANVAS" -> "history.target.atlas-canvas";
-                    case "ATLAS_TAB" -> "history.target.atlas-tab";
-                    case "MOVIE_TRACK" -> "history.target.movie-track";
-                    case "MOVIE_ATTR" -> "history.target.movie-attr";
-                    case "MOVIE_SCENE" -> "history.target.movie-scene";
-                    case "MOVIE_EFFECT" -> "history.target.movie-effect";
-                    case "SCENE_BLENDING_SETTINGS" -> "history.target.scene-blending-settings";
-                    case "TEMPLATE_TRANSFORM" -> "history.target.template-transform";
-                    case "DESIGN_LAYER" -> "history.target.design-layer";
-                    case "MORPH_TEXTURE" -> "history.target.morph-texture";
-                    case "MORPH_RELOCATOR" -> "history.target.morph-relocator";
-                    case "MORPH_TAB" -> "history.target.morph-tab";
-                    case "ANIME_ATTR" -> "history.target.anime-attr";
-                    case "ANIME_SCENE" -> "history.target.anime-scene";
-                    case "SWING_TABLE_CELL" -> "history.target.swing-table-cell";
-                    case "SWING_TABLE" -> "history.target.swing-table";
-                    case "SWING_STATE" -> "history.target.swing-state";
-                    case "LEGACY_UI_EDIT" -> "history.target.legacy-ui-edit";
-                    case "SWING.PHYSICS" -> "history.target.swing-physics";
-                    case "SWING.TEMPLATE" -> "history.target.swing-template";
-                    case "SWING.SCENE_BLENDING" -> "history.target.swing-scene-blending";
-                    case "SWING.ATLAS_EDITOR" -> "history.target.swing-atlas-editor";
-                    case "SWING.MOVIE_TRACK" -> "history.target.swing-movie-track";
-                    case "SWING.MOVIE_EDITOR" -> "history.target.swing-movie-editor";
-                    case "SWING.MORPH_EDITOR" -> "history.target.swing-morph-editor";
-                    case "SWING.DESIGN_LAYER" -> "history.target.swing-design-layer";
-                    case "SWING.ANIME" -> "history.target.swing-anime";
-                    case "SWING.SWING_UI" -> "history.target.swing-ui";
-                    case "SWING.SWING_CORE" -> "history.target.swing-core";
-                    case "SWING.LEGACY_UI" -> "history.target.swing-legacy-ui";
-                    case "SWING.COMPOUND" -> "history.target.swing-compound";
-                    case "SWING.BRIDGE" -> "history.target.swing-bridge";
-                    case "ALIAS" -> "history.target.alias";
-                    case "ART_PATH_BRUSH" -> "history.target.art-path-brush";
-                    case "SCENE" -> "history.target.scene";
-                    case "TRACK" -> "history.target.track";
-                    case "SWING.UNKNOWN" -> "history.target.swing-unknown";
-                    default -> null;
-                };
-        if (key == null) {
+        final Optional<HistoryVocabulary.TargetEntry> entry = VOCABULARY.target(target.type());
+        if (entry.isEmpty()) {
             return Optional.empty();
         }
-        final String type = localization.text(key);
+        final String type = localization.text(entry.orElseThrow().i18nKey());
         return Optional.of(target.displayName()
                 .or(target::id)
                 .map(name -> localization.format("history.entry.target.named", type, name))

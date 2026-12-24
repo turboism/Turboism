@@ -90,6 +90,31 @@ final class SwingMovieEditorUndoDecoder {
     private static final String TEXT_TRACK_AFTER =
             "cubism.editor-swing-history.domain.movie-editor.jp-noids-movie-ui-g-v-a.after";
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("MOVIE_EFFECT", "MOVIE_SCENE", "MOVIE_TRACK");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of(
+                "effectIndex",
+                "sceneBounds",
+                "trackIndex",
+                "effectSettings",
+                "trackOrder",
+                "textLayer",
+                "movieEditorState");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of(
+                "history.swing.movie-editor.effect-partial",
+                "history.swing.movie-editor.scene-partial",
+                "history.swing.movie-editor.group-member-partial",
+                "history.swing.movie-editor.effect-settings-partial",
+                "history.swing.movie-editor.reorder-partial",
+                "history.swing.movie-editor.text-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (isExactInstance(resolver, EFFECT_CLASS, edit)) {
             return decodeEffectMembership(resolver, edit, label);

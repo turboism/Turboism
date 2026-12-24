@@ -1,0 +1,1420 @@
+{
+  "format": "turboism.history-vocabulary/v1",
+  "schemaVersion": 1,
+  "targets": [ {
+    "type": "ART_MESH",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE", "MOVE" ],
+    "i18nKey": "history.target.art-mesh"
+  }, {
+    "type": "ART_PATH",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE", "MOVE" ],
+    "i18nKey": "history.target.art-path"
+  }, {
+    "type": "ART_PATH_BRUSH",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.art-path-brush"
+  }, {
+    "type": "ALIAS",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.alias"
+  }, {
+    "type": "SCENE",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.scene"
+  }, {
+    "type": "TRACK",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.track"
+  }, {
+    "type": "PARAMETER",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.parameter"
+  }, {
+    "type": "PARAMETER_GROUP",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.parameter-group"
+  }, {
+    "type": "PART",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.part"
+  }, {
+    "type": "GLUE",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.glue"
+  }, {
+    "type": "WARP_DEFORMER",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE", "MOVE" ],
+    "i18nKey": "history.target.warp-deformer"
+  }, {
+    "type": "ROTATION_DEFORMER",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE", "MOVE" ],
+    "i18nKey": "history.target.rotation-deformer"
+  }, {
+    "type": "DEFORMER",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.deformer"
+  }, {
+    "type": "DRAWABLE",
+    "category": "CORE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.drawable"
+  }, {
+    "type": "MORPH_TARGET",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.morph-target"
+  }, {
+    "type": "FORM_ANIMATION",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.form-animation"
+  }, {
+    "type": "TEXTURE_ATLAS",
+    "category": "CORE",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.texture-atlas"
+  }, {
+    "type": "AUTO_FACE_DEFORMER",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.auto-face-deformer"
+  }, {
+    "type": "AUTO_YURE",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.auto-yure"
+  }, {
+    "type": "DOCUMENT",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.document"
+  }, {
+    "type": "PHYSICS_SETTINGS",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.physics-settings"
+  }, {
+    "type": "MOTION_SYNC",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.motion-sync"
+  }, {
+    "type": "EFFECT_PARAMETER_GROUPS",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.effect-parameter-groups"
+  }, {
+    "type": "DEFORM_PATH",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.deform-path"
+  }, {
+    "type": "BLEND_SHAPE_BINDING",
+    "category": "DOMAIN",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.blend-shape-binding"
+  }, {
+    "type": "BLEND_SHAPE_KEYFORM",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.blend-shape-keyform"
+  }, {
+    "type": "ROTATE_3D",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.rotate3d"
+  }, {
+    "type": "ANIMATION_DOCUMENT",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.animation-document"
+  }, {
+    "type": "ANIMATION_SCENE",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.animation-scene"
+  }, {
+    "type": "ANIMATION_TRACK",
+    "category": "DOMAIN",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.animation-track"
+  }, {
+    "type": "ANIMATION_ATTRIBUTE",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.animation-attribute"
+  }, {
+    "type": "MODEL_IMAGE",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.model-image"
+  }, {
+    "type": "MODEL_IMAGE_GROUP",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.model-image-group"
+  }, {
+    "type": "RAW_IMAGE",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.raw-image"
+  }, {
+    "type": "RAW_IMAGE_WRAPPER",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.raw-image-wrapper"
+  }, {
+    "type": "MODEL_IMAGE_INPUT",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.model-image-input"
+  }, {
+    "type": "LAYER_INPUT",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.layer-input"
+  }, {
+    "type": "CHILD_LAYER",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.child-layer"
+  }, {
+    "type": "EXTENSION",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.extension"
+  }, {
+    "type": "STEP_FRAME",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.step-frame"
+  }, {
+    "type": "PARAM_CTRL_GROUP",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.param-ctrl-group"
+  }, {
+    "type": "MARKER_ATTR",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.marker-attr"
+  }, {
+    "type": "AUTO_DEFORMER_IGNORE_NODE",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.auto-deformer-ignore-node"
+  }, {
+    "type": "AUTO_DEFORMER_NODE",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.auto-deformer-node"
+  }, {
+    "type": "PARAM_CTRL_MARKER",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.param-ctrl-marker"
+  }, {
+    "type": "PARAM_CTRL_POINT",
+    "category": "ADD_REMOVE",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.param-ctrl-point"
+  }, {
+    "type": "ATLAS_CANVAS",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.atlas-canvas"
+  }, {
+    "type": "ATLAS_ITEM",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.target.atlas-item"
+  }, {
+    "type": "ATLAS_LAYER",
+    "category": "SWING_TIER2",
+    "operations": [ "MOVE" ],
+    "i18nKey": "history.target.atlas-layer"
+  }, {
+    "type": "ATLAS_TAB",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.atlas-tab"
+  }, {
+    "type": "MOVIE_ATTR",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.movie-attr"
+  }, {
+    "type": "MOVIE_TRACK",
+    "category": "SWING_TIER2",
+    "operations": [ "SET", "ADD", "REMOVE", "MOVE" ],
+    "i18nKey": "history.target.movie-track"
+  }, {
+    "type": "PHYSICS_PRESET",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.physics-preset"
+  }, {
+    "type": "PHYSICS_SETTINGS_SET",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.physics-settings-set"
+  }, {
+    "type": "SCENE_BLENDING_SETTINGS",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.scene-blending-settings"
+  }, {
+    "type": "TEMPLATE_TRANSFORM",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.template-transform"
+  }, {
+    "type": "MOVIE_EFFECT",
+    "category": "SWING_TIER2",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.movie-effect"
+  }, {
+    "type": "MOVIE_SCENE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.movie-scene"
+  }, {
+    "type": "MORPH_TEXTURE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET", "ADD" ],
+    "i18nKey": "history.target.morph-texture"
+  }, {
+    "type": "MORPH_RELOCATOR",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD" ],
+    "i18nKey": "history.target.morph-relocator"
+  }, {
+    "type": "MORPH_TAB",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.morph-tab"
+  }, {
+    "type": "DESIGN_LAYER",
+    "category": "SWING_TIER2",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.design-layer"
+  }, {
+    "type": "ANIME_ATTR",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.anime-attr"
+  }, {
+    "type": "ANIME_SCENE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.anime-scene"
+  }, {
+    "type": "SWING_TABLE_CELL",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.swing-table-cell"
+  }, {
+    "type": "SWING_TABLE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.swing-table"
+  }, {
+    "type": "SWING_STATE",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.swing-state"
+  }, {
+    "type": "LEGACY_UI_EDIT",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.legacy-ui-edit"
+  }, {
+    "type": "SWING.ANIME",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.anime"
+  }, {
+    "type": "SWING.ATLAS_EDITOR",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.atlas-editor"
+  }, {
+    "type": "SWING.BRIDGE",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.bridge"
+  }, {
+    "type": "SWING.COMPOUND",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.compound"
+  }, {
+    "type": "SWING.DESIGN_LAYER",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.design-layer"
+  }, {
+    "type": "SWING.LEGACY_UI",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.legacy-ui"
+  }, {
+    "type": "SWING.MORPH_EDITOR",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.morph-editor"
+  }, {
+    "type": "SWING.MOVIE_EDITOR",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.movie-editor"
+  }, {
+    "type": "SWING.MOVIE_TRACK",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.movie-track"
+  }, {
+    "type": "SWING.PHYSICS",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.physics"
+  }, {
+    "type": "SWING.SCENE_BLENDING",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.scene-blending"
+  }, {
+    "type": "SWING.SWING_CORE",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.swing-core"
+  }, {
+    "type": "SWING.SWING_UI",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.swing-ui"
+  }, {
+    "type": "SWING.TEMPLATE",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.template"
+  }, {
+    "type": "SWING.UNKNOWN",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.unknown"
+  } ],
+  "properties": [ {
+    "name": "value",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.value"
+  }, {
+    "name": "name",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.name"
+  }, {
+    "name": "id",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.id"
+  }, {
+    "name": "intensity",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.intensity"
+  }, {
+    "name": "drawableA",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.drawable-a"
+  }, {
+    "name": "drawableB",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.drawable-b"
+  }, {
+    "name": "opacity",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.opacity"
+  }, {
+    "name": "drawOrder",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.draw-order"
+  }, {
+    "name": "multiplyColor",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.multiply-color"
+  }, {
+    "name": "screenColor",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.screen-color"
+  }, {
+    "name": "vertexPositions",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.vertex-positions"
+  }, {
+    "name": "controlPointPositions",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.control-point-positions"
+  }, {
+    "name": "angle",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.angle"
+  }, {
+    "name": "origin",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.origin"
+  }, {
+    "name": "scale",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scale"
+  }, {
+    "name": "reflectX",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.reflect-x"
+  }, {
+    "name": "reflectY",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.reflect-y"
+  }, {
+    "name": "translation",
+    "category": "CORE",
+    "operations": [ "MOVE" ],
+    "i18nKey": "history.property.translation"
+  }, {
+    "name": "visible",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.visible"
+  }, {
+    "name": "locked",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.locked"
+  }, {
+    "name": "culling",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.culling"
+  }, {
+    "name": "col",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.col"
+  }, {
+    "name": "row",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.row"
+  }, {
+    "name": "meshTopology",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.mesh-topology"
+  }, {
+    "name": "keyforms",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.keyforms"
+  }, {
+    "name": "brushGuid",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.brush-guid"
+  }, {
+    "name": "curveType",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.curve-type"
+  }, {
+    "name": "labelColor",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.label-color"
+  }, {
+    "name": "autoYureConfig",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.auto-yure-config"
+  }, {
+    "name": "originalShape",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.original-shape"
+  }, {
+    "name": "keyValue",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.key-value"
+  }, {
+    "name": "baseParameterMap",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.base-parameter-map"
+  }, {
+    "name": "frame",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.frame"
+  }, {
+    "name": "frames",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.frames"
+  }, {
+    "name": "atlasLayout",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.atlas-layout"
+  }, {
+    "name": "sliderValue",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.slider-value"
+  }, {
+    "name": "config",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.config"
+  }, {
+    "name": "genericUndo",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.generic-undo"
+  }, {
+    "name": "selection",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.selection"
+  }, {
+    "name": "absoluteRangeEnd",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.absolute-range-end"
+  }, {
+    "name": "absoluteRangeStart",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.absolute-range-start"
+  }, {
+    "name": "alphaComposition",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.alpha-composition"
+  }, {
+    "name": "closed",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.closed"
+  }, {
+    "name": "colorComposition",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.color-composition"
+  }, {
+    "name": "currentFramePos",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.current-frame-pos"
+  }, {
+    "name": "defaultParameterCurveType",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.default-parameter-curve-type"
+  }, {
+    "name": "defaultPartCurveType",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.default-part-curve-type"
+  }, {
+    "name": "divNum",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.div-num"
+  }, {
+    "name": "dragOn",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.drag-on"
+  }, {
+    "name": "drawingCurveType",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.drawing-curve-type"
+  }, {
+    "name": "duration",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.duration"
+  }, {
+    "name": "editable",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.editable"
+  }, {
+    "name": "exportMotionFile",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.export-motion-file"
+  }, {
+    "name": "fixAspect",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.fix-aspect"
+  }, {
+    "name": "formAnimation",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.form-animation"
+  }, {
+    "name": "guide",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.guide"
+  }, {
+    "name": "internalOffset",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.internal-offset"
+  }, {
+    "name": "invertClippingMask",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.invert-clipping-mask"
+  }, {
+    "name": "lineAlgorithm",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.line-algorithm"
+  }, {
+    "name": "lineAlignment",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.line-alignment"
+  }, {
+    "name": "lockMarker",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.lock-marker"
+  }, {
+    "name": "lockOnionSkinMarker",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.lock-onion-skin-marker"
+  }, {
+    "name": "mute",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.mute"
+  }, {
+    "name": "previousFramePos",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.previous-frame-pos"
+  }, {
+    "name": "referenceObjectGuid",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.reference-object-guid"
+  }, {
+    "name": "selectEndFrame",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.select-end-frame"
+  }, {
+    "name": "selectEndRow",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.select-end-row"
+  }, {
+    "name": "selectStartFrame",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.select-start-frame"
+  }, {
+    "name": "selectStartRow",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.select-start-row"
+  }, {
+    "name": "selectedTrack",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.selected-track"
+  }, {
+    "name": "start",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.start"
+  }, {
+    "name": "tag",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.tag"
+  }, {
+    "name": "targetVersion",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.target-version"
+  }, {
+    "name": "useOffscreen",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.use-offscreen"
+  }, {
+    "name": "widthCoefficient",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.width-coefficient"
+  }, {
+    "name": "attribute",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.attribute"
+  }, {
+    "name": "binding",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.binding"
+  }, {
+    "name": "controller",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.controller"
+  }, {
+    "name": "keyform",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.keyform"
+  }, {
+    "name": "rotate3d",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.rotate3d"
+  }, {
+    "name": "scene",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene"
+  }, {
+    "name": "scenes",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scenes"
+  }, {
+    "name": "settings",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.settings"
+  }, {
+    "name": "track",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.track"
+  }, {
+    "name": "affineMatrix",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.affine-matrix"
+  }, {
+    "name": "atlasIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.property.atlas-index"
+  }, {
+    "name": "atlasSize",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.atlas-size"
+  }, {
+    "name": "layerIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD", "REMOVE", "MOVE" ],
+    "i18nKey": "history.property.layer-index"
+  }, {
+    "name": "movieAttr",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.movie-attr"
+  }, {
+    "name": "physicsPreset",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-preset"
+  }, {
+    "name": "physicsSettings",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-settings"
+  }, {
+    "name": "physicsSettingsSet",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.physics-settings-set"
+  }, {
+    "name": "sceneBlendingSettings",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-blending-settings"
+  }, {
+    "name": "tabIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.tab-index"
+  }, {
+    "name": "trackBounds",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.track-bounds"
+  }, {
+    "name": "trackDuration",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.track-duration"
+  }, {
+    "name": "trackIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.property.track-index"
+  }, {
+    "name": "trackMarker",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.track-marker"
+  }, {
+    "name": "trackName",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.track-name"
+  }, {
+    "name": "trackStart",
+    "category": "SWING_TIER2",
+    "operations": [ "MOVE" ],
+    "i18nKey": "history.property.track-start"
+  }, {
+    "name": "effectIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD", "REMOVE" ],
+    "i18nKey": "history.property.effect-index"
+  }, {
+    "name": "sceneBounds",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.scene-bounds"
+  }, {
+    "name": "effectSettings",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.effect-settings"
+  }, {
+    "name": "trackOrder",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.track-order"
+  }, {
+    "name": "textLayer",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.text-layer"
+  }, {
+    "name": "movieEditorState",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.movie-editor-state"
+  }, {
+    "name": "textureIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD" ],
+    "i18nKey": "history.property.texture-index"
+  }, {
+    "name": "textureOrder",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.texture-order"
+  }, {
+    "name": "relocatorIndex",
+    "category": "SWING_TIER2",
+    "operations": [ "ADD" ],
+    "i18nKey": "history.property.relocator-index"
+  }, {
+    "name": "morphEditorState",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.morph-editor-state"
+  }, {
+    "name": "layerOrder",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.layer-order"
+  }, {
+    "name": "layerState",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.layer-state"
+  }, {
+    "name": "attrValue",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.attr-value"
+  }, {
+    "name": "frameRange",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.frame-range"
+  }, {
+    "name": "tableCell",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.table-cell"
+  }, {
+    "name": "tableEdits",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.table-edits"
+  }, {
+    "name": "state",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.state"
+  }, {
+    "name": "legacyUiState",
+    "category": "SWING_TIER2",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.legacy-ui-state"
+  } ],
+  "degradations": [ {
+    "code": "history.detail.group-truncated",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.group-truncated",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.transaction-limit",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.group-truncated",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.group-partial",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.group",
+    "groupBehavior": "GROUP_OR_TRUNCATED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.group-scope-vary",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.group",
+    "groupBehavior": "GROUP_OR_TRUNCATED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.group-values-vary",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.group",
+    "groupBehavior": "GROUP_OR_TRUNCATED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.group-shape-invalid",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.group",
+    "groupBehavior": "GROUP_OR_TRUNCATED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.transaction-partial",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.group",
+    "groupBehavior": "GROUP_OR_TRUNCATED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.post-state-unavailable",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.post-state-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.after-value-unavailable",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.post-state-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.before-value-unavailable",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.post-state-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.capture.after-unavailable",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.post-state-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.node-or-depth-limit",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.limit",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.class-unsupported",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.unmapped",
+    "groupBehavior": "GROUP_IF_GROUPED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.semantic-operation-unmapped",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.unmapped",
+    "groupBehavior": "GROUP_IF_GROUPED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.label-only",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.unmapped",
+    "groupBehavior": "GROUP_IF_GROUPED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.legacy-contribution",
+    "category": "LEGACY",
+    "i18nKey": "history.entry.fallback.unmapped",
+    "groupBehavior": "GROUP_IF_GROUPED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.add-remove-polymorphic-fallback",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.add-remove",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.add-remove-shape-invalid",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.add-remove-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.brush-add-remove-shape-invalid",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.brush-add-remove-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.extension-add-remove-shape-invalid",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.extension-add-remove-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.morph-target-shape-invalid",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.morph-target-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.param-ctrl-shape-invalid",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.param-ctrl-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.native-target-unavailable",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.target-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.lambda-undo-opaque",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.opaque-action",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.local-simple-undo-opaque",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.local-action",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.custom-empty-undo",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.custom-action",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.undoable-base-fallback",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.generic-undo",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.tier1-projected",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.tier1-projected",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": true
+  }, {
+    "code": "history.swing.compound-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.compound-partial",
+    "groupBehavior": "GROUP_OR_TRUNCATED",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.depth-or-node-limit",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.limit",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.decoder-failed",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.decoder-failed",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.atlas.item-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.atlas.item-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.atlas.layer-order-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.atlas.layer-order-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.atlas.resize-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.atlas.resize-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.atlas.tab-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.atlas.tab-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie.attr-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie.attr-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie.bounds-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie.bounds-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie.duration-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie.duration-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie.marker-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie.marker-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie.membership-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie.membership-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie.rename-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie.rename-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie.start-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie.start-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.physics.preset-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.physics.preset-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.physics.settings-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.physics.settings-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.physics.settings-set-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.physics.settings-set-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.scene-blending.settings-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.scene-blending.settings-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.template.transform-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.template.transform-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.effect-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.effect-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.scene-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.scene-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.group-member-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.group-member-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.effect-settings-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.effect-settings-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.reorder-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.reorder-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.movie-editor.text-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.movie-editor.text-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.texture-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.texture-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.create-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.create-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.reorder-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.reorder-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.relocator-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.relocator-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.morph-editor.tab-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.morph-editor.tab-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.design-layer.reorder-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.design-layer.reorder-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.design-layer.membership-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.design-layer.membership-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.design-layer.state-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.design-layer.state-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.anime.attr-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.anime.attr-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.anime.scene-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.anime.scene-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.swing-ui.cell-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.swing-ui.cell-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.swing-ui.batch-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.swing-ui.batch-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.swing-core.state-partial",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.swing-core.state-partial",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.legacy-ui.before-unavailable",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.legacy-ui.before-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.legacy-ui.fields-unavailable",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.legacy-ui.fields-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  } ]
+}

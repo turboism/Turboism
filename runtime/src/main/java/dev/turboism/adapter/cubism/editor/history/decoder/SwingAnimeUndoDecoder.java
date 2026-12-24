@@ -46,6 +46,18 @@ final class SwingAnimeUndoDecoder {
     private static final String SCENE_AFTER_END =
             "cubism.editor-swing-history.domain.anime.jp-live2d-anime-ctrl-a-f.after-end";
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("ANIME_ATTR", "ANIME_SCENE");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("attrValue", "frameRange");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of("history.swing.anime.attr-partial", "history.swing.anime.scene-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (isExactInstance(resolver, ATTR_CLASS, edit)) {
             return decodeAttrEdit(resolver, edit, label);

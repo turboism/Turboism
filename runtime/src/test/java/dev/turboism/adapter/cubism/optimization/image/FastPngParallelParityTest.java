@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -399,6 +400,110 @@ final class FastPngParallelParityTest {
         assertThrows(IllegalStateException.class, () -> FastPngEncoder.releaseRawDeflater(failingReset));
         assertEquals(1, failedEnds.get(), "Raw deflater must be ended when reset() throws");
         assertEquals(FastPngEncoder.DEFLATER_POOL_CAPACITY, FastPngEncoder.pooledRawDeflaterCount());
+    }
+
+    @Test
+    void sequentialLosslessEntryMatchesParallelAndSkipsStripLaneUnderConcurrency() throws Exception {
+        final Random rng = new Random(TEST_SEED + 10);
+        final int[] argbSource = createPatternPixels(PARALLEL_WIDTH, PARALLEL_HEIGHT, rng);
+        final int[] rgbSource = new int[argbSource.length];
+        for (int i = 0; i < argbSource.length; i++) {
+            rgbSource[i] = OPAQUE_ALPHA_MASK | (argbSource[i] & RGB_MASK);
+        }
+
+        final BufferedImage argbImage =
+                createIntImage(PARALLEL_WIDTH, PARALLEL_HEIGHT, BufferedImage.TYPE_INT_ARGB, argbSource);
+        final BufferedImage rgbImage =
+                createIntImage(PARALLEL_WIDTH, PARALLEL_HEIGHT, BufferedImage.TYPE_INT_RGB, rgbSource);
+        final BufferedImage abgrImage = createByteAbgrImage(PARALLEL_WIDTH, PARALLEL_HEIGHT, argbSource);
+        final BufferedImage bgrImage = createByteBgrImage(PARALLEL_WIDTH, PARALLEL_HEIGHT, rgbSource);
+        final List<BufferedImage> images = List.of(argbImage, rgbImage, abgrImage, bgrImage);
+        final List<int[]> expectedPixels = List.of(argbSource, rgbSource, argbSource, rgbSource);
+
+        final long stripTasksBeforeSequential = FastPngEncoder.stripLaneTaskCount();
+        final ExecutorService pool = Executors.newFixedThreadPool(images.size());
+        final CyclicBarrier startGate = new CyclicBarrier(images.size());
+        try {
+            final List<Future<byte[]>> futures = new ArrayList<>(images.size());
+            for (final BufferedImage image : images) {
+                futures.add(pool.submit(() -> {
+                    startGate.await();
+                    return FastPngEncoder.encodeLosslessSequentialIfSupported(image);
+                }));
+            }
+            for (int i = 0; i < images.size(); i++) {
+                final byte[] sequentialPng = futures.get(i).get();
+                assertNotNull(sequentialPng, "Sequential lossless entry must encode image index " + i);
+                assertChunkChecksumsMatchSinglePass(sequentialPng);
+                final BufferedImage decodedSequential = ImageIO.read(new ByteArrayInputStream(sequentialPng));
+                assertNotNull(decodedSequential);
+                assertArrayEquals(
+                        expectedPixels.get(i),
+                        decodedSequential.getRGB(0, 0, PARALLEL_WIDTH, PARALLEL_HEIGHT, null, 0, PARALLEL_WIDTH),
+                        "Sequential decoded pixels must match source for index " + i);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(
+                stripTasksBeforeSequential,
+                FastPngEncoder.stripLaneTaskCount(),
+                "Concurrent sequential lossless encodes must not submit tasks to STRIP_LANE");
+
+        final byte[] parallelPng = FastPngEncoder.encodeLosslessIfSupported(argbImage);
+        assertNotNull(parallelPng);
+        final BufferedImage decodedParallel = ImageIO.read(new ByteArrayInputStream(parallelPng));
+        assertNotNull(decodedParallel);
+        assertArrayEquals(
+                argbSource,
+                decodedParallel.getRGB(0, 0, PARALLEL_WIDTH, PARALLEL_HEIGHT, null, 0, PARALLEL_WIDTH),
+                "Single-image encodeLosslessIfSupported must preserve exact pixel parity");
+        if (Runtime.getRuntime().availableProcessors() > 1) {
+            assertTrue(
+                    FastPngEncoder.stripLaneTaskCount() > stripTasksBeforeSequential,
+                    "Single-image encodeLosslessIfSupported must still use STRIP_LANE");
+        }
+    }
+
+    @Test
+    void sequentialLosslessEntryAbortsWhenInterruptedAndReleasesDeflaterAndScratch() throws Exception {
+        final Random rng = new Random(TEST_SEED + 11);
+        final int[] pixels = createPatternPixels(PARALLEL_WIDTH, PARALLEL_HEIGHT, rng);
+        final BufferedImage image =
+                createIntImage(PARALLEL_WIDTH, PARALLEL_HEIGHT, BufferedImage.TYPE_INT_ARGB, pixels);
+
+        final ExecutorService workerPool = Executors.newSingleThreadExecutor();
+        try {
+            workerPool
+                    .submit(() -> {
+                        Thread.currentThread().interrupt();
+                        final byte[] aborted = FastPngEncoder.encodeLosslessSequentialIfSupported(image);
+                        assertNull(aborted, "Interrupted sequential encode must abort and return null");
+                        assertTrue(
+                                Thread.currentThread().isInterrupted(),
+                                "Cooperative interrupt check must preserve thread interrupt flag");
+                        assertTrue(
+                                FastPngEncoder.pooledZlibDeflaterCount() >= 1,
+                                "Aborted sequential encode must still return Zlib Deflater to pool");
+                        assertTrue(
+                                FastPngEncoder.retainedEncoderRowBufferLengthOnCurrentThread()
+                                        <= FastPngEncoder.MAX_RETAINED_ROW_BUFFER_BYTES,
+                                "Aborted sequential encode must still trim scratch row buffer");
+
+                        // Clear interrupt flag and verify the same worker can encode cleanly afterwards.
+                        assertTrue(Thread.interrupted());
+                        final byte[] recovered = FastPngEncoder.encodeLosslessSequentialIfSupported(image);
+                        assertNotNull(recovered);
+                        final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(recovered));
+                        assertNotNull(decoded);
+                        assertArrayEquals(
+                                pixels, decoded.getRGB(0, 0, PARALLEL_WIDTH, PARALLEL_HEIGHT, null, 0, PARALLEL_WIDTH));
+                        return null;
+                    })
+                    .get();
+        } finally {
+            workerPool.shutdownNow();
+        }
     }
 
     /**

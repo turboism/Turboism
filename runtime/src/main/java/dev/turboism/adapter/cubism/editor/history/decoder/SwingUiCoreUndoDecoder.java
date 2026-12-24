@@ -49,6 +49,21 @@ final class SwingUiCoreUndoDecoder {
     private static final String CORE_STATE_AFTER =
             "cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.after";
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("SWING_TABLE_CELL", "SWING_TABLE", "SWING_STATE");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("tableCell", "tableEdits", "state");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of(
+                "history.swing.swing-ui.cell-partial",
+                "history.swing.swing-ui.batch-partial",
+                "history.swing.swing-core.state-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (isExactInstance(resolver, TABLE_CELL_CLASS, edit)) {
             return decodeTableCell(resolver, edit, label);

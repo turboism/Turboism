@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -50,8 +51,13 @@ final class EdgeAndDownscalePatcher {
     private static final String EXPORTER_HELPER = Type.getInternalName(FastPngExporter.class);
     private static final String SKIP_CHECK_METHOD = "isCurrentPagePrepared";
     private static final String SKIP_CHECK_DESC = "()Z";
+    private static final SingleTargetPatchTracker DOWNSCALE_COMPLETION = new SingleTargetPatchTracker();
 
     private EdgeAndDownscalePatcher() {}
+
+    static boolean isDownscaleCompletedFor(final ClassLoader loader) {
+        return DOWNSCALE_COMPLETION.isCompleted(loader);
+    }
 
     static boolean isSupportedTarget(final String internalName) {
         return EDGE_EXTEND_TARGET.equals(internalName)
@@ -62,6 +68,10 @@ final class EdgeAndDownscalePatcher {
     }
 
     static byte[] patch(final String internalName, final byte[] classBytes) {
+        return patch(internalName, null, classBytes);
+    }
+
+    static byte[] patch(final String internalName, final ClassLoader loader, final byte[] classBytes) {
         if (EDGE_EXTEND_TARGET.equals(internalName)) {
             return patchEdgeExtend(classBytes);
         }
@@ -72,12 +82,12 @@ final class EdgeAndDownscalePatcher {
             return patchEdgeCleanUtilWrapper(internalName, classBytes);
         }
         if (isDownscaleCandidate(internalName)) {
-            return patchDownscale(internalName, classBytes);
+            return patchDownscale(internalName, loader, classBytes);
         }
         return null;
     }
 
-    private static boolean isDownscaleCandidate(final String internalName) {
+    static boolean isDownscaleCandidate(final String internalName) {
         return internalName != null
                 && internalName.length()
                         == OptimizationHostNames.isDownscaleCandidateHostClassDefault()
@@ -273,7 +283,10 @@ final class EdgeAndDownscalePatcher {
         return writer.toByteArray();
     }
 
-    private static byte[] patchDownscale(final String internalName, final byte[] classBytes) {
+    static byte[] patchDownscale(final String internalName, final ClassLoader loader, final byte[] classBytes) {
+        if (classBytes == null || DOWNSCALE_COMPLETION.shouldSkip(loader, internalName)) {
+            return null;
+        }
         final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!internalName.equals(reader.getClassName())) {
             return null;
@@ -317,6 +330,7 @@ final class EdgeAndDownscalePatcher {
                     }
                 },
                 ClassReader.SKIP_FRAMES);
+        DOWNSCALE_COMPLETION.markPatched(loader, internalName);
         return writer.toByteArray();
     }
 

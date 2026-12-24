@@ -176,6 +176,103 @@ class ReleaseDetailsTests(unittest.TestCase):
         c=m.select_context(API(),self.root,self.receipt,cutoff='2026-09-11T00:00:00Z')
         self.assertEqual(c['baseRevision'],self.base);self.assertEqual(c['baseTag'],'v1.2.2')
 
+    def test_select_context_skips_pre_rewrite_nightlies_and_bootstraps_from_stable(self):
+        m = self.module()
+        from turboism_release import nightly as n
+        raws = [
+            {
+                'id': 1003,
+                'tag_name': 'v0.43.10-0.nightly.3',
+                'draft': False,
+                'prerelease': True,
+                'published_at': '2026-08-01T00:00:00Z',
+                'body': 'broken-receipt',
+                'assets': [],
+            },
+            {
+                'id': 1088,
+                'tag_name': f'v0.68.1-0.nightly.{n.PRE_REWRITE_MAX_BUILD_NUMBER}',
+                'draft': False,
+                'prerelease': True,
+                'published_at': '2026-09-02T00:00:00Z',
+                'body': '<!-- turboism-build-v1 ' + json.dumps({
+                    **identity(f'0.68.1-0.nightly.{n.PRE_REWRITE_MAX_BUILD_NUMBER}', '4' * 40, '88', 1),
+                    'buildNumber': n.PRE_REWRITE_MAX_BUILD_NUMBER,
+                }) + ' -->',
+                'assets': [],
+            },
+            {
+                'id': 2000,
+                'tag_name': 'v0.70.3',
+                'draft': False,
+                'prerelease': False,
+                'published_at': '2026-09-05T00:00:00Z',
+            },
+        ]
+        candidate_receipt = {
+            **identity(f'0.70.4-0.nightly.{n.PRE_REWRITE_MAX_BUILD_NUMBER + 1}', self.head, '189', 1),
+            'buildNumber': n.PRE_REWRITE_MAX_BUILD_NUMBER + 1,
+        }
+
+        class API:
+            def api(_, path, **kwargs):
+                if path.startswith('releases?'):
+                    return raws
+                if path == 'git/ref/tags/v0.70.3':
+                    return {'object': {'type': 'commit', 'sha': self.base}}
+                raise AssertionError(f'unexpected API call for pre-rewrite nightly: {path}')
+
+        with patch.object(n, 'validate_published', side_effect=AssertionError('must skip pre-rewrite nightlies')):
+            c = m.select_context(API(), self.root, candidate_receipt, cutoff='2026-09-11T00:00:00Z')
+        self.assertEqual(c['baseRevision'], self.base)
+        self.assertEqual(c['baseTag'], 'v0.70.3')
+
+    def test_select_context_validates_post_cutoff_nightly_and_fails_closed_when_tampered(self):
+        m = self.module()
+        from turboism_release import nightly as n
+        import base64
+        post_num = n.PRE_REWRITE_MAX_BUILD_NUMBER + 1
+        prior_version = f'0.70.4-0.nightly.{post_num}'
+        prior_receipt = {**identity(prior_version, self.base, '201', 1), 'buildNumber': post_num}
+        asset_names = sorted(n.names_for(prior_version))
+        prior_raw = {
+            'id': 2001,
+            'tag_name': 'v' + prior_version,
+            'draft': False,
+            'prerelease': True,
+            'published_at': '2026-09-06T00:00:00Z',
+            'body': '<!-- turboism-build-v1 ' + json.dumps(prior_receipt) + ' -->',
+            'assets': [{'name': name, 'state': 'uploaded', 'size': 123, 'digest': 'sha256:' + 'c' * 64}
+                       for name in asset_names],
+        }
+        candidate_receipt = {
+            **identity(f'0.70.4-0.nightly.{post_num + 1}', self.head, '202', 1),
+            'buildNumber': post_num + 1,
+        }
+
+        class ValidAPI:
+            def api(_, path, **kwargs):
+                if path.startswith('releases?'):
+                    return [prior_raw]
+                if path == 'git/ref/tags/v' + prior_version:
+                    return {'object': {'type': 'commit', 'sha': self.base}}
+                if path.startswith('contents/entries/201-1.json'):
+                    return {'encoding': 'base64', 'content': base64.b64encode(json.dumps(prior_receipt).encode()).decode()}
+                raise AssertionError(path)
+
+        c = m.select_context(ValidAPI(), self.root, candidate_receipt, cutoff='2026-09-11T00:00:00Z')
+        self.assertEqual(c['baseRevision'], self.base)
+        self.assertEqual(c['baseTag'], 'v' + prior_version)
+
+        class TamperedTagAPI(ValidAPI):
+            def api(_, path, **kwargs):
+                if path == 'git/ref/tags/v' + prior_version:
+                    return {'object': {'type': 'commit', 'sha': 'f' * 40}}
+                return super().api(path, **kwargs)
+
+        with self.assertRaises(ValueError):
+            m.select_context(TamperedTagAPI(), self.root, candidate_receipt, cutoff='2026-09-11T00:00:00Z')
+
     def test_compatibility_marker_derives_admitted_versions_ranges_and_is_deterministic(self):
         m=self.module()
         marker=m.compatibility_marker(ROOT)

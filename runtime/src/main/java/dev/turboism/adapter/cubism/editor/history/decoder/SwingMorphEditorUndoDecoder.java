@@ -64,6 +64,23 @@ final class SwingMorphEditorUndoDecoder {
     private static final String TAB_AFTER =
             "cubism.editor-swing-history.domain.morph-editor.jp-live2d-cubism-ui-morph-texture-relocator3-impl-a-b.after-index";
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("MORPH_TEXTURE", "MORPH_RELOCATOR", "MORPH_TAB");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("textureIndex", "textureOrder", "relocatorIndex", "tabIndex", "morphEditorState");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of(
+                "history.swing.morph-editor.texture-partial",
+                "history.swing.morph-editor.create-partial",
+                "history.swing.morph-editor.reorder-partial",
+                "history.swing.morph-editor.relocator-partial",
+                "history.swing.morph-editor.tab-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (isExactInstance(resolver, TEX_MEMBER_CLASS, edit)) {
             return decodeTextureMembership(resolver, edit, label);

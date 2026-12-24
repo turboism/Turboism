@@ -163,6 +163,24 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                     "AUTO_DEFORMER_NODE",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_AUTO_DEFORMER_NODE_REQUIRED_ALIASES));
 
+    static Set<String> declaredTargetTypes() {
+        final Set<String> types = new HashSet<>();
+        for (final TargetDescriptor descriptor : DESCRIPTORS) {
+            types.add(descriptor.targetType());
+        }
+        types.add(ModelTargetProjection.TYPE_ART_MESH);
+        types.add(ModelTargetProjection.TYPE_WARP_DEFORMER);
+        types.add(ModelTargetProjection.TYPE_ROTATION_DEFORMER);
+        return Set.copyOf(types);
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of(
+                POLYMORPHIC_FALLBACK_DIAGNOSTIC,
+                "history.detail.add-remove-shape-invalid",
+                "history.detail.native-target-unavailable");
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         if (!NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.ADD_REMOVE_REQUIRED_ALIASES)) {
