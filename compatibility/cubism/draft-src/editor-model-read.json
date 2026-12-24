@@ -11686,6 +11686,138 @@
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 6
       }
+    ],
+    "cubism.editor-history.gesture.action-manager.current-action": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.box-action-kind.code": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.box-action.class": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.gesture.box-action.kind": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.box-action.undo": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.mesh-point-action.class": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.gesture.mesh-point-action.hit": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.mesh-point-action.undo": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.mesh-point.source": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.modeling-selector.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.gesture.point-hit.point": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.rotation-point-action.class": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.gesture.rotation-point-action.hit": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.rotation-point-action.undo": [
+      {
+        "versions": "5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.rotation-point.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.gesture.rotation-point.source": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.gesture.view.action-manager": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-mesh-selection.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.art-mesh-selection.point-selector": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-mesh-selection.source": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.selection-snapshot.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-history.semantic.selection-snapshot.copy": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
     ]
   },
   "envelopes": [

@@ -210,6 +210,67 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-history.semantic.entry.post-selection"
     );
 
+    /** Required aliases for projecting ArtMesh object and vertex selection snapshots. */
+    public static final Set<String> SELECTION_PROJECTION_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.entry.pre-selection",
+        "cubism.editor-history.semantic.entry.post-selection",
+        "cubism.editor-history.semantic.selection-snapshot.class",
+        "cubism.editor-history.semantic.selection-snapshot.copy",
+        "cubism.editor-history.semantic.art-mesh-selection.class",
+        "cubism.editor-history.semantic.art-mesh-selection.source",
+        "cubism.editor-history.semantic.art-mesh-selection.point-selector",
+        "cubism.editor-model.point-selector.selected-points",
+        "cubism.editor-model.modeling-mesh-point.class",
+        "cubism.editor-model.modeling-mesh-point.index"
+    );
+
+    /** Universal base aliases used to inspect active canvas move gestures across Cubism 5.0+. */
+    public static final Set<String> GESTURE_BASE_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-model.app-controller.instance",
+        "cubism.editor-model.app-controller.current-view",
+        "cubism.editor-model.app-controller.current-document",
+        "cubism.editor-history.gesture.view.action-manager",
+        "cubism.editor-history.gesture.action-manager.current-action",
+        "cubism.editor-model.modeling-document.class",
+        "cubism.editor-model.modeling-document.selector",
+        "cubism.editor-history.gesture.modeling-selector.class",
+        "cubism.editor-model.modeling-selector.selected-objects",
+        "cubism.editor-history.gesture.box-action-kind.code",
+        "cubism.editor-history.gesture.point-hit.point",
+        "cubism.editor-model.modeling-mesh-point.class",
+        "cubism.editor-history.gesture.mesh-point.source",
+        "cubism.editor-history.gesture.rotation-point.class",
+        "cubism.editor-history.gesture.rotation-point.source"
+    );
+
+    /** Optional 5.3+ aliases for inspecting bounding-box move gestures. */
+    public static final Set<String> GESTURE_BOX_ACTION_ALIASES = Set.of(
+        "cubism.editor-history.gesture.box-action.class",
+        "cubism.editor-history.gesture.box-action.kind",
+        "cubism.editor-history.gesture.box-action.undo"
+    );
+
+    /** Optional 5.3+ aliases for inspecting mesh-point move gestures. */
+    public static final Set<String> GESTURE_MESH_POINT_ACTION_ALIASES = Set.of(
+        "cubism.editor-history.gesture.mesh-point-action.class",
+        "cubism.editor-history.gesture.mesh-point-action.hit",
+        "cubism.editor-history.gesture.mesh-point-action.undo"
+    );
+
+    /** Optional 5.3+ aliases for inspecting rotation-point move gestures. */
+    public static final Set<String> GESTURE_ROTATION_POINT_ACTION_ALIASES = Set.of(
+        "cubism.editor-history.gesture.rotation-point-action.class",
+        "cubism.editor-history.gesture.rotation-point-action.hit",
+        "cubism.editor-history.gesture.rotation-point-action.undo"
+    );
+
+    /** Version-scoped optional gesture action selectors present on Cubism 5.3.00+. */
+    public static final Set<String> GESTURE_ACTIONS_REQUIRED_ALIASES = union(
+        GESTURE_BOX_ACTION_ALIASES,
+        GESTURE_MESH_POINT_ACTION_ALIASES,
+        GESTURE_ROTATION_POINT_ACTION_ALIASES
+    );
+
     public static final Set<String> GLUE_FORM_REQUIRED_ALIASES = union(
         FORM_CONTEXT_ALIASES,
         Set.of(
@@ -699,6 +760,8 @@ public final class EditorHistorySemanticSelectorContract {
         BASIC_DATA_ART_PATH_REQUIRED_ALIASES,
         ART_MESH_TOPOLOGY_REQUIRED_ALIASES,
         KEYFORM_GRID_REQUIRED_ALIASES,
+        SELECTION_PROJECTION_REQUIRED_ALIASES,
+        GESTURE_BASE_REQUIRED_ALIASES,
         MORPH_TARGET_ADD_REQUIRED_ALIASES,
         MORPH_TARGET_PARAM_REQUIRED_ALIASES,
         MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES,

@@ -1070,6 +1070,19 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-history.semantic.keyform-grid-undo.class",
         "cubism.editor-history.semantic.keyform-grid-undo.target",
         "cubism.editor-history.semantic.selection.class",
+        "cubism.editor-history.semantic.art-mesh-selection.class",
+        "cubism.editor-history.semantic.art-mesh-selection.source",
+        "cubism.editor-history.semantic.art-mesh-selection.point-selector",
+        "cubism.editor-history.semantic.selection-snapshot.class",
+        "cubism.editor-history.semantic.selection-snapshot.copy",
+        "cubism.editor-history.gesture.view.action-manager",
+        "cubism.editor-history.gesture.action-manager.current-action",
+        "cubism.editor-history.gesture.box-action-kind.code",
+        "cubism.editor-history.gesture.point-hit.point",
+        "cubism.editor-history.gesture.modeling-selector.class",
+        "cubism.editor-history.gesture.mesh-point.source",
+        "cubism.editor-history.gesture.rotation-point.class",
+        "cubism.editor-history.gesture.rotation-point.source",
         "cubism.editor-model.controller-extension.class",
         "cubism.editor-history.semantic.add-remove-extension.class",
         "cubism.editor-history.semantic.add-remove-extension.source",
@@ -1741,6 +1754,19 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-history.semantic.keyform-grid-undo.class",
             "cubism.editor-history.semantic.keyform-grid-undo.target",
             "cubism.editor-history.semantic.selection.class",
+            "cubism.editor-history.semantic.selection-snapshot.class",
+            "cubism.editor-history.semantic.selection-snapshot.copy",
+            "cubism.editor-history.semantic.art-mesh-selection.class",
+            "cubism.editor-history.semantic.art-mesh-selection.source",
+            "cubism.editor-history.semantic.art-mesh-selection.point-selector",
+            "cubism.editor-history.gesture.view.action-manager",
+            "cubism.editor-history.gesture.action-manager.current-action",
+            "cubism.editor-history.gesture.modeling-selector.class",
+            "cubism.editor-history.gesture.box-action-kind.code",
+            "cubism.editor-history.gesture.point-hit.point",
+            "cubism.editor-history.gesture.mesh-point.source",
+            "cubism.editor-history.gesture.rotation-point.class",
+            "cubism.editor-history.gesture.rotation-point.source",
             "cubism.editor-history.semantic.property.class",
             "cubism.editor-history.semantic.property.name",
             "cubism.editor-history.semantic.property.object",
@@ -3316,7 +3342,7 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_3_00Aliases() {
-        return union(cubism5_2_00Aliases(), Set.of(
+        return unionAll(cubism5_2_00Aliases(), EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES, Set.of(
             "cubism.editor-model.alpha-composition.atop",
             "cubism.editor-model.alpha-composition.class",
             "cubism.editor-model.alpha-composition.conjoint",
@@ -3626,6 +3652,7 @@ public final class EditorModelVerificationManifest {
         values.add(EditorMocExportSelectorContract.MODEL_JSON_SET_EFFECT_GROUPS_ALIAS);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         return Set.copyOf(values);
     }
@@ -3677,6 +3704,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         return Set.copyOf(values);
     }
 
@@ -3786,7 +3814,10 @@ public final class EditorModelVerificationManifest {
                 EditorHistorySemanticSelectorContract.ADD_REMOVE_DRAWABLE_REQUIRED_ALIASES,
                 EditorHistorySemanticSelectorContract.ADD_REMOVE_DEFORMER_REQUIRED_ALIASES,
                 EditorHistorySemanticSelectorContract.ADD_REMOVE_PARAMETER_GROUP_REQUIRED_ALIASES,
-                EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_REQUIRED_ALIASES
+                EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_REQUIRED_ALIASES,
+                EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES,
+                EditorHistorySemanticSelectorContract.GESTURE_BASE_REQUIRED_ALIASES,
+                EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES
             )
         );
     }

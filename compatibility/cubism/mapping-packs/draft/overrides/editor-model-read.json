@@ -32161,6 +32161,417 @@
               "ownerInternalName": "com/live2d/cubism/doc/modeling/editor/Editor_Extension$Undo_AddOrRemoveExtension"
             },
             "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.class.selection_snapshot_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.selection-snapshot.class",
+            "runtime": "com/live2d/cubism/doc/selection/ACGuidSelector$a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/selection/ACGuidSelector$a"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.field.selection_snapshot_copy",
+            "kind": "field",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.selection-snapshot.copy",
+            "runtime": "c",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/selection/ACGuidSelector$a"
+            },
+            "intermediary": "",
+            "descriptor": "Lcom/live2d/type/CArrayList;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.class.art_mesh_selection_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.art-mesh-selection.class",
+            "runtime": "com/live2d/cubism/doc/model/drawable/artMesh/ArtMeshSelection",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/ArtMeshSelection"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.method.art_mesh_selection_source",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.art-mesh-selection.source",
+            "runtime": "getSource",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/selection/ACParameterControllableSelection"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.method.art_mesh_selection_point_selector",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.art-mesh-selection.point-selector",
+            "runtime": "getPointSelector",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/ArtMeshSelection"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/doc/selection/PointSelector;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.method.gesture_view_action_manager",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.view.action-manager",
+            "runtime": "getActionManager",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/cubism/view/context/actionManager/CEActionManager;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.method.gesture_action_manager_current_action",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.action-manager.current-action",
+            "runtime": "getCurAction",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/actionManager/CEActionManager"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/cubism/view/context/actionManager/a;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.class.gesture_modeling_selector_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.modeling-selector.class",
+            "runtime": "com/live2d/cubism/doc/modeling/CModelingSelector_Main",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingSelector_Main"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.method.gesture_box_action_kind_code",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.box-action-kind.code",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/boundingBox/ACBoundingBox$a"
+            },
+            "intermediary": "",
+            "descriptor": "()I"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.method.gesture_point_hit_point",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.point-hit.point",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/doc/selection/m"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/doc/selection/IPointRef;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.method.gesture_mesh_point_source",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.mesh-point.source",
+            "runtime": "getSource",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.class.gesture_rotation_point_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.rotation-point.class",
+            "runtime": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformerPointRef",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformerPointRef"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.method.gesture_rotation_point_source",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.rotation-point.source",
+            "runtime": "getSource",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformerPointRef"
+            },
+            "intermediary": "",
+            "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.class.gesture_box_action_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.box-action.class",
+            "runtime": "com/live2d/cubism/view/context/action/h$a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/action/h$a"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.field.gesture_box_action_kind",
+            "kind": "field",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.box-action.kind",
+            "runtime": "b",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/action/h$a"
+            },
+            "intermediary": "",
+            "descriptor": "Lcom/live2d/cubism/view/context/boundingBox/ACBoundingBox$a;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.field.gesture_box_action_undo",
+            "kind": "field",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.box-action.undo",
+            "runtime": "q",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/action/h$a"
+            },
+            "intermediary": "",
+            "descriptor": "Lcom/live2d/undo/ACUndoable;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.class.gesture_mesh_point_action_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.mesh-point-action.class",
+            "runtime": "com/live2d/cubism/view/context/action/T$e",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/action/T$e"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.field.gesture_mesh_point_action_hit",
+            "kind": "field",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.mesh-point-action.hit",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/action/T$e"
+            },
+            "intermediary": "",
+            "descriptor": "Lcom/live2d/doc/selection/m;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.field.gesture_mesh_point_action_undo",
+            "kind": "field",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.mesh-point-action.undo",
+            "runtime": "d",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/action/T$e"
+            },
+            "intermediary": "",
+            "descriptor": "Lcom/live2d/undo/ACUndoable;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.class.gesture_rotation_point_action_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.rotation-point-action.class",
+            "runtime": "com/live2d/cubism/view/context/action/U$b",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/action/U$b"
+            },
+            "intermediary": ""
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.field.gesture_rotation_point_action_hit",
+            "kind": "field",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.rotation-point-action.hit",
+            "runtime": "a",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/action/U$b"
+            },
+            "intermediary": "",
+            "descriptor": "Lcom/live2d/doc/selection/m;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history.field.gesture_rotation_point_action_undo",
+            "kind": "field",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.gesture.rotation-point-action.undo",
+            "runtime": "e",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/view/context/action/U$b"
+            },
+            "intermediary": "",
+            "descriptor": "Lcom/live2d/undo/ACUndoable;"
           }
         ]
       },
@@ -32172,7 +32583,7 @@
       {
         "op": "replace",
         "path": "/metadata/selectorCount",
-        "value": 1728
+        "value": 1750
       },
       {
         "op": "replace",
@@ -32182,7 +32593,7 @@
       {
         "op": "replace",
         "path": "/metadata/mergedFrom/entryUnionCount",
-        "value": 1728
+        "value": 1750
       },
       {
         "op": "replace",
