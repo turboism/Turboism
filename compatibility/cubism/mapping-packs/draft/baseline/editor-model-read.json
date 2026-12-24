@@ -28400,7 +28400,7 @@
       "main": "b8c09b5a",
       "entryUnionCount": 1524
     },
-    "selectorCount": 1501,
+    "selectorCount": 1524,
     "capabilityCount": 141,
     "capabilityIds": [
       "cubism.editor-history.move",
