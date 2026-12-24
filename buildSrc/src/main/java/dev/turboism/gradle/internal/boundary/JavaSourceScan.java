@@ -380,6 +380,16 @@ public final class JavaSourceScan {
         return references;
     }
 
+    /**
+     * Reports whether a normalized qualified reference targets ASM or {@code java.lang.instrument}.
+     *
+     * @param target normalized dotted target returned by {@link #runtimePackageReferences(SourceFile)}
+     * @return {@code true} when {@code target} belongs to ASM or {@code java.lang.instrument}
+     */
+    public static boolean isBytecodeReference(String target) {
+        return target.startsWith("org.objectweb.asm.") || target.startsWith("java.lang.instrument.");
+    }
+
     private static String blankPackageDeclarations(String strippedSource) {
         Matcher matcher = PACKAGE_DECLARATION_STATEMENT.matcher(strippedSource);
         if (!matcher.find()) {

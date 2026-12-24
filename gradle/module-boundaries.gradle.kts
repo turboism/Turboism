@@ -830,14 +830,13 @@ private fun checkRuntimePackageBoundaries(
         return
     }
     val references = JavaSourceScan.runtimePackageReferences(source)
-    val devTurboismRefs =
-        references.mapNotNull { ref ->
-            if (ref.target().startsWith("dev.turboism.")) {
-                ref.lineNumber() to ref.target().removePrefix("dev.turboism.")
-            } else {
-                null
-            }
+    val devTurboismRefs = references.mapNotNull { ref ->
+        if (ref.target().startsWith("dev.turboism.")) {
+            ref.lineNumber() to ref.target().removePrefix("dev.turboism.")
+        } else {
+            null
         }
+    }
     runtimePackageRules.forEach rules@{ rule ->
         if (topPackage !in rule.sourceTopPackages) {
             return@rules
@@ -879,10 +878,7 @@ private fun checkRuntimeBytecodeBoundaries(
     if (topPackage !in runtimeAdmittedBytecodePackages) {
         references.forEach { ref ->
             val target = ref.target()
-            if (
-                target.startsWith("org.objectweb.asm.") ||
-                    target.startsWith("java.lang.instrument.")
-            ) {
+            if (JavaSourceScan.isBytecodeReference(target)) {
                 state.reject(
                     "Runtime bytecode boundary violation in runtime/.../$relative:${ref.lineNumber()}: " +
                         "dev.turboism.$topPackage must not reference $target " +
@@ -896,11 +892,11 @@ private fun checkRuntimeBytecodeBoundaries(
 
 /**
  * Applies [runtimeSubPackageRules]: a source under a guarded sub-package may not reference a
- * forbidden sibling or parent prefix unless covered by [RuntimeSubPackageRule.excludedSourcePrefixes],
- * [RuntimeSubPackageRule.allowedTargetPrefixes], self-references under a narrower source prefix, or
- * an explicit [runtimeSubPackageWaivers] entry. Both imports and inline fully-qualified references
- * are matched by their dotted form, so static, wildcard, and inline references are caught by the
- * same rule.
+ * forbidden sibling or parent prefix unless covered by
+ * [RuntimeSubPackageRule.excludedSourcePrefixes], [RuntimeSubPackageRule.allowedTargetPrefixes],
+ * self-references under a narrower source prefix, or an explicit [runtimeSubPackageWaivers] entry.
+ * Both imports and inline fully-qualified references are matched by their dotted form, so static,
+ * wildcard, and inline references are caught by the same rule.
  */
 private fun checkRuntimeSubPackageBoundaries(
     relative: String,
@@ -922,8 +918,9 @@ private fun checkRuntimeSubPackageBoundaries(
     applicableRules.forEach { rule ->
         devTurboismRefs.forEach refs@{ (lineNumber, referenced) ->
             val (forbiddenSlash, forbiddenDotted) =
-                rule.forbiddenPrefixPairs.firstOrNull { (_, dotted) -> referenced.startsWith(dotted) }
-                    ?: return@refs
+                rule.forbiddenPrefixPairs.firstOrNull { (_, dotted) ->
+                    referenced.startsWith(dotted)
+                } ?: return@refs
             val allowedByTarget = rule.allowedTargetDotted.any { referenced.startsWith(it) }
             val allowedBySelf =
                 rule.sourcePrefix.startsWith(forbiddenSlash) &&
