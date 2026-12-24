@@ -436,6 +436,219 @@ class NativeEditIngressTest {
         assertFalse(NativeEditIngress.isCurrentTip(null, 1, first), "an unreadable list has no tip");
     }
 
+    @Test
+    void aSimpleUndoBasicDataCommitCapturesLivePostStateAtTipAndRetainsItAfterSubsequentCommits() {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final List<Published> published = new ArrayList<>();
+        final NativeEditIngress ingress = new NativeEditIngress(
+                brushUndoResolver(), manager, (o, r, s, l) -> published.add(new Published(o, r, s, l)));
+        ingress.attach();
+
+        final MutableBrushDouble liveBrush = new MutableBrushDouble("brush-1", "AfterRename", "SPLINE", 1.5f);
+        final SimpleBasicDataEntry first = new SimpleBasicDataEntry(
+                "Rename Brush", liveBrush, new BrushUndoPayload(liveBrush, "BeforeRename", "SPLINE", 1.5f));
+        manager.commit(first);
+        assertEquals(1, ingress.drain());
+
+        // Later commit pushes 'first' below the tip and mutates liveBrush further.
+        liveBrush.name = "LaterRename";
+        final SimpleBasicDataEntry second = new SimpleBasicDataEntry(
+                "Rename Brush Again", liveBrush, new BrushUndoPayload(liveBrush, "AfterRename", "SPLINE", 1.5f));
+        manager.commit(second);
+        assertEquals(1, ingress.drain());
+
+        final var firstObserved = EditorHistoryMetadataRegistry.observed(first).orElseThrow();
+        assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, firstObserved.detailLevel());
+        assertEquals(Optional.of("name"), firstObserved.changes().get(0).property());
+        assertEquals(Optional.of("BeforeRename"), firstObserved.changes().get(0).before());
+        assertEquals(Optional.of("AfterRename"), firstObserved.changes().get(0).after());
+
+        final var secondObserved =
+                EditorHistoryMetadataRegistry.observed(second).orElseThrow();
+        assertEquals(dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, secondObserved.detailLevel());
+        assertEquals(Optional.of("AfterRename"), secondObserved.changes().get(0).before());
+        assertEquals(Optional.of("LaterRename"), secondObserved.changes().get(0).after());
+    }
+
+    @Test
+    void aNonTipBasicDataEntryWithPostStateUnavailableIsNotPersistedAsObserved() {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final NativeEditIngress ingress = new NativeEditIngress(brushUndoResolver(), manager, (o, r, s, l) -> {});
+        ingress.attach();
+
+        final MutableBrushDouble liveBrush = new MutableBrushDouble("brush-1", "After2", "SPLINE", 1.5f);
+        final SimpleBasicDataEntry first = new SimpleBasicDataEntry(
+                "Rename 1", liveBrush, new BrushUndoPayload(liveBrush, "Before1", "SPLINE", 1.5f));
+        final SimpleBasicDataEntry second = new SimpleBasicDataEntry(
+                "Rename 2", liveBrush, new BrushUndoPayload(liveBrush, "After1", "SPLINE", 1.5f));
+        // Both commits occur before drain(), so 'first' is no longer the tip when decoded.
+        manager.commit(first);
+        manager.commit(second);
+        assertTrue(ingress.drain() >= 1);
+
+        assertTrue(
+                EditorHistoryMetadataRegistry.observed(first).isEmpty(),
+                "degraded post-state-unavailable detail must not be persisted into observed metadata");
+        assertTrue(
+                EditorHistoryMetadataRegistry.observed(second).isPresent(),
+                "tip entry must persist its full observed detail");
+    }
+
+    private static VerifiedMemberResolver brushUndoResolver() {
+        final ArrayList<StaticSelector> all = new ArrayList<>(selectors());
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.simple.class", internal(SimpleBasicDataEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.simple.target",
+                SimpleBasicDataEntry.class,
+                "getTarget",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-history.semantic.simple.undo",
+                SimpleBasicDataEntry.class,
+                "getUndoData",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-history.semantic.simple.redo",
+                SimpleBasicDataEntry.class,
+                "getRedoData",
+                "()Ljava/lang/Object;"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.art-path-brush-undo.class", internal(BrushUndoPayload.class)));
+        final int pf = java.lang.reflect.Modifier.PUBLIC | java.lang.reflect.Modifier.FINAL;
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.original",
+                internal(BrushUndoPayload.class),
+                "original",
+                "Ljava/lang/Object;",
+                pf));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.name",
+                internal(BrushUndoPayload.class),
+                "name",
+                "Ljava/lang/String;",
+                pf));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.drawing-curve-type",
+                internal(BrushUndoPayload.class),
+                "drawingCurveType",
+                "Ljava/lang/Object;",
+                pf));
+        all.add(StaticSelector.field(
+                "cubism.editor-history.semantic.art-path-brush-undo.width-coefficient",
+                internal(BrushUndoPayload.class),
+                "widthCoefficient",
+                "F",
+                pf));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-path-brush.class", internal(MutableBrushDouble.class)));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.id",
+                MutableBrushDouble.class,
+                "getId",
+                "()L" + internal(SourceId.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.guid",
+                MutableBrushDouble.class,
+                "getGuid",
+                "()L" + internal(SourceId.class) + ";"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.name",
+                MutableBrushDouble.class,
+                "getName",
+                "()Ljava/lang/String;"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.drawing-curve-type",
+                MutableBrushDouble.class,
+                "getDrawingCurveType",
+                "()Ljava/lang/Object;"));
+        all.add(method(
+                "cubism.editor-model.art-path-brush.width-coefficient",
+                MutableBrushDouble.class,
+                "getWidthCoefficient",
+                "()F"));
+        all.add(method("cubism.editor-model.guid.value", SourceId.class, "value", "()Ljava/lang/String;"));
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.read", "cubism.editor-history.semantic-read"),
+                all,
+                NativeEditIngressTest.class.getClassLoader());
+    }
+
+    public static final class SimpleBasicDataEntry extends NativeUndoIngressObserverTest.Entry {
+        private final Object target;
+        private final Object undoData;
+
+        SimpleBasicDataEntry(final String name, final Object ignoredLiveTarget, final Object undoData) {
+            super(name);
+            this.target = undoData;
+            this.undoData = undoData;
+        }
+
+        public Object getTarget() {
+            return target;
+        }
+
+        public Object getUndoData() {
+            return undoData;
+        }
+
+        public Object getRedoData() {
+            return null;
+        }
+    }
+
+    public static final class BrushUndoPayload {
+        public final Object original;
+        public final String name;
+        public final Object drawingCurveType;
+        public final float widthCoefficient;
+
+        BrushUndoPayload(
+                final Object original, final String name, final Object drawingCurveType, final float widthCoefficient) {
+            this.original = original;
+            this.name = name;
+            this.drawingCurveType = drawingCurveType;
+            this.widthCoefficient = widthCoefficient;
+        }
+    }
+
+    public static final class MutableBrushDouble {
+        private final SourceId guid;
+        String name;
+        Object drawingCurveType;
+        float widthCoefficient;
+
+        MutableBrushDouble(
+                final String guid, final String name, final Object drawingCurveType, final float widthCoefficient) {
+            this.guid = new SourceId(guid);
+            this.name = name;
+            this.drawingCurveType = drawingCurveType;
+            this.widthCoefficient = widthCoefficient;
+        }
+
+        public SourceId getGuid() {
+            return guid;
+        }
+
+        public SourceId getId() {
+            return guid;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public Object getDrawingCurveType() {
+            return drawingCurveType;
+        }
+
+        public float getWidthCoefficient() {
+            return widthCoefficient;
+        }
+    }
+
     public static final class PartSourceDouble extends SourceBase {
         PartSourceDouble(final String localName) {
             super(localName);

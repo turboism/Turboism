@@ -8,25 +8,43 @@ import java.util.Optional;
 public final class ModelTargetProjection {
 
     private static final String ART_MESH_CLASS = "cubism.editor-model.art-mesh-source.class";
+    private static final String ART_PATH_CLASS = "cubism.editor-model.art-path-source.class";
+    private static final String ART_PATH_BRUSH_CLASS = "cubism.editor-model.art-path-brush.class";
+    private static final String ALIAS_CLASS = "cubism.editor-model.alias-source.class";
     private static final String WARP_CLASS = "cubism.editor-model.warp-source.class";
     private static final String ROTATION_CLASS = "cubism.editor-model.rotation-source.class";
     private static final String PART_CLASS = "cubism.editor-model.part-source.class";
     private static final String GLUE_CLASS = "cubism.editor-model.glue-source.class";
+    private static final String SCENE_CLASS = "cubism.editor-model.scene-source.class";
+    private static final String TRACK_CLASS = "cubism.editor-model.track-source.class";
     private static final String CONTROLLABLE_ID = "cubism.editor-model.parameter-controllable-source.id";
     private static final String CONTROLLABLE_NAME = "cubism.editor-model.parameter-controllable-source.local-name";
     private static final String PART_ID = "cubism.editor-model.part-source.id";
     private static final String ID_VALUE = "cubism.editor-model.id.value";
     private static final String PART_ID_VALUE = "cubism.editor-model.part-id.value";
+    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
+    private static final String BRUSH_ID = "cubism.editor-model.art-path-brush.id";
+    private static final String BRUSH_GUID = "cubism.editor-model.art-path-brush.guid";
+    private static final String BRUSH_NAME = "cubism.editor-model.art-path-brush.name";
+    private static final String SCENE_GUID = "cubism.editor-model.scene-source.guid";
+    private static final String SCENE_NAME = "cubism.editor-model.scene-source.scene-name";
+    private static final String TRACK_GUID = "cubism.editor-model.track-source.guid";
+    private static final String TRACK_NAME = "cubism.editor-model.track-source.name";
 
     static final String TYPE_ART_MESH = "ART_MESH";
+    static final String TYPE_ART_PATH = "ART_PATH";
+    static final String TYPE_ART_PATH_BRUSH = "ART_PATH_BRUSH";
+    static final String TYPE_ALIAS = "ALIAS";
     static final String TYPE_WARP_DEFORMER = "WARP_DEFORMER";
     static final String TYPE_ROTATION_DEFORMER = "ROTATION_DEFORMER";
     static final String TYPE_PART = "PART";
     static final String TYPE_GLUE = "GLUE";
+    static final String TYPE_SCENE = "SCENE";
+    static final String TYPE_TRACK = "TRACK";
 
     private ModelTargetProjection() {}
 
-    /** Resolves an exact model source instance into a typed history target. */
+    /** Resolves an exact model or animation source instance into a typed history target. */
     public static Optional<HistoryTarget> resolve(final VerifiedMemberResolver resolver, final Object source) {
         if (source == null) {
             return Optional.empty();
@@ -35,10 +53,56 @@ public final class ModelTargetProjection {
             return buildTarget(resolver, source, TYPE_PART, PART_ID, PART_ID_VALUE, CONTROLLABLE_NAME);
         }
         final String targetType = exactNonPartType(resolver, source);
-        if (targetType == null) {
+        if (targetType != null) {
+            return buildTarget(resolver, source, targetType, CONTROLLABLE_ID, ID_VALUE, CONTROLLABLE_NAME);
+        }
+        if (isExactInstanceIfPresent(resolver, ART_PATH_BRUSH_CLASS, source)) {
+            return resolveArtPathBrush(resolver, source);
+        }
+        if (isExactInstanceIfPresent(resolver, SCENE_CLASS, source)) {
+            return resolveScene(resolver, source);
+        }
+        if (isInstanceIfPresent(resolver, TRACK_CLASS, source)) {
+            return resolveTrack(resolver, source);
+        }
+        return Optional.empty();
+    }
+
+    /** Resolves an ArtPath brush source into an {@code ART_PATH_BRUSH} target. */
+    static Optional<HistoryTarget> resolveArtPathBrush(final VerifiedMemberResolver resolver, final Object source) {
+        if (source == null) {
             return Optional.empty();
         }
-        return buildTarget(resolver, source, targetType, CONTROLLABLE_ID, ID_VALUE, CONTROLLABLE_NAME);
+        final Object rawId = resolver.invoke(BRUSH_ID, source);
+        String id = rawId == null ? "" : semanticString(resolver.invoke(ID_VALUE, rawId));
+        if (id.isEmpty()) {
+            final Object rawGuid = resolver.invoke(BRUSH_GUID, source);
+            id = rawGuid == null ? "" : semanticString(resolver.invoke(GUID_VALUE, rawGuid));
+        }
+        final String name = semanticString(resolver.invoke(BRUSH_NAME, source));
+        if (id.isEmpty() && name.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of(new HistoryTarget(
+                TYPE_ART_PATH_BRUSH,
+                id.isEmpty() ? Optional.empty() : Optional.of(id),
+                name.isEmpty() ? Optional.empty() : Optional.of(name)));
+    }
+
+    /** Resolves a scene source into a {@code SCENE} target. */
+    static Optional<HistoryTarget> resolveScene(final VerifiedMemberResolver resolver, final Object source) {
+        if (source == null) {
+            return Optional.empty();
+        }
+        return buildTarget(resolver, source, TYPE_SCENE, SCENE_GUID, GUID_VALUE, SCENE_NAME);
+    }
+
+    /** Resolves a track source into a {@code TRACK} target. */
+    static Optional<HistoryTarget> resolveTrack(final VerifiedMemberResolver resolver, final Object source) {
+        if (source == null) {
+            return Optional.empty();
+        }
+        return buildTarget(resolver, source, TYPE_TRACK, TRACK_GUID, GUID_VALUE, TRACK_NAME);
     }
 
     /** Resolves a known parameter-controllable source using an explicit target type. */
@@ -79,6 +143,12 @@ public final class ModelTargetProjection {
         if (resolver.isExactInstance(ART_MESH_CLASS, source)) {
             return TYPE_ART_MESH;
         }
+        if (isExactInstanceIfPresent(resolver, ART_PATH_CLASS, source)) {
+            return TYPE_ART_PATH;
+        }
+        if (isExactInstanceIfPresent(resolver, ALIAS_CLASS, source)) {
+            return TYPE_ALIAS;
+        }
         if (resolver.isExactInstance(WARP_CLASS, source)) {
             return TYPE_WARP_DEFORMER;
         }
@@ -89,6 +159,24 @@ public final class ModelTargetProjection {
             return TYPE_GLUE;
         }
         return null;
+    }
+
+    private static boolean isExactInstanceIfPresent(
+            final VerifiedMemberResolver resolver, final String alias, final Object source) {
+        try {
+            return resolver.isExactInstance(alias, source);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean isInstanceIfPresent(
+            final VerifiedMemberResolver resolver, final String alias, final Object source) {
+        try {
+            return resolver.isInstance(alias, source);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
     }
 
     private static Optional<HistoryTarget> buildTarget(

@@ -224,7 +224,7 @@ public final class NativeEditIngress implements AutoCloseable {
         // The snapshot projection runs later, when this entry may no longer be the tip and its
         // post state is no longer provably this entry's own. Persisting the commit-time decode is
         // the only way a later projection can still show what the commit actually did.
-        if (detail != null) {
+        if (detail != null && isObservedDetailWorthPersisting(detail)) {
             EditorHistoryMetadataRegistry.registerObserved(entry.orElseThrow(), detail);
         }
         final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
@@ -299,6 +299,12 @@ public final class NativeEditIngress implements AutoCloseable {
      */
     static boolean isCurrentTip(final List<?> values, final int position, final Object entry) {
         return values != null && position > 0 && position == values.size() && values.get(position - 1) == entry;
+    }
+
+    private static boolean isObservedDetailWorthPersisting(final HistoryEntryDetail detail) {
+        return detail.degradationCode()
+                .filter("history.detail.post-state-unavailable"::equals)
+                .isEmpty();
     }
 
     private void publish(
