@@ -265,11 +265,13 @@ public final class ExtendedInterpolationParallelBridge {
             final AtomicBoolean aborted,
             final ExtensionTask task) {
         final int total = extensions.size();
+        boolean drainedNormally = false;
         WORKER_ACTIVE.set(Boolean.TRUE);
         try {
             while (!aborted.get()) {
                 final int index = nextIndex.getAndIncrement();
                 if (index >= total || aborted.get()) {
+                    drainedNormally = true;
                     return;
                 }
                 final Object ext = extensions.get(index).extension();
@@ -277,13 +279,14 @@ public final class ExtendedInterpolationParallelBridge {
                     task.run(ext);
                     completedSlots[index] = ext;
                 } catch (final Throwable failure) {
-                    if (FatalErrors.isFatal(failure)) {
-                        abortBatch(aborted, nextIndex, total);
-                    }
                     FatalErrors.rethrowIfFatal(failure);
                 }
             }
+            drainedNormally = true;
         } finally {
+            if (!drainedNormally) {
+                abortBatch(aborted, nextIndex, total);
+            }
             WORKER_ACTIVE.set(Boolean.FALSE);
         }
     }
