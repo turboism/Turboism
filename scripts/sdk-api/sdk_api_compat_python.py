@@ -156,12 +156,38 @@ def _extract_signature(
     }
 
 
+def _attr_chain(node: ast.expr) -> list[str] | None:
+    """Return dotted public attribute chain (e.g. ``['Outer', 'Inner']``) or None."""
+    parts: list[str] = []
+    cur: ast.expr = node
+    while isinstance(cur, ast.Attribute):
+        if not _is_public_name(cur.attr):
+            return None
+        parts.append(cur.attr)
+        cur = cur.value
+    if not isinstance(cur, ast.Name) or not _is_public_name(cur.id):
+        return None
+    parts.append(cur.id)
+    parts.reverse()
+    return parts
+
+
+def _is_classvar_annotation(annotation: str | None) -> bool:
+    if not annotation:
+        return False
+    cleaned = _normalize_base_name(annotation)
+    return cleaned == "ClassVar" or cleaned.startswith("ClassVar[")
+
+
 def _extract_class(
     cls_node: ast.ClassDef,
     qual_prefix: str,
     classes_out: dict[str, dict[str, Any]],
+    *,
+    name_override: str | None = None,
 ) -> None:
-    qualname = f"{qual_prefix}.{cls_node.name}" if qual_prefix else cls_node.name
+    cls_name = name_override or cls_node.name
+    qualname = f"{qual_prefix}.{cls_name}" if qual_prefix else cls_name
     decs = _decorator_names(cls_node.decorator_list)
     is_dataclass = "dataclass" in decs
     bases = [ast.unparse(b) for b in cls_node.bases]
@@ -225,6 +251,7 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
     functions: dict[str, list[dict[str, Any]]] = {}
     overloads: dict[str, list[dict[str, Any]]] = {}
     classes: dict[str, dict[str, Any]] = {}
+    deferred_classes: dict[str, ast.ClassDef] = {}
     explicit_all: list[str] | None = None
 
     for stmt in tree.body:
@@ -232,6 +259,8 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
             if _is_public_name(stmt.name):
                 exports.add(stmt.name)
                 _extract_class(stmt, "", classes)
+            elif stmt.name.startswith("_Nested__"):
+                deferred_classes[stmt.name] = stmt
         elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
             if not _is_public_name(stmt.name):
                 continue
@@ -248,6 +277,11 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
                 exports.add(name)
                 constants[name] = {"annotation": _unparse_opt(stmt.annotation)}
         elif isinstance(stmt, ast.Assign):
+            deferred_node = (
+                deferred_classes.get(stmt.value.id)
+                if isinstance(stmt.value, ast.Name)
+                else None
+            )
             for target in stmt.targets:
                 if isinstance(target, ast.Name):
                     if target.id == "__all__" and isinstance(stmt.value, (ast.List, ast.Tuple)):
@@ -259,6 +293,15 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
                     elif _is_public_name(target.id):
                         exports.add(target.id)
                         constants.setdefault(target.id, {"annotation": None})
+                elif isinstance(target, ast.Attribute) and deferred_node is not None:
+                    parts = _attr_chain(target)
+                    if parts is not None and len(parts) >= 2:
+                        _extract_class(
+                            deferred_node,
+                            ".".join(parts[:-1]),
+                            classes,
+                            name_override=parts[-1],
+                        )
         elif isinstance(stmt, ast.ImportFrom):
             mod = stmt.module or ""
             if mod in _IGNORED_IMPORT_MODULES:
@@ -318,13 +361,49 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
         if init_pyi.is_file():
             pyi_data = _extract_module_ast(ast.parse(init_pyi.read_text(encoding="utf-8"), filename=str(init_pyi)))
             # Use .pyi for rich typed signatures/overloads/fields, intersected with runtime .py exports
-            # so a symbol dropped from runtime .py is never hidden by a stale .pyi.
-            merged_exports = sorted(set(py_data["exports"]) | set(pyi_data["exports"]))
+            # and symbol tables so a symbol dropped from runtime .py is never hidden by a stale .pyi.
+            merged_exports = sorted(set(py_data["exports"]) & set(pyi_data["exports"]))
+            merged_constants = {
+                name: info
+                for name, info in sorted(pyi_data["constants"].items())
+                if name in py_data["constants"]
+            }
+            merged_functions = {
+                name: sigs
+                for name, sigs in sorted(pyi_data["functions"].items())
+                if name in py_data["functions"]
+            }
+            merged_classes: dict[str, dict[str, Any]] = {}
+            for cls_name, pyi_cls in sorted(pyi_data["classes"].items()):
+                py_cls = py_data["classes"].get(cls_name)
+                if py_cls is None:
+                    continue
+                merged_fields: dict[str, dict[str, Any]] = {}
+                for fname, pyi_fld in sorted(pyi_cls["fields"].items()):
+                    py_fld = py_cls["fields"].get(fname)
+                    if py_fld is None:
+                        continue
+                    merged_fields[fname] = {
+                        "annotation": pyi_fld["annotation"],
+                        "has_default": bool(py_fld["has_default"] and pyi_fld["has_default"]),
+                        "order": pyi_fld["order"],
+                    }
+                merged_methods = {
+                    mname: msigs
+                    for mname, msigs in sorted(pyi_cls["methods"].items())
+                    if mname in py_cls["methods"]
+                }
+                merged_classes[cls_name] = {
+                    "bases": pyi_cls["bases"],
+                    "is_dataclass": bool(py_cls["is_dataclass"] and pyi_cls["is_dataclass"]),
+                    "fields": merged_fields,
+                    "methods": merged_methods,
+                }
             modules[mod_name] = {
                 "exports": merged_exports,
-                "constants": pyi_data["constants"] or py_data["constants"],
-                "functions": pyi_data["functions"] or py_data["functions"],
-                "classes": pyi_data["classes"] or py_data["classes"],
+                "constants": merged_constants,
+                "functions": merged_functions,
+                "classes": merged_classes,
             }
         else:
             modules[mod_name] = py_data
@@ -662,6 +741,14 @@ def check_python_compatibility(
                     or export_name in old_mod.get("constants", {})
                 ):
                     continue
+                # Historical v1 snapshots generated before .py/.pyi intersection recorded
+                # codegen boilerplate imports that only existed in one side (SdkEnumValue in .py,
+                # SdkFuture in submodule .pyi). Root turboism.SdkFuture and _runtime classes remain enforced.
+                if mod_name != "turboism._runtime" and (
+                    export_name == "SdkEnumValue"
+                    or (mod_name.startswith("turboism.") and export_name == "SdkFuture")
+                ):
+                    continue
                 violations.append(
                     CompatibilityViolation(
                         surface="python",
@@ -759,6 +846,29 @@ def check_python_compatibility(
             # Fields / enum constants / class attributes
             old_fields = old_cls.get("fields", {})
             new_fields = new_cls.get("fields", {})
+            is_dataclass = bool(old_cls.get("is_dataclass") and new_cls.get("is_dataclass"))
+            old_dc_pos: dict[str, int] = {}
+            new_dc_pos: dict[str, int] = {}
+            if is_dataclass:
+                old_dc_ordered = [
+                    name
+                    for name, fld in sorted(
+                        old_fields.items(),
+                        key=lambda item: (item[1].get("order", 0), item[0]),
+                    )
+                    if not _is_classvar_annotation(fld.get("annotation"))
+                ]
+                new_dc_ordered = [
+                    name
+                    for name, fld in sorted(
+                        new_fields.items(),
+                        key=lambda item: (item[1].get("order", 0), item[0]),
+                    )
+                    if not _is_classvar_annotation(fld.get("annotation"))
+                ]
+                old_dc_pos = {name: idx for idx, name in enumerate(old_dc_ordered)}
+                new_dc_pos = {name: idx for idx, name in enumerate(new_dc_ordered)}
+
             for fld_name in sorted(old_fields):
                 old_fld = old_fields[fld_name]
                 new_fld = new_fields.get(fld_name)
@@ -786,6 +896,57 @@ def check_python_compatibility(
                             remediation="Preserve the field's public type annotation.",
                         )
                     )
+                if is_dataclass and fld_name in old_dc_pos and fld_name in new_dc_pos:
+                    if old_dc_pos[fld_name] != new_dc_pos[fld_name]:
+                        violations.append(
+                            CompatibilityViolation(
+                                surface="python",
+                                code="PY_DATACLASS_FIELD_REORDERED",
+                                symbol=f"{cls_symbol}.{fld_name}",
+                                message=(
+                                    f"dataclass field positional order changed from index "
+                                    f"{old_dc_pos[fld_name]} to {new_dc_pos[fld_name]}"
+                                ),
+                                remediation=(
+                                    "Keep existing dataclass fields in their original positional order "
+                                    "and append new optional fields at the end."
+                                ),
+                            )
+                        )
+                    if old_fld.get("has_default") is True and new_fld.get("has_default") is False:
+                        violations.append(
+                            CompatibilityViolation(
+                                surface="python",
+                                code="PY_DATACLASS_FIELD_DEFAULT_REMOVED",
+                                symbol=f"{cls_symbol}.{fld_name}",
+                                message="dataclass field lost its default value and became required",
+                                remediation=(
+                                    "Restore a default value on the dataclass field so existing "
+                                    "callers remain compatible."
+                                ),
+                            )
+                        )
+
+            if is_dataclass:
+                for fld_name in sorted(new_fields):
+                    if fld_name in old_fields:
+                        continue
+                    new_fld = new_fields[fld_name]
+                    if _is_classvar_annotation(new_fld.get("annotation")):
+                        continue
+                    if not new_fld.get("has_default", False):
+                        violations.append(
+                            CompatibilityViolation(
+                                surface="python",
+                                code="PY_DATACLASS_REQUIRED_FIELD_ADDED",
+                                symbol=f"{cls_symbol}.{fld_name}",
+                                message="added new required dataclass field without a default value",
+                                remediation=(
+                                    "Provide a default value for the new dataclass field and append "
+                                    "it after existing fields."
+                                ),
+                            )
+                        )
 
             # Methods
             old_methods = old_cls.get("methods", {})
