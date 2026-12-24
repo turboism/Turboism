@@ -1178,6 +1178,7 @@ _PURE_STATIC_FACTORIES = frozenset({
 
 
 _READ_ONLY_OVERRIDES = frozenset({
+    ("dev/turboism/sdk/cubism/model/AnimationScene", "captureTemplate"),
     ("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame"),
     ("dev/turboism/sdk/cubism/model/AnimationTrack", "startFrame"),
     ("dev/turboism/sdk/cubism/model/AutoYureConfig", "syncLeftRight"),

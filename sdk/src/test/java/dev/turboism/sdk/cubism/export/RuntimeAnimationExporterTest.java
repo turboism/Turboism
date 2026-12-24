@@ -103,6 +103,115 @@ class RuntimeAnimationExporterTest {
     }
 
     @Test
+    void fadeJsonFallsBackToNativeAttributeFadesWhenOverridesAreAbsent() {
+        final AnimationAttribute nativeFadeAttr = new AnimationAttribute() {
+            @Override
+            public String id() {
+                return "ParamAngleX";
+            }
+
+            @Override
+            public String name() {
+                return "Angle X";
+            }
+
+            @Override
+            public String guid() {
+                return "attr-native-fade";
+            }
+
+            @Override
+            public String effectId() {
+                return "Param";
+            }
+
+            @Override
+            public Optional<ParameterId> parameterId() {
+                return Optional.of(new ParameterId("ParamAngleX"));
+            }
+
+            @Override
+            public AnimationAttributeKind kind() {
+                return AnimationAttributeKind.FLOAT;
+            }
+
+            @Override
+            public boolean active() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public List<AnimationKeyframe> keyframes() {
+                return List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(30, 10.0));
+            }
+
+            @Override
+            public java.util.OptionalInt fadeInMillis() {
+                return java.util.OptionalInt.of(250);
+            }
+
+            @Override
+            public java.util.OptionalInt fadeOutMillis() {
+                return java.util.OptionalInt.of(750);
+            }
+        };
+        final AnimationAttribute noFadeAttr = attribute(
+                "ParamAngleY",
+                "Angle Y",
+                "attr-no-fade",
+                Optional.of(new ParameterId("ParamAngleY")),
+                Optional.empty(),
+                List.of(AnimationKeyframe.scalar(0, 0.0)));
+        final AnimationScene scene = sceneWith(
+                List.of(trackWith("track-fade", List.of(nativeFadeAttr, noFadeAttr), Map.of())), 0, Map.of());
+
+        // 1) No explicit overrides: native attribute fade (250ms -> 0.25s, 750ms -> 0.75s); ParamAngleY uses global (0.5 / 0.8)
+        final var noOverrides = new RuntimeAnimationExportSettings(
+                "NativeFade",
+                Set.of(RuntimeAnimationAssetKind.FADE),
+                0.5,
+                0.8,
+                List.of(),
+                List.of(),
+                List.of(),
+                true,
+                Map.of(),
+                Map.of(),
+                List.of());
+        final Map<String, ?> fadeDoc = Json.parseObject(RuntimeAnimationExporter.exportFadeJson(scene, noOverrides));
+        assertEquals(List.of("ParamAngleX", "ParamAngleY"), fadeDoc.get("ParameterIds"));
+        final List<?> fadeIns = (List<?>) fadeDoc.get("ParameterFadeInTimes");
+        final List<?> fadeOuts = (List<?>) fadeDoc.get("ParameterFadeOutTimes");
+        assertEquals(0.25, ((Number) fadeIns.get(0)).doubleValue(), 1e-6);
+        assertEquals(0.75, ((Number) fadeOuts.get(0)).doubleValue(), 1e-6);
+        assertEquals(0.5, ((Number) fadeIns.get(1)).doubleValue(), 1e-6);
+        assertEquals(0.8, ((Number) fadeOuts.get(1)).doubleValue(), 1e-6);
+
+        // 2) Explicit override on ParamAngleX takes precedence over native attribute fade
+        final var withOverride = new RuntimeAnimationExportSettings(
+                "OverrideFade",
+                Set.of(RuntimeAnimationAssetKind.FADE),
+                0.5,
+                0.8,
+                List.of(),
+                List.of(),
+                List.of(),
+                true,
+                Map.of("ParamAngleX", 0.1),
+                Map.of("ParamAngleX", 0.2),
+                List.of());
+        final Map<String, ?> overriddenDoc =
+                Json.parseObject(RuntimeAnimationExporter.exportFadeJson(scene, withOverride));
+        assertEquals(0.1, ((Number) ((List<?>) overriddenDoc.get("ParameterFadeInTimes")).get(0)).doubleValue(), 1e-6);
+        assertEquals(0.2, ((Number) ((List<?>) overriddenDoc.get("ParameterFadeOutTimes")).get(0)).doubleValue(), 1e-6);
+    }
+
+    @Test
     void motion3SeparatesMarkersFromUserDataClampsBeziersAndClassifiesByExplicitMetadata() {
         final AnimationAttribute partAttr = attribute(
                 "opaque-attr-id",
