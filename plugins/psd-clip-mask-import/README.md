@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.psd-clip-mask-import
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: psd, import, clip-mask
-turboismApi: "[0.70.10,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -20,7 +20,7 @@ Imports ordered PSD clipping relationships into ArtMesh clip-mask assignments af
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.6` |
+| Version | `0.68.7` |
 | Plugin ID | `dev.turboism.plugin.psd-clip-mask-import` |
 | Category | `workflow` |
 | Tags | psd, import, clip-mask |
@@ -37,7 +37,7 @@ Imports ordered PSD clipping relationships into ArtMesh clip-mask assignments af
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.10,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Requires the active-model PSD relationship, clip-mask read, ordered replacement, transaction/Undo, embedded-panel, dialog, and status-notification services exposed by a supported exact Cubism version.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
@@ -137,6 +137,10 @@ Lifecycle and safe-failure records can appear in Turboism's session log and Cubi
 | Import fails safely | Check the localized status summary and the plugin log; confirm the required PSD, clip-mask, dialog, write/Undo, and status services are present. |
 
 ## Changelog
+
+### 0.68.7
+
+- Wrap drawable resolution and clip-mask planning snapshots in `CubismModel.openReadScope()` during source selection and revalidation.
 
 ### 0.68.6
 

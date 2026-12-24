@@ -1070,6 +1070,24 @@ def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
             "    void waitBit() throws InterruptedException { TimeUnit.MILLISECONDS.sleep(10); }\n"
             "}\n",
         ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/SingleShotScheduleBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class SingleShotScheduleBad {\n"
+            "    void poll(java.util.concurrent.ScheduledExecutorService s) {\n"
+            "        s.schedule(this::pollAgain, 250L, java.util.concurrent.TimeUnit.MILLISECONDS);\n"
+            "    }\n"
+            "    void pollAgain() {}\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/SerialTimerBad.java",
+            "package dev.turboism.sample;\n"
+            "import dev.turboism.runtime.exec.RuntimeThreads;\n"
+            "public final class SerialTimerBad {\n"
+            "    Object lane = RuntimeThreads.serialTimer(RuntimeThreads.daemonThreads(\"x\"));\n"
+            "}\n",
+        ),
     ]
     for rel_path, content in samples:
         write(root, rel_path, content)
@@ -1088,6 +1106,8 @@ def case_no_timers_ignores_comments_strings_and_tests(root: Path) -> None:
         "/* Also avoid scheduleAtFixedRate( and java.util.Timer */\n"
         "public final class EventDriven {\n"
         '    static final String NOTE = "Thread.sleep(50) javax.swing.Timer";\n'
+        "    void triggerZeroArg(Runnable r) { this.schedule(); }\n"
+        "    void schedule() {}\n"
         "}\n",
     )
     write(
@@ -1258,6 +1278,56 @@ def case_python_runtime_docstrings(root: Path) -> None:
     assert good.returncode == 0, f"fully documented _runtime.py must pass, got:\n{good.stdout}"
 
 
+def case_validation_catalog_passes_and_fails_closed_on_parity_drift(root: Path) -> None:
+    write(
+        root,
+        "plugins/alpha/src/main/resources/META-INF/turboism/plugin.json",
+        '{"id": "dev.turboism.plugin.alpha"}\n',
+    )
+    write(
+        root,
+        "scripts/preview/host-validation-tasks.json",
+        '{"schemaVersion": 1, "tasks": {"alpha": {"plugin": "alpha", "command": "scripts/preview/run-alpha.sh"}}}\n',
+    )
+    write(
+        root,
+        "scripts/compat_matrix/constants.py",
+        'TASK_PLUGIN_ALIASES = {"alpha": "alpha"}\n',
+    )
+    passing = run(root, "validation-catalog")
+    assert passing.returncode == 0, f"matching plugin catalog must pass, got:\n{passing.stdout}"
+
+    # Adding a second plugin without a catalog task must fail closed.
+    write(
+        root,
+        "plugins/beta/src/main/resources/META-INF/turboism/plugin.json",
+        '{"id": "dev.turboism.plugin.beta"}\n',
+    )
+    unmapped = run(root, "validation-catalog")
+    assert unmapped.returncode == 1, f"unmapped plugin must fail closed, got:\n{unmapped.stdout}"
+    assert "plugins/beta" in unmapped.stdout
+
+    # Pointing a catalog task or alias to a deleted plugin module must also fail closed.
+    write(
+        root,
+        "scripts/preview/host-validation-tasks.json",
+        '{"schemaVersion": 1, "tasks": {'
+        '"alpha": {"plugin": "alpha", "command": "scripts/preview/run-alpha.sh"}, '
+        '"beta": {"plugin": "beta", "command": "scripts/preview/run-beta.sh"}, '
+        '"ghost": {"plugin": "deleted-module", "command": "scripts/preview/run-ghost.sh"}'
+        '}}\n',
+    )
+    write(
+        root,
+        "scripts/compat_matrix/constants.py",
+        'TASK_PLUGIN_ALIASES = {"alpha": "alpha", "beta": "beta", "ghost": "deleted-alias"}\n',
+    )
+    stale = run(root, "validation-catalog")
+    assert stale.returncode == 1, f"stale plugin references must fail closed, got:\n{stale.stdout}"
+    assert "deleted-module" in stale.stdout
+    assert "deleted-alias" in stale.stdout
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -1311,6 +1381,7 @@ CASES = (
     case_no_timers_rejects_forbidden_primitives,
     case_no_timers_ignores_comments_strings_and_tests,
     case_no_timers_allowlist_and_stale_entry_rejection,
+    case_validation_catalog_passes_and_fails_closed_on_parity_drift,
 )
 
 

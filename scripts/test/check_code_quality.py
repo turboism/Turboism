@@ -190,6 +190,7 @@ ALL_RULES = (
     "startup-dialogs",
     "no-timers",
     "python-runtime-docstrings",
+    "validation-catalog",
 )
 
 PYTHON_RUNTIME_PATH = "scripts/python_sdk_template/_runtime.py"
@@ -205,6 +206,8 @@ FORBIDDEN_TIMER_PATTERN = re.compile(
     r"|\bnew\s+(?:javax\.swing\.|java\.util\.)?Timer\s*\("
     r"|\.scheduleAtFixedRate\s*\("
     r"|\.scheduleWithFixedDelay\s*\("
+    r"|\.schedule\s*\((?=\s*[^)\s])"
+    r"|\bRuntimeThreads\.serialTimer\s*\("
     r"|\bThread\.sleep\s*\("
     r"|\bTimeUnit\.[A-Z_]+\.sleep\s*\("
 )
@@ -269,7 +272,7 @@ JAVADOC_MEMBER_BACKLOG_BY_MODULE: dict[str, int] = {
     "core": 0,
     "bootstrap": 0,
     "runtime": 1098,
-    "plugins": 210,
+    "plugins": 209,
     "scripts": 541,
 }
 JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
@@ -277,7 +280,7 @@ JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
     "core": 0,
     "bootstrap": 0,
     "runtime": 4758,
-    "plugins": 1149,
+    "plugins": 1147,
     "scripts": 23,
 }
 JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE: dict[str, int] = {
@@ -739,6 +742,90 @@ def check_python_runtime_docstrings(root: Path) -> list[str]:
     return failures
 
 
+def _load_task_plugin_aliases(root: Path) -> tuple[dict[str, str], list[str]]:
+    constants_path = root / "scripts/compat_matrix/constants.py"
+    if not constants_path.is_file():
+        return {}, ["missing scripts/compat_matrix/constants.py for validation-catalog check"]
+    try:
+        tree = ast.parse(constants_path.read_text(encoding="utf-8"), filename=str(constants_path))
+    except SyntaxError as error:
+        return {}, [f"cannot parse scripts/compat_matrix/constants.py: {error}"]
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "TASK_PLUGIN_ALIASES":
+                    try:
+                        value = ast.literal_eval(node.value)
+                    except (ValueError, SyntaxError) as error:
+                        return {}, [f"TASK_PLUGIN_ALIASES is not a literal dict: {error}"]
+                    if isinstance(value, dict):
+                        return {str(k): str(v) for k, v in value.items()}, []
+    return {}, ["TASK_PLUGIN_ALIASES not found in scripts/compat_matrix/constants.py"]
+
+
+def check_validation_catalog(root: Path) -> list[str]:
+    """Fail closed if any first-party plugin lacks an active task or points to a deleted module."""
+    plugins_dir = root / PLUGIN_ROOT
+    discovered = sorted(
+        path.relative_to(plugins_dir).parts[0]
+        for path in plugins_dir.glob("*/src/main/resources/META-INF/turboism/plugin.json")
+    ) if plugins_dir.is_dir() else []
+    discovered_set = set(discovered)
+
+    manifest_path = root / "scripts/preview/host-validation-tasks.json"
+    if not manifest_path.is_file():
+        return ["missing scripts/preview/host-validation-tasks.json for validation-catalog check"]
+    try:
+        tasks = json.loads(manifest_path.read_text(encoding="utf-8")).get("tasks") or {}
+    except (OSError, ValueError) as error:
+        return [f"cannot parse scripts/preview/host-validation-tasks.json: {error}"]
+
+    aliases, alias_errors = _load_task_plugin_aliases(root)
+    failures: list[str] = list(alias_errors)
+
+    active_plugins_with_task: set[str] = set()
+    for task_name, task in sorted(tasks.items()):
+        if not isinstance(task, dict):
+            continue
+        declared_plugin = task.get("plugin")
+        alias_plugin = aliases.get(task_name)
+        if declared_plugin is not None:
+            if declared_plugin not in discovered_set:
+                failures.append(
+                    f"scripts/preview/host-validation-tasks.json: task '{task_name}' "
+                    f"references missing plugin module 'plugins/{declared_plugin}'"
+                )
+            elif alias_plugin is not None and alias_plugin != declared_plugin:
+                failures.append(
+                    f"scripts/compat_matrix/constants.py: TASK_PLUGIN_ALIASES['{task_name}']="
+                    f"'{alias_plugin}' disagrees with catalog plugin '{declared_plugin}'"
+                )
+        resolved = alias_plugin or declared_plugin
+        if task.get("runnable", True) and resolved in discovered_set:
+            active_plugins_with_task.add(resolved)
+
+    for task_name, target_plugin in sorted(aliases.items()):
+        if target_plugin not in discovered_set:
+            failures.append(
+                f"scripts/compat_matrix/constants.py: TASK_PLUGIN_ALIASES['{task_name}'] "
+                f"references missing plugin module 'plugins/{target_plugin}'"
+            )
+
+    aliased_plugins = set(aliases.values())
+    for plugin in discovered:
+        if plugin not in active_plugins_with_task:
+            failures.append(
+                f"plugins/{plugin}: first-party plugin has no active runnable task in "
+                "scripts/preview/host-validation-tasks.json"
+            )
+        if plugin not in aliased_plugins:
+            failures.append(
+                f"plugins/{plugin}: first-party plugin is missing from TASK_PLUGIN_ALIASES in "
+                "scripts/compat_matrix/constants.py"
+            )
+    return sorted(failures)
+
+
 CHECKS = {
     "javadoc": check_javadoc,
     "javadoc-constructors": check_javadoc_constructors,
@@ -752,6 +839,7 @@ CHECKS = {
     "startup-dialogs": check_startup_dialogs,
     "no-timers": check_no_timers,
     "python-runtime-docstrings": check_python_runtime_docstrings,
+    "validation-catalog": check_validation_catalog,
 }
 
 

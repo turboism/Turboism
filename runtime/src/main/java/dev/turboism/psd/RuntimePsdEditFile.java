@@ -25,7 +25,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
-import java.util.function.LongSupplier;
 
 /**
  * Runtime-owned {@link PsdEditFile} handle for one exported raw image.
@@ -56,13 +55,16 @@ final class RuntimePsdEditFile implements PsdEditFile {
     private final Consumer<Runnable> continuationDispatcher;
     private final Executor executor;
     private final PsdDefaultApplicationLauncher launcher;
-    private final PsdSaveWatcher watcher;
+    private final PsdWatchHub watchHub;
+    private final String baselineDigest;
+    private final PsdStableSnapshot.FileMetadata baselineMetadata;
 
     private final Object stateLock = new Object();
     private final IdentityHashMap<Registration, Consumer<PsdFileRevision>> subscriptions = new IdentityHashMap<>();
     private final ArrayDeque<PsdFileRevision> issuedRevisions = new ArrayDeque<>();
     private final AtomicInteger inFlight = new AtomicInteger();
     private final CompletableFuture<Void> drained = new CompletableFuture<>();
+    private PsdWatchHub.WatchRegistration watchRegistration;
     private boolean stopped;
 
     RuntimePsdEditFile(
@@ -75,9 +77,9 @@ final class RuntimePsdEditFile implements PsdEditFile {
             final Consumer<Runnable> continuationDispatcher,
             final Executor executor,
             final PsdDefaultApplicationLauncher launcher,
-            final PsdSaveWatcher.Scheduler scheduler,
-            final LongSupplier nanoClock,
-            final String baselineDigest) {
+            final PsdWatchHub watchHub,
+            final String baselineDigest,
+            final PsdStableSnapshot.FileMetadata baselineMetadata) {
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.binding = Objects.requireNonNull(binding, "binding");
         this.allocation = Objects.requireNonNull(allocation, "allocation");
@@ -87,25 +89,36 @@ final class RuntimePsdEditFile implements PsdEditFile {
         this.continuationDispatcher = Objects.requireNonNull(continuationDispatcher, "continuationDispatcher");
         this.executor = Objects.requireNonNull(executor, "executor");
         this.launcher = Objects.requireNonNull(launcher, "launcher");
-        this.watcher = new PsdSaveWatcher(
-                this.allocation,
-                this::publishStableSave,
-                new PsdSaveDebouncer(requireDigest(baselineDigest)),
-                scheduler,
-                nanoClock,
-                PsdSaveWatcher.DEFAULT_POLL_MILLIS,
-                PsdSaveWatcher.COMPENSATION_DELAY_MILLIS);
+        this.watchHub = Objects.requireNonNull(watchHub, "watchHub");
+        this.baselineDigest = requireDigest(baselineDigest);
+        this.baselineMetadata = baselineMetadata;
     }
 
     /**
      * Records the export baseline token so a later stable save can retire the superseded stage, then
-     * starts watching the allocation. The baseline digest is never reported as an external save.
+     * registers the allocation's private directory with the shared watch hub. The baseline digest is
+     * never reported as an external save.
      */
-    void beginWatching(final PsdFileRevision baseline) {
+    void beginWatching(final PsdFileRevision baseline) throws IOException {
         synchronized (stateLock) {
             issuedRevisions.addLast(Objects.requireNonNull(baseline, "baseline"));
+            if (stopped) {
+                return;
+            }
         }
-        watcher.start();
+        final PsdWatchHub.WatchRegistration registration =
+                watchHub.register(allocation, baselineDigest, baselineMetadata, this::publishStableSave);
+        boolean closeImmediately = false;
+        synchronized (stateLock) {
+            if (stopped) {
+                closeImmediately = true;
+            } else {
+                watchRegistration = registration;
+            }
+        }
+        if (closeImmediately) {
+            registration.close();
+        }
     }
 
     @Override
@@ -185,10 +198,15 @@ final class RuntimePsdEditFile implements PsdEditFile {
     /** Runtime-owned teardown used by the issuing service; publishes no plugin result. */
     void revokeInternal() {
         registry.revoke(this);
-        watcher.close();
+        final PsdWatchHub.WatchRegistration registration;
         synchronized (stateLock) {
             stopped = true;
             subscriptions.clear();
+            registration = watchRegistration;
+            watchRegistration = null;
+        }
+        if (registration != null) {
+            registration.close();
         }
     }
 

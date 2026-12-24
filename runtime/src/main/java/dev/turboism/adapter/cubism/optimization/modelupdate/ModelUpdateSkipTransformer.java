@@ -38,9 +38,6 @@ import org.objectweb.asm.Type;
  * reviewed artifact.</p>
  */
 public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "model-update-skip";
-
     private final ModelUpdateSkipTarget target;
     private final ClassLoader loader;
     private final Path artifact;
@@ -94,32 +91,20 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         this.loader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
         Objects.requireNonNull(reference, "reference");
-        shape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
-                reference,
-                target.owner(),
-                ModelUpdateSkipTarget.METHOD,
-                target.methodDescriptor());
+        shape = ReviewedMethodShape.read(
+                reference, target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor());
         if (shape == null) {
             throw new IllegalArgumentException("reviewed model-update entry absent");
         }
-        directShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
-                reference,
-                target.owner(),
-                ModelUpdateSkipTarget.METHOD,
-                target.directUpdateDescriptor());
+        directShape = ReviewedMethodShape.read(
+                reference, target.owner(), ModelUpdateSkipTarget.METHOD, target.directUpdateDescriptor());
         if (directShape == null) {
             throw new IllegalArgumentException("reviewed direct model-update entry absent");
         }
         if (colorChooserReference == null) {
             colorChooserShape = null;
         } else {
-            colorChooserShape = ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID,
-                    "default",
+            colorChooserShape = ReviewedMethodShape.read(
                     colorChooserReference,
                     ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER,
                     ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD,
@@ -134,8 +119,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         final List<HintPass> passes = new ArrayList<>();
         for (String name : List.of(CANVAS_HINTS, CONFLICT_HINTS)) {
             if (ReviewedMethodShape.invokesSpecial(directShape, target.owner(), name, hintDescriptor)) {
-                final List<String> body = ReviewedMethodShape.resolveExpected(
-                        CONTRACT_ID, "default", reference, target.owner(), name, hintDescriptor);
+                final List<String> body = ReviewedMethodShape.read(reference, target.owner(), name, hintDescriptor);
                 if (body == null) throw new IllegalArgumentException(MISSING_HINT_PASS);
                 passes.add(new HintPass(name, hintDescriptor, body));
             }
@@ -179,9 +163,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                 return null;
             }
             if (isColorChooser) {
-                if (!colorChooserShape.equals(ReviewedMethodShape.readObserved(
-                        CONTRACT_ID,
-                        "default",
+                if (!colorChooserShape.equals(ReviewedMethodShape.read(
                         bytes,
                         ModelUpdateSkipTarget.COLOR_CHOOSER_OWNER,
                         ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD,
@@ -213,27 +195,15 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                 matches++;
                 return writer.toByteArray();
             }
-            if (!shape.equals(ReviewedMethodShape.readObserved(
-                            CONTRACT_ID,
-                            "default",
-                            bytes,
-                            target.owner(),
-                            ModelUpdateSkipTarget.METHOD,
-                            target.methodDescriptor()))
-                    || !directShape.equals(ReviewedMethodShape.readObserved(
-                            CONTRACT_ID,
-                            "default",
-                            bytes,
-                            target.owner(),
-                            ModelUpdateSkipTarget.METHOD,
-                            target.directUpdateDescriptor()))) {
+            if (!shape.equals(ReviewedMethodShape.read(
+                            bytes, target.owner(), ModelUpdateSkipTarget.METHOD, target.methodDescriptor()))
+                    || !directShape.equals(ReviewedMethodShape.read(
+                            bytes, target.owner(), ModelUpdateSkipTarget.METHOD, target.directUpdateDescriptor()))) {
                 failure = "model-update entry method shape mismatch";
                 return null;
             }
             for (HintPass pass : hints) {
-                if (!pass.shape()
-                        .equals(ReviewedMethodShape.readObserved(
-                                CONTRACT_ID, "default", bytes, name, pass.name(), pass.descriptor()))) {
+                if (!pass.shape().equals(ReviewedMethodShape.read(bytes, name, pass.name(), pass.descriptor()))) {
                     failure = HINT_SHAPE_MISMATCH;
                     return null;
                 }

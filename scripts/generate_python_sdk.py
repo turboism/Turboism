@@ -1020,6 +1020,7 @@ _READ_ONLY_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/model/CubismModel", "exportExpressionJson"),
     ("dev/turboism/sdk/cubism/model/CubismModel", "exportMoc"),
     ("dev/turboism/sdk/cubism/model/CubismModel", "exportPoseJson"),
+    ("dev/turboism/sdk/cubism/model/CubismModel", "openReadScope"),
     ("dev/turboism/sdk/cubism/model/ModelTextures", "exportRawImagePsd"),
     ("dev/turboism/sdk/cubism/model/ParameterControllers", "exportJson"),
     ("dev/turboism/sdk/cubism/model/Part", "editColor"),

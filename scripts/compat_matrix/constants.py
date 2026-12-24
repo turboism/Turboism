@@ -249,7 +249,9 @@ TASK_PLUGIN_ALIASES = {
     "modeling-guide": "modeling-guide",
     "paste-in-place": "paste-in-place",
     "mirror-relation": "mirror-relation",
-    "physics-editor": "physics-editor-group-batch",
+    "physics-editor-group-batch": "physics-editor-group-batch",
+    "physics-gif-recorder": "physics-gif-recorder",
+    "physics-runtime-parameter-monitor": "physics-runtime-parameter-monitor",
     "parameter-sync": "parameter-sync",
     "command-palette": "command-palette",
     "cubism-tab-filter": "cubism-tab-filter",
@@ -297,6 +299,13 @@ TASK_GROUP_ALIASES = {
     "scene-palette-enhancer": "animation",
     "parameter-lock": "parameter",
     "modeling-guide": "editor-ui",
+    "physics-editor-group-batch": "physics",
+    "physics-gif-recorder": "physics",
+    "physics-runtime-parameter-monitor": "physics",
+    "cubism5-deform-path": "deformer-edit",
+    "cubism5-moc-metadata-export": "core",
+    "cubism5-art-path": "misc",
+    "cubism5-modeling-extensions": "rotate-3d",
 }
 
 # Ordered capabilityId prefix rules -> capability group key.

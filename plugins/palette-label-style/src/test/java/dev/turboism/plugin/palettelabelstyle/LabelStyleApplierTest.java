@@ -342,6 +342,71 @@ class LabelStyleApplierTest {
         assertTrue(applier.activeRegistrations().isEmpty());
     }
 
+    @Test
+    void replayWithSharedIndexScansEachModelFamilyAtMostOnceAcrossManyEntries() {
+        final FakeModel model = FakeModel.empty();
+        for (int i = 0; i < 20; i++) {
+            model.addDeformer("warp" + i);
+            model.addArtMesh("mesh" + i);
+            model.addPart("part" + i);
+            model.addParameter("param" + i);
+            model.addGroupFolder("folder" + i);
+        }
+        model.resetScanCounts();
+
+        final LabelStyleApplier applier = new LabelStyleApplier();
+        final UiColor red = LabelStylePresets.parseHex("#E53935").orElseThrow();
+        try (var ignored = model.openReadScope()) {
+            final LabelStyleApplier.ModelIndex index = LabelStyleApplier.index(model);
+            for (int i = 0; i < 20; i++) {
+                applier.replay(
+                        index,
+                        Location.DEFORMER_TAB,
+                        "warp" + i,
+                        LabelStylePersistence.PROPERTY_TEXT,
+                        red,
+                        LabelStyleApplier.NOOP_SINK);
+                applier.replay(
+                        index,
+                        Location.DEFORMER_TAB,
+                        "mesh" + i,
+                        LabelStylePersistence.PROPERTY_TEXT,
+                        red,
+                        LabelStyleApplier.NOOP_SINK);
+                applier.replay(
+                        index,
+                        Location.PART_TAB,
+                        "part" + i,
+                        LabelStylePersistence.PROPERTY_TEXT,
+                        red,
+                        LabelStyleApplier.NOOP_SINK);
+                applier.replay(
+                        index,
+                        Location.PARAMETER_TAB,
+                        "param" + i,
+                        LabelStylePersistence.PROPERTY_TEXT,
+                        red,
+                        LabelStyleApplier.NOOP_SINK);
+                applier.replay(
+                        index,
+                        Location.PARAMETER_TAB,
+                        "folder" + i,
+                        LabelStylePersistence.PROPERTY_TEXT,
+                        red,
+                        LabelStyleApplier.NOOP_SINK);
+            }
+        }
+
+        assertEquals(1, model.openReadScopeCalls);
+        assertEquals(1, model.closeReadScopeCalls);
+        assertEquals(1, model.allDeformersCalls);
+        assertEquals(1, model.allDrawablesCalls);
+        assertEquals(1, model.allPartsCalls);
+        assertEquals(1, model.allParametersCalls);
+        assertEquals(1, model.allParameterGroupsCalls);
+        assertEquals(100, applier.activeRegistrations().size());
+    }
+
     private static void apply(
             final FakeModel model,
             final ContextMenuSelection selection,

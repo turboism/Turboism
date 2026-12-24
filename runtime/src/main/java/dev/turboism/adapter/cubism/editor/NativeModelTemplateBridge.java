@@ -13,6 +13,8 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.ref.SoftReference;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
@@ -28,7 +30,11 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -114,9 +120,12 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String INVALID_MAPPING = "Template ArtMesh mapping references an unknown ArtMesh ID";
     private static final String HOST_FAILURE = "Native Model Template invocation failed";
 
+    private static final Map<ClassLoader, SoftReference<LoaderHandles>> HANDLES_CACHE = new WeakHashMap<>();
+
     private final ClassLoader hostLoader;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
+    private volatile LoaderHandles cachedHandles;
 
     /**
      * Creates a session-bound Model Template bridge backed by the verified host classloader and
@@ -175,12 +184,13 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             }
             Files.createDirectories(templateDir);
             final Path modelFile = templateDir.resolve(safeName + CMO3_SUFFIX);
-            final Method saveModel = ctx.source().getClass().getMethod(SAVE_MODEL, File.class, boolean.class);
+            final Method saveModel = ctx.handles().saveModelMethod(ctx.source().getClass());
             invoke(saveModel, ctx.source(), modelFile.toFile(), false);
             if (!Files.isRegularFile(modelFile)) {
                 throw new IllegalStateException(HOST_FAILURE);
             }
-            final boolean hasThumbnail = writeRenderedThumbnail(ctx.source(), templateDir.resolve(THUMBNAIL_FILE));
+            final boolean hasThumbnail =
+                    writeRenderedThumbnail(ctx.handles(), ctx.source(), templateDir.resolve(THUMBNAIL_FILE));
             writeMetadataJson(
                     templateDir.resolve(safeName + JSON_SUFFIX),
                     safeName,
@@ -243,7 +253,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                 Files.write(templateDir.resolve(THUMBNAIL_FILE), providedThumb);
                 hasThumbnail = true;
             } else {
-                hasThumbnail = writeRenderedThumbnail(loadedSource, templateDir.resolve(THUMBNAIL_FILE));
+                hasThumbnail = writeRenderedThumbnail(handles(), loadedSource, templateDir.resolve(THUMBNAIL_FILE));
             }
             writeMetadataJson(
                     templateDir.resolve(safeName + JSON_SUFFIX),
@@ -397,7 +407,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         applyExplicitMappings(session, artMeshMappings, replaceAutoMappings);
         final List<ModelTemplateService.ArtMeshMapping> appliedMappings = readMappings(session);
 
-        runApplyEngine(ctx.api(), session.session());
+        runApplyEngine(ctx.handles(), ctx.api(), session.session());
 
         final Set<String> deformersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_DEFORMERS)));
         final Set<String> parametersBefore = new LinkedHashSet<>(ids(list(ctx.source(), ALL_PARAMETERS)));
@@ -702,7 +712,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                 invoke(ctx.api().templateModelFactory(), ctx.api().templateModelCompanion(), templateCmo3File);
         final Object templateSource = invoke(ctx.api().templateModelSourceGetter(), templateModel);
         invoke(ctx.api().sessionSetTemplate(), session, templateModel);
-        invoke(templateSource.getClass().getMethod(SET_NAME, String.class), templateSource, TEMPLATE_MODEL_LABEL);
+        invoke(ctx.handles().setNameMethod(templateSource.getClass()), templateSource, TEMPLATE_MODEL_LABEL);
         invoke(ctx.api().sessionSetFile(), session, templateCmo3File);
         invoke(ctx.api().sessionInitPairing(), session);
         final Object pairManager = invoke(ctx.api().sessionGetPairManager(), session);
@@ -750,18 +760,17 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         return List.copyOf(result);
     }
 
-    private static void runApplyEngine(final NativeModelTemplateResolver.ResolvedTemplateApi api, final Object session)
+    private static void runApplyEngine(
+            final LoaderHandles handles,
+            final NativeModelTemplateResolver.ResolvedTemplateApi api,
+            final Object session)
             throws ReflectiveOperationException {
         final Method applyMethod = api.applyEngineMethod();
         if (applyMethod.getParameterCount() == 1) {
             invoke(applyMethod, api.applyEngineSingleton(), session);
             return;
         }
-        final Object unit = api.unitType().getField("INSTANCE").get(null);
-        final Object noopCallback = Proxy.newProxyInstance(
-                api.function0Type().getClassLoader(),
-                new Class<?>[] {api.function0Type()},
-                (proxy, method, args) -> unit);
+        final Object noopCallback = handles.noopFunction0Callback(api);
         invoke(applyMethod, api.applyEngineSingleton(), session, noopCallback);
     }
 
@@ -775,15 +784,10 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         }
     }
 
-    private static boolean writeRenderedThumbnail(final Object modelSource, final Path targetPng) {
+    private static boolean writeRenderedThumbnail(
+            final LoaderHandles handles, final Object modelSource, final Path targetPng) {
         try {
-            Method renderDefault = null;
-            for (Method method : modelSource.getClass().getMethods()) {
-                if (RENDERED_IMAGE_DEFAULT.equals(method.getName()) && method.getParameterCount() == 8) {
-                    renderDefault = method;
-                    break;
-                }
-            }
+            final Method renderDefault = handles.renderDefaultMethod(modelSource.getClass());
             if (renderDefault == null) {
                 return false;
             }
@@ -793,7 +797,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                 return false;
             }
             final ByteArrayOutputStream buffer = new ByteArrayOutputStream();
-            final Method writePng = writableImage.getClass().getMethod(WRITE_PNG, OutputStream.class);
+            final Method writePng = handles.writePngMethod(writableImage.getClass());
             invoke(writePng, writableImage, buffer);
             final byte[] bytes = buffer.toByteArray();
             if (bytes.length == 0) {
@@ -844,25 +848,48 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
 
     private HostContext hostContext() throws ReflectiveOperationException {
         final ClassLoader loader = this.hostLoader;
+        final LoaderHandles handles = handles();
         final NativeModelTemplateResolver.ResolvedTemplateApi api = NativeModelTemplateResolver.resolve(loader);
-        final Class<?> appType = type(loader, APP);
-        final Object companion = appType.getField(COMPANION).get(null);
+        final HostTypes hostTypes = handles.hostTypes();
+        final Object companion = hostTypes.companionField().get(null);
         final Object app = call(companion, INSTANCE_GETTER);
         if (app == null) {
             throw new UnsupportedOperationException(UNAVAILABLE);
         }
         final Object view = call(app, CURRENT_VIEW);
-        if (view == null || !type(loader, MODEL_VIEW).isInstance(view)) {
+        if (view == null || !hostTypes.modelViewType().isInstance(view)) {
             throw new UnsupportedOperationException(UNAVAILABLE);
         }
         final Object mode = call(app, CURRENT_MODE);
-        if (mode == null || !type(loader, MAIN_MODE).isInstance(mode)) {
+        if (mode == null || !hostTypes.mainModeType().isInstance(mode)) {
             throw new UnsupportedOperationException(UNAVAILABLE);
         }
         final Object document = call(view, GET_DOC);
         final Object model = call(view, GET_MODEL);
         final Object source = call(model, GET_SOURCE);
-        return new HostContext(loader, api, app, document, mode, model, source);
+        return new HostContext(loader, handles, api, app, document, mode, model, source);
+    }
+
+    private LoaderHandles handles() {
+        LoaderHandles handles = this.cachedHandles;
+        if (handles == null) {
+            handles = handlesFor(this.hostLoader);
+            this.cachedHandles = handles;
+        }
+        return handles;
+    }
+
+    private static LoaderHandles handlesFor(final ClassLoader loader) {
+        synchronized (HANDLES_CACHE) {
+            final SoftReference<LoaderHandles> ref = HANDLES_CACHE.get(loader);
+            final LoaderHandles cached = ref == null ? null : ref.get();
+            if (cached != null) {
+                return cached;
+            }
+            final LoaderHandles created = new LoaderHandles(loader);
+            HANDLES_CACHE.put(loader, new SoftReference<>(created));
+            return created;
+        }
     }
 
     private static Path ensureDirectory(final Path dir) throws IOException {
@@ -957,8 +984,101 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
 
     private record ResolvedTemplateFile(String canonicalId, File modelFile) {}
 
+    private record HostTypes(Field companionField, Class<?> modelViewType, Class<?> mainModeType) {}
+
+    private static final class LoaderHandles {
+        private final ClassLoader loader;
+        private volatile HostTypes hostTypes;
+        private volatile Object noopFunction0Callback;
+        private final ConcurrentMap<Class<?>, Method> saveModelMethods = new ConcurrentHashMap<>();
+        private final ConcurrentMap<Class<?>, Method> setNameMethods = new ConcurrentHashMap<>();
+        private final ConcurrentMap<Class<?>, Optional<Method>> renderDefaultMethods = new ConcurrentHashMap<>();
+        private final ConcurrentMap<Class<?>, Method> writePngMethods = new ConcurrentHashMap<>();
+
+        LoaderHandles(final ClassLoader loader) {
+            this.loader = loader;
+        }
+
+        HostTypes hostTypes() throws ReflectiveOperationException {
+            HostTypes resolved = this.hostTypes;
+            if (resolved != null) {
+                return resolved;
+            }
+            final Class<?> appType = type(loader, APP);
+            final Field companionField = appType.getField(COMPANION);
+            final Class<?> modelViewType = type(loader, MODEL_VIEW);
+            final Class<?> mainModeType = type(loader, MAIN_MODE);
+            resolved = new HostTypes(companionField, modelViewType, mainModeType);
+            this.hostTypes = resolved;
+            return resolved;
+        }
+
+        Method saveModelMethod(final Class<?> sourceType) throws NoSuchMethodException {
+            final Method cached = saveModelMethods.get(sourceType);
+            if (cached != null) {
+                return cached;
+            }
+            final Method resolved = sourceType.getMethod(SAVE_MODEL, File.class, boolean.class);
+            final Method existing = saveModelMethods.putIfAbsent(sourceType, resolved);
+            return existing == null ? resolved : existing;
+        }
+
+        Method setNameMethod(final Class<?> sourceType) throws NoSuchMethodException {
+            final Method cached = setNameMethods.get(sourceType);
+            if (cached != null) {
+                return cached;
+            }
+            final Method resolved = sourceType.getMethod(SET_NAME, String.class);
+            final Method existing = setNameMethods.putIfAbsent(sourceType, resolved);
+            return existing == null ? resolved : existing;
+        }
+
+        Method renderDefaultMethod(final Class<?> sourceType) {
+            final Optional<Method> cached = renderDefaultMethods.get(sourceType);
+            if (cached != null) {
+                return cached.orElse(null);
+            }
+            Method found = null;
+            for (Method method : sourceType.getMethods()) {
+                if (RENDERED_IMAGE_DEFAULT.equals(method.getName()) && method.getParameterCount() == 8) {
+                    found = method;
+                    break;
+                }
+            }
+            final Optional<Method> entry = Optional.ofNullable(found);
+            final Optional<Method> existing = renderDefaultMethods.putIfAbsent(sourceType, entry);
+            return (existing == null ? entry : existing).orElse(null);
+        }
+
+        Method writePngMethod(final Class<?> imageType) throws NoSuchMethodException {
+            final Method cached = writePngMethods.get(imageType);
+            if (cached != null) {
+                return cached;
+            }
+            final Method resolved = imageType.getMethod(WRITE_PNG, OutputStream.class);
+            final Method existing = writePngMethods.putIfAbsent(imageType, resolved);
+            return existing == null ? resolved : existing;
+        }
+
+        Object noopFunction0Callback(final NativeModelTemplateResolver.ResolvedTemplateApi api)
+                throws ReflectiveOperationException {
+            Object cached = this.noopFunction0Callback;
+            if (cached != null) {
+                return cached;
+            }
+            final Object unit = api.unitType().getField("INSTANCE").get(null);
+            final Object created = Proxy.newProxyInstance(
+                    api.function0Type().getClassLoader(),
+                    new Class<?>[] {api.function0Type()},
+                    (proxy, method, args) -> unit);
+            this.noopFunction0Callback = created;
+            return created;
+        }
+    }
+
     private record HostContext(
             ClassLoader loader,
+            LoaderHandles handles,
             NativeModelTemplateResolver.ResolvedTemplateApi api,
             Object app,
             Object document,

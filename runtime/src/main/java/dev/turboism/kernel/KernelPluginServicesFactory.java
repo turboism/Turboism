@@ -159,6 +159,7 @@ final class KernelPluginServicesFactory implements AutoCloseable {
             history.attachEventBroker(eventBroker);
         }
         hostAccess.textureAtlasLayouts().attachEventBroker(eventBroker);
+        hostAccess.textureAtlasEditorUi().attachEventBroker(eventBroker);
         if (hostAccess.sceneTable() instanceof dev.turboism.ui.table.RuntimeSceneTableService sceneTable) {
             sceneTable.attachEventBroker(eventBroker);
         }

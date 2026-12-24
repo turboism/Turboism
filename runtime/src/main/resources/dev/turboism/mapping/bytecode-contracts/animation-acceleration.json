@@ -9,6 +9,10 @@
       "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance",
       "method": "*",
       "descriptor": "*",
+      "hostSlots": {
+        "faPredicate": 4,
+        "faEnabledPredicate": 5
+      },
       "scratchSlots": {
         "budget": 4,
         "safetyMargin": 2,

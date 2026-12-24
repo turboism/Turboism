@@ -1,0 +1,32 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "atlas-direct-compositing",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "drawTile": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "arg1": 1,
+        "arg2": 2,
+        "arg3": 3,
+        "arg4": 4,
+        "arg5": 5,
+        "arg6Double": 6,
+        "arg8": 8
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.atlas.AtlasDirectCompositingPatcher",
+    "description": "Host parameter slot bindings for AtlasDirectCompositingPatcher."
+  }
+}
