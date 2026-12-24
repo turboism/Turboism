@@ -1,1050 +1,864 @@
 {
   "format": "turboism.editor-history-operations/v1",
   "schemaVersion": 1,
-  "propertyOperations": [
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "opacity",
-      "operation": "SET_DRAWABLE_OPACITY"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "drawOrder",
-      "operation": "SET_DRAWABLE_KEYFORM_DRAW_ORDER"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "multiplyColor",
-      "operation": "SET_DRAWABLE_COLOR"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "screenColor",
-      "operation": "SET_DRAWABLE_COLOR"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "vertexPositions",
-      "operation": "SET_DRAWABLE_KEYFORM_POSITIONS"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "MOVE",
-      "property": "translation",
-      "operation": "MOVE_DRAWABLE"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "id",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "visible",
-      "operation": "SET_DRAWABLE_VISIBLE"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "locked",
-      "operation": "SET_DRAWABLE_LOCKED"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "culling",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "invertClippingMask",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "meshTopology",
-      "operation": "REPLACE_DRAWABLE_GEOMETRY"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "keyforms",
-      "operation": "BIND_PARAMETER"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "SET",
-      "property": "labelColor",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "opacity",
-      "operation": "SET_ART_PATH_OPACITY"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "drawOrder",
-      "operation": "SET_ART_PATH_DRAW_ORDER"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "controlPointPositions",
-      "operation": "SET_ART_PATH_CONTROL_POINTS"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "MOVE",
-      "property": "translation",
-      "operation": "MOVE_DRAWABLE"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "SET_ART_PATH_NAME"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "id",
-      "operation": "SET_ART_PATH_ID"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "visible",
-      "operation": "SET_ART_PATH_VISIBLE"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "locked",
-      "operation": "SET_ART_PATH_LOCKED"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "divNum",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "lineAlgorithm",
-      "operation": "SET_ART_PATH_CURVE_TYPE"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "lineAlignment",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "brushGuid",
-      "operation": "SET_ART_PATH_BRUSH_GUID"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "closed",
-      "operation": "SET_ART_PATH_CLOSED"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "invertClippingMask",
-      "operation": "SET_ART_PATH_INVERT_CLIPPING_MASK"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "curveType",
-      "operation": "SET_ART_PATH_CURVE_TYPE"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "SET",
-      "property": "keyforms",
-      "operation": "BIND_PARAMETER"
-    },
-    {
-      "targetType": "ART_PATH_BRUSH",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ART_PATH_BRUSH",
-      "changeOperation": "SET",
-      "property": "drawingCurveType",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ART_PATH_BRUSH",
-      "changeOperation": "SET",
-      "property": "widthCoefficient",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES"
-    },
-    {
-      "targetType": "ALIAS",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "UPDATE_PART_PROPERTIES"
-    },
-    {
-      "targetType": "ALIAS",
-      "changeOperation": "SET",
-      "property": "visible",
-      "operation": "UPDATE_PART_PROPERTIES"
-    },
-    {
-      "targetType": "ALIAS",
-      "changeOperation": "SET",
-      "property": "locked",
-      "operation": "UPDATE_PART_PROPERTIES"
-    },
-    {
-      "targetType": "ALIAS",
-      "changeOperation": "SET",
-      "property": "referenceObjectGuid",
-      "operation": "UPDATE_PART_PROPERTIES"
-    },
-    {
-      "targetType": "ALIAS",
-      "changeOperation": "SET",
-      "property": "useOffscreen",
-      "operation": "UPDATE_PART_COMPOSITING"
-    },
-    {
-      "targetType": "ALIAS",
-      "changeOperation": "SET",
-      "property": "invertClippingMask",
-      "operation": "UPDATE_PART_COMPOSITING"
-    },
-    {
-      "targetType": "ALIAS",
-      "changeOperation": "SET",
-      "property": "colorComposition",
-      "operation": "UPDATE_PART_COMPOSITING"
-    },
-    {
-      "targetType": "ALIAS",
-      "changeOperation": "SET",
-      "property": "alphaComposition",
-      "operation": "UPDATE_PART_COMPOSITING"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "tag",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "lockMarker",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "lockOnionSkinMarker",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "defaultParameterCurveType",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "defaultPartCurveType",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "fixAspect",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "targetVersion",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "exportMotionFile",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "selectStartFrame",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "selectEndFrame",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "selectStartRow",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "selectEndRow",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "absoluteRangeStart",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "absoluteRangeEnd",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "selectedTrack",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "dragOn",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "currentFramePos",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "SCENE",
-      "changeOperation": "SET",
-      "property": "previousFramePos",
-      "operation": "UPDATE_ANIMATION_SCENE"
-    },
-    {
-      "targetType": "TRACK",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "TRACK",
-      "changeOperation": "SET",
-      "property": "start",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "TRACK",
-      "changeOperation": "SET",
-      "property": "internalOffset",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "TRACK",
-      "changeOperation": "SET",
-      "property": "duration",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "TRACK",
-      "changeOperation": "SET",
-      "property": "editable",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "TRACK",
-      "changeOperation": "SET",
-      "property": "visible",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "TRACK",
-      "changeOperation": "SET",
-      "property": "mute",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "TRACK",
-      "changeOperation": "SET",
-      "property": "guide",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "TRACK",
-      "changeOperation": "SET",
-      "property": "formAnimation",
-      "operation": "UPDATE_ANIMATION_ATTRIBUTE"
-    },
-    {
-      "targetType": "PARAMETER",
-      "changeOperation": "SET",
-      "property": "value",
-      "operation": "SET_PARAMETER_VALUE"
-    },
-    {
-      "targetType": "PARAMETER_GROUP",
-      "changeOperation": "SET",
-      "property": "labelColor",
-      "operation": "SET_PARAMETER_GROUP_LABEL_COLOR"
-    },
-    {
-      "targetType": "PART",
-      "changeOperation": "SET",
-      "property": "opacity",
-      "operation": "SET_PART_OPACITY"
-    },
-    {
-      "targetType": "PART",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "SET_PART_NAME"
-    },
-    {
-      "targetType": "PART",
-      "changeOperation": "SET",
-      "property": "visible",
-      "operation": "UPDATE_PART_PROPERTIES"
-    },
-    {
-      "targetType": "PART",
-      "changeOperation": "SET",
-      "property": "locked",
-      "operation": "UPDATE_PART_PROPERTIES"
-    },
-    {
-      "targetType": "PART",
-      "changeOperation": "SET",
-      "property": "keyforms",
-      "operation": "BIND_PARAMETER"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "UPDATE_GLUE_PROPERTIES"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "SET",
-      "property": "id",
-      "operation": "UPDATE_GLUE_PROPERTIES"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "SET",
-      "property": "visible",
-      "operation": "UPDATE_GLUE_PROPERTIES"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "SET",
-      "property": "locked",
-      "operation": "UPDATE_GLUE_PROPERTIES"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "SET",
-      "property": "keyforms",
-      "operation": "BIND_PARAMETER"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "SET",
-      "property": "intensity",
-      "operation": "UPDATE_GLUE_PROPERTIES"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "SET",
-      "property": "drawableA",
-      "operation": "UPDATE_GLUE_PROPERTIES"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "SET",
-      "property": "drawableB",
-      "operation": "UPDATE_GLUE_PROPERTIES"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "opacity",
-      "operation": "SET_DEFORMER_OPACITY"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "multiplyColor",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "screenColor",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "controlPointPositions",
-      "operation": "REPLACE_WARP_DEFORMER_GRID"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "MOVE",
-      "property": "translation",
-      "operation": "MOVE_DEFORMER"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "visible",
-      "operation": "SET_DEFORMER_VISIBLE"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "locked",
-      "operation": "SET_DEFORMER_LOCKED"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "col",
-      "operation": "REPLACE_WARP_DEFORMER_GRID"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "row",
-      "operation": "REPLACE_WARP_DEFORMER_GRID"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "keyforms",
-      "operation": "BIND_PARAMETER"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "autoYureConfig",
-      "operation": "UPDATE_AUTO_YURE_BINDING"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "SET",
-      "property": "originalShape",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "opacity",
-      "operation": "SET_DEFORMER_OPACITY"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "multiplyColor",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "screenColor",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "angle",
-      "operation": "SET_ROTATION_DEFORMER_BASE_ANGLE"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "origin",
-      "operation": "REPLACE_ROTATION_DEFORMER_FORM"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "scale",
-      "operation": "REPLACE_ROTATION_DEFORMER_FORM"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "reflectX",
-      "operation": "REPLACE_ROTATION_DEFORMER_FORM"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "reflectY",
-      "operation": "REPLACE_ROTATION_DEFORMER_FORM"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "MOVE",
-      "property": "translation",
-      "operation": "MOVE_DEFORMER"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "name",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "visible",
-      "operation": "SET_DEFORMER_VISIBLE"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "locked",
-      "operation": "SET_DEFORMER_LOCKED"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "keyforms",
-      "operation": "BIND_PARAMETER"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "SET",
-      "property": "originalShape",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "DEFORMER",
-      "changeOperation": "SET",
-      "property": "originalShape",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "MORPH_TARGET",
-      "changeOperation": "SET",
-      "property": "keyValue",
-      "operation": "UPDATE_BLEND_SHAPE_KEYFORM"
-    },
-    {
-      "targetType": "MORPH_TARGET",
-      "changeOperation": "SET",
-      "property": "baseParameterMap",
-      "operation": "UPDATE_BLEND_SHAPE_BINDING"
-    },
-    {
-      "targetType": "FORM_ANIMATION",
-      "changeOperation": "SET",
-      "property": "frame",
-      "operation": "UPDATE_ANIMATION_ATTRIBUTE"
-    },
-    {
-      "targetType": "FORM_ANIMATION",
-      "changeOperation": "SET",
-      "property": "frames",
-      "operation": "UPDATE_ANIMATION_ATTRIBUTE"
-    },
-    {
-      "targetType": "TEXTURE_ATLAS",
-      "changeOperation": "SET",
-      "property": "atlasLayout",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "AUTO_FACE_DEFORMER",
-      "changeOperation": "SET",
-      "property": "sliderValue",
-      "operation": "UPDATE_DEFORMER_PROPERTIES"
-    },
-    {
-      "targetType": "AUTO_YURE",
-      "changeOperation": "SET",
-      "property": "config",
-      "operation": "UPDATE_AUTO_YURE_BINDING"
-    },
-    {
-      "targetType": "DOCUMENT",
-      "changeOperation": "SET",
-      "property": "selection",
-      "operation": "CHANGE_SELECTION"
-    },
-    {
-      "targetType": "DOCUMENT",
-      "changeOperation": "SET",
-      "property": "genericUndo",
-      "operation": "EXECUTE_EDITOR_COMMAND"
-    }
-  ],
-  "targetOperations": [
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "ADD",
-      "operation": "CREATE_ART_PATH"
-    },
-    {
-      "targetType": "ART_PATH",
-      "changeOperation": "REMOVE",
-      "operation": "DELETE_ART_PATH"
-    },
-    {
-      "targetType": "DRAWABLE",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_DRAWABLES"
-    },
-    {
-      "targetType": "DRAWABLE",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_DRAWABLES"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_DRAWABLES"
-    },
-    {
-      "targetType": "ART_MESH",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_DRAWABLES"
-    },
-    {
-      "targetType": "ART_PATH_BRUSH",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_DRAWABLES"
-    },
-    {
-      "targetType": "ART_PATH_BRUSH",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_DRAWABLES"
-    },
-    {
-      "targetType": "DEFORMER",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "DEFORMER",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "WARP_DEFORMER",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "ROTATION_DEFORMER",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "AUTO_DEFORMER_NODE",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "AUTO_DEFORMER_NODE",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "AUTO_DEFORMER_IGNORE_NODE",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "AUTO_DEFORMER_IGNORE_NODE",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_DEFORMERS"
-    },
-    {
-      "targetType": "PART",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_PARTS"
-    },
-    {
-      "targetType": "PART",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_PARTS"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_GLUES"
-    },
-    {
-      "targetType": "GLUE",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_GLUES"
-    },
-    {
-      "targetType": "PARAMETER",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_PARAMETERS"
-    },
-    {
-      "targetType": "PARAMETER",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_PARAMETERS"
-    },
-    {
-      "targetType": "PARAMETER_GROUP",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_PARAMETER_GROUPS"
-    },
-    {
-      "targetType": "PARAMETER_GROUP",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_PARAMETER_GROUPS"
-    },
-    {
-      "targetType": "PARAM_CTRL_GROUP",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_PARAMETER_CONTROLLERS"
-    },
-    {
-      "targetType": "PARAM_CTRL_GROUP",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_PARAMETER_CONTROLLERS"
-    },
-    {
-      "targetType": "PARAM_CTRL_MARKER",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_PARAMETER_CONTROLLERS"
-    },
-    {
-      "targetType": "PARAM_CTRL_MARKER",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_PARAMETER_CONTROLLERS"
-    },
-    {
-      "targetType": "PARAM_CTRL_POINT",
-      "changeOperation": "ADD",
-      "operation": "MANAGE_PARAMETER_CONTROLLERS"
-    },
-    {
-      "targetType": "PARAM_CTRL_POINT",
-      "changeOperation": "REMOVE",
-      "operation": "MANAGE_PARAMETER_CONTROLLERS"
-    },
-    {
-      "targetType": "TEXTURE_ATLAS",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "TEXTURE_ATLAS",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "MODEL_IMAGE",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "MODEL_IMAGE",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "MODEL_IMAGE_GROUP",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "MODEL_IMAGE_GROUP",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "RAW_IMAGE",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "RAW_IMAGE",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "RAW_IMAGE_WRAPPER",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "RAW_IMAGE_WRAPPER",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "MODEL_IMAGE_INPUT",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "MODEL_IMAGE_INPUT",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "LAYER_INPUT",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "LAYER_INPUT",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "CHILD_LAYER",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "CHILD_LAYER",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "ATLAS_ITEM",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "ATLAS_ITEM",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_TEXTURES"
-    },
-    {
-      "targetType": "MORPH_TARGET",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_BLEND_SHAPE_BINDING"
-    },
-    {
-      "targetType": "MORPH_TARGET",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_BLEND_SHAPE_BINDING"
-    },
-    {
-      "targetType": "ANIMATION_TRACK",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "ANIMATION_TRACK",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "MOVIE_TRACK",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "MOVIE_TRACK",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_ANIMATION_TRACK"
-    },
-    {
-      "targetType": "STEP_FRAME",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_ANIMATION_ATTRIBUTE"
-    },
-    {
-      "targetType": "STEP_FRAME",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_ANIMATION_ATTRIBUTE"
-    },
-    {
-      "targetType": "MARKER_ATTR",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_ANIMATION_ATTRIBUTE"
-    },
-    {
-      "targetType": "MARKER_ATTR",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_ANIMATION_ATTRIBUTE"
-    },
-    {
-      "targetType": "EXTENSION",
-      "changeOperation": "ADD",
-      "operation": "UPDATE_MODEL_SETTINGS"
-    },
-    {
-      "targetType": "EXTENSION",
-      "changeOperation": "REMOVE",
-      "operation": "UPDATE_MODEL_SETTINGS"
-    }
-  ]
+  "propertyOperations": [ {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "opacity",
+    "operation": "SET_DRAWABLE_OPACITY"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "drawOrder",
+    "operation": "SET_DRAWABLE_KEYFORM_DRAW_ORDER"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "multiplyColor",
+    "operation": "SET_DRAWABLE_COLOR"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "screenColor",
+    "operation": "SET_DRAWABLE_COLOR"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "vertexPositions",
+    "operation": "SET_DRAWABLE_KEYFORM_POSITIONS"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "MOVE",
+    "property": "translation",
+    "operation": "MOVE_DRAWABLE"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "id",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "visible",
+    "operation": "SET_DRAWABLE_VISIBLE"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "locked",
+    "operation": "SET_DRAWABLE_LOCKED"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "culling",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "invertClippingMask",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "meshTopology",
+    "operation": "REPLACE_DRAWABLE_GEOMETRY"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "SET",
+    "property": "labelColor",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "opacity",
+    "operation": "SET_ART_PATH_OPACITY"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "drawOrder",
+    "operation": "SET_ART_PATH_DRAW_ORDER"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "controlPointPositions",
+    "operation": "SET_ART_PATH_CONTROL_POINTS"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "MOVE",
+    "property": "translation",
+    "operation": "MOVE_DRAWABLE"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "SET_ART_PATH_NAME"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "id",
+    "operation": "SET_ART_PATH_ID"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "visible",
+    "operation": "SET_ART_PATH_VISIBLE"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "locked",
+    "operation": "SET_ART_PATH_LOCKED"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "divNum",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "lineAlgorithm",
+    "operation": "SET_ART_PATH_CURVE_TYPE"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "lineAlignment",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "brushGuid",
+    "operation": "SET_ART_PATH_BRUSH_GUID"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "closed",
+    "operation": "SET_ART_PATH_CLOSED"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "invertClippingMask",
+    "operation": "SET_ART_PATH_INVERT_CLIPPING_MASK"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "curveType",
+    "operation": "SET_ART_PATH_CURVE_TYPE"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "SET",
+    "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "ART_PATH_BRUSH",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_PATH_BRUSH",
+    "changeOperation": "SET",
+    "property": "drawingCurveType",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ART_PATH_BRUSH",
+    "changeOperation": "SET",
+    "property": "widthCoefficient",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "visible",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "locked",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "referenceObjectGuid",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "useOffscreen",
+    "operation": "UPDATE_PART_COMPOSITING"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "invertClippingMask",
+    "operation": "UPDATE_PART_COMPOSITING"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "colorComposition",
+    "operation": "UPDATE_PART_COMPOSITING"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "alphaComposition",
+    "operation": "UPDATE_PART_COMPOSITING"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "tag",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "lockMarker",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "lockOnionSkinMarker",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "defaultParameterCurveType",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "defaultPartCurveType",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "fixAspect",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "targetVersion",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "exportMotionFile",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "selectStartFrame",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "selectEndFrame",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "selectStartRow",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "selectEndRow",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "absoluteRangeStart",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "absoluteRangeEnd",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "selectedTrack",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "dragOn",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "currentFramePos",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "SCENE",
+    "changeOperation": "SET",
+    "property": "previousFramePos",
+    "operation": "UPDATE_ANIMATION_SCENE"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "start",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "internalOffset",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "duration",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "editable",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "visible",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "mute",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "guide",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "TRACK",
+    "changeOperation": "SET",
+    "property": "formAnimation",
+    "operation": "UPDATE_ANIMATION_ATTRIBUTE"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "value",
+    "operation": "SET_PARAMETER_VALUE"
+  }, {
+    "targetType": "PARAMETER_GROUP",
+    "changeOperation": "SET",
+    "property": "labelColor",
+    "operation": "SET_PARAMETER_GROUP_LABEL_COLOR"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "opacity",
+    "operation": "SET_PART_OPACITY"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "SET_PART_NAME"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "visible",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "locked",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_GLUE_PROPERTIES"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "SET",
+    "property": "id",
+    "operation": "UPDATE_GLUE_PROPERTIES"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "SET",
+    "property": "visible",
+    "operation": "UPDATE_GLUE_PROPERTIES"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "SET",
+    "property": "locked",
+    "operation": "UPDATE_GLUE_PROPERTIES"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "SET",
+    "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "SET",
+    "property": "intensity",
+    "operation": "UPDATE_GLUE_PROPERTIES"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "SET",
+    "property": "drawableA",
+    "operation": "UPDATE_GLUE_PROPERTIES"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "SET",
+    "property": "drawableB",
+    "operation": "UPDATE_GLUE_PROPERTIES"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "opacity",
+    "operation": "SET_DEFORMER_OPACITY"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "multiplyColor",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "screenColor",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "controlPointPositions",
+    "operation": "REPLACE_WARP_DEFORMER_GRID"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "MOVE",
+    "property": "translation",
+    "operation": "MOVE_DEFORMER"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "visible",
+    "operation": "SET_DEFORMER_VISIBLE"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "locked",
+    "operation": "SET_DEFORMER_LOCKED"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "col",
+    "operation": "REPLACE_WARP_DEFORMER_GRID"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "row",
+    "operation": "REPLACE_WARP_DEFORMER_GRID"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "autoYureConfig",
+    "operation": "UPDATE_AUTO_YURE_BINDING"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "SET",
+    "property": "originalShape",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "opacity",
+    "operation": "SET_DEFORMER_OPACITY"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "multiplyColor",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "screenColor",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "angle",
+    "operation": "SET_ROTATION_DEFORMER_BASE_ANGLE"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "origin",
+    "operation": "REPLACE_ROTATION_DEFORMER_FORM"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "scale",
+    "operation": "REPLACE_ROTATION_DEFORMER_FORM"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "reflectX",
+    "operation": "REPLACE_ROTATION_DEFORMER_FORM"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "reflectY",
+    "operation": "REPLACE_ROTATION_DEFORMER_FORM"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "MOVE",
+    "property": "translation",
+    "operation": "MOVE_DEFORMER"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "visible",
+    "operation": "SET_DEFORMER_VISIBLE"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "locked",
+    "operation": "SET_DEFORMER_LOCKED"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "keyforms",
+    "operation": "BIND_PARAMETER"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "SET",
+    "property": "originalShape",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "DEFORMER",
+    "changeOperation": "SET",
+    "property": "originalShape",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "MORPH_TARGET",
+    "changeOperation": "SET",
+    "property": "keyValue",
+    "operation": "UPDATE_BLEND_SHAPE_KEYFORM"
+  }, {
+    "targetType": "MORPH_TARGET",
+    "changeOperation": "SET",
+    "property": "baseParameterMap",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "targetType": "FORM_ANIMATION",
+    "changeOperation": "SET",
+    "property": "frame",
+    "operation": "UPDATE_ANIMATION_ATTRIBUTE"
+  }, {
+    "targetType": "FORM_ANIMATION",
+    "changeOperation": "SET",
+    "property": "frames",
+    "operation": "UPDATE_ANIMATION_ATTRIBUTE"
+  }, {
+    "targetType": "TEXTURE_ATLAS",
+    "changeOperation": "SET",
+    "property": "atlasLayout",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "AUTO_FACE_DEFORMER",
+    "changeOperation": "SET",
+    "property": "sliderValue",
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
+  }, {
+    "targetType": "AUTO_YURE",
+    "changeOperation": "SET",
+    "property": "config",
+    "operation": "UPDATE_AUTO_YURE_BINDING"
+  }, {
+    "targetType": "DOCUMENT",
+    "changeOperation": "SET",
+    "property": "selection",
+    "operation": "CHANGE_SELECTION"
+  }, {
+    "targetType": "DOCUMENT",
+    "changeOperation": "SET",
+    "property": "genericUndo",
+    "operation": "EXECUTE_EDITOR_COMMAND"
+  } ],
+  "targetOperations": [ {
+    "targetType": "ART_PATH",
+    "changeOperation": "ADD",
+    "operation": "CREATE_ART_PATH"
+  }, {
+    "targetType": "ART_PATH",
+    "changeOperation": "REMOVE",
+    "operation": "DELETE_ART_PATH"
+  }, {
+    "targetType": "DRAWABLE",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_DRAWABLES"
+  }, {
+    "targetType": "DRAWABLE",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_DRAWABLES"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_DRAWABLES"
+  }, {
+    "targetType": "ART_MESH",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_DRAWABLES"
+  }, {
+    "targetType": "ART_PATH_BRUSH",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_DRAWABLES"
+  }, {
+    "targetType": "ART_PATH_BRUSH",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_DRAWABLES"
+  }, {
+    "targetType": "DEFORMER",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "DEFORMER",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "WARP_DEFORMER",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "ROTATION_DEFORMER",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "AUTO_DEFORMER_NODE",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "AUTO_DEFORMER_NODE",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "AUTO_DEFORMER_IGNORE_NODE",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "AUTO_DEFORMER_IGNORE_NODE",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_DEFORMERS"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_PARTS"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_PARTS"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_GLUES"
+  }, {
+    "targetType": "GLUE",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_GLUES"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_PARAMETERS"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_PARAMETERS"
+  }, {
+    "targetType": "PARAMETER_GROUP",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_PARAMETER_GROUPS"
+  }, {
+    "targetType": "PARAMETER_GROUP",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_PARAMETER_GROUPS"
+  }, {
+    "targetType": "PARAM_CTRL_GROUP",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_PARAMETER_CONTROLLERS"
+  }, {
+    "targetType": "PARAM_CTRL_GROUP",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_PARAMETER_CONTROLLERS"
+  }, {
+    "targetType": "PARAM_CTRL_MARKER",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_PARAMETER_CONTROLLERS"
+  }, {
+    "targetType": "PARAM_CTRL_MARKER",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_PARAMETER_CONTROLLERS"
+  }, {
+    "targetType": "PARAM_CTRL_POINT",
+    "changeOperation": "ADD",
+    "operation": "MANAGE_PARAMETER_CONTROLLERS"
+  }, {
+    "targetType": "PARAM_CTRL_POINT",
+    "changeOperation": "REMOVE",
+    "operation": "MANAGE_PARAMETER_CONTROLLERS"
+  }, {
+    "targetType": "TEXTURE_ATLAS",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "TEXTURE_ATLAS",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_GROUP",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_GROUP",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "RAW_IMAGE",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "RAW_IMAGE",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "RAW_IMAGE_WRAPPER",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "RAW_IMAGE_WRAPPER",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "LAYER_INPUT",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "LAYER_INPUT",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "CHILD_LAYER",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "CHILD_LAYER",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "ATLAS_ITEM",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "ATLAS_ITEM",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MORPH_TARGET",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "targetType": "MORPH_TARGET",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "targetType": "ANIMATION_TRACK",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "ANIMATION_TRACK",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "MOVIE_TRACK",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "MOVIE_TRACK",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_ANIMATION_TRACK"
+  }, {
+    "targetType": "STEP_FRAME",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_ANIMATION_ATTRIBUTE"
+  }, {
+    "targetType": "STEP_FRAME",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_ANIMATION_ATTRIBUTE"
+  }, {
+    "targetType": "MARKER_ATTR",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_ANIMATION_ATTRIBUTE"
+  }, {
+    "targetType": "MARKER_ATTR",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_ANIMATION_ATTRIBUTE"
+  }, {
+    "targetType": "EXTENSION",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_MODEL_SETTINGS"
+  }, {
+    "targetType": "EXTENSION",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_MODEL_SETTINGS"
+  } ]
 }
