@@ -30053,6 +30053,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "authoring_snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ArtPathAuthoringSnapshot"
+              }
+            ],
             "brush_guid": [
               {
                 "is_async": false,
@@ -30195,6 +30203,29 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "ordinary_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ArtPathAuthoringSnapshot.Coordinate]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "ArtPathKeyform"
+              }
+            ],
+            "ordinary_keyform_write_support": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OrdinaryKeyformWriteSupport"
               }
             ],
             "parent_deformer_id": [
@@ -30378,6 +30409,27 @@
                 "return_annotation": "None"
               }
             ],
+            "set_ordinary_keyform_values": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ArtPathAuthoringSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "list[ArtPathKeyformValues]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_parent": [
               {
                 "is_async": false,
@@ -30451,6 +30503,224 @@
             ]
           }
         },
+        "ArtPathAuthoringSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "art_path_id": {
+              "annotation": "_sdk_cubism_id.ArtPathId",
+              "has_default": true,
+              "order": 0
+            },
+            "axes": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Axis]",
+              "has_default": true,
+              "order": 5
+            },
+            "brush_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3
+            },
+            "cells": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Cell]",
+              "has_default": true,
+              "order": 6
+            },
+            "closed": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "curve_type": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4
+            },
+            "forms": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Form]",
+              "has_default": true,
+              "order": 7
+            },
+            "morph_keys": {
+              "annotation": "list[ArtPathAuthoringSnapshot.MorphKey]",
+              "has_default": true,
+              "order": 8
+            },
+            "source_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.Axis": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "default_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "keys": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 5
+            },
+            "maximum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "minimum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.Cell": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 1
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.Coordinate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.Form": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "control_points": {
+              "annotation": "list[ArtPathPoint]",
+              "has_default": true,
+              "order": 1
+            },
+            "draw_order": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathAuthoringSnapshot.MorphKey": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "key_value": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathBrushPreset": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "drawing_curve_type": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3
+            },
+            "guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "width_coefficient": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "ArtPathGeometry": {
           "bases": [
             "SdkRecord"
@@ -30475,6 +30745,118 @@
               "annotation": "str | None",
               "has_default": true,
               "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathKeyform": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "coordinates": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ArtPathAuthoringSnapshot.Coordinate]"
+              }
+            ],
+            "default_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_control_points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[ArtPathPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_draw_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_opacity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ArtPathAuthoringSnapshot.Form"
+              }
+            ]
+          }
+        },
+        "ArtPathKeyformValues": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "control_points": {
+              "annotation": "list[ArtPathPoint] | None",
+              "has_default": true,
+              "order": 2
+            },
+            "coordinates": {
+              "annotation": "list[ArtPathAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 0
+            },
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 3
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,
@@ -30602,6 +30984,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ArtPath]"
+              }
+            ],
+            "brushes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ArtPathBrushPreset]"
               }
             ],
             "create": [
@@ -31664,6 +32054,11 @@
             "SdkRecord"
           ],
           "fields": {
+            "art_path_points": {
+              "annotation": "list[ArtPathPoint]",
+              "has_default": true,
+              "order": 2
+            },
             "positions": {
               "annotation": "list[Point2]",
               "has_default": true,
@@ -31676,7 +32071,23 @@
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "art_path": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[ArtPathPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "BlendShapeOperations.Geometry"
+              }
+            ]
+          }
         },
         "BlendShapeOperations.Key": {
           "bases": [
@@ -37437,6 +37848,16 @@
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
               "order": 3
+            },
+            "ART_PATH_VALUES": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 10
+            },
+            "ART_PATH_VALUES_WITH_OPACITY": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 11
             },
             "ROTATION_FORMS": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
@@ -43306,7 +43727,11 @@
         "ArtMeshTextureInput",
         "ArtMeshTextureInputs",
         "ArtPath",
+        "ArtPathAuthoringSnapshot",
+        "ArtPathBrushPreset",
         "ArtPathGeometry",
+        "ArtPathKeyform",
+        "ArtPathKeyformValues",
         "ArtPathPoint",
         "ArtPaths",
         "AtlasPageAppendPlan",
