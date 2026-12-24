@@ -39,6 +39,10 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     private static final String ROBOT_MOVE_DESCRIPTOR = "robotMoveDescriptor";
     private static final String HI_DPI_ROBOT_HELPER = "hiDpiRobotHelper";
     private static final String STATIC_OVERLAY_COLORS = "staticOverlayColors";
+    private static final String EDIT_LAYER_SHAPE_REBUILD_METHOD = "editLayerShapeRebuildMethod";
+    private static final String EDIT_LAYER_SHAPE_REBUILD_DESCRIPTOR = "editLayerShapeRebuildDescriptor";
+    private static final String EDIT_LAYER_SHAPE_SETTER_METHOD = "editLayerShapeSetterMethod";
+    private static final String EDIT_LAYER_SHAPE_SETTER_DESCRIPTOR = "editLayerShapeSetterDescriptor";
 
     /** Table text marking a member the reviewed build does not declare. */
     private static final String ABSENT_MEMBER = "none";
@@ -173,7 +177,7 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final int EXPECTED_MATCHES = 6;
 
     /** Total number of injected weave sites required across all reviewed builds. */
-    public static final int EXPECTED_SITES = 14;
+    public static final int EXPECTED_SITES = 16;
 
     /** Default legacy overlay fill ARGB used when no customizable color exists. */
     public static final int LEGACY_FILL_ARGB = 0x4001FFFF;
@@ -202,7 +206,11 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
             String robotMoveMethod,
             String robotMoveDescriptor,
             boolean hiDpiRobotHelper,
-            boolean staticOverlayColors) {
+            boolean staticOverlayColors,
+            String editLayerShapeRebuildMethod,
+            String editLayerShapeRebuildDescriptor,
+            String editLayerShapeSetterMethod,
+            String editLayerShapeSetterDescriptor) {
 
         public Generation {
             Objects.requireNonNull(canvasOwner, "canvasOwner");
@@ -217,6 +225,10 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
             Objects.requireNonNull(cameraScrollField, "cameraScrollField");
             Objects.requireNonNull(robotMoveMethod, "robotMoveMethod");
             Objects.requireNonNull(robotMoveDescriptor, "robotMoveDescriptor");
+            Objects.requireNonNull(editLayerShapeRebuildMethod, "editLayerShapeRebuildMethod");
+            Objects.requireNonNull(editLayerShapeRebuildDescriptor, "editLayerShapeRebuildDescriptor");
+            Objects.requireNonNull(editLayerShapeSetterMethod, "editLayerShapeSetterMethod");
+            Objects.requireNonNull(editLayerShapeSetterDescriptor, "editLayerShapeSetterDescriptor");
         }
 
         /**
@@ -243,7 +255,11 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
                     TargetClassTable.value(TABLE, version, ROBOT_MOVE_METHOD),
                     TargetClassTable.value(TABLE, version, ROBOT_MOVE_DESCRIPTOR),
                     TargetClassTable.flag(TABLE, version, HI_DPI_ROBOT_HELPER),
-                    TargetClassTable.flag(TABLE, version, STATIC_OVERLAY_COLORS));
+                    TargetClassTable.flag(TABLE, version, STATIC_OVERLAY_COLORS),
+                    TargetClassTable.value(TABLE, version, EDIT_LAYER_SHAPE_REBUILD_METHOD),
+                    TargetClassTable.value(TABLE, version, EDIT_LAYER_SHAPE_REBUILD_DESCRIPTOR),
+                    TargetClassTable.value(TABLE, version, EDIT_LAYER_SHAPE_SETTER_METHOD),
+                    TargetClassTable.value(TABLE, version, EDIT_LAYER_SHAPE_SETTER_DESCRIPTOR));
         }
     }
 

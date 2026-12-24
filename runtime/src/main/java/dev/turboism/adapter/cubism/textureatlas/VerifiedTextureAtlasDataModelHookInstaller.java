@@ -1,10 +1,13 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.instrument.Instrumentation;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -107,20 +110,60 @@ public final class VerifiedTextureAtlasDataModelHookInstaller implements AutoClo
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException("Class retransformation is unavailable.");
         }
+        BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+            @Override
+            public Instrumentation instrumentation() {
+                return instrumentation;
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() {
+                return VerifiedTextureAtlasDataModelHookInstaller.this.prepareAndRegister();
+            }
+
+            @Override
+            public void finishAfterRetransform() {}
+
+            @Override
+            public void weave() throws Exception {
+                VerifiedTextureAtlasDataModelHookInstaller.this.weaveInline();
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                VerifiedTextureAtlasDataModelHookInstaller.this.close();
+            }
+        });
+    }
+
+    private synchronized List<Class<?>> prepareAndRegister() {
+        if (installed) {
+            return List.of();
+        }
         instrumentation.addTransformer(transformer, true);
         installed = true;
         transformerRemoved = false;
+        for (Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(targetClassName)) {
+            if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
+                return List.of(loaded);
+            }
+        }
+        return List.of();
+    }
+
+    private synchronized void weaveInline() throws Exception {
         try {
-            for (Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(targetClassName)) {
-                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
-                    instrumentation.retransformClasses(loaded);
-                    break;
-                }
+            final List<Class<?>> targets = prepareAndRegister();
+            if (!targets.isEmpty()) {
+                BatchRetransform.retransformWithFallback(instrumentation, targets);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             close();
-            throw failure;
+            if (failure instanceof Exception exception) {
+                throw exception;
+            }
+            throw new IllegalStateException("Texture-atlas hook installation failed.", failure);
         }
     }
 
@@ -133,16 +176,20 @@ public final class VerifiedTextureAtlasDataModelHookInstaller implements AutoClo
             }
             transformerRemoved = true;
         }
-        try {
-            for (Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(targetClassName)) {
-                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
-                    instrumentation.retransformClasses(loaded);
-                }
+        final List<Class<?>> restore = new ArrayList<>();
+        for (Class<?> loaded : LoadedClassIndex.snapshot(instrumentation).named(targetClassName)) {
+            if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
+                restore.add(loaded);
             }
-            installed = false;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw new IllegalStateException("Texture-atlas hook restoration failed.", failure);
         }
+        BatchRetransform.restoreOrDefer(
+                instrumentation,
+                restore,
+                () -> {
+                    synchronized (VerifiedTextureAtlasDataModelHookInstaller.this) {
+                        installed = false;
+                    }
+                },
+                failure -> new IllegalStateException("Texture-atlas hook restoration failed.", failure));
     }
 }

@@ -6,6 +6,7 @@ import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -30,8 +31,13 @@ final class DeserializeGcElisionPatcher {
     private static final String GC_METHOD_NAME = "gc";
     private static final String VOID_NO_ARG_DESC = "()V";
     private static final char INNER_CLASS_SEPARATOR = '$';
+    private static final SingleTargetPatchTracker APP_CTRL_COMPLETION = new SingleTargetPatchTracker();
 
     private DeserializeGcElisionPatcher() {}
+
+    static boolean isAppCtrlCompletedFor(final ClassLoader loader) {
+        return APP_CTRL_COMPLETION.isCompleted(loader);
+    }
 
     /**
      * Checks whether a class internal name is eligible for explicit GC elision.
@@ -60,6 +66,9 @@ final class DeserializeGcElisionPatcher {
             return null;
         }
         final boolean serializeTarget = TARGET_INTERNAL_NAME.equals(internalName);
+        if (!serializeTarget && APP_CTRL_COMPLETION.shouldSkip(loader, internalName)) {
+            return null;
+        }
         final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         final GcCallScan scan = new GcCallScan(serializeTarget);
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
@@ -99,7 +108,13 @@ final class DeserializeGcElisionPatcher {
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
-        return patched[0] ? writer.toByteArray() : null;
+        if (!patched[0]) {
+            return null;
+        }
+        if (!serializeTarget) {
+            APP_CTRL_COMPLETION.markPatched(loader, internalName);
+        }
+        return writer.toByteArray();
     }
 
     private static boolean isAppCtrlImplTopLevel(final String internalName) {

@@ -167,7 +167,8 @@ public record PluginCatalog(
             Optional<String> sourceRevision,
             CatalogArtifact artifact,
             boolean hotReload,
-            String runtime) {
+            String runtime,
+            Optional<String> requiresPython) {
         /** Stable release channel value. */
         public static final String CHANNEL_STABLE = "stable";
 
@@ -219,7 +220,8 @@ public record PluginCatalog(
                     sourceRevision,
                     artifact,
                     false,
-                    inferRuntime(artifact, tags));
+                    inferRuntime(artifact, tags),
+                    Optional.empty());
         }
 
         public CatalogRelease(
@@ -256,7 +258,68 @@ public record PluginCatalog(
                     sourceRevision,
                     artifact,
                     hotReload,
-                    inferRuntime(artifact, tags));
+                    inferRuntime(artifact, tags),
+                    Optional.empty());
+        }
+
+        /**
+         * Creates a catalog release with no explicit Python runtime constraint.
+         *
+         * @param version release version string
+         * @param channel release channel identifier
+         * @param status release lifecycle status
+         * @param publishedAt release publication timestamp
+         * @param category plugin catalog category
+         * @param tags searchable release tags
+         * @param turboismApi required Turboism API version range
+         * @param requiresCubism whether Cubism Editor is required
+         * @param cubismVersions supported Cubism Editor versions
+         * @param platforms supported distribution platforms
+         * @param dependencies required plugin dependencies
+         * @param permissions requested plugin permissions
+         * @param releaseUrl release notes URL
+         * @param sourceRevision optional source commit revision
+         * @param artifact downloadable release artifact metadata
+         * @param hotReload whether hot reload is supported
+         * @param runtime plugin runtime identifier
+         */
+        public CatalogRelease(
+                String version,
+                String channel,
+                String status,
+                Instant publishedAt,
+                String category,
+                List<String> tags,
+                String turboismApi,
+                boolean requiresCubism,
+                List<String> cubismVersions,
+                List<String> platforms,
+                List<CatalogDependency> dependencies,
+                List<CatalogPermission> permissions,
+                String releaseUrl,
+                Optional<String> sourceRevision,
+                CatalogArtifact artifact,
+                boolean hotReload,
+                String runtime) {
+            this(
+                    version,
+                    channel,
+                    status,
+                    publishedAt,
+                    category,
+                    tags,
+                    turboismApi,
+                    requiresCubism,
+                    cubismVersions,
+                    platforms,
+                    dependencies,
+                    permissions,
+                    releaseUrl,
+                    sourceRevision,
+                    artifact,
+                    hotReload,
+                    runtime,
+                    Optional.empty());
         }
 
         public CatalogRelease {
@@ -275,6 +338,9 @@ public record PluginCatalog(
             sourceRevision = Objects.requireNonNull(sourceRevision, "sourceRevision");
             artifact = Objects.requireNonNull(artifact, "artifact");
             runtime = (runtime == null || runtime.isBlank()) ? inferRuntime(artifact, tags) : runtime;
+            requiresPython = requiresPython == null
+                    ? Optional.empty()
+                    : requiresPython.map(String::trim).filter(value -> !value.isEmpty());
         }
 
         /** Returns {@code true} when this release targets the Python plugin runtime. */
@@ -375,7 +441,7 @@ public record PluginCatalog(
      * @param url immutable HTTPS GitHub Release download URL
      * @param sha256 lowercase 64-hex SHA-256 of the JAR bytes
      * @param descriptorSha256 lowercase 64-hex SHA-256 of the embedded {@code META-INF/turboism/plugin.json}
-     * @param size exact byte length of the JAR (`1..16 MiB`)
+     * @param size exact byte length of the artifact (`1..32 MiB`)
      */
     public record CatalogArtifact(
             String mediaType, String fileName, String url, String sha256, String descriptorSha256, long size) {

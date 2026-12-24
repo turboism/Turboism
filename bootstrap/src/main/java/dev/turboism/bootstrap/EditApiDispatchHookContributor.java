@@ -95,11 +95,11 @@ final class EditApiDispatchHookContributor implements HookContributor {
             if (!installer.install(bridge.receiver())) {
                 throw new IllegalStateException("Edit dispatch target was not transformed");
             }
-            NativeOptimizationHookContributor.log(
+            final VerifiedEditApiDispatchInstaller installed = installer;
+            WeaveDeferral.afterWeave(() -> NativeOptimizationHookContributor.log(
                     environment,
                     "TURBOISM_EDIT_API_DISPATCH installation=COMPLETE retransformed="
-                            + String.join(",", installer.transformedClassNames()));
-            final VerifiedEditApiDispatchInstaller installed = installer;
+                            + String.join(",", installed.transformedClassNames())));
             return () -> closeResources(toggleResources, installed);
         } catch (final Throwable failure) {
             // @containment-exempt: closeResources runs cleanup before rethrowing with fatal error prioritized
@@ -190,10 +190,10 @@ final class EditApiDispatchHookContributor implements HookContributor {
                     javax.swing.SwingUtilities.invokeLater(bound::removeInjected);
                 }
             });
-            NativeOptimizationHookContributor.log(
+            WeaveDeferral.afterWeave(() -> NativeOptimizationHookContributor.log(
                     environment,
                     "TURBOISM_EDIT_TOGGLE_HOOK installation=COMPLETE retransformed="
-                            + String.join(",", installed.transformedClassNames()));
+                            + String.join(",", installed.transformedClassNames())));
             return Optional.of(new EditToggleApprovalGate(state));
         } catch (final Throwable failure) {
             // @containment-exempt: hook closed before fatal error check

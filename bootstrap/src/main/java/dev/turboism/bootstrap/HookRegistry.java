@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.ArrayList;
 import java.util.List;
@@ -106,27 +107,55 @@ final class HookRegistry {
             final String phase,
             final java.util.function.Predicate<Entry> filter) {
         final List<Entry> snapshot = new ArrayList<>(entries);
-        for (int index = snapshot.size() - 1; index >= 0; index--) {
-            final Entry entry = snapshot.get(index);
-            if (processExitOnly && !entry.processExit) {
-                continue;
-            }
-            if (!filter.test(entry) || !entry.tryBeginClose()) {
-                continue;
-            }
-            try {
-                entry.handle.close();
-                entry.state.set(Entry.CLOSED);
-                entries.remove(entry);
-                if (entry.processExit) {
-                    info.accept(entry.id + " cleanup=COMPLETE phase=" + phase);
+        final List<Entry> deferredEntries = new ArrayList<>();
+        try (BatchRetransform.RestoreBatch restoreBatch =
+                BatchRetransform.beginRestoreBatch(HookInstrumentation::unwrapBase)) {
+            for (int index = snapshot.size() - 1; index >= 0; index--) {
+                final Entry entry = snapshot.get(index);
+                if (processExitOnly && !entry.processExit) {
+                    continue;
                 }
-            } catch (Throwable failure) {
-                // @containment-exempt: retains the retryable entry before rethrowing fatal JVM conditions
-                entry.state.compareAndSet(Entry.CLOSING, Entry.RETRY);
-                FatalErrors.rethrowIfFatal(failure);
-                warn.accept("Turboism hook cleanup failed safely: " + entry.id + " phase=" + phase);
+                if (!filter.test(entry) || !entry.tryBeginClose()) {
+                    continue;
+                }
+                restoreBatch.beginOwner(entry);
+                try {
+                    entry.handle.close();
+                    if (restoreBatch.endOwner()) {
+                        deferredEntries.add(entry);
+                    } else {
+                        settleClosed(entry, info, phase);
+                    }
+                } catch (Throwable failure) {
+                    // @containment-exempt: retains the retryable entry before rethrowing fatal JVM conditions
+                    restoreBatch.endOwner();
+                    restoreBatch.discardOwner(entry);
+                    entry.state.compareAndSet(Entry.CLOSING, Entry.RETRY);
+                    FatalErrors.rethrowIfFatal(failure);
+                    warn.accept("Turboism hook cleanup failed safely: " + entry.id + " phase=" + phase);
+                }
             }
+            if (!deferredEntries.isEmpty()) {
+                try {
+                    restoreBatch.flush(owner -> settleClosed((Entry) owner, info, phase), owner -> {
+                        final Entry failed = (Entry) owner;
+                        failed.state.compareAndSet(Entry.CLOSING, Entry.RETRY);
+                        warn.accept("Turboism hook cleanup failed safely: " + failed.id + " phase=" + phase);
+                    });
+                } finally {
+                    for (final Entry pending : deferredEntries) {
+                        pending.state.compareAndSet(Entry.CLOSING, Entry.RETRY);
+                    }
+                }
+            }
+        }
+    }
+
+    private void settleClosed(final Entry entry, final Consumer<String> info, final String phase) {
+        entry.state.set(Entry.CLOSED);
+        entries.remove(entry);
+        if (entry.processExit) {
+            info.accept(entry.id + " cleanup=COMPLETE phase=" + phase);
         }
     }
 

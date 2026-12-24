@@ -55,9 +55,9 @@ final class McpHistoryCommandDomainTest {
                 List.of(EditorCommand.SAVE.id(), EditorCommand.UNDO.id()),
                 commandResult.content().get("availableDirectCommands"));
         final List<?> contracts = (List<?>) commandResult.content().get("typedContracts");
-        assertEquals(36, contracts.size());
+        assertEquals(37, contracts.size());
         final List<?> nonHeadlessUiCommands = (List<?>) commandResult.content().get("nonHeadlessUiCommands");
-        assertEquals(19, nonHeadlessUiCommands.size());
+        assertEquals(18, nonHeadlessUiCommands.size());
         assertFalse(Json.stringify(commandResult.content()).contains("EditorFileCommandRequest"));
         assertFalse(Json.stringify(commandResult.content()).contains("\"path\""));
     }
@@ -345,6 +345,69 @@ final class McpHistoryCommandDomainTest {
         assertEquals("EXECUTED", newAnim.structuredContent().get("status"));
         assertEquals("new.animation", commands.lastParameterized.commandId());
 
+        final McpHistoryCommandDomain.ToolCallResult lipSyncDefault = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "lipsync", "modelTrackName", "ModelA", "invert", true, "relative", false));
+        assertFalse(lipSyncDefault.isError());
+        assertEquals("EXECUTED", lipSyncDefault.structuredContent().get("status"));
+        final dev.turboism.sdk.cubism.command.EditorLipSyncRequest defaultLipSyncRequest =
+                (dev.turboism.sdk.cubism.command.EditorLipSyncRequest) commands.lastParameterized;
+        assertEquals("ModelA", defaultLipSyncRequest.modelTrackName());
+        assertTrue(defaultLipSyncRequest.invert());
+        assertFalse(defaultLipSyncRequest.relative());
+        assertEquals(List.of(), defaultLipSyncRequest.parameterIds());
+
+        final McpHistoryCommandDomain.ToolCallResult lipSyncWithParams = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "lipsync",
+                        "modelTrackName",
+                        "ModelA",
+                        "invert",
+                        false,
+                        "relative",
+                        true,
+                        "parameterIds",
+                        List.of("ParamMouthOpenY", "ParamMouthForm")));
+        assertFalse(lipSyncWithParams.isError());
+        assertEquals("EXECUTED", lipSyncWithParams.structuredContent().get("status"));
+        final dev.turboism.sdk.cubism.command.EditorLipSyncRequest paramsLipSyncRequest =
+                (dev.turboism.sdk.cubism.command.EditorLipSyncRequest) commands.lastParameterized;
+        assertEquals(List.of("ParamMouthOpenY", "ParamMouthForm"), paramsLipSyncRequest.parameterIds());
+
+        final McpHistoryCommandDomain.ToolCallResult lipSyncInvalidParams = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "lipsync",
+                        "modelTrackName",
+                        "ModelA",
+                        "invert",
+                        false,
+                        "relative",
+                        false,
+                        "parameterIds",
+                        List.of("   ")));
+        assertTrue(lipSyncInvalidParams.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(lipSyncInvalidParams));
+
+        final McpHistoryCommandDomain.ToolCallResult lipSyncNonArrayParams = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "lipsync",
+                        "modelTrackName",
+                        "ModelA",
+                        "invert",
+                        false,
+                        "relative",
+                        false,
+                        "parameterIds",
+                        "ParamMouthOpenY"));
+        assertTrue(lipSyncNonArrayParams.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(lipSyncNonArrayParams));
+
         final McpHistoryCommandDomain.ToolCallResult unknownKind =
                 domain.call(McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE, Map.of("kind", "nonexistent_command"));
         assertTrue(unknownKind.isError());
@@ -447,7 +510,7 @@ final class McpHistoryCommandDomainTest {
         @SuppressWarnings("unchecked")
         final List<Map<String, Object>> nonHeadless =
                 (List<Map<String, Object>>) inventory.content().get("nonHeadlessUiCommands");
-        assertEquals(19, nonHeadless.size());
+        assertEquals(18, nonHeadless.size());
         for (Map<String, Object> entry : nonHeadless) {
             assertEquals("EVIDENCE_REQUIRED", entry.get("status"));
             assertTrue(
@@ -541,6 +604,42 @@ final class McpHistoryCommandDomainTest {
         final Map<String, Object> error =
                 (Map<String, Object>) result.structuredContent().get("error");
         return (String) error.get("code");
+    }
+
+    @Test
+    void dispatchesParamControllerDisplaySettingsTypedContract() {
+        final FakeCommands commands = new FakeCommands(Set.of());
+        final McpHistoryCommandDomain domain =
+                new McpHistoryCommandDomain(new FakeHistory(snapshot(1, 1, 0, 0)), commands);
+
+        final McpHistoryCommandDomain.ToolCallResult result = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of(
+                        "kind",
+                        "param_controller_display_settings",
+                        "showMarkerName",
+                        false,
+                        "showMarkerTargetLink",
+                        true,
+                        "showMoveArea",
+                        true,
+                        "showWhenPlayScene",
+                        false,
+                        "showWhenHideTrack",
+                        true));
+
+        assertFalse(result.isError());
+        assertEquals(Boolean.TRUE, result.structuredContent().get("ok"));
+        assertTrue(
+                commands.lastParameterized
+                        instanceof dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest);
+        final var req = (dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest)
+                commands.lastParameterized;
+        assertFalse(req.showMarkerName());
+        assertTrue(req.showMarkerTargetLink());
+        assertTrue(req.showMoveArea());
+        assertFalse(req.showWhenPlayScene());
+        assertTrue(req.showWhenHideTrack());
     }
 
     private static HistorySnapshot snapshot(

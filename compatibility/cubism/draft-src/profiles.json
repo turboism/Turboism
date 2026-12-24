@@ -39,6 +39,7 @@
   "protected-export",
   "deformer-lifecycle",
   "editor-swing-history",
+  "ow-expression-pose",
   "core-model-read"
  ],
  "overrides": {
@@ -70,7 +71,8 @@
     "cubism-${version}-protected-export",
     "cubism-${version}-startup-suppression",
     "cubism-${version}-deformer-lifecycle",
-    "cubism-${version}-editor-swing-history"
+    "cubism-${version}-editor-swing-history",
+    "cubism-${version}-ow-expression-pose"
    ]
   },
   "5.3.02": {
@@ -103,7 +105,8 @@
     "cubism-${version}-workspace-control",
     "cubism-${version}-startup-suppression",
     "cubism-${version}-deformer-lifecycle",
-    "cubism-${version}-editor-swing-history"
+    "cubism-${version}-editor-swing-history",
+    "cubism-${version}-ow-expression-pose"
    ]
   },
   "5.3.03": {
@@ -132,7 +135,8 @@
     "cubism-5.3.02-core-model-read",
     "cubism-${version}-protected-export",
     "cubism-${version}-deformer-lifecycle",
-    "cubism-${version}-editor-swing-history"
+    "cubism-${version}-editor-swing-history",
+    "cubism-${version}-ow-expression-pose"
    ]
   }
  }

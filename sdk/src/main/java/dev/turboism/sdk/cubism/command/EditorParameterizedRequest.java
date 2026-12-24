@@ -43,7 +43,8 @@ public sealed interface EditorParameterizedRequest
                 EditorShowViewerRequest,
                 EditorValidateDeformerDialogRequest,
                 EditorValidateParameterMappingDialogRequest,
-                EditorConvertIdModelRequest {
+                EditorConvertIdModelRequest,
+                EditorParamControllerDisplaySettingsRequest {
 
     /**
      * Returns the parameterized command this request targets.

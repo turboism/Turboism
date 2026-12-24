@@ -179,6 +179,10 @@ VERIFIED_REASONS: dict[str, str] = {
         "typed EditorPasteBlendSettingRequest verified across Cubism 5.0.00-5.3.05 "
         "via independent adapter.editor-command.extended slice"
     ),
+    "PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG": (
+        "typed EditorParamControllerDisplaySettingsRequest verified across Cubism 5.2.00-5.3.05 "
+        "via VerifiedParamControllerDisplaySettingsCommandExecutor with canvas repaint and rollback"
+    ),
     "REFLECT_FADE": (
         "typed EditorReflectFadeRequest verified across Cubism 5.3.00-5.3.05 "
         "via independent adapter.editor-command.animation slice"
@@ -294,10 +298,6 @@ NON_HEADLESS_UI_REASONS: dict[str, str] = {
     "OPEN_ONIONSKIN_SETTING": (
         "non-headless UI dialog only (PREFERENCE_DIALOG): interactive viewport onion-skin display preferences; "
         "no headless alternative; remains fail-closed"
-    ),
-    "PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG": (
-        "non-headless UI dialog only (PREFERENCE_DIALOG): interactive parameter-controller display preferences; "
-        "alternative: ParameterControllers domain API; remains fail-closed"
     ),
     "SETTING_GUIDES_MODELING_SETTING": (
         "non-headless UI dialog only (PREFERENCE_DIALOG): interactive modeling guide-line overlay preferences; "

@@ -2,8 +2,8 @@ id: no-sleep-polling-loop
 language: Java
 severity: error
 message: >-
-  Thread.sleep/TimeUnit.sleep inside a loop is disallowed in production code.
-  Use event listeners, Condition/CountDownLatch waits, or WatchService notifications.
+  Thread.sleep, TimeUnit.sleep, or timed Object.wait inside a loop is disallowed in production code.
+  Use event listeners, un-timed monitor.wait()/Condition.await(), or WatchService notifications.
 files:
   - core/*/src/main/java/**/*.java
   - bootstrap/src/main/java/**/*.java
@@ -16,6 +16,8 @@ rule:
     - pattern: java.lang.Thread.sleep($$$)
     - pattern: TimeUnit.$UNIT.sleep($$$)
     - pattern: $LATCH.await($DURATION, $UNIT)
+    - pattern: $MONITOR.wait($TIMEOUT)
+    - pattern: $MONITOR.wait($TIMEOUT, $NANOS)
   inside:
     any:
       - kind: while_statement

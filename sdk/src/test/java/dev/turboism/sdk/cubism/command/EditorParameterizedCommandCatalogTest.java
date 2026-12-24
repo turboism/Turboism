@@ -50,6 +50,7 @@ class EditorParameterizedCommandCatalogTest {
                 EditorParameterizedCommand.OPEN_PARAMETER_GROUP_SETTING,
                 EditorParameterizedCommand.OPEN_PARAMETER_SETTING,
                 EditorParameterizedCommand.OPEN_PASTE_BLEND_SETTING_DIALOG,
+                EditorParameterizedCommand.PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG,
                 EditorParameterizedCommand.REFLECT_FADE,
                 EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE,
                 EditorParameterizedCommand.RESIZE_MODEL_DOCUMENT,

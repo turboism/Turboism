@@ -1,9 +1,11 @@
 package dev.turboism.adapter.cubism.deformer;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.sdk.appearance.DeformerPart;
 import dev.turboism.ui.appearance.DeformerPalette;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
@@ -52,6 +54,53 @@ public final class DeformerColors implements AutoCloseable {
             }
             transformer.publish(palette);
             if (!previous.keySet().equals(palette.keySet())) {
+                if (BatchRetransform.isWeaveBatchActive()) {
+                    try {
+                        BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                            @Override
+                            public Instrumentation instrumentation() {
+                                return instrumentation;
+                            }
+
+                            @Override
+                            public List<Class<?>> prepareAndRegister() {
+                                transformer.publish(palette);
+                                transformer.matched.clear();
+                                return List.of(targets);
+                            }
+
+                            @Override
+                            public void finishAfterRetransform() throws Exception {
+                                if (!transformer.matched.containsAll(palette.keySet())) {
+                                    transformer.publish(previous);
+                                    instrumentation.retransformClasses(targets);
+                                    throw new IllegalStateException(UNSUPPORTED);
+                                }
+                                SwingUtilities.invokeLater(repaint);
+                            }
+
+                            @Override
+                            public void weave() throws Exception {
+                                prepareAndRegister();
+                                instrumentation.retransformClasses(targets);
+                                finishAfterRetransform();
+                            }
+
+                            @Override
+                            public void resetAfterBatchRollback() {
+                                transformer.publish(previous);
+                                transformer.matched.clear();
+                            }
+                        });
+                        return;
+                    } catch (RuntimeException | Error failure) {
+                        transformer.publish(previous);
+                        throw failure;
+                    } catch (Exception failure) {
+                        transformer.publish(previous);
+                        throw new IllegalStateException(UNSUPPORTED, failure);
+                    }
+                }
                 transformer.matched.clear();
                 instrumentation.retransformClasses(targets);
                 if (!transformer.matched.containsAll(palette.keySet())) {
@@ -72,6 +121,23 @@ public final class DeformerColors implements AutoCloseable {
         synchronized (DeformerColors.class) {
             DeformerPalette.unbind(sink);
             instrumentation.removeTransformer(transformer);
+            if (BatchRetransform.isRestoreBatchActive()) {
+                if (targets != null && !transformer.colors.isEmpty()) {
+                    transformer.publish(Map.of());
+                    BatchRetransform.restoreOrDefer(
+                            instrumentation,
+                            List.of(targets),
+                            () -> {
+                                transformer.release();
+                                SwingUtilities.invokeLater(repaint);
+                            },
+                            failure -> new IllegalStateException(UNSUPPORTED, failure));
+                    BatchRetransform.afterRestore(transformer::release);
+                } else {
+                    transformer.release();
+                }
+                return;
+            }
             try {
                 apply(Map.of());
             } finally {

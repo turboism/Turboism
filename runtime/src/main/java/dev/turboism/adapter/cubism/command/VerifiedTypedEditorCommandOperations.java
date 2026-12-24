@@ -57,6 +57,30 @@ final class VerifiedTypedEditorCommandOperations {
         static final String GRID_SET_RESET = "cubism.editor-command.grid.set-reset";
         static final String GRID_UPDATE_MANAGER = "cubism.editor-command.grid.update-manager";
         static final String GRID_REPAINT_DEFAULT = "cubism.editor-command.grid.repaint-default";
+        static final String PARAM_CTRL_DISPLAY_APP_SETTING_INSTANCE =
+                "cubism.editor-command.param-ctrl-display.app-setting-instance";
+        static final String PARAM_CTRL_DISPLAY_GET_TOOL = "cubism.editor-command.param-ctrl-display.get-tool";
+        static final String PARAM_CTRL_DISPLAY_GET_SETTING = "cubism.editor-command.param-ctrl-display.get-setting";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_NAME =
+                "cubism.editor-command.param-ctrl-display.is-show-marker-name";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_NAME =
+                "cubism.editor-command.param-ctrl-display.set-show-marker-name";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_TARGET_LINK =
+                "cubism.editor-command.param-ctrl-display.is-show-marker-target-link";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_TARGET_LINK =
+                "cubism.editor-command.param-ctrl-display.set-show-marker-target-link";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_MOVE_AREA =
+                "cubism.editor-command.param-ctrl-display.is-show-move-area";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_MOVE_AREA =
+                "cubism.editor-command.param-ctrl-display.set-show-move-area";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_PLAY_SCENE =
+                "cubism.editor-command.param-ctrl-display.is-show-when-play-scene";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_PLAY_SCENE =
+                "cubism.editor-command.param-ctrl-display.set-show-when-play-scene";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_HIDE_TRACK =
+                "cubism.editor-command.param-ctrl-display.is-show-when-hide-track";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_HIDE_TRACK =
+                "cubism.editor-command.param-ctrl-display.set-show-when-hide-track";
 
         static final String CANVAS_CURRENT_VIEW_CONTEXT = "cubism.editor-command.canvas.current-view-context";
         static final String CANVAS_MODELING_VIEW = "cubism.editor-command.canvas.modeling-view";
@@ -181,6 +205,28 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.animation.model-track.set-lipsync";
         static final String ANIMATION_LIPSYNC_SET_INVERT = "cubism.editor-command.animation.lipsync.set-invert";
         static final String ANIMATION_LIPSYNC_SET_RELATIVE = "cubism.editor-command.animation.lipsync.set-relative";
+        static final String ANIMATION_SCENE_DOC_MARK_DIRTY = "cubism.editor-command.animation.scene-doc.mark-dirty";
+        static final String ANIMATION_TRACK_GET_NAME = "cubism.editor-command.animation.track.get-name";
+        static final String ANIMATION_MODEL_TRACK_CLASS = "cubism.editor-command.animation.model-track.class";
+        static final String ANIMATION_MODEL_TRACK_GET_KEY_PARAM =
+                "cubism.editor-command.animation.model-track.get-key-param";
+        static final String ANIMATION_EFFECT_GET_ATTR_LIST = "cubism.editor-command.animation.effect.get-attr-list";
+        static final String ANIMATION_ATTR_GET_ID = "cubism.editor-command.animation.attr.get-id";
+        static final String ANIMATION_ATTR_IS_EDITABLE = "cubism.editor-command.animation.attr.is-editable";
+        static final String ANIMATION_ATTR_GET_OPTION_PARAM = "cubism.editor-command.animation.attr.get-option-param";
+        static final String ANIMATION_ATTR_SET_OPTION_PARAM = "cubism.editor-command.animation.attr.set-option-param";
+        static final String ANIMATION_ATTR_OPTION_KEY_FADE_IN_MSEC =
+                "cubism.editor-command.animation.attr.option-key-fade-in-msec";
+        static final String ANIMATION_ATTR_OPTION_KEY_FADE_OUT_MSEC =
+                "cubism.editor-command.animation.attr.option-key-fade-out-msec";
+        static final String ANIMATION_ID_VALUE = "cubism.editor-command.animation.id.value";
+        static final String ANIMATION_CARRAY_LIST_CREATE = "cubism.editor-command.animation.carray-list.create";
+        static final String ANIMATION_LIPSYNC_IS_INVERT = "cubism.editor-command.animation.lipsync.is-invert";
+        static final String ANIMATION_LIPSYNC_IS_RELATIVE = "cubism.editor-command.animation.lipsync.is-relative";
+        static final String ANIMATION_LIPSYNC_GET_EFFECT_PARAMETER_ATTR_IDS =
+                "cubism.editor-command.animation.lipsync.get-effect-parameter-attr-ids";
+        static final String ANIMATION_LIPSYNC_SET_EFFECT_PARAMETER_ATTR_IDS =
+                "cubism.editor-command.animation.lipsync.set-effect-parameter-attr-ids";
 
         static final String EXPORT_VIEW_MODEL = "cubism.editor-command.export.view-model";
         static final String EXPORT_PARAMETER_SET = "cubism.editor-command.export.parameter-set";
@@ -398,6 +444,7 @@ final class VerifiedTypedEditorCommandOperations {
         this.parameterizedExecutors = registerExecutors(List.of(
                 new VerifiedExternalAppCommandExecutor(support, externalAppResolver),
                 new VerifiedGridSettingsCommandExecutor(support),
+                new VerifiedParamControllerDisplaySettingsCommandExecutor(support),
                 new VerifiedModelingCommandExecutor(support, editorModelResolver, modelingCommandResolver),
                 new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver),
                 new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver),
@@ -469,11 +516,8 @@ final class VerifiedTypedEditorCommandOperations {
             final ResolvedEditorFileCommand command) {
         Objects.requireNonNull(command, "command");
         if (!command.command().supports(resolver.cubismVersion())) {
-            return new VerifiedEditorFileCommandOperations.VideoRenderStaging(
-                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()),
-                    null,
-                    0.0,
-                    null);
+            return VerifiedEditorFileCommandOperations.VideoRenderStaging.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()));
         }
         final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
                 resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);

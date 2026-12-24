@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.integration;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -61,6 +62,8 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
     private final AtomicBoolean installed = new AtomicBoolean(false);
     private boolean transformerRegistered;
     private BiFunction<Object, Object, Object> publishedReceiver;
+    private long stagedBeforeCount;
+    private String stagedClassName;
 
     private VerifiedEditApiDispatchInstaller(
             final Instrumentation instrumentation, final ClassLoader hostClassLoader, final StaticSelector entry) {
@@ -135,13 +138,32 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
             throw new IllegalStateException("Class retransformation is unavailable.");
         }
         try {
-            if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
-                throw new IllegalStateException("Edit dispatch callback is already owned by another installation");
-            }
-            publishedReceiver = receiver;
-            instrumentation.addTransformer(transformer, true);
-            transformerRegistered = true;
-            retransform(entry.ownerInternalName().replace('/', '.'));
+            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                @Override
+                public Instrumentation instrumentation() {
+                    return instrumentation;
+                }
+
+                @Override
+                public List<Class<?>> prepareAndRegister() {
+                    return VerifiedEditApiDispatchInstaller.this.prepareAndRegister(receiver);
+                }
+
+                @Override
+                public void finishAfterRetransform() {
+                    VerifiedEditApiDispatchInstaller.this.finishAfterRetransform();
+                }
+
+                @Override
+                public void weave() {
+                    VerifiedEditApiDispatchInstaller.this.weaveInline(receiver);
+                }
+
+                @Override
+                public void resetAfterBatchRollback() {
+                    VerifiedEditApiDispatchInstaller.this.close();
+                }
+            });
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             try {
@@ -150,26 +172,59 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
                 FatalErrors.rethrowIfFatal(cleanupFailure);
                 failure.addSuppressed(cleanupFailure);
             }
-            throw failure;
+            if (failure instanceof Exception exception) {
+                throw exception;
+            }
+            throw new IllegalStateException("Edit dispatch hook installation failed", failure);
         }
         return true;
     }
 
-    private void retransform(final String className) {
+    private synchronized List<Class<?>> prepareAndRegister(final BiFunction<Object, Object, Object> receiver) {
+        installed.set(true);
+        if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
+            throw new IllegalStateException("Edit dispatch callback is already owned by another installation");
+        }
+        publishedReceiver = receiver;
+        instrumentation.addTransformer(transformer, true);
+        transformerRegistered = true;
+        final String className = entry.ownerInternalName().replace('/', '.');
         try {
             final Class<?> loaded = Class.forName(className, false, hostClassLoader);
             if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
                 throw new IllegalStateException("Edit dispatch target is not modifiable: " + className);
             }
+            transformed.clear();
             transformed.add(loaded);
-            final long before = transformer.successfulTransformationCount();
-            instrumentation.retransformClasses(loaded);
-            if (transformer.successfulTransformationCount() <= before) {
-                throw new IllegalStateException(
-                        "Edit dispatch target was not patched: " + className + ": " + transformer.diagnostic());
-            }
+            stagedBeforeCount = transformer.successfulTransformationCount();
+            stagedClassName = className;
+            return List.of(loaded);
         } catch (Exception failure) {
             throw new IllegalStateException("Edit dispatch hook transformation failed: " + className, failure);
+        }
+    }
+
+    private synchronized void finishAfterRetransform() {
+        if (transformer.successfulTransformationCount() <= stagedBeforeCount) {
+            throw new IllegalStateException(
+                    "Edit dispatch target was not patched: " + stagedClassName + ": " + transformer.diagnostic());
+        }
+    }
+
+    private synchronized void weaveInline(final BiFunction<Object, Object, Object> receiver) {
+        final List<Class<?>> targets = prepareAndRegister(receiver);
+        try {
+            if (!targets.isEmpty()) {
+                instrumentation.retransformClasses(targets.toArray(Class<?>[]::new));
+            }
+            finishAfterRetransform();
+        } catch (Exception failure) {
+            if (failure instanceof IllegalStateException ise
+                    && ise.getMessage() != null
+                    && ise.getMessage().startsWith("Edit dispatch target was not patched:")) {
+                throw new IllegalStateException("Edit dispatch hook transformation failed: " + stagedClassName, ise);
+            }
+            throw new IllegalStateException("Edit dispatch hook transformation failed: " + stagedClassName, failure);
         }
     }
 
@@ -216,14 +271,20 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
         }
         final List<Class<?>> restore = List.copyOf(transformed);
         transformed.clear();
-        for (final Class<?> loaded : restore) {
-            try {
-                if (instrumentation.isModifiableClass(loaded)) instrumentation.retransformClasses(loaded);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                if (first == null) first = failure;
-                else if (first != failure) first.addSuppressed(failure);
-            }
+        if (first == null && BatchRetransform.isRestoreBatchActive()) {
+            BatchRetransform.restoreOrDefer(
+                    instrumentation,
+                    restore,
+                    null,
+                    failure -> new IllegalStateException("Edit dispatch hook restoration failed", failure));
+            return;
+        }
+        try {
+            BatchRetransform.retransformWithFallback(instrumentation, restore);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            if (first == null) first = failure;
+            else if (first != failure) first.addSuppressed(failure);
         }
         if (first != null) throw new IllegalStateException("Edit dispatch hook restoration failed", first);
     }

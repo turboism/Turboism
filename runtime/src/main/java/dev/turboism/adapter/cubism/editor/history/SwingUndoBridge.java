@@ -6,6 +6,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Queue;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
@@ -77,6 +78,7 @@ public final class SwingUndoBridge {
     private static final BiConsumer<Object, Object> INGRESS = SwingUndoBridge::accept;
 
     private static final Queue<RawEvent> PENDING = new ConcurrentLinkedQueue<>();
+    private static final AtomicInteger PENDING_COUNT = new AtomicInteger();
     private static final AtomicReference<Runnable> DRAIN_REQUEST = new AtomicReference<>();
     private static final AtomicLong NOTIFICATIONS = new AtomicLong();
     private static final AtomicLong DRAINED = new AtomicLong();
@@ -106,7 +108,7 @@ public final class SwingUndoBridge {
     /** Releases the active drain scheduler and clears queued weak references. */
     public static void unbind() {
         DRAIN_REQUEST.set(null);
-        PENDING.clear();
+        clearPending();
     }
 
     /** Terminal shutdown: subsequent notifications are ignored. */
@@ -126,7 +128,7 @@ public final class SwingUndoBridge {
                 UNBOUND.incrementAndGet();
                 return;
             }
-            if (PENDING.size() >= MAX_PENDING) {
+            if (PENDING_COUNT.get() >= MAX_PENDING) {
                 OVERFLOWED.incrementAndGet();
                 return;
             }
@@ -143,8 +145,20 @@ public final class SwingUndoBridge {
                 FAILURES.incrementAndGet();
                 return;
             }
-            PENDING.add(new RawEvent(
-                    new WeakReference<>(manager), operation, edit == null ? null : new WeakReference<>(edit)));
+            if (!tryReservePendingSlot()) {
+                OVERFLOWED.incrementAndGet();
+                return;
+            }
+            boolean enqueued = false;
+            try {
+                PENDING.add(new RawEvent(
+                        new WeakReference<>(manager), operation, edit == null ? null : new WeakReference<>(edit)));
+                enqueued = true;
+            } finally {
+                if (!enqueued) {
+                    decrementPendingCount();
+                }
+            }
             try {
                 drainRequest.run();
             } catch (Throwable failure) {
@@ -174,6 +188,7 @@ public final class SwingUndoBridge {
             if (raw == null) {
                 break;
             }
+            decrementPendingCount();
             final Object manager = raw.managerRef().get();
             if (manager == null) {
                 EXPIRED.incrementAndGet();
@@ -203,8 +218,37 @@ public final class SwingUndoBridge {
         };
     }
 
+    private static boolean tryReservePendingSlot() {
+        while (true) {
+            final int current = PENDING_COUNT.get();
+            if (current >= MAX_PENDING) {
+                return false;
+            }
+            if (PENDING_COUNT.compareAndSet(current, current + 1)) {
+                return true;
+            }
+        }
+    }
+
+    private static void decrementPendingCount() {
+        PENDING_COUNT.updateAndGet(current -> current > 0 ? current - 1 : 0);
+    }
+
+    private static void clearPending() {
+        while (PENDING.poll() != null) {
+            decrementPendingCount();
+        }
+        if (PENDING.isEmpty()) {
+            PENDING_COUNT.set(0);
+        }
+    }
+
     static boolean hasPending() {
         return !PENDING.isEmpty();
+    }
+
+    static int pendingCount() {
+        return PENDING_COUNT.get();
     }
 
     static long notificationCount() {
@@ -235,6 +279,7 @@ public final class SwingUndoBridge {
     static void reset() {
         DRAIN_REQUEST.set(null);
         PENDING.clear();
+        PENDING_COUNT.set(0);
         NOTIFICATIONS.set(0L);
         DRAINED.set(0L);
         UNBOUND.set(0L);

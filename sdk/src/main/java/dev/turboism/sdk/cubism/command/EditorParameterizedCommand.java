@@ -205,6 +205,7 @@ public enum EditorParameterizedCommand {
                     OPEN_PARAMETER_GROUP_SETTING,
                     OPEN_PARAMETER_SETTING,
                     OPEN_PASTE_BLEND_SETTING_DIALOG,
+                    PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG,
                     REFLECT_FADE,
                     RESIZE_ARTMESH_WITH_SCALE,
                     RESIZE_MODEL_DOCUMENT,

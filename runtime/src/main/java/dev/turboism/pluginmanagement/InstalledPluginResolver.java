@@ -64,8 +64,8 @@ final class InstalledPluginResolver {
             for (Path path : entries.toList()) {
                 if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
                         && path.getFileName().toString().endsWith(JAR_SUFFIX)) {
-                    if (PluginArchiveMetadata.read(path)
-                            .map(PluginArchiveMetadata::id)
+                    if (PluginArchiveMetadata.readIdentity(path)
+                            .map(PluginArchiveMetadata.Identity::id)
                             .orElse("")
                             .equals(pluginId)) {
                         jars.add(path);

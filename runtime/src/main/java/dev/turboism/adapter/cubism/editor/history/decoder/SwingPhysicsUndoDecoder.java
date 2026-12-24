@@ -50,6 +50,21 @@ final class SwingPhysicsUndoDecoder {
             EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_FPS_ALIAS,
             EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_SOURCES_ALIAS);
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("PHYSICS_SETTINGS", "PHYSICS_PRESET", "PHYSICS_SETTINGS_SET");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("physicsSettings", "physicsPreset", "physicsSettingsSet");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of(
+                "history.swing.physics.settings-partial",
+                "history.swing.physics.preset-partial",
+                "history.swing.physics.settings-set-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (authorized(resolver, SETTING_ALIASES)
                 && isExactInstance(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS, edit)) {

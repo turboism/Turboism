@@ -47,6 +47,15 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native Original Workflow Expression and Pose service.
+     *
+     * @return the expression and pose service
+     */
+    default dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService expressionPose() {
+        return dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.unavailable();
+    }
+
+    /**
      * Returns the host runtime identity and version snapshot.
      *
      * @return the runtime
