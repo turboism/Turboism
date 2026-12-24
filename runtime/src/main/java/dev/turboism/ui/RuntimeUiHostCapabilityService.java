@@ -12,6 +12,7 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.BoundingBoxOverlayButton;
 import dev.turboism.sdk.ui.CanvasHintHandle;
 import dev.turboism.sdk.ui.CanvasHintNotification;
+import dev.turboism.sdk.ui.CardWindowRequest;
 import dev.turboism.sdk.ui.ChoiceDialogRequest;
 import dev.turboism.sdk.ui.CollapsibleSectionContribution;
 import dev.turboism.sdk.ui.DialogRequest;
@@ -20,8 +21,12 @@ import dev.turboism.sdk.ui.EmbeddedPanelId;
 import dev.turboism.sdk.ui.FileChooserRequest;
 import dev.turboism.sdk.ui.HorizontalToolbarContribution;
 import dev.turboism.sdk.ui.OverlayContribution;
+import dev.turboism.sdk.ui.ProgressDialogHandle;
+import dev.turboism.sdk.ui.ProgressDialogRequest;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
+import dev.turboism.sdk.ui.UiHostColorMode;
+import dev.turboism.sdk.ui.UiThemeTokens;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
 import dev.turboism.sdk.ui.ViewportSnapshot;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
@@ -558,8 +563,63 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
     }
 
     @Override
-    public dev.turboism.sdk.ui.UiHostColorMode currentColorMode() {
+    public ProgressDialogHandle openProgressDialog(final ProgressDialogRequest request) {
+        Objects.requireNonNull(request, "request");
+        permissionChecker.check(UI_DIALOG_CONTRIBUTE, "ui.dialog.contribute");
+        final ProgressDialogRequest scopedRequest = request.onCancel() == null
+                ? request
+                : request.withCancel(request.cancelLabel(), () -> {
+                    if (!disposableScope.isSealed()) {
+                        callbackDispatcher.dispatch(request.id(), () -> {
+                            if (!disposableScope.isSealed()) {
+                                request.onCancel().run();
+                            }
+                        });
+                    }
+                });
+        final AdapterResult<ProgressDialogHandle> adapterResult = uiSurfaceAdapter.openProgressDialog(scopedRequest);
+        final ProgressDialogHandle handle = adapterResult.isAvailable()
+                ? adapterResult.value().orElseThrow()
+                : RuntimeProgressDialog.open(scopedRequest);
+        return enrollProgressDialogHandle(handle);
+    }
+
+    @Override
+    public Registration openCardWindow(final CardWindowRequest request) {
+        Objects.requireNonNull(request, "request");
+        permissionChecker.check(UI_DIALOG_CONTRIBUTE, "ui.dialog.contribute");
+        final CardWindowRequest scopedRequest = request.onDismissed() == null
+                ? request
+                : request.withOnDismissed(() -> {
+                    if (!disposableScope.isSealed()) {
+                        callbackDispatcher.dispatch(request.id(), () -> {
+                            if (!disposableScope.isSealed()) {
+                                request.onDismissed().run();
+                            }
+                        });
+                    }
+                });
+        final AdapterResult<Registration> adapterResult = uiSurfaceAdapter.openCardWindow(scopedRequest);
+        final Registration registration = adapterResult.isAvailable()
+                ? adapterResult.value().orElseThrow()
+                : RuntimeCardWindow.open(scopedRequest);
+        return enrollAdapterRegistration(registration);
+    }
+
+    @Override
+    public UiHostColorMode currentColorMode() {
         return stateSource.currentColorMode();
+    }
+
+    @Override
+    public UiThemeTokens themeTokens() {
+        return themeTokens(currentColorMode());
+    }
+
+    @Override
+    public UiThemeTokens themeTokens(final UiHostColorMode mode) {
+        final UiHostColorMode effective = mode == null ? currentColorMode() : mode;
+        return RuntimeThemeTokens.forMode(effective);
     }
 
     @Override
@@ -745,7 +805,83 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
      * Wrap the host registration so dual enrollment cannot double-close the real host handle.
      */
     private Registration enrollAdapterRegistration(final Registration hostRegistration) {
-        return disposableScope.register(IdempotentRegistration.of(hostRegistration));
+        final Registration idempotent = IdempotentRegistration.of(hostRegistration);
+        try {
+            return disposableScope.register(idempotent);
+        } catch (RuntimeException failure) {
+            idempotent.close();
+            throw failure;
+        }
+    }
+
+    private ProgressDialogHandle enrollProgressDialogHandle(final ProgressDialogHandle delegate) {
+        final ScopedProgressDialogHandle scoped = new ScopedProgressDialogHandle(delegate);
+        try {
+            disposableScope.register(scoped);
+        } catch (RuntimeException failure) {
+            scoped.close();
+            throw failure;
+        }
+        return scoped;
+    }
+
+    private static final class ScopedProgressDialogHandle implements ProgressDialogHandle {
+
+        private final ProgressDialogHandle delegate;
+        private final java.util.concurrent.atomic.AtomicBoolean closed =
+                new java.util.concurrent.atomic.AtomicBoolean();
+
+        private ScopedProgressDialogHandle(final ProgressDialogHandle delegate) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+        }
+
+        @Override
+        public void setMessage(final String message) {
+            Objects.requireNonNull(message, "message");
+            if (closed.get()) {
+                return;
+            }
+            delegate.setMessage(message);
+        }
+
+        @Override
+        public void setProgress(final int value, final int maximum) {
+            if (maximum <= 0 || value < 0 || value > maximum) {
+                throw new IllegalArgumentException("progress must be between zero and a positive maximum");
+            }
+            if (closed.get()) {
+                return;
+            }
+            delegate.setProgress(value, maximum);
+        }
+
+        @Override
+        public void setIndeterminate() {
+            if (closed.get()) {
+                return;
+            }
+            delegate.setIndeterminate();
+        }
+
+        @Override
+        public void focus() {
+            if (closed.get()) {
+                return;
+            }
+            delegate.focus();
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return delegate.isCancelled();
+        }
+
+        @Override
+        public void close() {
+            if (closed.compareAndSet(false, true)) {
+                delegate.close();
+            }
+        }
     }
 
     /**

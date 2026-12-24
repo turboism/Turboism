@@ -1,5 +1,8 @@
 package dev.turboism.adapter.cubism.mirror;
 
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.mesh.MeshMirrorGeometry;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -22,6 +25,7 @@ import java.lang.invoke.MethodHandle;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.IdentityHashMap;
@@ -32,6 +36,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 
 /**
  * Executes native Cubism Mirror Relation reads, topology checks, mirrored duplication, parameter
@@ -46,11 +52,18 @@ final class NativeMirrorOperations {
     private static final String SELECTION_SOURCE_TOKEN = "turboism.mirror-relation";
 
     private final CubismMirrorHostHandles handles;
+    private final Supplier<EditorAuthoringWriter> authoringWriter;
     private volatile Runnable suppressionEnter = () -> {};
     private volatile Runnable suppressionExit = () -> {};
 
     NativeMirrorOperations(final CubismMirrorHostHandles handles) {
+        this(handles, () -> null);
+    }
+
+    NativeMirrorOperations(
+            final CubismMirrorHostHandles handles, final Supplier<EditorAuthoringWriter> authoringWriter) {
         this.handles = Objects.requireNonNull(handles, "handles");
+        this.authoringWriter = Objects.requireNonNull(authoringWriter, "authoringWriter");
     }
 
     void bindSuppressionHooks(final Runnable enter, final Runnable exit) {
@@ -258,6 +271,38 @@ final class NativeMirrorOperations {
             if (kind == null || kind != request.kind()) {
                 return DuplicateMirroredResult.failed("Unsupported or mismatched source object kind.");
             }
+            final EditorAuthoringWriter writer = authoringWriter.get();
+            if (writer != null) {
+                final AtomicReference<DuplicateMirroredResult> outcome = new AtomicReference<>();
+                writer.apply(EditorAuthoringWrite.of("turboism.cubism.mirror.duplicate-mirrored", UNDO_DUPLICATE_LABEL)
+                        .subject(request.modelGuid() + ":mirror-duplicate:" + request.sourceGuid())
+                        .refusalLabel("ObjectMirrorRelationService.duplicateMirrored")
+                        .admit((groupUndo, label) -> {
+                            try {
+                                outcome.set(executeDuplicateMirrored(request, modelSource, sourceA, kind, groupUndo));
+                            } catch (final Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                throw CubismMirrorHostHandles.rethrow("Failed to create mirrored duplicate.", failure);
+                            }
+                        })
+                        .mutate(() -> {})
+                        .verifyApplied(() -> {
+                            final DuplicateMirroredResult result = outcome.get();
+                            return result != null
+                                    && result.succeeded()
+                                    && !result.createdGuid().isEmpty()
+                                    && handles.findObjectByGuid(modelSource, result.createdGuid()) != null;
+                        })
+                        .refresh(EnumSet.of(
+                                EditorRefreshRequirement.MODEL_INSTANCES,
+                                EditorRefreshRequirement.PART_PALETTE,
+                                EditorRefreshRequirement.DEFORMER_PALETTE,
+                                EditorRefreshRequirement.PARAMETER_PALETTE,
+                                EditorRefreshRequirement.CANVAS,
+                                EditorRefreshRequirement.MARK_DIRTY))
+                        .build());
+                return outcome.get();
+            }
             final Object editMode = handles.docGetCurrentEditMode.invokeExact(doc);
             final boolean openedEdit = editMode != null && !(boolean) handles.editModeIsEditing.invokeExact(editMode);
             final Object groupUndo = openedEdit
@@ -267,88 +312,15 @@ final class NativeMirrorOperations {
             boolean committed = false;
             try {
                 final List<String> createdParams = new ArrayList<>();
-                final List<MirrorParameterRule> resolvedRules = materializeCounterpartParameters(
-                        modelSource, request.parameterRules(), groupUndo, createdParams);
-
-                final Object copyB = handles.deepDuplicate(sourceA);
-                assignUniqueIdAndName(modelSource, copyB, kind, request.mirroredName());
-
-                final Object targetPart = resolveTargetPart(modelSource, sourceA, request.targetPartId());
-                if (targetPart != null) {
-                    // PartHandler.addPartChild registers and undoes both Part membership and CModelSource ownership.
-                    final Object partHandler = handles.partGetHandler.invokeExact(targetPart);
-                    final Object addPartUndo =
-                            handles.partHandlerAddChild.invokeExact(partHandler, copyB, APPEND_INDEX);
-                    appendUndo(groupUndo, addPartUndo);
-                } else {
-                    final Object modelHandler = handles.modelSourceGetHandler.invokeExact(modelSource);
-                    final Object addObjUndo =
-                            handles.modelHandlerAddControllable.invokeExact(modelHandler, copyB, APPEND_INDEX);
-                    appendUndo(groupUndo, addObjUndo);
-                }
-
-                final float[] sourceCanvasBase = canvasBasePositions(modelSource, sourceA);
-                final float[] canvasCenter = handles.canvasCenter(modelSource);
-                final MeshMirrorGeometry.Line axisLine = MirrorGeometryMath.resolveAxisLine(
-                        request.axis(), canvasCenter[0], canvasCenter[1], sourceCanvasBase, null);
-
-                mirrorSourceBaseGeometry(sourceA, copyB, kind, axisLine, request);
-                remapClonedBindings(modelSource, copyB, resolvedRules);
-
-                final TopologyCheckResult topology = buildDuplicateTopology(sourceA, kind, request.axis());
-                final MirrorRelationTarget targetA = toTarget(sourceA);
-                final MirrorRelationTarget targetB = toTarget(copyB);
-                final MirrorRelationDefinition tempDefinition = new MirrorRelationDefinition(
-                        "dup-init",
-                        request.modelGuid(),
-                        request.mirroredName(),
-                        kind,
-                        targetA.objectGuid(),
-                        targetB.objectGuid(),
-                        targetA.objectId(),
-                        targetB.objectId(),
-                        request.targetPartId(),
-                        request.axis(),
-                        topology.vertexMapAtoB(),
-                        resolvedRules,
-                        MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
-                        false,
-                        request.channels(),
-                        true);
-
-                final RelationBasis dupBasis = buildDuplicateBasis(
-                        modelSource,
-                        sourceA,
-                        copyB,
-                        kind,
-                        axisLine,
-                        sourceCanvasBase,
-                        request.axis().mirrorPosition());
-                reconcileGridAndForms(
-                        modelSource,
-                        tempDefinition,
-                        sourceA,
-                        copyB,
-                        MirrorDirection.LEFT_TO_RIGHT,
-                        dupBasis,
-                        groupUndo,
-                        new ArrayList<>());
-
-                ModelInstanceCoalesceBridge.invalidateCurrentThread();
+                final DuplicateMirroredResult result =
+                        executeDuplicateMirrored(request, modelSource, sourceA, kind, groupUndo, createdParams);
                 handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
                 if (openedEdit) {
                     endEdit(editMode, false);
                 }
                 committed = true;
                 handles.refreshEditorUi(true, true, !createdParams.isEmpty());
-                return new DuplicateMirroredResult(
-                        true,
-                        "Created mirrored partner " + targetB.displayName() + ".",
-                        targetB.objectGuid(),
-                        targetB.objectId(),
-                        targetB.displayName(),
-                        resolvedRules,
-                        topology.vertexMapAtoB());
+                return result;
             } finally {
                 if (openedEdit && !committed) {
                     try {
@@ -370,6 +342,101 @@ final class NativeMirrorOperations {
         }
     }
 
+    private DuplicateMirroredResult executeDuplicateMirrored(
+            final DuplicateMirroredRequest request,
+            final Object modelSource,
+            final Object sourceA,
+            final MirrorObjectKind kind,
+            final Object groupUndo)
+            throws Throwable {
+        return executeDuplicateMirrored(request, modelSource, sourceA, kind, groupUndo, new ArrayList<>());
+    }
+
+    private DuplicateMirroredResult executeDuplicateMirrored(
+            final DuplicateMirroredRequest request,
+            final Object modelSource,
+            final Object sourceA,
+            final MirrorObjectKind kind,
+            final Object groupUndo,
+            final List<String> createdParams)
+            throws Throwable {
+        final List<MirrorParameterRule> resolvedRules =
+                materializeCounterpartParameters(modelSource, request.parameterRules(), groupUndo, createdParams);
+
+        final Object copyB = handles.deepDuplicate(sourceA);
+        assignUniqueIdAndName(modelSource, copyB, kind, request.mirroredName());
+
+        final Object targetPart = resolveTargetPart(modelSource, sourceA, request.targetPartId());
+        if (targetPart != null) {
+            // PartHandler.addPartChild registers and undoes both Part membership and CModelSource ownership.
+            final Object partHandler = handles.partGetHandler.invokeExact(targetPart);
+            final Object addPartUndo = handles.partHandlerAddChild.invokeExact(partHandler, copyB, APPEND_INDEX);
+            appendUndo(groupUndo, addPartUndo);
+        } else {
+            final Object modelHandler = handles.modelSourceGetHandler.invokeExact(modelSource);
+            final Object addObjUndo =
+                    handles.modelHandlerAddControllable.invokeExact(modelHandler, copyB, APPEND_INDEX);
+            appendUndo(groupUndo, addObjUndo);
+        }
+
+        final float[] sourceCanvasBase = canvasBasePositions(modelSource, sourceA);
+        final float[] canvasCenter = handles.canvasCenter(modelSource);
+        final MeshMirrorGeometry.Line axisLine = MirrorGeometryMath.resolveAxisLine(
+                request.axis(), canvasCenter[0], canvasCenter[1], sourceCanvasBase, null);
+
+        mirrorSourceBaseGeometry(sourceA, copyB, kind, axisLine, request);
+        remapClonedBindings(modelSource, copyB, resolvedRules);
+
+        final TopologyCheckResult topology = buildDuplicateTopology(sourceA, kind, request.axis());
+        final MirrorRelationTarget targetA = toTarget(sourceA);
+        final MirrorRelationTarget targetB = toTarget(copyB);
+        final MirrorRelationDefinition tempDefinition = new MirrorRelationDefinition(
+                "dup-init",
+                request.modelGuid(),
+                request.mirroredName(),
+                kind,
+                targetA.objectGuid(),
+                targetB.objectGuid(),
+                targetA.objectId(),
+                targetB.objectId(),
+                request.targetPartId(),
+                request.axis(),
+                topology.vertexMapAtoB(),
+                resolvedRules,
+                MirrorDefaultParamPolicy.AUTO_PAIR_OR_SAME,
+                false,
+                request.channels(),
+                true);
+
+        final RelationBasis dupBasis = buildDuplicateBasis(
+                modelSource,
+                sourceA,
+                copyB,
+                kind,
+                axisLine,
+                sourceCanvasBase,
+                request.axis().mirrorPosition());
+        reconcileGridAndForms(
+                modelSource,
+                tempDefinition,
+                sourceA,
+                copyB,
+                MirrorDirection.LEFT_TO_RIGHT,
+                dupBasis,
+                groupUndo,
+                new ArrayList<>());
+
+        ModelInstanceCoalesceBridge.invalidateCurrentThread();
+        return new DuplicateMirroredResult(
+                true,
+                "Created mirrored partner " + targetB.displayName() + ".",
+                targetB.objectGuid(),
+                targetB.objectId(),
+                targetB.displayName(),
+                resolvedRules,
+                topology.vertexMapAtoB());
+    }
+
     /** Executes a full one-shot synchronization from one side to the other inside one undo step. */
     MirrorSyncResult syncNow(final MirrorRelationDefinition definition, final MirrorDirection direction) {
         final Object doc = handles.findModelDocument(definition.modelGuid());
@@ -387,6 +454,40 @@ final class NativeMirrorOperations {
             final Object srcObj = direction == MirrorDirection.LEFT_TO_RIGHT ? objA : objB;
             final Object dstObj = direction == MirrorDirection.LEFT_TO_RIGHT ? objB : objA;
 
+            final EditorAuthoringWriter writer = authoringWriter.get();
+            if (writer != null) {
+                final AtomicReference<MirrorSyncResult> outcome = new AtomicReference<>();
+                writer.apply(EditorAuthoringWrite.of("turboism.cubism.mirror.sync-now", UNDO_SYNC_LABEL)
+                        .subject(definition.modelGuid() + ":mirror-sync:" + definition.relationId())
+                        .refusalLabel("ObjectMirrorRelationService.syncNow")
+                        .admit((groupUndo, label) -> {
+                            try {
+                                outcome.set(executeSyncNow(
+                                                modelSource,
+                                                definition,
+                                                objA,
+                                                objB,
+                                                srcObj,
+                                                dstObj,
+                                                direction,
+                                                groupUndo)
+                                        .result());
+                            } catch (final Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                throw CubismMirrorHostHandles.rethrow("Failed to execute full mirror sync.", failure);
+                            }
+                        })
+                        .mutate(() -> {})
+                        .admissionVerified()
+                        .refresh(EnumSet.of(
+                                EditorRefreshRequirement.MODEL_INSTANCES,
+                                EditorRefreshRequirement.PARAMETER_PALETTE,
+                                EditorRefreshRequirement.CANVAS,
+                                EditorRefreshRequirement.MARK_DIRTY))
+                        .build());
+                return outcome.get();
+            }
+
             final Object editMode = handles.docGetCurrentEditMode.invokeExact(doc);
             final boolean openedEdit = editMode != null && !(boolean) handles.editModeIsEditing.invokeExact(editMode);
             final Object groupUndo = openedEdit
@@ -395,21 +496,15 @@ final class NativeMirrorOperations {
 
             boolean committed = false;
             try {
-                admitAllEditUndo(dstObj, groupUndo);
-                final RelationBasis basis = resolveRelationBasis(modelSource, definition, objA, objB);
-                final List<MirrorParameterRule> addedRules = new ArrayList<>();
-                final SyncCounts counts = reconcileGridAndForms(
-                        modelSource, definition, srcObj, dstObj, direction, basis, groupUndo, addedRules);
-                ModelInstanceCoalesceBridge.invalidateCurrentThread();
+                final SyncOutcome syncOutcome =
+                        executeSyncNow(modelSource, definition, objA, objB, srcObj, dstObj, direction, groupUndo);
                 handles.modelSourceUpdateModelInstances.invokeExact(modelSource);
                 if (openedEdit) {
                     endEdit(editMode, false);
                 }
                 committed = true;
-                handles.refreshEditorUi(false, false, counts.parametersCreated > 0);
-                final List<MirrorParameterRule> mergedRules = mergeRules(definition.parameterRules(), addedRules);
-                return new MirrorSyncResult(
-                        true, "Synchronized " + counts.formsUpdated + " keyforms.", counts.formsUpdated, mergedRules);
+                handles.refreshEditorUi(false, false, syncOutcome.parametersCreated() > 0);
+                return syncOutcome.result();
             } finally {
                 if (openedEdit && !committed) {
                     try {
@@ -429,6 +524,31 @@ final class NativeMirrorOperations {
         } finally {
             suppressionExit.run();
         }
+    }
+
+    private record SyncOutcome(MirrorSyncResult result, int parametersCreated) {}
+
+    private SyncOutcome executeSyncNow(
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final Object objA,
+            final Object objB,
+            final Object srcObj,
+            final Object dstObj,
+            final MirrorDirection direction,
+            final Object groupUndo)
+            throws Throwable {
+        admitAllEditUndo(dstObj, groupUndo);
+        final RelationBasis basis = resolveRelationBasis(modelSource, definition, objA, objB);
+        final List<MirrorParameterRule> addedRules = new ArrayList<>();
+        final SyncCounts counts =
+                reconcileGridAndForms(modelSource, definition, srcObj, dstObj, direction, basis, groupUndo, addedRules);
+        ModelInstanceCoalesceBridge.invalidateCurrentThread();
+        final List<MirrorParameterRule> mergedRules = mergeRules(definition.parameterRules(), addedRules);
+        return new SyncOutcome(
+                new MirrorSyncResult(
+                        true, "Synchronized " + counts.formsUpdated + " keyforms.", counts.formsUpdated, mergedRules),
+                counts.parametersCreated);
     }
 
     /** Selects the specified object GUIDs in Cubism's active editor selection. */

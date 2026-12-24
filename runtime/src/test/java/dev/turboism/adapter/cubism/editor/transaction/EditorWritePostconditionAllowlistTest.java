@@ -46,7 +46,8 @@ class EditorWritePostconditionAllowlistTest {
             "EditorPartOpacityAccess#cubism.part.inspector-write",
             "EditorPartOpacityAccess#cubism.part.basic-setting-write",
             "EditorPartStructureAccess#cubism.part.structure-edit",
-            "EditorTextureLibraryAccess#cubism.texture.write");
+            "EditorTextureLibraryAccess#cubism.texture.write",
+            "NativeMirrorOperations#turboism.cubism.mirror.sync-now");
 
     /** The same exception expressed as operation identities. */
     private static final Set<String> ADMISSION_ONLY_OPERATION_IDS = Set.of(
@@ -63,10 +64,13 @@ class EditorWritePostconditionAllowlistTest {
             "cubism.part.inspector-write",
             "cubism.part.basic-setting-write",
             "cubism.part.structure-edit",
-            "cubism.texture.write");
+            "cubism.texture.write",
+            "turboism.cubism.mirror.sync-now");
 
     /** Every write that reads its result back, so a missing readback is visible as a site change. */
     private static final Set<String> READBACK_SITES = Set.of(
+            "EditorBackedCubismModelAccess#turboism.cubism.parameter.set-value",
+            "EditorBackedCubismModelAccess#turboism.cubism.parameter.update-definition",
             "EditorDefaultKeyformLockAccess#cubism.model.set-default-keyform-locked",
             "EditorParameterBindingAccess#operationId",
             "EditorParameterInterpolationAccess#operationId",
@@ -75,18 +79,29 @@ class EditorWritePostconditionAllowlistTest {
             "EditorNativeControlAppearanceAccess#cubism.model.set-native-label-color",
             "EditorPartOpacityAccess#cubism.part.set-opacity",
             "EditorTextureAtlasAppendAccess#cubism.texture.write",
+            "NativeAutoFaceBridge#cubism.model.auto-face.create-deformers",
+            "NativeAutoFaceBridge#cubism.model.auto-face.generate-motion",
             "NativeAutoYureBridge#cubism.model.auto-yure.apply",
             "NativeAutoYureBridge#cubism.model.auto-yure.remove",
             "NativeBlendShapeBridge#cubism.object.blend-shapes",
+            "NativeDeformPathBridge#cubism.deform-path.create",
+            "NativeDeformPathBridge#cubism.deform-path.remove",
+            "NativeDeformPathBridge#cubism.deform-path.update",
             "NativeEffectParameterGroupsBridge#cubism.model.effect-parameter-groups.replace",
+            "NativeMirrorOperations#turboism.cubism.mirror.duplicate-mirrored",
             "NativeModelTemplateBridge#cubism.template.apply",
             "NativeMotionSyncBridge#cubism.model.motion-sync.replace",
+            "NativeParameterControllerBridge#cubism.model.parameter-controller.import",
+            "NativeParameterControllerBridge#cubism.model.parameter-controller.remove",
+            "NativeParameterControllerBridge#cubism.model.parameter-controller.upsert",
             "NativePhysicsBridge#cubism.model.physics.replace",
             "NativePhysicsSimulationEngine#physics.adjustOutputScale",
             "NativePhysicsSimulationEngine#physics.cleanInvalidParameters",
             "NativePhysicsSimulationEngine#physics.importJson",
             "NativePhysicsSimulationEngine#physics.resetCalculationFps",
             "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking",
+            "NativeRotate3DBridge#cubism.model.rotate-3d.apply",
+            "NativeRotate3DBridge#cubism.model.rotate-3d.remove",
             "NativeSkinningBridge#cubism.skinning.apply",
             "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids",
             "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids-parameter",

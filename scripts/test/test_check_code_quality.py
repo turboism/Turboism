@@ -1021,6 +1021,124 @@ def case_depth_ratchet_ceilings(root: Path) -> None:
     assert strict.returncode == 1, "strict mode must bypass ratchets and fail on remaining backlog"
 
 
+def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
+    samples = [
+        (
+            "runtime/src/main/java/dev/turboism/sample/SwingTimerBad.java",
+            "package dev.turboism.sample;\n"
+            "import javax.swing.Timer;\n"
+            "public final class SwingTimerBad {\n"
+            "    void start() { new Timer(100, e -> {}).start(); }\n"
+            "}\n",
+        ),
+        (
+            "bootstrap/src/main/java/dev/turboism/sample/UtilTimerBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.Timer;\n"
+            "public final class UtilTimerBad { Timer t = new Timer(); }\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/FixedRateBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class FixedRateBad {\n"
+            "    void start(java.util.concurrent.ScheduledExecutorService s) {\n"
+            "        s.scheduleAtFixedRate(() -> {}, 1, 1, java.util.concurrent.TimeUnit.SECONDS);\n"
+            "    }\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/FixedDelayBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class FixedDelayBad {\n"
+            "    void start(java.util.concurrent.ScheduledExecutorService s) {\n"
+            "        s.scheduleWithFixedDelay(() -> {}, 1, 1, java.util.concurrent.TimeUnit.SECONDS);\n"
+            "    }\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/SleepBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class SleepBad {\n"
+            "    void waitBit() throws InterruptedException { Thread.sleep(10); }\n"
+            "}\n",
+        ),
+        (
+            "plugins/demo/src/main/java/dev/turboism/plugin/demo/PluginSleepBad.java",
+            "package dev.turboism.plugin.demo;\n"
+            "import java.util.concurrent.TimeUnit;\n"
+            "public final class PluginSleepBad {\n"
+            "    void waitBit() throws InterruptedException { TimeUnit.MILLISECONDS.sleep(10); }\n"
+            "}\n",
+        ),
+    ]
+    for rel_path, content in samples:
+        write(root, rel_path, content)
+    result = run(root, "no-timers")
+    assert result.returncode == 1, f"forbidden timer/sleep primitives must fail, got:\n{result.stdout}"
+    for rel_path, _ in samples:
+        assert rel_path in result.stdout, f"expected {rel_path} in output:\n{result.stdout}"
+
+
+def case_no_timers_ignores_comments_strings_and_tests(root: Path) -> None:
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/sample/EventDriven.java",
+        "package dev.turboism.sample;\n"
+        "// Avoid javax.swing.Timer and Thread.sleep(100) in production.\n"
+        "/* Also avoid scheduleAtFixedRate( and java.util.Timer */\n"
+        "public final class EventDriven {\n"
+        '    static final String NOTE = "Thread.sleep(50) javax.swing.Timer";\n'
+        "}\n",
+    )
+    write(
+        root,
+        "runtime/src/test/java/dev/turboism/sample/EventDrivenTest.java",
+        "package dev.turboism.sample;\n"
+        "public final class EventDrivenTest {\n"
+        "    void test() throws InterruptedException { Thread.sleep(5); }\n"
+        "}\n",
+    )
+    result = run(root, "no-timers")
+    assert result.returncode == 0, f"comments/strings/tests must pass no-timers, got:\n{result.stdout}"
+
+
+def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
+    rel_path = "runtime/src/main/java/dev/turboism/sample/AllowlistedAnimation.java"
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.sample;\n"
+        "import javax.swing.Timer;\n"
+        "public final class AllowlistedAnimation {\n"
+        "    Timer t = new Timer(16, e -> {});\n"
+        "}\n",
+    )
+    write(
+        root,
+        "scripts/test/timer-guardrail-allowlist.json",
+        '{"entries": {"'
+        + rel_path
+        + '": {"category": "animation", "rationale": "60fps spinner animation"}}}\n',
+    )
+    allowed = run(root, "no-timers")
+    assert allowed.returncode == 0, f"allowlisted file must pass, got:\n{allowed.stdout}"
+
+    # Removing the timer without removing the allowlist entry must fail closed as stale.
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.sample;\npublic final class AllowlistedAnimation {}\n",
+    )
+    stale = run(root, "no-timers")
+    assert stale.returncode == 1, f"stale allowlist entry must fail closed, got:\n{stale.stdout}"
+    assert "stale timer-guardrail allowlist entry" in stale.stdout
+
+    # Malformed allowlist must fail closed with exit code 2.
+    write(root, "scripts/test/timer-guardrail-allowlist.json", '{"entries": {"bad": {}}}\n')
+    malformed = run(root, "no-timers")
+    assert malformed.returncode == 2, f"malformed allowlist must fail closed with rc=2, got:\n{malformed.stderr}"
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -1069,6 +1187,9 @@ CASES = (
     case_missing_param_and_return_tags,
     case_package_info_check,
     case_depth_ratchet_ceilings,
+    case_no_timers_rejects_forbidden_primitives,
+    case_no_timers_ignores_comments_strings_and_tests,
+    case_no_timers_allowlist_and_stale_entry_rejection,
 )
 
 

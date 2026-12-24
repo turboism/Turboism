@@ -17,9 +17,12 @@ import java.awt.PointerInfo;
 import java.awt.Toolkit;
 import java.awt.Window;
 import java.awt.event.AWTEventListener;
+import java.awt.event.ComponentEvent;
+import java.awt.event.ComponentListener;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.event.WindowListener;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -37,6 +40,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 import javax.swing.AbstractButton;
 import javax.swing.Icon;
 import javax.swing.JTree;
@@ -224,7 +229,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
 
     /** Registers a popup handle directly for headless toggle verification. */
     void registerPopupForToggleTest(final Object popupToken, final BooleanSupplier showing, final Runnable dismount) {
-        toggleController.registerPopup(popupToken, showing, dismount);
+        toggleController.registerPopup(popupToken, popup -> showing.getAsBoolean(), popup -> dismount.run());
     }
 
     /** Signals popup deactivation directly for headless toggle verification. */
@@ -552,13 +557,24 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
 
         private static final WeakReference<Object> EMPTY_POPUP_REF = new WeakReference<>(null);
         private static final WeakReference<AbstractButton> EMPTY_BUTTON_REF = new WeakReference<>(null);
+        private static final Predicate<Object> NEVER_SHOWING = popup -> false;
+        private static final Consumer<Object> NOOP_DISPOSE = popup -> {};
+        private static final Predicate<Object> WINDOW_SHOWING =
+                popup -> popup instanceof Window window && window.isShowing();
+        private static final Consumer<Object> WINDOW_DISPOSE = popup -> {
+            if (popup instanceof Window window) {
+                window.dispose();
+            }
+        };
+
+        private final PopupLifecycleListener popupLifecycleListener = new PopupLifecycleListener(this);
 
         private WeakReference<AbstractButton> lastReleasedButton = EMPTY_BUTTON_REF;
         private long lastReleasedAtNanos;
 
         private WeakReference<Object> activePopup = EMPTY_POPUP_REF;
-        private BooleanSupplier activePopupShowing = () -> false;
-        private Runnable activePopupDispose = () -> {};
+        private Predicate<Object> activePopupShowing = NEVER_SHOWING;
+        private Consumer<Object> activePopupDispose = NOOP_DISPOSE;
         private WeakReference<AbstractButton> activeToggleButton = EMPTY_BUTTON_REF;
 
         private WeakReference<AbstractButton> dismissedToggleButton = EMPTY_BUTTON_REF;
@@ -569,10 +585,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         void reset() {
             lastReleasedButton = EMPTY_BUTTON_REF;
             lastReleasedAtNanos = 0L;
-            activePopup = EMPTY_POPUP_REF;
-            activePopupShowing = () -> false;
-            activePopupDispose = () -> {};
-            activeToggleButton = EMPTY_BUTTON_REF;
+            clearActivePopup();
             dismissedToggleButton = EMPTY_BUTTON_REF;
             dismissedAtNanos = 0L;
             swallowingToggleButton = EMPTY_BUTTON_REF;
@@ -583,21 +596,12 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
             if (popupWindow == null) {
                 return;
             }
-            registerPopup(popupWindow, popupWindow::isShowing, popupWindow::dispose);
-            popupWindow.addWindowListener(new WindowAdapter() {
-                @Override
-                public void windowDeactivated(final WindowEvent event) {
-                    onPopupDeactivated(popupWindow);
-                }
-
-                @Override
-                public void windowClosed(final WindowEvent event) {
-                    onPopupClosed(popupWindow);
-                }
-            });
+            registerPopup(popupWindow, WINDOW_SHOWING, WINDOW_DISPOSE);
+            ensureLifecycleListenersAttached(popupWindow);
         }
 
-        void registerPopup(final Object popupToken, final BooleanSupplier showing, final Runnable disposeAction) {
+        void registerPopup(
+                final Object popupToken, final Predicate<Object> showing, final Consumer<Object> disposeAction) {
             final AbstractButton opener = resolveRecentOpenerButton();
             activePopup = new WeakReference<>(popupToken);
             activePopupShowing = showing;
@@ -605,6 +609,36 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
             activeToggleButton = opener != null ? new WeakReference<>(opener) : EMPTY_BUTTON_REF;
             dismissedToggleButton = EMPTY_BUTTON_REF;
             dismissedAtNanos = 0L;
+        }
+
+        private void ensureLifecycleListenersAttached(final Window popupWindow) {
+            boolean hasWindowListener = false;
+            for (final WindowListener listener : popupWindow.getWindowListeners()) {
+                if (listener == popupLifecycleListener) {
+                    hasWindowListener = true;
+                    break;
+                }
+            }
+            if (!hasWindowListener) {
+                popupWindow.addWindowListener(popupLifecycleListener);
+            }
+            boolean hasComponentListener = false;
+            for (final ComponentListener listener : popupWindow.getComponentListeners()) {
+                if (listener == popupLifecycleListener) {
+                    hasComponentListener = true;
+                    break;
+                }
+            }
+            if (!hasComponentListener) {
+                popupWindow.addComponentListener(popupLifecycleListener);
+            }
+        }
+
+        private void clearActivePopup() {
+            activePopup = EMPTY_POPUP_REF;
+            activePopupShowing = NEVER_SHOWING;
+            activePopupDispose = NOOP_DISPOSE;
+            activeToggleButton = EMPTY_BUTTON_REF;
         }
 
         @Override
@@ -623,21 +657,21 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
 
         private void handleMousePressed(final MouseEvent mouseEvent, final AbstractButton button) {
             swallowingToggleButton = EMPTY_BUTTON_REF;
+            final Object popup = activePopup.get();
+            if (popup == null && activePopup != EMPTY_POPUP_REF) {
+                clearActivePopup();
+            }
             if (button == null) {
                 dismissedToggleButton = EMPTY_BUTTON_REF;
                 return;
             }
-            final Object popup = activePopup.get();
-            if (popup != null && activePopupShowing.getAsBoolean() && activeToggleButton.get() == button) {
-                final Runnable dispose = activePopupDispose;
-                activePopup = EMPTY_POPUP_REF;
-                activePopupShowing = () -> false;
-                activePopupDispose = () -> {};
-                activeToggleButton = EMPTY_BUTTON_REF;
+            if (popup != null && activePopupShowing.test(popup) && activeToggleButton.get() == button) {
+                final Consumer<Object> dispose = activePopupDispose;
+                clearActivePopup();
                 dismissedToggleButton = EMPTY_BUTTON_REF;
                 swallowingToggleButton = new WeakReference<>(button);
                 mouseEvent.consume();
-                dispose.run();
+                dispose.accept(popup);
                 return;
             }
             final long elapsed = System.nanoTime() - dismissedAtNanos;
@@ -664,7 +698,7 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         }
 
         void onPopupDeactivated(final Object popupToken) {
-            if (activePopup.get() != popupToken) {
+            if (popupToken == null || activePopup.get() != popupToken) {
                 return;
             }
             final AbstractButton button = activeToggleButton.get();
@@ -675,13 +709,10 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
         }
 
         void onPopupClosed(final Object popupToken) {
-            if (activePopup.get() != popupToken) {
+            if (popupToken == null || activePopup.get() != popupToken) {
                 return;
             }
-            activePopup = EMPTY_POPUP_REF;
-            activePopupShowing = () -> false;
-            activePopupDispose = () -> {};
-            activeToggleButton = EMPTY_BUTTON_REF;
+            clearActivePopup();
         }
 
         private AbstractButton resolveRecentOpenerButton() {
@@ -726,6 +757,39 @@ public final class ClipMaskPickerBridge implements AutoCloseable {
                         && screenPoint.y < buttonOrigin.y + button.getHeight();
             } catch (final RuntimeException ignored) {
                 return true;
+            }
+        }
+
+        private static final class PopupLifecycleListener extends WindowAdapter implements ComponentListener {
+
+            private final PopupToggleController controller;
+
+            PopupLifecycleListener(final PopupToggleController controller) {
+                this.controller = controller;
+            }
+
+            @Override
+            public void windowDeactivated(final WindowEvent event) {
+                controller.onPopupDeactivated(event.getWindow());
+            }
+
+            @Override
+            public void windowClosed(final WindowEvent event) {
+                controller.onPopupClosed(event.getWindow());
+            }
+
+            @Override
+            public void componentResized(final ComponentEvent event) {}
+
+            @Override
+            public void componentMoved(final ComponentEvent event) {}
+
+            @Override
+            public void componentShown(final ComponentEvent event) {}
+
+            @Override
+            public void componentHidden(final ComponentEvent event) {
+                controller.onPopupClosed(event.getComponent());
             }
         }
     }

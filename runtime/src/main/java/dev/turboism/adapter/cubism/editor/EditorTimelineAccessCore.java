@@ -229,6 +229,62 @@ final class EditorTimelineAccessCore {
         }
     }
 
+    /**
+     * Runs {@code mutation} across multiple undoable timeline targets inside one native
+     * {@code ACEditMode} group transaction: one {@code begin}/{@code end}, one group undo listener
+     * on the {@code GroupUndo}, one {@code SimpleUndo} snapshot per target, and one post-commit
+     * {@code updateProject()}, {@code repaintCanvas(true)}, and {@code updateModified()}.
+     */
+    void writeBatch(
+            final Object sceneDocument, final List<?> undoTargets, final String label, final Runnable mutation) {
+        Objects.requireNonNull(sceneDocument, "sceneDocument");
+        Objects.requireNonNull(undoTargets, "undoTargets");
+        Objects.requireNonNull(label, "label");
+        Objects.requireNonNull(mutation, "mutation");
+        if (undoTargets.isEmpty()) {
+            throw new IllegalArgumentException("Batch timeline write requires at least one undo target.");
+        }
+        EditorHostThread.requireHostThread("Cubism animation timeline write");
+        if (authoringCoordinator != null) {
+            authoringCoordinator.requireNoAmbientTransaction("Animation timeline write: " + label);
+        }
+        final Object editMode = resolver.invoke("cubism.editor-model.scene-document.current-edit-mode", sceneDocument);
+        if (editMode == null) {
+            throw unavailable("Editor animation scene edit mode is unavailable.");
+        }
+        final Object completePack = resolver.invoke("cubism.editor-model.scene-document.complete-pack", sceneDocument);
+        final Object edit = resolver.invoke("cubism.editor-model.edit-mode-base.begin", editMode, label);
+        boolean completed = false;
+        try {
+            final Object listener =
+                    resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+                        resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
+                        resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+                        return null;
+                    });
+            final Object listenerAccepted = resolver.invoke("cubism.editor-model.undo.add-listener", edit, listener);
+            if (!(listenerAccepted instanceof Boolean listenerValue) || !listenerValue) {
+                throw new IllegalStateException("Cubism rejected the animation timeline group Undo listener.");
+            }
+            for (final Object undoTarget : undoTargets) {
+                Objects.requireNonNull(undoTarget, "undoTarget");
+                final Object undo =
+                        resolver.construct("cubism.editor-model.simple-undo.create", label, undoTarget, null);
+                final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE);
+                if (!(accepted instanceof Boolean acceptedValue) || !acceptedValue) {
+                    throw new IllegalStateException("Cubism rejected the animation timeline Undo entry.");
+                }
+            }
+            mutation.run();
+            resolver.invoke("cubism.editor-model.complete-pack.update-project", completePack);
+            resolver.invoke("cubism.editor-model.complete-pack.repaint-canvas", completePack, Boolean.TRUE);
+            resolver.invoke("cubism.editor-model.scene-document.update-modified", sceneDocument);
+            completed = true;
+        } finally {
+            resolver.invoke("cubism.editor-model.edit-mode-base.end", editMode, Boolean.valueOf(!completed), null);
+        }
+    }
+
     // ------------------------------------------------------------------
     // host value decoding
     // ------------------------------------------------------------------

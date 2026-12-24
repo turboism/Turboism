@@ -859,50 +859,86 @@ public final class PluginMarketService implements AutoCloseable {
         } catch (RuntimeException invalid) {
             return stageForRestart(prepared);
         }
-        if (prepared.isPythonZip()) {
-            return stageForRestart(prepared);
-        }
-        final Path targetJar = pluginsDirectory.resolve(pluginId + JAR_SUFFIX);
-        final boolean targetExists = Files.isRegularFile(targetJar, LinkOption.NOFOLLOW_LINKS);
+        final boolean isPythonZip = prepared.isPythonZip();
+        final Path targetPath = isPythonZip
+                ? pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId))
+                : pluginsDirectory.resolve(pluginId + JAR_SUFFIX);
+        final boolean targetExists = isPythonZip
+                ? PythonPluginZipInstaller.isPythonPluginDirectory(targetPath)
+                : Files.isRegularFile(targetPath, LinkOption.NOFOLLOW_LINKS);
+        final boolean otherArtifactExists = isPythonZip
+                ? Files.isRegularFile(pluginsDirectory.resolve(pluginId + JAR_SUFFIX), LinkOption.NOFOLLOW_LINKS)
+                : PythonPluginZipInstaller.isPythonPluginDirectory(
+                        pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId)));
         final boolean canHotApply = pending.canHotApply(pluginId);
-        if (wasInstalled && !targetExists && canHotApply) {
+        if (wasInstalled && !targetExists && !otherArtifactExists && canHotApply) {
             pending.discardIfUnreferenced(prepared.stagedJar());
             return OperationResult.rejected(
                     "PLUGIN_NOT_INSTALLED", "Plugin was uninstalled before the update was applied.");
         }
-        final boolean hotSafe = release.hotReload()
+        final boolean hotEligible = release.hotReload()
                 && hotReloadCoordinator != null
                 && !pendingForPlugin
                 && canHotApply
-                && hotReloadCoordinator.isHotReloadSafe(prepared.stagedJar());
-        if (hotSafe) {
+                && !otherArtifactExists;
+        if (hotEligible) {
             final boolean updateExisting = wasInstalled || targetExists;
+            Path extractTempDir = null;
             try {
-                Files.createDirectories(pluginsDirectory);
-                final PluginHotReloadCoordinator.HotReloadResult result;
-                if (updateExisting) {
-                    result = hotReloadCoordinator.hotReplace(pluginId, prepared.stagedJar(), targetJar);
+                final Path candidateArtifact;
+                if (isPythonZip) {
+                    Files.createDirectories(stagingPackages.getParent());
+                    extractTempDir = Files.createTempDirectory(stagingPackages.getParent(), ".py-hot-extract-");
+                    candidateArtifact =
+                            PythonPluginZipInstaller.extractToDirectory(prepared.stagedJar(), extractTempDir);
                 } else {
-                    UpdateFileSupport.copyAtomic(prepared.stagedJar(), targetJar);
-                    result = hotReloadCoordinator.hotLoad(targetJar);
-                    if (!result.succeeded()) Files.deleteIfExists(targetJar);
+                    candidateArtifact = prepared.stagedJar();
                 }
-                if (result.succeeded()) {
-                    pending.completeHotApply(prepared);
-                    return OperationResult.accepted("PLUGIN_HOT_APPLIED", "Plugin installed and applied immediately.");
+                if (hotReloadCoordinator.isHotReloadSafe(candidateArtifact)) {
+                    Files.createDirectories(pluginsDirectory);
+                    final PluginHotReloadCoordinator.HotReloadResult result;
+                    if (updateExisting) {
+                        result = hotReloadCoordinator.hotReplace(pluginId, candidateArtifact, targetPath);
+                    } else if (isPythonZip) {
+                        UpdateFileSupport.replaceDirectoryAtomic(candidateArtifact, targetPath);
+                        result = hotReloadCoordinator.hotLoad(targetPath);
+                        if (!result.succeeded()) {
+                            UpdateFileSupport.deleteDirectoryTree(targetPath);
+                        }
+                    } else {
+                        UpdateFileSupport.copyAtomic(candidateArtifact, targetPath);
+                        result = hotReloadCoordinator.hotLoad(targetPath);
+                        if (!result.succeeded()) Files.deleteIfExists(targetPath);
+                    }
+                    if (result.succeeded()) {
+                        pending.completeHotApply(prepared);
+                        return OperationResult.accepted(
+                                "PLUGIN_HOT_APPLIED", "Plugin installed and applied immediately.");
+                    }
+                    if (result.rolledBack() && "HOT_RELOAD_FAILED".equals(result.code())) {
+                        pending.completeHotApply(prepared);
+                        return OperationResult.rejected(
+                                "PLUGIN_HOT_UPDATE_ROLLED_BACK",
+                                "Plugin update failed to start; previous version restored.");
+                    }
+                    logSink.accept("Hot lifecycle operation deferred: " + result.code() + ": " + result.message());
                 }
-                if (result.rolledBack() && "HOT_RELOAD_FAILED".equals(result.code())) {
-                    pending.completeHotApply(prepared);
-                    return OperationResult.rejected(
-                            "PLUGIN_HOT_UPDATE_ROLLED_BACK",
-                            "Plugin update failed to start; previous version restored.");
-                }
-                logSink.accept("Hot lifecycle operation deferred: " + result.code() + ": " + result.message());
             } catch (IOException | RuntimeException failure) {
                 logSink.accept("Hot lifecycle operation failed; falling back to staging: " + failure.getMessage());
+            } finally {
+                deleteTempDirectoryQuietly(extractTempDir);
             }
         }
         return stageForRestart(prepared);
+    }
+
+    private static void deleteTempDirectoryQuietly(final Path directory) {
+        if (directory == null) return;
+        try {
+            UpdateFileSupport.deleteDirectoryTree(directory);
+        } catch (IOException ignored) {
+            // Best-effort cleanup of temporary extraction directory.
+        }
     }
 
     private static OperationResult cancelledInstall() {

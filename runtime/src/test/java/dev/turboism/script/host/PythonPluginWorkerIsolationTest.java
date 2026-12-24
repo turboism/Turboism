@@ -3,6 +3,7 @@ package dev.turboism.script.host;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.permission.PermissionIds;
@@ -14,6 +15,7 @@ import dev.turboism.sdk.script.ScriptId;
 import dev.turboism.sdk.script.ScriptLanguage;
 import dev.turboism.test.action.RecordingActionRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -289,6 +291,98 @@ final class PythonPluginWorkerIsolationTest {
         } finally {
             scopeA.close();
             scopeB.close();
+        }
+    }
+
+    @Test
+    void validateHelloHandshakeEnforcesRequiresPythonSpecifiersAndPrereleases() throws Exception {
+        final String token = "test-auth-token";
+        final PythonVersionSpec rangeSpec = PythonVersionSpec.parse(">=3.10,<3.14");
+        PythonHostManager.validateHelloHandshake(
+                Map.of("t", "HELLO", "v", 2, "tok", token, "py", "3.12.7"), token, rangeSpec);
+        PythonHostManager.validateHelloHandshake(
+                Map.of("t", "HELLO", "v", 2, "tok", token, "py", "3.13.0a4"), token, rangeSpec);
+        PythonHostManager.validateHelloHandshake(
+                Map.of("t", "HELLO", "v", 2, "tok", token, "py", "3.13.0rc1+"), token, rangeSpec);
+
+        final IOException tooNew = assertThrows(
+                IOException.class,
+                () -> PythonHostManager.validateHelloHandshake(
+                        Map.of("t", "HELLO", "v", 2, "tok", token, "py", "3.14.0"), token, rangeSpec));
+        assertTrue(tooNew.getMessage().contains("3.14.0"), tooNew.getMessage());
+        assertTrue(tooNew.getMessage().contains(">=3.10,<3.14"), tooNew.getMessage());
+
+        final PythonVersionSpec compatSpec = PythonVersionSpec.parse("~=3.11");
+        PythonHostManager.validateHelloHandshake(
+                Map.of("t", "HELLO", "v", 2, "tok", token, "py", "3.12.0"), token, compatSpec);
+        assertThrows(
+                IOException.class,
+                () -> PythonHostManager.validateHelloHandshake(
+                        Map.of("t", "HELLO", "v", 2, "tok", token, "py", "3.10.12"), token, compatSpec));
+        assertThrows(
+                IOException.class,
+                () -> PythonHostManager.validateHelloHandshake(
+                        Map.of("t", "HELLO", "v", 2, "tok", token, "py", "4.0.0"), token, compatSpec));
+
+        // Missing or unparseable "py" field fails cleanly when requiresPython is declared
+        assertThrows(
+                IOException.class,
+                () -> PythonHostManager.validateHelloHandshake(
+                        Map.of("t", "HELLO", "v", 2, "tok", token), token, rangeSpec));
+        assertThrows(
+                IOException.class,
+                () -> PythonHostManager.validateHelloHandshake(
+                        Map.of("t", "HELLO", "v", 2, "tok", token, "py", "not-a-version"), token, rangeSpec));
+    }
+
+    @Test
+    void enforcesRequiresPythonConstraintDuringPluginWorkerStartup() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for requiresPython enforcement tests");
+
+        final Path pluginDir = Files.createDirectories(home.resolve("py-requires-check"));
+        final Path entry = pluginDir.resolve("main.py");
+        Files.writeString(entry, """
+                def init(ctx):
+                    pass
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """, StandardCharsets.UTF_8);
+
+        final DisposableScope failScope = new DisposableScope();
+        final DisposableScope okScope = new DisposableScope();
+        final PluginContext failCtx =
+                FakePluginContext.builder().disposableScope(failScope).build();
+        final PluginContext okCtx =
+                FakePluginContext.builder().disposableScope(okScope).build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final IOException mismatch = assertThrows(
+                    IOException.class,
+                    () -> host.initPlugin(
+                            "test.py.requires.fail", entry, "", Set.of(), failCtx, failScope, null, ">=99.0"));
+            assertTrue(mismatch.getMessage().contains("requiresPython"), mismatch.getMessage());
+            assertTrue(mismatch.getMessage().contains(">=99.0"), mismatch.getMessage());
+            assertEquals(0, host.activePluginSessionCount());
+            assertEquals(0, host.handleRegistry().liveHandleCount());
+
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin("test.py.requires.ok", entry, "", Set.of(), okCtx, okScope, null, ">=3.10");
+            assertTrue(session.isWorkerAlive());
+            assertEquals(1, host.activePluginSessionCount());
+            host.shutdownPlugin(session);
+            okScope.close();
+            assertEquals(0, host.activePluginSessionCount());
+        } finally {
+            failScope.close();
+            okScope.close();
         }
     }
 

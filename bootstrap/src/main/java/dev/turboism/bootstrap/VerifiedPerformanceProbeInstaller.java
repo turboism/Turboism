@@ -17,8 +17,14 @@ import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.lang.instrument.Instrumentation;
+import java.nio.file.ClosedWatchServiceException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -37,8 +43,6 @@ import java.util.stream.Collectors;
 final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
 
     private static final Duration ADMISSION_TIMEOUT = Duration.ofSeconds(120);
-    private static final Duration ADMISSION_POLL_INTERVAL = Duration.ofMillis(500);
-    private static final Duration TRIGGER_POLL_INTERVAL = Duration.ofMillis(500);
 
     /** Reviewed table that declares the admitted generations, their kernels and owners. */
     private static final String PROBE_TABLE = "performance-probe";
@@ -101,6 +105,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
     private volatile String variant;
     private volatile String scenario;
     private volatile PerformanceProbeSessionMonitor sessionMonitor;
+    private volatile WatchService triggerWatchService;
 
     VerifiedPerformanceProbeInstaller(
             final Instrumentation instrumentation,
@@ -325,27 +330,56 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         final Path rollback = rollbackOutput;
         if (rollback == null) return;
         final Path trigger = rollback.resolveSibling(rollback.getFileName() + ".trigger");
+        final Path triggerName = trigger.getFileName();
+        final Path parent = trigger.toAbsolutePath().normalize().getParent();
+        if (parent == null) return;
         final Thread watch = new Thread(
                 () -> {
-                    while (installed.get()) {
-                        if (Files.isRegularFile(trigger)) {
-                            dev.turboism.runtime.log.RuntimeDiagnostics.info(
-                                    "performance-probe", "Performance probe trigger detected");
-                            try {
-                                close();
-                            } catch (Throwable failure) {
-                                FatalErrors.rethrowIfFatal(failure);
-                                dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                                        "performance-probe", "Performance probe trigger close failed safely", failure);
+                    if (handleTriggerIfPresent(trigger)) return;
+                    try {
+                        Files.createDirectories(parent);
+                    } catch (IOException failure) {
+                        dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                                "performance-probe",
+                                "Performance probe trigger directory setup failed safely",
+                                failure);
+                        return;
+                    }
+                    try (WatchService watchService = FileSystems.getDefault().newWatchService()) {
+                        triggerWatchService = watchService;
+                        if (!installed.get()) return;
+                        parent.register(
+                                watchService,
+                                StandardWatchEventKinds.ENTRY_CREATE,
+                                StandardWatchEventKinds.ENTRY_MODIFY);
+                        if (handleTriggerIfPresent(trigger)) return;
+                        while (installed.get()) {
+                            final WatchKey key = watchService.take();
+                            boolean matched = false;
+                            for (WatchEvent<?> event : key.pollEvents()) {
+                                final Object context = event.context();
+                                if (event.kind() == StandardWatchEventKinds.OVERFLOW
+                                        || (context instanceof Path changed && changed.equals(triggerName))) {
+                                    matched = true;
+                                }
                             }
-                            return;
+                            if ((matched || Files.isRegularFile(trigger)) && handleTriggerIfPresent(trigger)) {
+                                return;
+                            }
+                            if (!key.reset()) {
+                                return;
+                            }
                         }
-                        try {
-                            Thread.sleep(TRIGGER_POLL_INTERVAL.toMillis());
-                        } catch (InterruptedException interrupted) {
-                            Thread.currentThread().interrupt();
-                            return;
-                        }
+                    } catch (ClosedWatchServiceException closed) {
+                        // Expected on close().
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    } catch (Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                        dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                                "performance-probe", "Performance probe trigger watch failed safely", failure);
+                    } finally {
+                        triggerWatchService = null;
                     }
                 },
                 "turboism-probe-trigger");
@@ -353,10 +387,26 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         watch.start();
     }
 
+    private boolean handleTriggerIfPresent(final Path trigger) {
+        if (!installed.get() || !Files.isRegularFile(trigger)) {
+            return false;
+        }
+        dev.turboism.runtime.log.RuntimeDiagnostics.info("performance-probe", "Performance probe trigger detected");
+        try {
+            close();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                    "performance-probe", "Performance probe trigger close failed safely", failure);
+        }
+        return true;
+    }
+
     /**
-     * Polls admission with a bounded deadline. Render-target classes load with
-     * the modeling document, after the agent attaches, and are instrumented on
-     * load by this canRetransform transformer; admission succeeds once all
+     * Awaits admission with a bounded deadline using event-driven notifications
+     * from {@link PerformanceProbeMethodTransformer}. Render-target classes load
+     * with the modeling document, after the agent attaches, and are instrumented
+     * on load by this canRetransform transformer; admission succeeds once all
      * owners are transformed and every selector matched exactly once. On
      * deadline with incomplete admission, fail closed exactly as the former
      * immediate check did.
@@ -371,26 +421,48 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         final Set<String> owners = requiredTargets.stream()
                 .map(PerformanceProbeMethodTransformer.Target::ownerInternalName)
                 .collect(Collectors.toUnmodifiableSet());
-        final long deadline = System.nanoTime() + ADMISSION_TIMEOUT.toNanos();
-        while (true) {
-            final Set<String> transformedOwners = transformer.wovenOwners();
-            final var counts = transformer.matchCounts();
-            final boolean everySelectorSingle = requiredTargets.stream()
-                    .allMatch(target -> Integer.valueOf(1).equals(counts.get(target)));
-            if (transformedOwners.containsAll(owners) && everySelectorSingle) return;
-            if (System.nanoTime() >= deadline) {
-                final Set<String> missing = new TreeSet<>(owners);
-                missing.removeAll(transformedOwners);
-                final List<String> badSelectors = requiredTargets.stream()
-                        .filter(target -> !Integer.valueOf(1).equals(counts.get(target)))
-                        .map(target ->
-                                target.ownerInternalName() + "." + target.methodName() + "=" + counts.get(target))
-                        .toList();
-                throw new IllegalStateException("performance probe target admission was incomplete after "
-                        + ADMISSION_TIMEOUT.toSeconds() + "s; missing owners=" + missing
-                        + ", selectors=" + badSelectors);
+        final Object admissionMonitor = new Object();
+        final AutoCloseable subscription = transformer.addWeaveListener(() -> {
+            synchronized (admissionMonitor) {
+                admissionMonitor.notifyAll();
             }
-            Thread.sleep(ADMISSION_POLL_INTERVAL.toMillis());
+        });
+        try {
+            final long deadline = System.nanoTime() + ADMISSION_TIMEOUT.toNanos();
+            synchronized (admissionMonitor) {
+                while (true) {
+                    final Set<String> transformedOwners = transformer.wovenOwners();
+                    final var counts = transformer.matchCounts();
+                    final boolean everySelectorSingle = requiredTargets.stream()
+                            .allMatch(target -> Integer.valueOf(1).equals(counts.get(target)));
+                    if (transformedOwners.containsAll(owners) && everySelectorSingle) return;
+                    final long remainingNanos = deadline - System.nanoTime();
+                    if (remainingNanos <= 0L) {
+                        final Set<String> missing = new TreeSet<>(owners);
+                        missing.removeAll(transformedOwners);
+                        final List<String> badSelectors = requiredTargets.stream()
+                                .filter(target -> !Integer.valueOf(1).equals(counts.get(target)))
+                                .map(target -> target.ownerInternalName()
+                                        + "."
+                                        + target.methodName()
+                                        + "="
+                                        + counts.get(target))
+                                .toList();
+                        throw new IllegalStateException("performance probe target admission was incomplete after "
+                                + ADMISSION_TIMEOUT.toSeconds() + "s; missing owners=" + missing
+                                + ", selectors=" + badSelectors);
+                    }
+                    final long waitMillis = TimeUnit.NANOSECONDS.toMillis(remainingNanos);
+                    final int waitNanos = (int) (remainingNanos % 1_000_000L);
+                    admissionMonitor.wait(waitMillis, waitNanos);
+                }
+            }
+        } finally {
+            try {
+                subscription.close();
+            } catch (Exception ignored) {
+                // Listener removal is in-memory and never fails.
+            }
         }
     }
 
@@ -512,6 +584,15 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
         sessionMonitor = null;
         if (monitor != null) {
             monitor.close();
+        }
+        final WatchService watch = triggerWatchService;
+        triggerWatchService = null;
+        if (watch != null) {
+            try {
+                watch.close();
+            } catch (IOException ignored) {
+                // Best-effort wakeup for the daemon watch thread.
+            }
         }
         reporter.shutdownNow();
         instrumentation.removeTransformer(transformer);

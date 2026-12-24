@@ -13,14 +13,21 @@ import dev.turboism.sdk.cubism.edit.EditLabelColor;
 import dev.turboism.sdk.cubism.edit.EditLabelColorType;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.json.Json;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -30,6 +37,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 
 /** MCP read/write projection of the exact-version Cubism 5.1+ ArtPath SDK surface. */
 final class McpArtPathDomain {
@@ -42,6 +50,10 @@ final class McpArtPathDomain {
 
     private static final int DEFAULT_LIMIT = 100;
     private static final int MAX_LIMIT = 200;
+    private static final int MAX_CONTROL_POINTS = 4096;
+    private static final int MAX_CLIPPING_MASKS = 256;
+    private static final List<String> WRITE_OPERATIONS =
+            List.of("create", "rename", "set_id", "edit", "set_geometry", "set_brush", "delete");
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -94,7 +106,7 @@ final class McpArtPathDomain {
 
     private static McpVersionSupport writeVersionSupport() {
         final ArrayList<McpVersionSupport.OperationSupport> operations = new ArrayList<>();
-        for (String operation : List.of("rename", "set_id", "edit", "delete")) {
+        for (String operation : WRITE_OPERATIONS) {
             operations.add(McpVersionSupport.OperationSupport.available(
                     operation,
                     McpOperationEffect.UNDOABLE_WRITE,
@@ -197,16 +209,19 @@ final class McpArtPathDomain {
         try {
             return envelope(
                     switch (operation) {
+                        case "create" -> create(checked);
                         case "rename" -> rename(checked);
                         case "set_id" -> setId(checked);
                         case "edit" -> edit(checked);
+                        case "set_geometry" -> setGeometry(checked);
+                        case "set_brush" -> setBrush(checked);
                         case "delete" -> delete(checked);
                         default ->
                             writeFailure(
                                     operation,
                                     "NOT_APPLIED",
                                     "INVALID_ARGUMENT",
-                                    "operation must be rename, set_id, edit, or delete",
+                                    "operation must be create, rename, set_id, edit, set_geometry, set_brush, or delete",
                                     null,
                                     null);
                     });
@@ -265,6 +280,86 @@ final class McpArtPathDomain {
                     target(arguments.get("id")),
                     safeStateToken()));
         }
+    }
+
+    private Map<String, Object> create(final Map<String, Object> arguments) {
+        only(
+                arguments,
+                "operation",
+                "name",
+                "controlPoints",
+                "closed",
+                "brushGuid",
+                "curveType",
+                "parent",
+                "expectedState");
+        final Context beforeContext = context();
+        requireExpectedState(arguments.get("expectedState"), beforeContext);
+        final String name = requiredBoundedString(arguments, "name", 1, 1024);
+        final List<ArtPathPoint> controlPoints = parseControlPoints(arguments.get("controlPoints"));
+        final boolean closed = arguments.containsKey("closed")
+                && arguments.get("closed") != null
+                && requiredBoolean(arguments, "closed");
+        final Optional<String> brushGuid = optionalNullableBoundedString(arguments, "brushGuid", 1, 256);
+        final Optional<String> curveType = optionalNullableBoundedString(arguments, "curveType", 1, 64);
+        final Optional<ModelObjectReference> parent = parseOptionalParentReference(arguments.get("parent"));
+        final ArtPathGeometry geometry = new ArtPathGeometry(controlPoints, closed, brushGuid, curveType);
+        final ArtPath created = beforeContext.artPaths().create(name, parent, geometry);
+        final Context afterContext = context();
+        final Map<String, Object> after = artPath(afterContext.artPaths().find(created.id()));
+        return writeSuccess(
+                "create", "APPLIED", target(created.id().value()), null, after, beforeContext, afterContext);
+    }
+
+    private Map<String, Object> setGeometry(final Map<String, Object> arguments) {
+        only(
+                arguments,
+                "operation",
+                "id",
+                "controlPoints",
+                "closed",
+                "curveType",
+                "clippingMaskIds",
+                "invertClippingMask",
+                "expectedState");
+        final List<ArtPathPoint> controlPoints =
+                arguments.containsKey("controlPoints") ? parseControlPoints(arguments.get("controlPoints")) : null;
+        final Boolean closed = arguments.containsKey("closed") ? requiredBoolean(arguments, "closed") : null;
+        final String curveType =
+                arguments.containsKey("curveType") ? requiredBoundedString(arguments, "curveType", 1, 64) : null;
+        final List<ArtMeshId> clippingMaskIds = arguments.containsKey("clippingMaskIds")
+                ? parseClippingMaskIds(arguments.get("clippingMaskIds"))
+                : null;
+        final Boolean invertClippingMask =
+                arguments.containsKey("invertClippingMask") ? requiredBoolean(arguments, "invertClippingMask") : null;
+        if (controlPoints == null
+                && closed == null
+                && curveType == null
+                && clippingMaskIds == null
+                && invertClippingMask == null) {
+            throw new IllegalArgumentException(
+                    "set_geometry requires at least one of controlPoints, closed, curveType, clippingMaskIds, or invertClippingMask");
+        }
+        return mutate(arguments, "set_geometry", requiredString(arguments, "id"), (model, value) -> {
+            if (controlPoints != null) value.setControlPoints(controlPoints);
+            if (closed != null) value.setClosed(closed);
+            if (curveType != null) value.setCurveType(curveType);
+            if (clippingMaskIds != null) value.setClippingMaskIds(clippingMaskIds);
+            if (invertClippingMask != null) value.setInvertClippingMask(invertClippingMask);
+        });
+    }
+
+    private Map<String, Object> setBrush(final Map<String, Object> arguments) {
+        only(arguments, "operation", "id", "brushGuid", "expectedState");
+        if (!arguments.containsKey("brushGuid")) {
+            throw new IllegalArgumentException("set_brush requires brushGuid (string or null)");
+        }
+        final Optional<String> brushGuid = optionalNullableBoundedString(arguments, "brushGuid", 1, 256);
+        return mutate(
+                arguments,
+                "set_brush",
+                requiredString(arguments, "id"),
+                (model, value) -> value.setBrushGuid(brushGuid));
     }
 
     private Map<String, Object> rename(final Map<String, Object> arguments) {
@@ -567,6 +662,11 @@ final class McpArtPathDomain {
     private static Map<String, Object> artPath(final ArtPath value) {
         final ArtPath checked = Objects.requireNonNull(value, "artPath");
         final EditArtPathData data = toEditData(checked);
+        final List<Map<String, Object>> controlPoints = checked.controlPoints().stream()
+                .map(McpArtPathDomain::controlPoint)
+                .toList();
+        final List<String> clippingMaskIds =
+                checked.clippingMaskIds().stream().map(ArtMeshId::value).toList();
         return linked(
                 entry("id", checked.id().value()),
                 entry("name", data.name()),
@@ -584,7 +684,28 @@ final class McpArtPathDomain {
                 entry("brushGuid", data.brushGuid().orElse(null)),
                 entry("curveType", data.curveType().orElse(null)),
                 entry("controlPointCount", data.controlPointCount()),
+                entry("controlPoints", controlPoints),
+                entry("closed", checked.closed()),
+                entry("clippingMaskIds", clippingMaskIds),
+                entry("invertClippingMask", checked.invertClippingMask()),
                 entry("availability", "AVAILABLE"));
+    }
+
+    private static Map<String, Object> controlPoint(final ArtPathPoint point) {
+        return linked(
+                entry("pointId", point.pointId().orElse(null)),
+                entry("x", point.position().x()),
+                entry("y", point.position().y()),
+                entry("width", point.width()),
+                entry("opacity", point.opacity()),
+                entry(
+                        "color",
+                        linked(
+                                entry("red", point.color().red()),
+                                entry("green", point.color().green()),
+                                entry("blue", point.color().blue()),
+                                entry("alpha", point.color().alpha()))),
+                entry("corner", point.corner()));
     }
 
     private static Map<String, Object> success(final String operation, final Context context, final Object result) {
@@ -658,7 +779,7 @@ final class McpArtPathDomain {
                         "description",
                         "Reads Cubism 5.1+ ArtPath objects from the active modeling document (operation: list or get). "
                                 + "Exposes ID, name, parent part/deformer, visibility/lock flags, opacity, draw order, "
-                                + "brush GUID, curve type, and control point count."),
+                                + "brush GUID, curve type, control points, closed flag, and clipping mask metadata."),
                 entry(
                         "inputSchema",
                         object(
@@ -691,19 +812,19 @@ final class McpArtPathDomain {
                 entry("title", "Edit Cubism ArtPaths"),
                 entry(
                         "description",
-                        "Performs undoable Cubism 5.1+ ArtPath lifecycle edits (operation: rename, set_id, edit, or delete). "
+                        "Performs undoable Cubism 5.1+ ArtPath authoring and lifecycle edits (operation: create, rename, "
+                                + "set_id, edit, set_geometry, set_brush, or delete). "
                                 + "All mutations run inside the native Editor Undo envelope with palette refresh."),
                 entry(
                         "inputSchema",
                         object(
                                 properties(
+                                        entry("operation", enumSchema("Write operation.", WRITE_OPERATIONS)),
                                         entry(
-                                                "operation",
-                                                enumSchema(
-                                                        "Write operation.",
-                                                        List.of("rename", "set_id", "edit", "delete"))),
-                                        entry("id", stringSchema("Target ArtPath ID.", 1, 256)),
-                                        entry("name", stringSchema("New display name (rename only).", 1, 1024)),
+                                                "id",
+                                                stringSchema(
+                                                        "Target ArtPath ID (required except for create).", 1, 256)),
+                                        entry("name", stringSchema("Display name (create or rename).", 1, 1024)),
                                         entry("newId", stringSchema("New Cubism ID (set_id only).", 1, 256)),
                                         entry(
                                                 "opacity",
@@ -725,6 +846,52 @@ final class McpArtPathDomain {
                                                 linked(
                                                         entry("type", "boolean"),
                                                         entry("description", "Lock flag (edit only)."))),
+                                        entry(
+                                                "controlPoints",
+                                                linked(
+                                                        entry("type", "array"),
+                                                        entry(
+                                                                "description",
+                                                                "Ordered ArtPath control points (create or set_geometry; >= 2 points)."),
+                                                        entry("minItems", 2),
+                                                        entry("maxItems", MAX_CONTROL_POINTS),
+                                                        entry("items", controlPointInputSchema()))),
+                                        entry(
+                                                "closed",
+                                                linked(
+                                                        entry("type", "boolean"),
+                                                        entry(
+                                                                "description",
+                                                                "Whether the ArtPath curve is closed (create or set_geometry)."))),
+                                        entry(
+                                                "brushGuid",
+                                                linked(
+                                                        entry("type", List.of("string", "null")),
+                                                        entry(
+                                                                "description",
+                                                                "Brush GUID or null to clear (create or set_brush)."))),
+                                        entry(
+                                                "curveType",
+                                                stringSchema(
+                                                        "Line algorithm / curve type (create or set_geometry).",
+                                                        1,
+                                                        64)),
+                                        entry(
+                                                "clippingMaskIds",
+                                                linked(
+                                                        entry("type", "array"),
+                                                        entry(
+                                                                "description",
+                                                                "Clipping mask ArtMesh IDs (set_geometry only)."),
+                                                        entry("maxItems", MAX_CLIPPING_MASKS),
+                                                        entry("items", stringSchema()))),
+                                        entry(
+                                                "invertClippingMask",
+                                                linked(
+                                                        entry("type", "boolean"),
+                                                        entry(
+                                                                "description",
+                                                                "Invert clipping mask flag (set_geometry only)."))),
                                         entry(
                                                 "parent",
                                                 object(
@@ -757,7 +924,7 @@ final class McpArtPathDomain {
                                                                 entry("historyRevision", Map.of("type", "integer")),
                                                                 entry("providerVersion", Map.of("type", "string"))),
                                                         List.of()))),
-                                List.of("operation", "id"))),
+                                List.of("operation"))),
                 entry("outputSchema", writeOutputSchema()),
                 entry(
                         "annotations",
@@ -803,9 +970,7 @@ final class McpArtPathDomain {
                                 object(
                                         linked(
                                                 entry("ok", constant(true)),
-                                                entry(
-                                                        "operation",
-                                                        enumSchema(List.of("rename", "set_id", "edit", "delete"))),
+                                                entry("operation", enumSchema(WRITE_OPERATIONS)),
                                                 entry("outcome", enumSchema(List.of("APPLIED", "NO_CHANGE"))),
                                                 entry("target", targetSchema()),
                                                 entry("provider", providerSchema()),
@@ -857,7 +1022,7 @@ final class McpArtPathDomain {
     private static Map<String, Object> writeResultSchema() {
         return object(
                 linked(
-                        entry("before", artPathSchema()),
+                        entry("before", nullableObjectSchema(artPathSchema())),
                         entry("after", nullableObjectSchema(artPathSchema())),
                         entry("readback", nullableObjectSchema(artPathSchema()))),
                 List.of("before", "after", "readback"));
@@ -895,6 +1060,10 @@ final class McpArtPathDomain {
                         entry("brushGuid", nullableStringSchema()),
                         entry("curveType", nullableStringSchema()),
                         entry("controlPointCount", integerSchema(0, null)),
+                        entry("controlPoints", arraySchema(controlPointSchema())),
+                        entry("closed", Map.of("type", "boolean")),
+                        entry("clippingMaskIds", arraySchema(stringSchema())),
+                        entry("invertClippingMask", Map.of("type", "boolean")),
                         entry("availability", constant("AVAILABLE"))),
                 List.of(
                         "id",
@@ -911,7 +1080,45 @@ final class McpArtPathDomain {
                         "brushGuid",
                         "curveType",
                         "controlPointCount",
+                        "controlPoints",
+                        "closed",
+                        "clippingMaskIds",
+                        "invertClippingMask",
                         "availability"));
+    }
+
+    private static Map<String, Object> controlPointSchema() {
+        return object(
+                linked(
+                        entry("pointId", nullableStringSchema()),
+                        entry("x", numberSchema()),
+                        entry("y", numberSchema()),
+                        entry("width", numberSchema()),
+                        entry("opacity", numberSchema()),
+                        entry("color", colorSchema()),
+                        entry("corner", Map.of("type", "boolean"))),
+                List.of("pointId", "x", "y", "width", "opacity", "color", "corner"));
+    }
+
+    private static Map<String, Object> controlPointInputSchema() {
+        return object(
+                linked(
+                        entry("pointId", nullableStringSchema()),
+                        entry("x", numberSchema()),
+                        entry("y", numberSchema()),
+                        entry("width", linked(entry("type", "number"), entry("minimum", 0.0))),
+                        entry("opacity", linked(entry("type", "number"), entry("minimum", 0.0), entry("maximum", 1.0))),
+                        entry("color", colorSchema()),
+                        entry("corner", Map.of("type", "boolean"))),
+                List.of("x", "y"));
+    }
+
+    private static Map<String, Object> colorSchema() {
+        final Map<String, Object> channel =
+                linked(entry("type", "number"), entry("minimum", 0.0), entry("maximum", 1.0));
+        return object(
+                linked(entry("red", channel), entry("green", channel), entry("blue", channel), entry("alpha", channel)),
+                List.of("red", "green", "blue", "alpha"));
     }
 
     private static Map<String, Object> historySchema() {
@@ -1080,6 +1287,102 @@ final class McpArtPathDomain {
             throw new IllegalArgumentException(key + " must be a boolean");
         }
         return flag;
+    }
+
+    private static Optional<String> optionalNullableBoundedString(
+            final Map<String, Object> arguments, final String key, final int min, final int max) {
+        if (!arguments.containsKey(key) || arguments.get(key) == null) {
+            return Optional.empty();
+        }
+        return Optional.of(requiredBoundedString(arguments, key, min, max));
+    }
+
+    private static Optional<ModelObjectReference> parseOptionalParentReference(final Object rawParent) {
+        if (rawParent == null) {
+            return Optional.empty();
+        }
+        final Map<String, Object> parent = copyObject(rawParent, "parent");
+        only(parent, "kind", "id");
+        final String parentKind = requiredString(parent, "kind").toLowerCase(Locale.ROOT);
+        final String parentId = requiredBoundedString(parent, "id", 1, 256);
+        final ModelObjectKind kind =
+                switch (parentKind) {
+                    case "part" -> ModelObjectKind.PART;
+                    case "warp_deformer" -> ModelObjectKind.WARP_DEFORMER;
+                    case "rotation_deformer" -> ModelObjectKind.ROTATION_DEFORMER;
+                    case "deformer" -> ModelObjectKind.WARP_DEFORMER;
+                    default ->
+                        throw new IllegalArgumentException(
+                                "parent.kind must be part, warp_deformer, rotation_deformer, or deformer");
+                };
+        return Optional.of(new ModelObjectReference(kind, parentId));
+    }
+
+    private static List<ArtPathPoint> parseControlPoints(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.size() < 2 || list.size() > MAX_CONTROL_POINTS) {
+            throw new IllegalArgumentException(
+                    "controlPoints must be an array with 2.." + MAX_CONTROL_POINTS + " points");
+        }
+        final List<ArtPathPoint> points = new ArrayList<>(list.size());
+        for (int index = 0; index < list.size(); index++) {
+            final Map<String, Object> item = copyObject(list.get(index), "controlPoints[" + index + "]");
+            only(item, "pointId", "x", "y", "width", "opacity", "color", "corner");
+            final float x = requiredFiniteFloat(item, "x");
+            final float y = requiredFiniteFloat(item, "y");
+            final float width = item.containsKey("width") && item.get("width") != null
+                    ? requiredFloat(item, "width", 0.0F, Float.MAX_VALUE)
+                    : 1.0F;
+            final float opacity = item.containsKey("opacity") && item.get("opacity") != null
+                    ? requiredFloat(item, "opacity", 0.0F, 1.0F)
+                    : 1.0F;
+            final Color color = item.containsKey("color") && item.get("color") != null
+                    ? parseColor(item.get("color"))
+                    : ArtPathPoint.DEFAULT_COLOR;
+            final boolean corner =
+                    item.containsKey("corner") && item.get("corner") != null && requiredBoolean(item, "corner");
+            final Optional<String> pointId = optionalNullableBoundedString(item, "pointId", 1, 256);
+            points.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
+        }
+        return List.copyOf(points);
+    }
+
+    private static Color parseColor(final Object raw) {
+        final Map<String, Object> color = copyObject(raw, "color");
+        only(color, "red", "green", "blue", "alpha");
+        return new Color(
+                requiredFloat(color, "red", 0.0F, 1.0F),
+                requiredFloat(color, "green", 0.0F, 1.0F),
+                requiredFloat(color, "blue", 0.0F, 1.0F),
+                requiredFloat(color, "alpha", 0.0F, 1.0F));
+    }
+
+    private static List<ArtMeshId> parseClippingMaskIds(final Object raw) {
+        if (!(raw instanceof List<?> list) || list.size() > MAX_CLIPPING_MASKS) {
+            throw new IllegalArgumentException(
+                    "clippingMaskIds must be an array with at most " + MAX_CLIPPING_MASKS + " IDs");
+        }
+        final List<ArtMeshId> ids = new ArrayList<>(list.size());
+        for (int index = 0; index < list.size(); index++) {
+            final Object item = list.get(index);
+            if (!(item instanceof String text) || text.isBlank() || text.length() > 256) {
+                throw new IllegalArgumentException(
+                        "clippingMaskIds[" + index + "] must be a non-blank string of length 1..256");
+            }
+            ids.add(new ArtMeshId(text));
+        }
+        return List.copyOf(ids);
+    }
+
+    private static float requiredFiniteFloat(final Map<String, Object> arguments, final String key) {
+        final Object raw = arguments.get(key);
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException(key + " must be a number");
+        }
+        final float value = number.floatValue();
+        if (!Float.isFinite(value)) {
+            throw new IllegalArgumentException(key + " must be a finite number");
+        }
+        return value;
     }
 
     private static String errorCode(final RuntimeException failure) {

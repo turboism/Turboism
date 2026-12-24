@@ -184,14 +184,15 @@ class LafReadinessRepairTest {
     }
 
     private static boolean isPollingSleep(final StackTraceElement[] stack) {
-        boolean sleeping = false;
-        boolean polling = false;
+        boolean awaiting = false;
+        boolean waitingInMethod = false;
         for (StackTraceElement element : stack) {
-            sleeping |= "java.lang.Thread".equals(element.getClassName()) && "sleep".equals(element.getMethodName());
-            polling |= LafReadinessRepair.class.getName().equals(element.getClassName())
+            awaiting |= "java.util.concurrent.CountDownLatch".equals(element.getClassName())
+                    && "await".equals(element.getMethodName());
+            waitingInMethod |= LafReadinessRepair.class.getName().equals(element.getClassName())
                     && "waitForFlatLaf".equals(element.getMethodName());
         }
-        return sleeping && polling;
+        return awaiting && waitingInMethod;
     }
 
     private LafReadinessRepair newRepair(final long timeoutMillis) {

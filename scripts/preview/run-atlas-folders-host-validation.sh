@@ -23,6 +23,23 @@ if [[ "$algorithm" == reopen ]]; then
   extra+=(--home-file "${TURBOISM_ATLAS_FOLDERS_EXPECTED:?expected digest path}:state/atlas-folders/expected.sha256"
     --jvm-option '-Dturboism.validation.folders.reopen=true')
 fi
+# conditional-runner-args: -Dturboism.validation.startupAssistance -Dturboism.optimization.mesaGlThread mesa_glthread
+has_aux_agent=0
+for arg in "$@"; do
+  if [[ "$arg" == "--aux-agent" ]]; then
+    has_aux_agent=1
+    break
+  fi
+done
+startup_args=()
+if [[ "$has_aux_agent" -eq 0 ]]; then
+  startup_args=(
+    --aux-agent "$root/build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar"
+    --jvm-option '-Dturboism.validation.startupAssistance=true'
+    --jvm-option '-Dturboism.optimization.mesaGlThread=false'
+    --linux-env 'mesa_glthread=false'
+  )
+fi
 exec bash "$root/scripts/preview/run-cubism-host-validation.sh" \
   --name atlas-folders --version "$version" --run-label "$label-$algorithm" \
   --bundle-root "$root/build/preview/$id" --agent "$root/build/preview/$id/turboism-agent.jar" \
@@ -30,9 +47,7 @@ exec bash "$root/scripts/preview/run-cubism-host-validation.sh" \
   --plugin "${folders[0]}:atlas-folder-layout.jar" \
   --plugin "${dalsoo[0]}:atlas-dalsoo-polygon.jar" \
   --plugin "$root/build/folder-atlas-host-probe.jar:folder-atlas-host-probe.jar" \
-  --aux-agent "$root/build/native-startup-assistance-agent.jar:native-startup-assistance-agent.jar" \
-  --jvm-option '-Dturboism.validation.startupAssistance=true' \
-  --jvm-option '-Dturboism.optimization.mesaGlThread=false' --linux-env 'mesa_glthread=false' \
+  "${startup_args[@]}" \
   --fixture-local "$fixture" --fixture-sha256 "$fixture_hash" --fixture-name folder-layout.cmo3 \
   --require-fixture-unchanged \
   --jvm-option "-Dturboism.validation.folders.algorithm=$algorithm" \

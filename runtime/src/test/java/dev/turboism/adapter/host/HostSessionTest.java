@@ -14,6 +14,7 @@ import dev.turboism.adapter.cubism.ProjectWorkspaceAdapter;
 import dev.turboism.adapter.cubism.editor.history.NativeEditIngressSessionTest;
 import dev.turboism.adapter.cubism.editor.history.NativeUndoIngressObserverTest;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
+import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintArtifactTest;
 import dev.turboism.diagnostics.AdapterResult;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.PermissionChecker;
@@ -244,6 +245,66 @@ class HostSessionTest {
         session.close();
     }
 
+    @Test
+    void modelContentCloseEvictsParameterRowRepaintBridgeOnlyOnSuccessfulModelClose() throws Exception {
+        final HostSession session = new HostSession(() -> Optional.empty());
+        try (ParameterRowRepaintArtifactTest.SyntheticBridgeSession bridge =
+                ParameterRowRepaintArtifactTest.openSyntheticBridge()) {
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(1L, bridge.baselinePasses());
+            assertEquals(0L, bridge.incrementalPasses());
+
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(1L, bridge.baselinePasses());
+            assertEquals(1L, bridge.incrementalPasses());
+
+            // Non-MODEL close must not evict the bridge cache.
+            final ProjectFileOperation closeAnimation = new ProjectFileOperation(
+                    ProjectContentKind.ANIMATION,
+                    ProjectFileOperationType.CLOSE,
+                    Optional.of("animation-a"),
+                    "Scene",
+                    Optional.empty());
+            final ProjectContentSnapshot animationContent = new ProjectContentSnapshot(
+                    "animation-a", "Scene", ProjectContentKind.ANIMATION, Optional.empty(), List.of(), List.of());
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeAnimation), animationContent, true, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(1L, bridge.baselinePasses(), "ANIMATION close must not evict parameter-row bridge");
+            assertEquals(2L, bridge.incrementalPasses());
+
+            // Failed MODEL close must not evict the bridge cache.
+            final ProjectFileOperation closeModel = new ProjectFileOperation(
+                    ProjectContentKind.MODEL,
+                    ProjectFileOperationType.CLOSE,
+                    Optional.of("content-a"),
+                    "Model A",
+                    Optional.empty());
+            final ProjectContentSnapshot modelContent = new ProjectContentSnapshot(
+                    "content-a", "Model A", ProjectContentKind.MODEL, Optional.empty(), List.of(), List.of());
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeModel), modelContent, false, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(1L, bridge.baselinePasses(), "failed MODEL close must not evict parameter-row bridge");
+            assertEquals(3L, bridge.incrementalPasses());
+
+            // Successful MODEL close evicts the bridge cache, forcing the next pass to rebuild cleanly.
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeModel), modelContent, true, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertTrue(bridge.runSelectionUpdate());
+            assertEquals(2L, bridge.baselinePasses(), "successful MODEL close must evict parameter-row bridge");
+            assertEquals(3L, bridge.incrementalPasses());
+        } finally {
+            session.close();
+        }
+    }
+
     private static final class ReleasingModelAccess
             implements CubismModelAccess, dev.turboism.adapter.cubism.BorrowedModelRelease {
 
@@ -332,6 +393,48 @@ class HostSessionTest {
             assertEquals(0, failedCreate.listenerCount());
             assertEquals(0, animation.listenerCount());
             assertEquals(0, saved.listenerCount());
+        } finally {
+            session.close();
+        }
+    }
+
+    @Test
+    void editorStartupReadinessTriggersNativeIngressBindingWithoutPolling() throws Exception {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final VerifiedMemberResolver resolver = NativeEditIngressSessionTest.resolverForTest(manager);
+        NativeEditIngressSessionTest.App.clearForTest();
+        final HostSession session = nativeHistorySession(resolver);
+        try {
+            assertEquals(HostSession.State.ACTIVE, session.refresh());
+            assertEquals(0, manager.listenerCount(), "no listener attaches before the document is ready");
+
+            new NativeEditIngressSessionTest.App(manager);
+            session.editorLifecycleEvents().publishStartup("5.3.02");
+            flushEdt();
+
+            assertEquals(1, manager.listenerCount(), "startup readiness must trigger native ingress binding");
+        } finally {
+            session.close();
+        }
+    }
+
+    @Test
+    void editorUiHostReadinessTriggersNativeIngressBindingWithoutPolling() throws Exception {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final VerifiedMemberResolver resolver = NativeEditIngressSessionTest.resolverForTest(manager);
+        NativeEditIngressSessionTest.App.clearForTest();
+        final HostSession session = nativeHistorySession(resolver);
+        try {
+            assertEquals(HostSession.State.ACTIVE, session.refresh());
+            assertEquals(0, manager.listenerCount(), "no listener attaches before the document is ready");
+
+            final long generation = session.editorUiLifecycle().snapshot().generation();
+            new NativeEditIngressSessionTest.App(manager);
+            ((dev.turboism.ui.host.RuntimeEditorUiHostLifecycle) session.editorUiLifecycle())
+                    .ready(generation, java.util.Set.of(dev.turboism.ui.host.EditorUiFamily.MAIN_TOOLBAR));
+            flushEdt();
+
+            assertEquals(1, manager.listenerCount(), "host UI READY transition must trigger native ingress binding");
         } finally {
             session.close();
         }

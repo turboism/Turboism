@@ -12,9 +12,13 @@ import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
+import java.awt.Window;
 import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowListener;
 import java.awt.image.BufferedImage;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -37,6 +41,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTree;
+import javax.swing.JWindow;
 import javax.swing.SwingUtilities;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
@@ -294,6 +299,181 @@ class ClipMaskPickerArtifactTest {
             final MouseEvent directCloseRelease = newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED);
             bridge.handleToggleMouseEvent(directCloseRelease);
             assertTrue(directCloseRelease.isConsumed(), "Release after direct close must be consumed");
+        }
+    }
+
+    @Test
+    void registeredPopupWindowIsEligibleForGarbageCollectionAndResetsStaleStateOnPress() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+        final JButton opener = new JButton();
+
+        try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target)) {
+            bridge.install();
+            bridge.handleToggleMouseEvent(newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED));
+
+            final WeakReference<Window> popupRef = registerEphemeralPopupWindow(bridge, hostLoader);
+            awaitGarbageCollection(popupRef);
+            assertNull(popupRef.get(), "PopupToggleController must not strongly retain a registered popup Window");
+
+            final MouseEvent pressAfterGc = newLeftMouseEvent(opener, MouseEvent.MOUSE_PRESSED);
+            bridge.handleToggleMouseEvent(pressAfterGc);
+            assertFalse(
+                    pressAfterGc.isConsumed(),
+                    "Press after GC cleared activePopup must reset stale state cleanly without consuming");
+
+            // Also verify via synthetic popup token that dispose is never invoked after GC clears activePopup.
+            final AtomicBoolean disposeCalled = new AtomicBoolean();
+            bridge.handleToggleMouseEvent(newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED));
+            final WeakReference<Object> tokenRef = registerEphemeralToggleToken(bridge, disposeCalled);
+            awaitGarbageCollection(tokenRef);
+            assertNull(tokenRef.get(), "PopupToggleController must not strongly retain a synthetic popup token");
+
+            final MouseEvent pressAfterTokenGc = newLeftMouseEvent(opener, MouseEvent.MOUSE_PRESSED);
+            bridge.handleToggleMouseEvent(pressAfterTokenGc);
+            assertFalse(pressAfterTokenGc.isConsumed(), "Press after GC cleared token must not be consumed");
+            assertFalse(disposeCalled.get(), "Press after GC cleared activePopup must not invoke dispose");
+        }
+    }
+
+    @Test
+    void reusedPopupWindowDoesNotAccumulateListeners() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+
+        try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target)) {
+            final JWindow popupWindow = new JWindow();
+            try {
+                final JTree tree = new JTree();
+                popupWindow.add(tree);
+                final int initialWindowListeners = popupWindow.getWindowListeners().length;
+                final int initialComponentListeners = popupWindow.getComponentListeners().length;
+
+                final Object cTree = hostLoader.newCTree(tree);
+                bridge.onTreeCreated(cTree);
+                bridge.onTreeCreated(cTree);
+                bridge.onTreeCreated(cTree);
+
+                assertEquals(
+                        initialWindowListeners + 1,
+                        popupWindow.getWindowListeners().length,
+                        "Reused popup window must attach at most one window listener");
+                assertEquals(
+                        initialComponentListeners + 1,
+                        popupWindow.getComponentListeners().length,
+                        "Reused popup window must attach at most one component listener");
+            } finally {
+                popupWindow.dispose();
+            }
+        }
+    }
+
+    @Test
+    void windowPopupHideClearsActiveStateWhilePreservingOpenerToggleBehavior() throws Exception {
+        final SyntheticHostLoader hostLoader = new SyntheticHostLoader();
+        final ClipMaskPickerTarget target =
+                ClipMaskPickerTarget.forReviewedVersion("5.3.05").orElseThrow();
+        final JButton opener = new JButton();
+
+        try (ClipMaskPickerBridge bridge = new ClipMaskPickerBridge(hostLoader, target)) {
+            final JWindow popupWindow = new JWindow();
+            try {
+                final JTree tree = new JTree();
+                popupWindow.add(tree);
+                final Object cTree = hostLoader.newCTree(tree);
+
+                // Deactivate-then-hide (without dispose) must clear activePopup while preserving toggle suppression.
+                SwingUtilities.invokeAndWait(() -> {
+                    popupWindow.pack();
+                    popupWindow.setVisible(true);
+                    bridge.handleToggleMouseEvent(newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED));
+                    bridge.onTreeCreated(cTree);
+                    final WindowEvent deactivated = new WindowEvent(popupWindow, WindowEvent.WINDOW_DEACTIVATED);
+                    for (final WindowListener listener : popupWindow.getWindowListeners()) {
+                        listener.windowDeactivated(deactivated);
+                    }
+                    popupWindow.setVisible(false);
+                });
+                // Flush queued COMPONENT_HIDDEN event on the EDT.
+                SwingUtilities.invokeAndWait(() -> {});
+
+                final MouseEvent closePress = newLeftMouseEvent(opener, MouseEvent.MOUSE_PRESSED);
+                bridge.handleToggleMouseEvent(closePress);
+                assertTrue(
+                        closePress.isConsumed(),
+                        "Opener press right after deactivate + setVisible(false) must be consumed");
+
+                final MouseEvent closeRelease = newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED);
+                bridge.handleToggleMouseEvent(closeRelease);
+                assertTrue(closeRelease.isConsumed(), "Paired release after consumed close press must be consumed");
+
+                // Programmatic hide without deactivation must clear activePopup so the next opener press reopens.
+                final MouseEvent reopenPress = newLeftMouseEvent(opener, MouseEvent.MOUSE_PRESSED);
+                bridge.handleToggleMouseEvent(reopenPress);
+                assertFalse(reopenPress.isConsumed(), "Subsequent press after close must reopen");
+
+                SwingUtilities.invokeAndWait(() -> {
+                    popupWindow.setVisible(true);
+                    bridge.handleToggleMouseEvent(newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED));
+                    bridge.onTreeCreated(cTree);
+                    popupWindow.setVisible(false);
+                });
+                SwingUtilities.invokeAndWait(() -> {});
+
+                // Re-showing without re-registering proves componentHidden cleared activePopup itself.
+                SwingUtilities.invokeAndWait(() -> popupWindow.setVisible(true));
+                final MouseEvent pressAfterHide = newLeftMouseEvent(opener, MouseEvent.MOUSE_PRESSED);
+                SwingUtilities.invokeAndWait(() -> bridge.handleToggleMouseEvent(pressAfterHide));
+                assertFalse(
+                        pressAfterHide.isConsumed(),
+                        "Opener press after hiding without deactivation must not be consumed even if window re-shows");
+                assertTrue(
+                        popupWindow.isShowing(),
+                        "Cleared activePopup must not dispose a re-shown window that was not re-registered");
+
+                // Direct press while popup window is showing must consume and dispose it.
+                SwingUtilities.invokeAndWait(() -> {
+                    bridge.handleToggleMouseEvent(newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED));
+                    bridge.onTreeCreated(cTree);
+                });
+                assertTrue(popupWindow.isShowing(), "Popup window must be showing before direct toggle close");
+
+                final MouseEvent directClosePress = newLeftMouseEvent(opener, MouseEvent.MOUSE_PRESSED);
+                SwingUtilities.invokeAndWait(() -> bridge.handleToggleMouseEvent(directClosePress));
+                assertTrue(directClosePress.isConsumed(), "Press while window popup is showing must be consumed");
+                assertFalse(popupWindow.isShowing(), "Press while window popup is showing must dispose the window");
+
+                final MouseEvent directCloseRelease = newLeftMouseEvent(opener, MouseEvent.MOUSE_RELEASED);
+                bridge.handleToggleMouseEvent(directCloseRelease);
+                assertTrue(directCloseRelease.isConsumed(), "Release after direct window close must be consumed");
+            } finally {
+                SwingUtilities.invokeAndWait(popupWindow::dispose);
+            }
+        }
+    }
+
+    private static WeakReference<Window> registerEphemeralPopupWindow(
+            final ClipMaskPickerBridge bridge, final SyntheticHostLoader hostLoader) throws Exception {
+        final JWindow popupWindow = new JWindow();
+        final JTree tree = new JTree();
+        popupWindow.add(tree);
+        bridge.onTreeCreated(hostLoader.newCTree(tree));
+        return new WeakReference<>(popupWindow);
+    }
+
+    private static WeakReference<Object> registerEphemeralToggleToken(
+            final ClipMaskPickerBridge bridge, final AtomicBoolean disposeCalled) {
+        final Object popupToken = new Object();
+        bridge.registerPopupForToggleTest(popupToken, () -> true, () -> disposeCalled.set(true));
+        return new WeakReference<>(popupToken);
+    }
+
+    private static void awaitGarbageCollection(final WeakReference<?> ref) throws InterruptedException {
+        for (int attempt = 0; attempt < 30 && ref.get() != null; attempt++) {
+            System.gc();
+            Thread.sleep(25);
         }
     }
 

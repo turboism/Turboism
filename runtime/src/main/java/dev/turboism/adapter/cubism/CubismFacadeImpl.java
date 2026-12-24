@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /**
@@ -130,7 +131,17 @@ public final class CubismFacadeImpl implements CubismFacade {
                     return dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
                             .inspect(artMeshId);
                 }
-                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.inspect(artMeshId);
+                return deformPathService.inspect(artMeshId);
+            }
+
+            @Override
+            public TargetInspection inspectTarget(final InspectRequest request) {
+                requireModelRead(INSPECT_OP);
+                if (!source.isHostPresent()) {
+                    return dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable()
+                            .inspectTarget(request);
+                }
+                return deformPathService.inspectTarget(request);
             }
 
             @Override
@@ -139,7 +150,16 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelWrite(CREATE_OP);
                 permissionGate.require(EDIT_PERMISSION, CREATE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(CREATE_OP);
-                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.create(request);
+                return deformPathService.create(request);
+            }
+
+            @Override
+            public TargetCreatedCurve createTarget(final TargetCreateRequest request) {
+                requireModelRead(CREATE_OP);
+                requireModelWrite(CREATE_OP);
+                permissionGate.require(EDIT_PERMISSION, CREATE_OP);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(CREATE_OP);
+                return deformPathService.createTarget(request);
             }
 
             @Override
@@ -148,7 +168,16 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelWrite(UPDATE_OP);
                 permissionGate.require(EDIT_PERMISSION, UPDATE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(UPDATE_OP);
-                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.updatePoints(request);
+                return deformPathService.updatePoints(request);
+            }
+
+            @Override
+            public TargetUpdatedCurve updateTargetPoints(final TargetUpdatePointsRequest request) {
+                requireModelRead(UPDATE_OP);
+                requireModelWrite(UPDATE_OP);
+                permissionGate.require(EDIT_PERMISSION, UPDATE_OP);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(UPDATE_OP);
+                return deformPathService.updateTargetPoints(request);
             }
 
             @Override
@@ -157,7 +186,16 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireModelWrite(REMOVE_OP);
                 permissionGate.require(EDIT_PERMISSION, REMOVE_OP);
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(REMOVE_OP);
-                return dev.turboism.adapter.cubism.editor.NativeDeformPathBridge.remove(artMeshId, curveId);
+                return deformPathService.remove(artMeshId, curveId);
+            }
+
+            @Override
+            public TargetRemoveResult removeTarget(final Target target, final java.util.Optional<String> curveId) {
+                requireModelRead(REMOVE_OP);
+                requireModelWrite(REMOVE_OP);
+                permissionGate.require(EDIT_PERMISSION, REMOVE_OP);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(REMOVE_OP);
+                return deformPathService.removeTarget(target, curveId);
             }
         };
     }
@@ -436,6 +474,8 @@ public final class CubismFacadeImpl implements CubismFacade {
             dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
     private dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService =
             dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
+    private dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
+            dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -1006,9 +1046,90 @@ public final class CubismFacadeImpl implements CubismFacade {
                 pluginScope,
                 pluginSealed,
                 editSessions,
+                warpMirror,
+                skinningService,
+                modelTemplateService,
+                dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable());
+    }
+
+    /**
+     * Full production seam including session-bound Glue Skinning, Model Template, and Deform Path services.
+     *
+     * @param source host snapshot source
+     * @param permissionGate Cubism permission gate
+     * @param modelAccess Cubism model access
+     * @param coreRuntime Cubism Core runtime info
+     * @param parameterLifecycle parameter lifecycle coordinator
+     * @param partLifecycle part lifecycle coordinator
+     * @param textureAtlasLayouts texture atlas layout coordinator
+     * @param nativeInvocations texture atlas native invocation coordinator
+     * @param editorObjectLifecycle editor object lifecycle coordinator
+     * @param activeScope active plugin scope supplier
+     * @param textureAtlasEditorUi texture atlas editor UI service
+     * @param textureAtlasEditorSession texture atlas editor session
+     * @param textureAtlasAlgorithms texture atlas layout algorithm registry
+     * @param history Cubism history service
+     * @param authoringTransactions authoring transaction service
+     * @param psdExportService PSD export service
+     * @param psdReplaceService PSD replace service
+     * @param pluginScope plugin disposable scope
+     * @param pluginSealed plugin sealed state supplier
+     * @param editSessions edit session service
+     * @param warpMirror warp mirror service
+     * @param skinningService session-bound Glue Skinning service
+     * @param modelTemplateService session-bound Model Template service
+     * @param deformPathService session-bound Deform Path service
+     */
+    public CubismFacadeImpl(
+            final HostSnapshotSource source,
+            final CubismPermissionGate permissionGate,
+            final CubismModelAccess modelAccess,
+            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
+            final ParameterLifecycleCoordinator parameterLifecycle,
+            final PartLifecycleCoordinator partLifecycle,
+            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
+            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
+            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
+            final BooleanSupplier activeScope,
+            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
+            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
+            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
+            final CubismHistory history,
+            final AuthoringTransactionService authoringTransactions,
+            final RuntimePsdExportService psdExportService,
+            final RuntimePsdReplaceService psdReplaceService,
+            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
+            final BooleanSupplier pluginSealed,
+            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions,
+            final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror,
+            final dev.turboism.sdk.cubism.skinning.SkinningService skinningService,
+            final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService,
+            final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService) {
+        this(
+                source,
+                permissionGate,
+                modelAccess,
+                coreRuntime,
+                parameterLifecycle,
+                partLifecycle,
+                textureAtlasLayouts,
+                nativeInvocations,
+                editorObjectLifecycle,
+                activeScope,
+                textureAtlasEditorUi,
+                textureAtlasEditorSession,
+                textureAtlasAlgorithms,
+                history,
+                authoringTransactions,
+                psdExportService,
+                psdReplaceService,
+                pluginScope,
+                pluginSealed,
+                editSessions,
                 warpMirror);
         this.skinningService = Objects.requireNonNull(skinningService, "skinningService");
         this.modelTemplateService = Objects.requireNonNull(modelTemplateService, "modelTemplateService");
+        this.deformPathService = Objects.requireNonNull(deformPathService, "deformPathService");
     }
 
     /** Full production construction seam with the optional runtime PSD observation service. */
@@ -1820,9 +1941,38 @@ public final class CubismFacadeImpl implements CubismFacade {
     }
 
     void runSemanticConfirmed(final CubismOperation operation, final String subjectId, final Runnable invocation) {
-        editorObjectLifecycle
+        runSemanticWithOutcome(
+                operation,
+                subjectId,
+                () -> {
+                    Objects.requireNonNull(invocation, "invocation").run();
+                    return Boolean.TRUE;
+                },
+                Boolean::booleanValue);
+    }
+
+    <T> T runSemanticWithOutcome(
+            final CubismOperation operation, final String subjectId, final Supplier<T> invocation) {
+        return runSemanticWithOutcome(operation, subjectId, invocation, result -> true);
+    }
+
+    <T> T runSemanticWithOutcome(
+            final CubismOperation operation,
+            final String subjectId,
+            final Supplier<T> invocation,
+            final Predicate<T> confirmedPredicate) {
+        return editorObjectLifecycle
                 .semantic()
-                .runConfirmed(operation, CubismOperationOrigin.TURBOISM_API, Optional.of(subjectId), invocation);
+                .runWithOutcome(
+                        operation,
+                        CubismOperationOrigin.TURBOISM_API,
+                        optionalSubjectId(subjectId),
+                        invocation,
+                        confirmedPredicate);
+    }
+
+    private static Optional<String> optionalSubjectId(final String subjectId) {
+        return subjectId == null || subjectId.isBlank() ? Optional.empty() : Optional.of(subjectId);
     }
 
     void requireModelRead(final String operation) {

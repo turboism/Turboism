@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -26,7 +27,9 @@ import java.util.function.Supplier;
  * <p>Woven host bytecode reaches the bridge only through those slots, so the host never holds a
  * reference to this class: {@link #SELECTION_UPDATE_PROPERTY} gates a palette selection update,
  * {@link #INVALIDATE_PROPERTY} drops a controller's state after a structure rebuild, and
- * {@link #STATS_PROPERTY} exposes the counters.</p>
+ * {@link #STATS_PROPERTY} exposes the counters. A pass that changed the host's selected objects
+ * additionally fires {@link ParameterRowSelectionSignals}, which is how the session's selection
+ * observer learns about a host selection change instead of polling for it.</p>
  */
 public final class ParameterRowRepaintBridge implements AutoCloseable {
 
@@ -68,6 +71,8 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
 
     private static final String INSTALLED_TWICE_MESSAGE = "parameter row repaint bridge already installed";
     private static final String SLOTS_OCCUPIED_MESSAGE = "parameter row repaint bridge slots occupied";
+
+    private static final AtomicReference<ParameterRowRepaintBridge> ACTIVE_BRIDGE = new AtomicReference<>();
 
     private final ParameterRowPass pass;
     private final MorphTargetKeyCache morphCache;
@@ -145,6 +150,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
                 cache.clear();
             }
             active.set(true);
+            ACTIVE_BRIDGE.set(this);
         }
     }
 
@@ -153,6 +159,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         if (!active.compareAndSet(true, false)) {
             return;
         }
+        ACTIVE_BRIDGE.compareAndSet(this, null);
         morphCache.clear();
         synchronized (lock) {
             cache.clear();
@@ -167,6 +174,28 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
                 properties.remove(MORPH_INVALIDATE_PROPERTY, morphInvalidateHandle);
                 properties.remove(STATS_PROPERTY, statistics);
             }
+        }
+    }
+
+    /**
+     * Releases cached controller snapshots and morph-target key entries on the active bridge.
+     *
+     * <p>Called when a model document closes so a live Parameter Palette controller does not retain
+     * closed model state until the next structure rebuild. Any remaining open model rebuilds its
+     * snapshot cleanly on the next pass.</p>
+     */
+    public static void releaseRetainedState() {
+        final ParameterRowRepaintBridge bridge = ACTIVE_BRIDGE.get();
+        if (bridge != null) {
+            bridge.clearRetainedState();
+            ParameterRowSelectionSignals.fire();
+        }
+    }
+
+    private void clearRetainedState() {
+        synchronized (lock) {
+            cache.clear();
+            morphCache.clear();
         }
     }
 
@@ -221,25 +250,30 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         final Object doc = args[ARG_DOCUMENT_INDEX];
         final Object model = args[ARG_MODEL_INDEX];
         if (controller == null || doc == null || model == null) {
+            ParameterRowSelectionSignals.fire();
             return false;
         }
         try {
+            final ParameterRowPass.Outcome outcome;
             synchronized (lock) {
                 invocations++;
-                final ParameterRowPass.Outcome outcome = pass.run(controller, doc, model, cache.get(controller));
-                if (outcome == null) {
-                    return false;
+                outcome = pass.run(controller, doc, model, cache.get(controller));
+                if (outcome != null) {
+                    cache.put(controller, outcome.snapshot());
+                    record(outcome);
                 }
-                cache.put(controller, outcome.snapshot());
-                record(outcome);
-                return true;
             }
+            if (outcome == null || outcome.selectionIdentityChanged()) {
+                ParameterRowSelectionSignals.fire();
+            }
+            return outcome != null;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             synchronized (lock) {
                 failures++;
                 cache.remove(controller);
             }
+            ParameterRowSelectionSignals.fire();
             return false;
         }
     }

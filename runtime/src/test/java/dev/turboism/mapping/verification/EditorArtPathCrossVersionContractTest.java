@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
@@ -61,8 +64,26 @@ final class EditorArtPathCrossVersionContractTest {
                     manifest.capabilityIds().contains(EditorArtPathSelectorContract.CAPABILITY_ID),
                     version.version() + " must admit the exact ArtPath capability");
             assertTrue(
+                    manifest.capabilityIds().contains(EditorArtPathAuthoringSelectorContract.CAPABILITY_ID),
+                    version.version() + " must admit the ArtPath authoring capability");
+            assertTrue(
+                    manifest.capabilityIds()
+                            .contains(EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID),
+                    version.version() + " must admit the ArtPath parameter-bindings capability");
+            assertTrue(
+                    manifest.capabilityIds()
+                            .contains(EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID),
+                    version.version() + " must admit the ArtPath parameter-interpolation capability");
+            assertTrue(
                     manifest.requiredAliases().containsAll(EditorArtPathSelectorContract.REQUIRED_ALIASES),
                     version.version() + " must require every ArtPath selector alias");
+            assertTrue(
+                    manifest.requiredAliases().containsAll(EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES),
+                    version.version() + " must require every ArtPath authoring selector alias");
+            assertTrue(
+                    manifest.requiredAliases()
+                            .containsAll(EditorParameterInterpolationSelectorContract.ART_PATH_REQUIRED_ALIASES),
+                    version.version() + " must require every ArtPath interpolation selector alias");
         }
     }
 
@@ -75,6 +96,17 @@ final class EditorArtPathCrossVersionContractTest {
             assertFalse(
                     manifest.capabilityIds().contains(EditorArtPathSelectorContract.CAPABILITY_ID),
                     version.version() + " must not admit the ArtPath capability");
+            assertFalse(
+                    manifest.capabilityIds().contains(EditorArtPathAuthoringSelectorContract.CAPABILITY_ID),
+                    version.version() + " must not admit the ArtPath authoring capability");
+            assertFalse(
+                    manifest.capabilityIds()
+                            .contains(EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID),
+                    version.version() + " must not admit the ArtPath parameter-bindings capability");
+            assertFalse(
+                    manifest.capabilityIds()
+                            .contains(EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID),
+                    version.version() + " must not admit the ArtPath parameter-interpolation capability");
         }
     }
 
@@ -95,8 +127,56 @@ final class EditorArtPathCrossVersionContractTest {
                     record.capabilityIds().contains(EditorArtPathSelectorContract.CAPABILITY_ID),
                     path + " must declare the ArtPath capability");
             assertTrue(
+                    record.capabilityIds().contains(EditorArtPathAuthoringSelectorContract.CAPABILITY_ID),
+                    path + " must declare the ArtPath authoring capability");
+            assertTrue(
+                    record.capabilityIds().contains(EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID),
+                    path + " must declare the ArtPath parameter-bindings capability");
+            assertTrue(
+                    record.capabilityIds()
+                            .contains(EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID),
+                    path + " must declare the ArtPath parameter-interpolation capability");
+            assertTrue(
                     aliases.containsAll(EditorArtPathSelectorContract.REQUIRED_ALIASES),
                     path + " must contain every exact ArtPath selector alias");
+            assertTrue(
+                    aliases.containsAll(EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES),
+                    path + " must contain every exact ArtPath authoring selector alias");
+            assertTrue(
+                    aliases.containsAll(EditorParameterInterpolationSelectorContract.ART_PATH_REQUIRED_ALIASES),
+                    path + " must contain every exact ArtPath interpolation selector alias");
+        }
+    }
+
+    @Test
+    void eachCommittedPre51RecordExcludesArtPathCapabilitiesAndAuthoringAliases() throws Exception {
+        for (VersionCase version : PRE_ART_PATH_VERSIONS) {
+            final Path path = projectRoot().resolve(version.recordPath());
+            final StaticVerificationRecord record =
+                    new StaticVerificationRecordLoader().load(path).record();
+            final Set<String> aliases = new HashSet<>();
+            for (StaticSelector selector : record.selectors()) {
+                aliases.add(selector.alias());
+            }
+
+            assertFalse(
+                    record.capabilityIds().contains(EditorArtPathSelectorContract.CAPABILITY_ID),
+                    path + " must not declare the ArtPath capability");
+            assertFalse(
+                    record.capabilityIds().contains(EditorArtPathAuthoringSelectorContract.CAPABILITY_ID),
+                    path + " must not declare the ArtPath authoring capability");
+            assertFalse(
+                    record.capabilityIds().contains(EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID),
+                    path + " must not declare the ArtPath parameter-bindings capability");
+            assertFalse(
+                    record.capabilityIds()
+                            .contains(EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID),
+                    path + " must not declare the ArtPath parameter-interpolation capability");
+            for (String alias : EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES) {
+                if (alias.contains("art-path")) {
+                    assertFalse(aliases.contains(alias), path + " must not contain pre-5.1 art-path alias " + alias);
+                }
+            }
         }
     }
 

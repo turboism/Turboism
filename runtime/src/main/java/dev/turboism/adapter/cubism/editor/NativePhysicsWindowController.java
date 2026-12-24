@@ -18,10 +18,15 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.event.AWTEventListener;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.WindowEvent;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
@@ -31,7 +36,13 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import javax.swing.JDialog;
 import javax.swing.JMenuItem;
 import javax.swing.SwingUtilities;
@@ -199,7 +210,6 @@ final class NativePhysicsWindowController {
     private static final int DEFAULT_FADE_DURATION_MILLIS = 1000;
     private static final int DEFAULT_INTERVAL_MILLIS = 0;
     private static final long OPEN_WAIT_TIMEOUT_MILLIS = 5000L;
-    private static final long OPEN_POLL_INTERVAL_MILLIS = 50L;
 
     private static final String OPERATION_CURSOR = "Read physics cursor tracking";
     private static final String OPERATION_REPLACE_CURSOR = "Replace physics cursor tracking";
@@ -217,6 +227,7 @@ final class NativePhysicsWindowController {
     private static final String ERR_UNSUPPORTED_ACTION = "The host does not expose this physics window action.";
 
     private static final CopyOnWriteArrayList<RegisteredViewer> REGISTERED_VIEWERS = new CopyOnWriteArrayList<>();
+    private static final CopyOnWriteArrayList<Runnable> OPEN_WAITERS = new CopyOnWriteArrayList<>();
 
     private NativePhysicsWindowController() {}
 
@@ -233,6 +244,21 @@ final class NativePhysicsWindowController {
         }
         REGISTERED_VIEWERS.removeIf(entry -> entry.isCleared() || entry.viewer.get() == viewer);
         REGISTERED_VIEWERS.add(new RegisteredViewer(new WeakReference<>(previewPanel), new WeakReference<>(viewer)));
+        notifyOpenWaiters();
+    }
+
+    static void notifyOpenWaiters() {
+        for (final Runnable waiter : OPEN_WAITERS) {
+            try {
+                waiter.run();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
+    }
+
+    static int openWaiterCountForTest() {
+        return OPEN_WAITERS.size();
     }
 
     /** Reads the cursor-tracking parameter bindings stored on the active model. */
@@ -407,29 +433,70 @@ final class NativePhysicsWindowController {
 
     /** Requests the Physics Simulator window and waits briefly off-EDT for it to show. */
     static PhysicsSimulatorService.SimulatorWindowState openWindow() {
+        return openWindow(
+                NativePhysicsWindowController::openOnEdt,
+                ViewerWindow::find,
+                NativePhysicsWindowController::snapshot,
+                OPEN_WAIT_TIMEOUT_MILLIS);
+    }
+
+    static PhysicsSimulatorService.SimulatorWindowState openWindow(
+            final Supplier<PhysicsSimulatorService.SimulatorWindowState> triggerOnEdt,
+            final Supplier<ViewerWindow> windowFinder,
+            final Function<ViewerWindow, PhysicsSimulatorService.SimulatorWindowState> snapshotter,
+            final long timeoutMillis) {
         if (SwingUtilities.isEventDispatchThread()) {
-            return openOnEdt();
+            return triggerOnEdt.get();
         }
-        final PhysicsSimulatorService.SimulatorWindowState immediate =
-                EditorHostThread.dispatch(OPERATION_OPEN_WINDOW, NativePhysicsWindowController::openOnEdt);
-        if (immediate.open()) {
-            return immediate;
-        }
-        final long deadline = System.currentTimeMillis() + OPEN_WAIT_TIMEOUT_MILLIS;
-        while (System.currentTimeMillis() < deadline) {
-            final PhysicsSimulatorService.SimulatorWindowState state =
-                    EditorHostThread.dispatch(OPERATION_WINDOW_STATE, () -> snapshot(ViewerWindow.find()));
-            if (state.open()) {
-                return state;
+        final CompletableFuture<ViewerWindow> opened = new CompletableFuture<>();
+        final Runnable checkOpened = () -> {
+            if (opened.isDone()) {
+                return;
+            }
+            final ViewerWindow found = windowFinder.get();
+            if (found != null) {
+                opened.complete(found);
+            }
+        };
+        final AWTEventListener awtListener = event -> {
+            if (isWindowShownEvent(event)) {
+                checkOpened.run();
+            }
+        };
+        final Toolkit toolkit = Toolkit.getDefaultToolkit();
+        OPEN_WAITERS.add(checkOpened);
+        toolkit.addAWTEventListener(awtListener, AWTEvent.WINDOW_EVENT_MASK | AWTEvent.HIERARCHY_EVENT_MASK);
+        try {
+            final PhysicsSimulatorService.SimulatorWindowState immediate =
+                    EditorHostThread.dispatch(OPERATION_OPEN_WINDOW, triggerOnEdt);
+            if (immediate.open()) {
+                return immediate;
             }
             try {
-                Thread.sleep(OPEN_POLL_INTERVAL_MILLIS);
+                final ViewerWindow found = opened.get(timeoutMillis, TimeUnit.MILLISECONDS);
+                return EditorHostThread.dispatch(OPERATION_WINDOW_STATE, () -> snapshotter.apply(found));
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                break;
+                return immediate;
+            } catch (TimeoutException | ExecutionException finishedWithoutWindow) {
+                return EditorHostThread.dispatch(OPERATION_WINDOW_STATE, () -> snapshotter.apply(windowFinder.get()));
             }
+        } finally {
+            OPEN_WAITERS.remove(checkOpened);
+            toolkit.removeAWTEventListener(awtListener);
+            opened.cancel(false);
         }
-        return EditorHostThread.dispatch(OPERATION_WINDOW_STATE, () -> snapshot(ViewerWindow.find()));
+    }
+
+    private static boolean isWindowShownEvent(final AWTEvent event) {
+        if (event instanceof WindowEvent windowEvent) {
+            return windowEvent.getID() == WindowEvent.WINDOW_OPENED;
+        }
+        if (event instanceof HierarchyEvent hierarchyEvent) {
+            return hierarchyEvent.getID() == HierarchyEvent.HIERARCHY_CHANGED
+                    && (hierarchyEvent.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0;
+        }
+        return false;
     }
 
     private static PhysicsSimulatorService.SimulatorWindowState openOnEdt() {

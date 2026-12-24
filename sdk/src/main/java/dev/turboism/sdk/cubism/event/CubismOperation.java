@@ -152,7 +152,90 @@ public enum CubismOperation {
     /** Creates an absolute opacity blend key on a Rotation Deformer. */
     CREATE_ROTATION_OPACITY_MORPH_KEYFORM("cubism.model.rotation-deformer.opacity-morph-keyform.create"),
     /** Updates model physics settings or simulator physics configuration. */
-    UPDATE_PHYSICS_SETTINGS("cubism.model.physics.update");
+    UPDATE_PHYSICS_SETTINGS("cubism.model.physics.update"),
+    /** Creates an ArtPath drawable object. */
+    CREATE_ART_PATH("cubism.model.art-path.create"),
+    /** Deletes an ArtPath drawable object. */
+    DELETE_ART_PATH("cubism.model.art-path.delete"),
+    /** Changes an ArtPath display name. */
+    SET_ART_PATH_NAME("cubism.model.art-path.set-name"),
+    /** Changes an ArtPath identifier. */
+    SET_ART_PATH_ID("cubism.model.art-path.set-id"),
+    /** Changes ArtPath local visibility. */
+    SET_ART_PATH_VISIBLE("cubism.model.art-path.set-visible"),
+    /** Changes ArtPath local lock state. */
+    SET_ART_PATH_LOCKED("cubism.model.art-path.set-locked"),
+    /** Changes ArtPath opacity. */
+    SET_ART_PATH_OPACITY("cubism.model.art-path.set-opacity"),
+    /** Changes ArtPath draw order. */
+    SET_ART_PATH_DRAW_ORDER("cubism.model.art-path.set-draw-order"),
+    /** Changes ArtPath brush GUID. */
+    SET_ART_PATH_BRUSH_GUID("cubism.model.art-path.set-brush-guid"),
+    /** Changes ArtPath curve algorithm/type. */
+    SET_ART_PATH_CURVE_TYPE("cubism.model.art-path.set-curve-type"),
+    /** Changes whether an ArtPath curve is closed. */
+    SET_ART_PATH_CLOSED("cubism.model.art-path.set-closed"),
+    /** Replaces an ArtPath clipping-mask list. */
+    SET_ART_PATH_CLIPPING_MASKS("cubism.model.art-path.set-clipping-masks"),
+    /** Changes whether an ArtPath clipping mask is inverted. */
+    SET_ART_PATH_INVERT_CLIPPING_MASK("cubism.model.art-path.set-invert-clipping-mask"),
+    /** Replaces ArtPath control points on the active or default form. */
+    SET_ART_PATH_CONTROL_POINTS("cubism.model.art-path.set-control-points"),
+
+    /** Updates model-level settings such as name, edit level, or target version. */
+    UPDATE_MODEL_SETTINGS("cubism.model.settings.update"),
+    /** Replaces ArtMesh clipping mask bindings in batch. */
+    REPLACE_CLIP_MASKS("cubism.model.clip-mask.replace"),
+    /** Updates model texture resources, image groups, or texture atlases. */
+    UPDATE_MODEL_TEXTURES("cubism.model.texture.update"),
+    /** Creates, copies, or removes model parameters. */
+    MANAGE_PARAMETERS("cubism.model.parameter.manage"),
+    /** Creates, removes, or reorganizes parameter groups. */
+    MANAGE_PARAMETER_GROUPS("cubism.model.parameter-group.manage"),
+    /** Renames a parameter group. */
+    RENAME_PARAMETER_GROUP("cubism.model.parameter-group.rename"),
+    /** Changes parameter binding interpolation settings. */
+    SET_PARAMETER_INTERPOLATION("cubism.model.parameter-binding.set-interpolation"),
+    /** Creates, adds, copies, or removes model Parts. */
+    MANAGE_PARTS("cubism.model.part.manage"),
+    /** Updates general Part properties such as visibility, lock, ID, or display metadata. */
+    UPDATE_PART_PROPERTIES("cubism.model.part.update-properties"),
+    /** Updates Part compositing, masking, offscreen, draw-order group, or color settings. */
+    UPDATE_PART_COMPOSITING("cubism.model.part.update-compositing"),
+    /** Creates or removes ArtMeshes. */
+    MANAGE_DRAWABLES("cubism.model.art-mesh.manage"),
+    /** Updates general ArtMesh properties such as name, ID, draw order, masks, composition, or user data. */
+    UPDATE_DRAWABLE_PROPERTIES("cubism.model.art-mesh.update-properties"),
+    /** Auto-generates ArtMesh geometry from a preset. */
+    AUTO_GENERATE_DRAWABLE_MESH("cubism.model.art-mesh.auto-generate-mesh"),
+    /** Creates, removes, renames, or applies Deformers. */
+    MANAGE_DEFORMERS("cubism.model.deformer.manage"),
+    /** Updates general Deformer properties such as name, ID, colors, or bezier edit type. */
+    UPDATE_DEFORMER_PROPERTIES("cubism.model.deformer.update-properties"),
+    /** Creates or removes Glues. */
+    MANAGE_GLUES("cubism.model.glue.manage"),
+    /** Updates Glue properties, target ArtMeshes, or vertex bindings. */
+    UPDATE_GLUE_PROPERTIES("cubism.model.glue.update-properties"),
+    /** Updates BlendShape parameter bindings, keys, or weight limits. */
+    UPDATE_BLEND_SHAPE_BINDING("cubism.model.blend-shape.update-binding"),
+    /** Updates BlendShape keyform geometry, opacity, draw order, or colors. */
+    UPDATE_BLEND_SHAPE_KEYFORM("cubism.model.blend-shape.update-keyform"),
+    /** Replaces model EffectParameterGroups settings. */
+    REPLACE_EFFECT_PARAMETER_GROUPS("cubism.model.effect-parameter-groups.replace"),
+    /** Replaces model MotionSync settings. */
+    REPLACE_MOTION_SYNC_SETTINGS("cubism.model.motion-sync.replace-settings"),
+    /** Bakes MotionSync animation output. */
+    BAKE_MOTION_SYNC("cubism.model.motion-sync.bake"),
+    /** Applies or removes an AutoYure binding. */
+    UPDATE_AUTO_YURE_BINDING("cubism.model.auto-yure.update-binding"),
+    /** Creates, duplicates, reorders, or deletes scenes in an animation document. */
+    MANAGE_ANIMATION_SCENES("cubism.animation.document.manage-scenes"),
+    /** Updates animation scene properties, playhead, markers, or tracks. */
+    UPDATE_ANIMATION_SCENE("cubism.animation.scene.update"),
+    /** Updates animation track properties, user data events, or child tracks. */
+    UPDATE_ANIMATION_TRACK("cubism.animation.track.update"),
+    /** Updates animation attribute state, keyframes, curves, or bezier handles. */
+    UPDATE_ANIMATION_ATTRIBUTE("cubism.animation.attribute.update");
 
     private final String id;
 

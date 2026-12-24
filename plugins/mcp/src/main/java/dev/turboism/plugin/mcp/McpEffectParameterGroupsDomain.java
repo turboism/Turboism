@@ -75,7 +75,7 @@ final class McpEffectParameterGroupsDomain {
                         applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.effect-parameter-groups.write",
                                 versions,
@@ -83,10 +83,10 @@ final class McpEffectParameterGroupsDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_REPLACE,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Replaces Eye Blink and Lip Sync parameter group memberships in a standalone native Undo envelope."))),
+                                                "Replaces Eye Blink and Lip Sync parameter group memberships and joins active authoring transactions."))),
                         execution,
                         this::apply)));
     }

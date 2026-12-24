@@ -1042,6 +1042,7 @@ final class EditorObjectWriteAccess {
             final Runnable mutation,
             final boolean inspectorRefresh) {
         EditorHostThread.requireHostThread("Cubism object write");
+        core.invalidateReadSnapshot();
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
         final String sourceId = core.objectId(undoObjectSources.get(0));

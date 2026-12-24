@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
@@ -77,12 +78,15 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationAttribute.class.getName() + "#offsetKeyframes",
             AnimationAttribute.class.getName() + "#quantizeKeyframes",
             AnimationAttribute.class.getName() + "#scaleKeyframeTimes",
+            AnimationAttribute.class.getName() + "#setKeyframes",
             AnimationDocument.class.getName() + "#createScene",
             AnimationDocument.class.getName() + "#duplicateScene",
             AnimationScene.class.getName() + "#addGroupTrack",
             AnimationScene.class.getName() + "#addTrack",
             AnimationTrack.class.getName() + "#addChildGroup",
             AnimationTrack.class.getName() + "#addChildTrack",
+            AnimationTrack.class.getName() + "#setParameterKeyframes",
+            ArtPaths.class.getName() + "#create",
             CubismModel.class.getName() + "#bakeMotionSync",
             CubismModel.class.getName() + "#replaceEffectParameterGroups",
             CubismModel.class.getName() + "#replaceMotionSyncSettings",
