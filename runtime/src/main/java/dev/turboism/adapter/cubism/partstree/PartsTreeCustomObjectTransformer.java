@@ -4,7 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.security.ProtectionDomain;
-import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -83,12 +83,23 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
 
     @Override
     public Set<String> targetInternalNames() {
-        return Set.copyOf(
-                List.of(profile.partsPanelOwner(), profile.partsTableModelOwner(), profile.inspectorCtrlOwner()));
+        final Set<String> targets = new LinkedHashSet<>();
+        targets.add(profile.partsPanelOwner());
+        targets.add(profile.partsTableModelOwner());
+        targets.add(profile.inspectorCtrlOwner());
+        final String rendererClass = profile.treeCellRendererClass();
+        if (rendererClass != null && !rendererClass.isBlank()) {
+            targets.add(rendererClass);
+        }
+        return Set.copyOf(targets);
     }
 
     @Override
     public Set<String> targetPackagePrefixes() {
+        final String rendererClass = profile.treeCellRendererClass();
+        if (rendererClass != null && !rendererClass.isBlank()) {
+            return Set.of();
+        }
         return Set.of(profile.partsTreeTablePrefix());
     }
 
@@ -122,7 +133,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
         if (profile.inspectorCtrlOwner().equals(className)) {
             return transformInspectorController(bytes);
         }
-        if (className.startsWith(profile.partsTreeTablePrefix())) {
+        if (profile.treeCellRendererClass().equals(className) || className.startsWith(profile.partsTreeTablePrefix())) {
             return transformTreeCellRenderer(className, bytes);
         }
         return null;

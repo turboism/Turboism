@@ -54,6 +54,25 @@ public interface TargetedClassFileTransformer extends ClassFileTransformer {
     }
 
     /**
+     * Reports whether all package-prefix targets of this load-time ({@code canRetransform = false})
+     * transformer have completed processing under {@code loader}.
+     *
+     * <p>Defaults to {@code false}, preserving the contract that prefix-routed transformers stay
+     * registered unless they explicitly opt into completion-based auto-deregistration. When a
+     * load-time transformer declares package prefixes, the multiplexer auto-deregisters it only
+     * once every declared exact target in {@link #targetInternalNames()} (if any) has loaded under
+     * a loader accepted by {@link #matchesExpectedLoader(ClassLoader)} and this method returns
+     * {@code true}.</p>
+     *
+     * @param loader the defining loader passed to {@code transform} (may be {@code null} for the
+     *     bootstrap loader)
+     * @return {@code true} when all prefix work for {@code loader} is complete
+     */
+    default boolean isPrefixWorkComplete(final ClassLoader loader) {
+        return false;
+    }
+
+    /**
      * Wraps {@code delegate} with an explicit set of target internal names if it does not already
      * implement {@link TargetedClassFileTransformer}.
      *

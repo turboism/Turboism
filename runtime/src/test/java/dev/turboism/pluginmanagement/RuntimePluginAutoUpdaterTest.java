@@ -47,7 +47,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.jar.JarEntry;
 import java.util.jar.JarInputStream;
 import java.util.jar.JarOutputStream;
@@ -788,6 +792,415 @@ final class RuntimePluginAutoUpdaterTest {
         }
     }
 
+    @Test
+    void hotAppliedUpdateScansPluginsDirectoryOnceInsideRootLockWithoutClassLoaderOrReadmeReads() throws Exception {
+        final String pluginId = "dev.turboism.plugin.hotcycle";
+        final Path pluginsDir = Files.createDirectories(home.resolve("plugins"));
+        final Path installedJar = pluginsDir.resolve(pluginId + ".jar");
+        Files.write(installedJar, compiledPlugin(pluginId, "0.1.0", false));
+        Files.write(
+                pluginsDir.resolve("bystander-a.jar"),
+                PluginManagementPackageFixture.pluginJarBytesWithReadme(
+                        "dev.turboism.plugin.bystander-a", "1.0.0", "# Bystander A"));
+        Files.write(
+                pluginsDir.resolve("bystander-b.jar"),
+                PluginManagementPackageFixture.pluginJarBytesWithReadme(
+                        "dev.turboism.plugin.bystander-b", "1.0.0", "# Bystander B"));
+
+        final byte[] replacement = compiledPlugin(pluginId, "0.2.0", false);
+        final BuiltArtifact artifact = artifactFor(pluginId, "hotcycle", "0.2.0", replacement);
+
+        final List<String> diagnostics = new ArrayList<>();
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
+        final RuntimePluginAutoUpdater updater = updaterFor(artifact, "0.2.0", true, diagnostics, scheduler);
+        final AtomicLong scansBeforeLock = new AtomicLong();
+        final AtomicLong jarOpensBeforeLock = new AtomicLong();
+        RuntimePluginAutoUpdater.testBeforeStageHook = () -> {
+            scansBeforeLock.set(RuntimePluginAutoUpdater.installedDirectoryScanCount());
+            jarOpensBeforeLock.set(PluginArchiveMetadata.jarOpenCount());
+        };
+        try (LocalPluginRuntime runtime = previewRuntime(home)) {
+            runtime.loadAll();
+            updater.bindHotReloadCoordinator(runtime.hotReloadCoordinator());
+
+            final long classLoadersBefore = PluginArchiveMetadata.classLoaderCreateCount();
+            final long readmeReadsBefore = PluginArchiveMetadata.readmeReadCount();
+
+            final PluginAutoUpdateControl.Snapshot snapshot =
+                    updater.checkForPluginUpdates().toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+            assertEquals(PluginAutoUpdateControl.Status.UP_TO_DATE, snapshot.status());
+            assertEquals(
+                    0L,
+                    PluginArchiveMetadata.classLoaderCreateCount() - classLoadersBefore,
+                    "auto-updater scanning must not create URLClassLoader");
+            assertEquals(
+                    0L,
+                    PluginArchiveMetadata.readmeReadCount() - readmeReadsBefore,
+                    "auto-updater scanning must not decompress README");
+            assertEquals(
+                    1L,
+                    RuntimePluginAutoUpdater.installedDirectoryScanCount() - scansBeforeLock.get(),
+                    "single hot-reload update must scan plugins/ at most once inside rootLock");
+            assertEquals(
+                    3L,
+                    PluginArchiveMetadata.jarOpenCount() - jarOpensBeforeLock.get(),
+                    "each installed JAR must be opened only once inside rootLock");
+        } finally {
+            RuntimePluginAutoUpdater.testBeforeStageHook = null;
+            updater.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void independentPluginsDownloadConcurrentlyWithBoundedConcurrencyAndDependencyWaves() throws Exception {
+        final List<String> independentIds = List.of(
+                "dev.turboism.plugin.wave-p1",
+                "dev.turboism.plugin.wave-p2",
+                "dev.turboism.plugin.wave-p3",
+                "dev.turboism.plugin.wave-p4",
+                "dev.turboism.plugin.wave-p5",
+                "dev.turboism.plugin.wave-p6");
+        final String dependentId = "dev.turboism.plugin.wave-child";
+
+        final Map<URI, byte[]> artifacts = new LinkedHashMap<>();
+        final List<String> pluginsJson = new ArrayList<>();
+        for (int i = 0; i < independentIds.size(); i++) {
+            final String id = independentIds.get(i);
+            final String slug = "wave-p" + (i + 1);
+            installJarAt(home.resolve("plugins/" + id + ".jar"), id, "1.0.0", false, List.of());
+            final BuiltArtifact art = buildArtifact(id, slug, "2.0.0", "[0.67.0,1.0.0)", false, List.of());
+            artifacts.put(URI.create(art.url()), art.bytes());
+            pluginsJson.add(pluginEntryJson(
+                    id,
+                    slug,
+                    "official",
+                    List.of(releaseJson(
+                            "2.0.0", "stable", "active", "[0.67.0,1.0.0)", false, List.of(), List.of(), art))));
+        }
+
+        installJarAt(home.resolve("plugins/" + dependentId + ".jar"), dependentId, "1.0.0", false, List.of());
+        final BuiltArtifact childArt =
+                buildArtifact(dependentId, "wave-child", "2.0.0", "[0.67.0,1.0.0)", false, List.of());
+        final URI childUri = URI.create(childArt.url());
+        artifacts.put(childUri, childArt.bytes());
+        final String depDecl = "{\"id\":\"" + independentIds.get(0)
+                + "\",\"version\":\"[2.0.0,3.0.0)\",\"type\":\"required\",\"ordering\":\"after\"}";
+        pluginsJson.add(pluginEntryJson(
+                dependentId,
+                "wave-child",
+                "official",
+                List.of(releaseJson(
+                        "2.0.0", "stable", "active", "[0.67.0,1.0.0)", false, List.of(), List.of(depDecl), childArt))));
+
+        final KeyPair keyPair = generateEd25519KeyPair();
+        final byte[] catalogBytes = catalogWithPlugins(1L, pluginsJson);
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+
+        final AtomicInteger inFlight = new AtomicInteger();
+        final AtomicInteger maxConcurrent = new AtomicInteger();
+        final CountDownLatch overlapLatch = new CountDownLatch(2);
+        final AtomicBoolean parentStagedBeforeChildDownload = new AtomicBoolean();
+        final PendingPluginOperations pendingCheck = new PendingPluginOperations(home);
+
+        final PluginCatalogClient concurrentClient = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(10), uri -> {
+                    if (PluginCatalogClient.CATALOG_URI.equals(uri)) {
+                        return new StubHttpConnection(uri, 200, catalogBytes);
+                    }
+                    if (PluginCatalogClient.SIGNATURE_URI.equals(uri)) {
+                        return new StubHttpConnection(uri, 200, sigBytes);
+                    }
+                    final byte[] body = artifacts.get(uri);
+                    if (body == null) {
+                        return new StubHttpConnection(uri, 404, new byte[0]);
+                    }
+                    if (childUri.equals(uri)) {
+                        parentStagedBeforeChildDownload.set(pendingCheck.operations().stream()
+                                .anyMatch(op ->
+                                        independentIds.get(0).equals(op.pluginId()) && "2.0.0".equals(op.version())));
+                        return new StubHttpConnection(uri, 200, body);
+                    }
+                    return new StubHttpConnection(uri, 200, body) {
+                        @Override
+                        public InputStream getInputStream() {
+                            final int active = inFlight.incrementAndGet();
+                            maxConcurrent.accumulateAndGet(active, Math::max);
+                            overlapLatch.countDown();
+                            try {
+                                assertTrue(
+                                        overlapLatch.await(5, TimeUnit.SECONDS),
+                                        "independent plugins must download concurrently");
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return new ByteArrayInputStream(body) {
+                                @Override
+                                public void close() throws IOException {
+                                    inFlight.decrementAndGet();
+                                    super.close();
+                                }
+                            };
+                        }
+                    };
+                });
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
+        final RuntimePluginAutoUpdater updater = new RuntimePluginAutoUpdater(
+                home,
+                scheduler,
+                settings(false),
+                concurrentClient,
+                testVerifier(keyPair),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                Duration.ofDays(1),
+                Duration.ofDays(1),
+                ignored -> {});
+        try {
+            final PluginAutoUpdateControl.Snapshot snapshot =
+                    updater.checkForPluginUpdates().toCompletableFuture().get(10, TimeUnit.SECONDS);
+            assertEquals(PluginAutoUpdateControl.Status.UPDATES_STAGED, snapshot.status());
+            assertEquals(7, snapshot.stagedUpdates().size());
+            assertTrue(
+                    maxConcurrent.get() >= 2,
+                    "expected concurrent downloads across independent plugins, got peak " + maxConcurrent.get());
+            assertTrue(
+                    maxConcurrent.get() <= RuntimePluginAutoUpdater.MAX_CONCURRENT_DOWNLOADS,
+                    "peak download concurrency must stay bounded by "
+                            + RuntimePluginAutoUpdater.MAX_CONCURRENT_DOWNLOADS
+                            + ", got "
+                            + maxConcurrent.get());
+            assertTrue(
+                    parentStagedBeforeChildDownload.get(),
+                    "dependent plugin must wait for its dependency to stage in an earlier wave");
+        } finally {
+            updater.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void mixedWaveSidecarIncompatibleFallbackRetriesCompatibleReleaseInNextWave() throws Exception {
+        final String alphaId = "dev.turboism.plugin.alpha";
+        final String betaId = "dev.turboism.plugin.beta";
+        installJarAt(home.resolve("plugins/" + alphaId + ".jar"), alphaId, "0.1.0", true, List.of("5.3.03"));
+        installJarAt(home.resolve("plugins/" + betaId + ".jar"), betaId, "0.1.0", false, List.of());
+
+        final BuiltArtifact alpha020 =
+                buildArtifact(alphaId, "alpha", "0.2.0", "[0.67.0,1.0.0)", true, List.of("5.3.03"));
+        final BuiltArtifact alpha030 =
+                buildArtifact(alphaId, "alpha", "0.3.0", "[0.67.0,1.0.0)", true, List.of("5.3.04"));
+        final BuiltArtifact beta020 = buildArtifact(betaId, "beta", "0.2.0", "[0.67.0,1.0.0)", false, List.of());
+
+        final KeyPair keyPair = generateEd25519KeyPair();
+        final byte[] catalogBytes = catalogWithPlugins(
+                1L,
+                List.of(
+                        pluginEntryJson(
+                                alphaId,
+                                "alpha",
+                                "official",
+                                List.of(
+                                        releaseJson(
+                                                "0.2.0",
+                                                "stable",
+                                                "active",
+                                                "[0.67.0,1.0.0)",
+                                                true,
+                                                List.of("5.3.03"),
+                                                List.of(),
+                                                alpha020),
+                                        releaseJson(
+                                                "0.3.0",
+                                                "stable",
+                                                "active",
+                                                "[0.67.0,1.0.0)",
+                                                true,
+                                                List.of("5.3.03", "5.3.04"),
+                                                List.of(),
+                                                alpha030))),
+                        pluginEntryJson(
+                                betaId,
+                                "beta",
+                                "official",
+                                List.of(releaseJson(
+                                        "0.2.0",
+                                        "stable",
+                                        "active",
+                                        "[0.67.0,1.0.0)",
+                                        false,
+                                        List.of(),
+                                        List.of(),
+                                        beta020)))));
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+
+        final PluginCatalogClient client = stubClient(
+                catalogBytes,
+                sigBytes,
+                Map.of(
+                        URI.create(alpha020.url()),
+                        alpha020.bytes(),
+                        URI.create(alpha030.url()),
+                        alpha030.bytes(),
+                        URI.create(beta020.url()),
+                        beta020.bytes()));
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
+        final List<String> diagnostics = new ArrayList<>();
+        final RuntimePluginAutoUpdater updater = new RuntimePluginAutoUpdater(
+                home,
+                scheduler,
+                settings(false),
+                client,
+                testVerifier(keyPair),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                FrameworkBuildInfo.Channel.STABLE,
+                () -> Optional.of("5.3.03"),
+                dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                Duration.ofDays(1),
+                Duration.ofDays(1),
+                diagnostics::add);
+        try {
+            final PluginAutoUpdateControl.Snapshot snapshot =
+                    updater.checkForPluginUpdates().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            assertEquals(PluginAutoUpdateControl.Status.UPDATES_STAGED, snapshot.status());
+            assertEquals(Map.of(alphaId, "0.2.0", betaId, "0.2.0"), snapshot.stagedUpdates());
+            assertTrue(diagnostics.contains("PLUGIN_UPDATE_CUBISM_SIDECAR_INCOMPATIBLE"));
+        } finally {
+            updater.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void disablingAutomaticUpdatesCancelsInFlightConcurrentWaveDownloadsWithoutStaging() throws Exception {
+        final String p1 = "dev.turboism.plugin.cancel-one";
+        final String p2 = "dev.turboism.plugin.cancel-two";
+        installJarAt(home.resolve("plugins/" + p1 + ".jar"), p1, "1.0.0", false, List.of());
+        installJarAt(home.resolve("plugins/" + p2 + ".jar"), p2, "1.0.0", false, List.of());
+
+        final BuiltArtifact art1 = buildArtifact(p1, "cancel-one", "2.0.0", "[0.67.0,1.0.0)", false, List.of());
+        final BuiltArtifact art2 = buildArtifact(p2, "cancel-two", "2.0.0", "[0.67.0,1.0.0)", false, List.of());
+        final Map<URI, byte[]> artifacts =
+                Map.of(URI.create(art1.url()), art1.bytes(), URI.create(art2.url()), art2.bytes());
+
+        final KeyPair keyPair = generateEd25519KeyPair();
+        final byte[] catalogBytes = catalogWithPlugins(
+                1L,
+                List.of(
+                        pluginEntryJson(
+                                p1,
+                                "cancel-one",
+                                "official",
+                                List.of(releaseJson(
+                                        "2.0.0",
+                                        "stable",
+                                        "active",
+                                        "[0.67.0,1.0.0)",
+                                        false,
+                                        List.of(),
+                                        List.of(),
+                                        art1))),
+                        pluginEntryJson(
+                                p2,
+                                "cancel-two",
+                                "official",
+                                List.of(releaseJson(
+                                        "2.0.0",
+                                        "stable",
+                                        "active",
+                                        "[0.67.0,1.0.0)",
+                                        false,
+                                        List.of(),
+                                        List.of(),
+                                        art2)))));
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+
+        final CountDownLatch bothStarted = new CountDownLatch(2);
+        final CountDownLatch bothDisconnected = new CountDownLatch(2);
+        final AtomicBoolean stageReached = new AtomicBoolean();
+        RuntimePluginAutoUpdater.testBeforeStageHook = () -> stageReached.set(true);
+
+        final PluginCatalogClient blockingClient = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(10), uri -> {
+                    if (PluginCatalogClient.CATALOG_URI.equals(uri)) {
+                        return new StubHttpConnection(uri, 200, catalogBytes);
+                    }
+                    if (PluginCatalogClient.SIGNATURE_URI.equals(uri)) {
+                        return new StubHttpConnection(uri, 200, sigBytes);
+                    }
+                    final byte[] body = artifacts.get(uri);
+                    if (body == null) {
+                        return new StubHttpConnection(uri, 404, new byte[0]);
+                    }
+                    final CountDownLatch unblock = new CountDownLatch(1);
+                    final AtomicBoolean disconnected = new AtomicBoolean();
+                    return new StubHttpConnection(uri, 200, body) {
+                        @Override
+                        public void disconnect() {
+                            if (disconnected.compareAndSet(false, true)) {
+                                bothDisconnected.countDown();
+                                unblock.countDown();
+                            }
+                        }
+
+                        @Override
+                        public InputStream getInputStream() {
+                            bothStarted.countDown();
+                            return new InputStream() {
+                                @Override
+                                public int read() throws IOException {
+                                    try {
+                                        unblock.await(5, TimeUnit.SECONDS);
+                                    } catch (InterruptedException interrupted) {
+                                        Thread.currentThread().interrupt();
+                                    }
+                                    throw new IOException("connection disconnected");
+                                }
+                            };
+                        }
+                    };
+                });
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
+        final RuntimePluginAutoUpdater updater = new RuntimePluginAutoUpdater(
+                home,
+                scheduler,
+                settings(false),
+                blockingClient,
+                testVerifier(keyPair),
+                Clock.fixed(NOW, ZoneOffset.UTC),
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                Duration.ZERO,
+                Duration.ofDays(1),
+                ignored -> {});
+        try {
+            updater.startPluginAutoUpdater();
+            assertTrue(bothStarted.await(5, TimeUnit.SECONDS), "both concurrent downloads must start");
+
+            assertTrue(updater.saveAutomaticPluginUpdatesEnabled(false).saved());
+            assertEquals(
+                    PluginAutoUpdateControl.Status.DISABLED,
+                    updater.pluginUpdateSnapshot().status());
+            assertTrue(
+                    bothDisconnected.await(5, TimeUnit.SECONDS),
+                    "cancelling automatic updates must disconnect active wave downloads");
+            assertFalse(stageReached.get(), "cancelled wave must never enter staging");
+            assertTrue(
+                    new PendingPluginOperations(home).operations().isEmpty(),
+                    "cancelled wave must leave pending journal empty");
+        } finally {
+            RuntimePluginAutoUpdater.testBeforeStageHook = null;
+            updater.close();
+            scheduler.shutdown();
+        }
+    }
+
     private RuntimePluginAutoUpdater updaterFor(
             final BuiltArtifact artifact,
             final String targetVersion,
@@ -966,22 +1379,33 @@ final class RuntimePluginAutoUpdaterTest {
             final String slug,
             final String trust,
             final List<String> releasesJson) {
+        return catalogWithPlugins(catalogVersion, List.of(pluginEntryJson(pluginId, slug, trust, releasesJson)));
+    }
+
+    private static byte[] catalogWithPlugins(final long catalogVersion, final List<String> pluginsJson) {
         return ("{\"format\":\"turboism.plugin.catalog\",\"schemaVersion\":2,\"catalogVersion\":"
                         + catalogVersion
-                        + ",\"publishedAt\":\"2026-10-01T00:00:00Z\",\"plugins\":[{"
-                        + "\"id\":\"" + pluginId + "\","
-                        + "\"slug\":\"" + slug + "\","
-                        + "\"name\":\"Example Official Plugin\","
-                        + "\"summary\":\"Official summary\","
-                        + "\"trust\":\"" + trust + "\","
-                        + "\"author\":\"Turboism Contributors\","
-                        + "\"license\":\"Project License\","
-                        + "\"repository\":\"https://github.com/turboism/Turboism\","
-                        + "\"support\":\"https://github.com/turboism/Turboism/issues\","
-                        + "\"localizations\":{\"zh-Hans\":{\"name\":\"示例\",\"summary\":\"摘要\"},\"ko\":{\"name\":\"예시\",\"summary\":\"요약\"}},"
-                        + "\"releases\":[" + String.join(",", releasesJson) + "]"
-                        + "}]}")
+                        + ",\"publishedAt\":\"2026-10-01T00:00:00Z\",\"plugins\":["
+                        + String.join(",", pluginsJson)
+                        + "]}")
                 .getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String pluginEntryJson(
+            final String pluginId, final String slug, final String trust, final List<String> releasesJson) {
+        return "{"
+                + "\"id\":\"" + pluginId + "\","
+                + "\"slug\":\"" + slug + "\","
+                + "\"name\":\"Example Official Plugin\","
+                + "\"summary\":\"Official summary\","
+                + "\"trust\":\"" + trust + "\","
+                + "\"author\":\"Turboism Contributors\","
+                + "\"license\":\"Project License\","
+                + "\"repository\":\"https://github.com/turboism/Turboism\","
+                + "\"support\":\"https://github.com/turboism/Turboism/issues\","
+                + "\"localizations\":{\"zh-Hans\":{\"name\":\"示例\",\"summary\":\"摘要\"},\"ko\":{\"name\":\"예시\",\"summary\":\"요약\"}},"
+                + "\"releases\":[" + String.join(",", releasesJson) + "]"
+                + "}";
     }
 
     private static String releaseJson(
@@ -1175,7 +1599,7 @@ final class RuntimePluginAutoUpdaterTest {
     private record BuiltArtifact(
             String fileName, String url, byte[] bytes, String sha256, String descriptorSha256, long size) {}
 
-    private static final class StubHttpConnection extends HttpURLConnection {
+    private static class StubHttpConnection extends HttpURLConnection {
         private final int status;
         private final byte[] body;
         private final Map<String, String> requestHeaders = new LinkedHashMap<>();

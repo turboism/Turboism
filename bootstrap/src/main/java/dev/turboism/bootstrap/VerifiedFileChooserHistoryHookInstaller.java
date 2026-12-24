@@ -52,12 +52,8 @@ final class VerifiedFileChooserHistoryHookInstaller implements AutoCloseable {
                 .bridge(
                         () -> NativeFileChooserHistoryBridge.install(bridge),
                         () -> NativeFileChooserHistoryBridge.uninstall(bridge))
-                .retransformOnInstall((inst, loaded, targets, loader) -> {
-                    final int retransformed =
-                            VerifiedHookInstallerSupport.retransformIfLoaded(inst, loaded, targets, loader);
-                    RuntimeDiagnostics.debug(
-                            "file-chooser", "Installed verified file-chooser hooks; retransformed=" + retransformed);
-                })
+                .afterRetransform(retransformed -> RuntimeDiagnostics.debug(
+                        "file-chooser", "Installed verified file-chooser hooks; retransformed=" + retransformed.size()))
                 .build();
     }
 

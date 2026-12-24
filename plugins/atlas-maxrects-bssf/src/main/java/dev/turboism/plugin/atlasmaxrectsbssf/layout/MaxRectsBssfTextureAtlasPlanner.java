@@ -67,76 +67,177 @@ public final class MaxRectsBssfTextureAtlasPlanner {
             final List<TextureAtlasLayoutItem> items,
             final TextureAtlasLayoutConstraints constraints,
             final boolean parallel) {
+        return planWithMetrics(items, constraints, parallel).plan();
+    }
+
+    PlanWithMetrics planWithMetrics(
+            final List<TextureAtlasLayoutItem> items,
+            final TextureAtlasLayoutConstraints constraints,
+            final boolean parallel) {
         Objects.requireNonNull(items, "items");
         Objects.requireNonNull(constraints, "constraints");
 
         final List<TextureAtlasLayoutItem> inputs = new ArrayList<>(List.copyOf(items));
         rejectDuplicateIds(inputs);
-        final List<PreparedItem> prepared = prepare(inputs, constraints.itemPadding());
+        final List<PreparedItem> prepared = new ArrayList<>(prepare(inputs, constraints.itemPadding()));
         if (prepared.isEmpty()) {
-            return new TextureAtlasLayoutPlan(constraints.pageWidth(), constraints.pageHeight(), 1, List.of());
+            return new PlanWithMetrics(
+                    new TextureAtlasLayoutPlan(constraints.pageWidth(), constraints.pageHeight(), 1, List.of()),
+                    SearchMetrics.EMPTY);
         }
 
-        inputs.sort(ID_ORDER);
-        for (TextureAtlasLayoutItem input : inputs) {
-            if (pageCandidates(List.of(input), constraints, 0, false).isEmpty()) {
+        prepared.sort(Comparator.comparing(PreparedItem::item, ID_ORDER));
+        final long usableWidth = (long) constraints.pageWidth() - 2L * constraints.edgeMargin();
+        final long usableHeight = (long) constraints.pageHeight() - 2L * constraints.edgeMargin();
+        for (PreparedItem item : prepared) {
+            if (usableWidth <= 0
+                    || usableHeight <= 0
+                    || item.reservedWidth() > usableWidth
+                    || item.reservedHeight() > usableHeight) {
                 throw new TextureAtlasPackingException(
-                        input.textureId(), TextureAtlasPackingException.Reason.ITEM_DOES_NOT_FIT);
+                        item.item().textureId(), TextureAtlasPackingException.Reason.ITEM_DOES_NOT_FIT);
             }
         }
-        final SearchResult result = search(inputs, constraints, 0, new HashMap<>(), parallel);
+        final long usableArea = usableWidth * usableHeight;
+        final SearchMetricsCounter metrics = new SearchMetricsCounter();
+        final SearchResult result = search(
+                List.copyOf(prepared),
+                constraints,
+                usableArea,
+                0,
+                constraints.maxPages(),
+                new HashMap<>(),
+                parallel,
+                metrics);
         if (result == null) {
             throw new TextureAtlasPackingException(
-                    inputs.get(0).textureId(), TextureAtlasPackingException.Reason.PAGE_BUDGET_EXHAUSTED);
+                    prepared.get(0).item().textureId(), TextureAtlasPackingException.Reason.PAGE_BUDGET_EXHAUSTED);
         }
         final List<TextureAtlasPlacement> placements = new ArrayList<>(result.placements());
         placements.sort(Comparator.comparing(TextureAtlasPlacement::textureId));
-        return new TextureAtlasLayoutPlan(
-                constraints.pageWidth(), constraints.pageHeight(), result.pageCount(), placements);
+        return new PlanWithMetrics(
+                new TextureAtlasLayoutPlan(
+                        constraints.pageWidth(), constraints.pageHeight(), result.pageCount(), placements),
+                metrics.snapshot());
     }
 
     private static SearchResult search(
-            final List<TextureAtlasLayoutItem> remaining,
+            final List<PreparedItem> remaining,
             final TextureAtlasLayoutConstraints constraints,
+            final long usableArea,
             final int pageIndex,
-            final Map<SearchKey, SearchResult> memo,
-            final boolean parallel) {
-        if (remaining.isEmpty()) return new SearchResult(pageIndex, List.of());
-        final int pagesLeft = constraints.maxPages() - pageIndex;
-        if (pagesLeft < 1) return null;
+            final int pageBudget,
+            final Map<SearchKey, MemoEntry> memo,
+            final boolean parallel,
+            final SearchMetricsCounter metrics) {
+        if (remaining.isEmpty()) return new SearchResult(0, List.of());
+        if (pageBudget < 1 || minPagesByArea(remaining, usableArea) > pageBudget) {
+            metrics.prunedBranches++;
+            return null;
+        }
         final SearchKey key = new SearchKey(
-                remaining.stream().map(TextureAtlasLayoutItem::textureId).toList(), pagesLeft);
-        if (memo.containsKey(key)) return memo.get(key);
+                remaining.stream().map(item -> item.item().textureId()).toList());
+        final MemoEntry cached = memo.get(key);
+        if (cached != null) {
+            if (cached.exact() != null) {
+                metrics.memoExactHits++;
+                if (cached.computedDepth() != pageIndex) {
+                    metrics.crossDepthMemoHits++;
+                }
+                return cached.exact().pageCount() <= pageBudget ? cached.exact() : null;
+            }
+            if (pageBudget <= cached.maxFailedPagesLeft()) {
+                metrics.memoFailureHits++;
+                if (cached.computedDepth() != pageIndex) {
+                    metrics.crossDepthMemoHits++;
+                }
+                return null;
+            }
+        }
 
+        metrics.expandedNodes++;
+        int localBudget = pageBudget;
         SearchResult best = null;
-        for (CandidatePlan page : pageCandidates(remaining, constraints, pageIndex, parallel)) {
+        for (CandidatePlan page : pageCandidates(remaining, constraints, parallel)) {
             final Set<String> placedIds = page.plan().placements().stream()
                     .map(TextureAtlasPlacement::textureId)
                     .collect(java.util.stream.Collectors.toSet());
-            final List<TextureAtlasLayoutItem> next = remaining.stream()
-                    .filter(item -> !placedIds.contains(item.textureId()))
+            final List<PreparedItem> next = remaining.stream()
+                    .filter(item -> !placedIds.contains(item.item().textureId()))
                     .toList();
-            final SearchResult tail = search(next, constraints, pageIndex + 1, memo, parallel);
+            if (next.isEmpty()) {
+                final SearchResult candidate = new SearchResult(1, page.plan().placements());
+                if (best == null || SearchResult.ORDER.compare(candidate, best) < 0) {
+                    best = candidate;
+                    localBudget = Math.min(localBudget, best.pageCount());
+                }
+                continue;
+            }
+            final int tailBudget = localBudget - 1;
+            if (tailBudget < 1 || minPagesByArea(next, usableArea) > tailBudget) {
+                metrics.prunedBranches++;
+                continue;
+            }
+            final SearchResult tail =
+                    search(next, constraints, usableArea, pageIndex + 1, tailBudget, memo, parallel, metrics);
             if (tail == null) continue;
-            final List<TextureAtlasPlacement> combined =
-                    new ArrayList<>(page.plan().placements());
-            combined.addAll(tail.placements());
-            final SearchResult candidate = new SearchResult(tail.pageCount(), List.copyOf(combined));
-            if (best == null || SearchResult.ORDER.compare(candidate, best) < 0) best = candidate;
+            final List<TextureAtlasPlacement> combined = new ArrayList<>(
+                    page.plan().placements().size() + tail.placements().size());
+            combined.addAll(page.plan().placements());
+            for (TextureAtlasPlacement placement : tail.placements()) {
+                combined.add(shiftPage(placement, 1));
+            }
+            final SearchResult candidate = new SearchResult(1 + tail.pageCount(), List.copyOf(combined));
+            if (best == null || SearchResult.ORDER.compare(candidate, best) < 0) {
+                best = candidate;
+                localBudget = Math.min(localBudget, best.pageCount());
+            }
         }
-        memo.put(key, best);
+        if (best != null) {
+            memo.put(key, MemoEntry.exact(best, pageIndex));
+        } else {
+            final int failedBudget = cached == null ? pageBudget : Math.max(cached.maxFailedPagesLeft(), pageBudget);
+            memo.put(key, MemoEntry.failed(failedBudget, pageIndex));
+        }
         return best;
     }
 
+    private static int minPagesByArea(final List<PreparedItem> items, final long usableArea) {
+        long fullPages = 0;
+        long remainder = 0;
+        for (PreparedItem item : items) {
+            final long itemArea = (long) item.reservedWidth() * item.reservedHeight();
+            fullPages += itemArea / usableArea;
+            remainder += itemArea % usableArea;
+            if (remainder >= usableArea) {
+                fullPages++;
+                remainder -= usableArea;
+            }
+        }
+        if (remainder > 0) {
+            fullPages++;
+        }
+        return fullPages > Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) fullPages;
+    }
+
+    private static TextureAtlasPlacement shiftPage(final TextureAtlasPlacement placement, final int pageOffset) {
+        return new TextureAtlasPlacement(
+                placement.textureId(),
+                placement.pageIndex() + pageOffset,
+                placement.x(),
+                placement.y(),
+                placement.width(),
+                placement.height(),
+                placement.rotated());
+    }
+
     private static List<CandidatePlan> pageCandidates(
-            final List<TextureAtlasLayoutItem> items,
+            final List<PreparedItem> prepared,
             final TextureAtlasLayoutConstraints constraints,
-            final int pageIndex,
             final boolean parallel) {
-        final List<PreparedItem> prepared = prepare(items, constraints.itemPadding());
         final java.util.stream.IntStream orders = java.util.stream.IntStream.range(0, CANDIDATE_ORDERS.size());
         final List<CandidatePlan> computed = (parallel ? orders.parallel() : orders)
-                .mapToObj(orderIndex -> candidateForOrder(prepared, constraints, orderIndex, pageIndex))
+                .mapToObj(orderIndex -> candidateForOrder(prepared, constraints, orderIndex))
                 .filter(candidate ->
                         candidate != null && !candidate.plan().placements().isEmpty())
                 .toList();
@@ -154,15 +255,12 @@ public final class MaxRectsBssfTextureAtlasPlanner {
     }
 
     private static CandidatePlan candidateForOrder(
-            final List<PreparedItem> prepared,
-            final TextureAtlasLayoutConstraints constraints,
-            final int orderIndex,
-            final int pageIndex) {
+            final List<PreparedItem> prepared, final TextureAtlasLayoutConstraints constraints, final int orderIndex) {
         final Comparator<TextureAtlasLayoutItem> order =
                 CANDIDATE_ORDERS.get(orderIndex).thenComparing(ID_ORDER);
         final List<PreparedItem> ordered = new ArrayList<>(prepared);
         ordered.sort(Comparator.comparing(PreparedItem::item, order));
-        return tryCandidate(ordered, constraints, orderIndex, pageIndex);
+        return tryCandidate(ordered, constraints, orderIndex);
     }
 
     private static List<PreparedItem> prepare(final List<TextureAtlasLayoutItem> items, final int padding) {
@@ -180,10 +278,7 @@ public final class MaxRectsBssfTextureAtlasPlanner {
     }
 
     private static CandidatePlan tryCandidate(
-            final List<PreparedItem> ordered,
-            final TextureAtlasLayoutConstraints constraints,
-            final int orderIndex,
-            final int pageIndex) {
+            final List<PreparedItem> ordered, final TextureAtlasLayoutConstraints constraints, final int orderIndex) {
         final int usableX = constraints.edgeMargin();
         final int usableY = constraints.edgeMargin();
         final int usableWidth = constraints.pageWidth() - 2 * constraints.edgeMargin();
@@ -202,12 +297,12 @@ public final class MaxRectsBssfTextureAtlasPlanner {
             splitAndPrune(freeRects, used);
             final TextureAtlasLayoutItem item = prepared.item();
             placements.add(new TextureAtlasPlacement(
-                    item.textureId(), pageIndex, candidate.x(), candidate.y(), item.width(), item.height(), false));
+                    item.textureId(), 0, candidate.x(), candidate.y(), item.width(), item.height(), false));
         }
 
         placements.sort(Comparator.comparing(TextureAtlasPlacement::textureId));
-        final TextureAtlasLayoutPlan plan = new TextureAtlasLayoutPlan(
-                constraints.pageWidth(), constraints.pageHeight(), pageIndex + 1, placements);
+        final TextureAtlasLayoutPlan plan =
+                new TextureAtlasLayoutPlan(constraints.pageWidth(), constraints.pageHeight(), 1, placements);
         return new CandidatePlan(plan, freeArea(freeRects), orderIndex);
     }
 
@@ -368,7 +463,36 @@ public final class MaxRectsBssfTextureAtlasPlanner {
         }
     }
 
-    private record SearchKey(List<String> textureIds, int pagesLeft) {}
+    record PlanWithMetrics(TextureAtlasLayoutPlan plan, SearchMetrics metrics) {}
+
+    record SearchMetrics(
+            int expandedNodes, int memoExactHits, int memoFailureHits, int crossDepthMemoHits, int prunedBranches) {
+        private static final SearchMetrics EMPTY = new SearchMetrics(0, 0, 0, 0, 0);
+    }
+
+    private static final class SearchMetricsCounter {
+        private int expandedNodes;
+        private int memoExactHits;
+        private int memoFailureHits;
+        private int crossDepthMemoHits;
+        private int prunedBranches;
+
+        private SearchMetrics snapshot() {
+            return new SearchMetrics(expandedNodes, memoExactHits, memoFailureHits, crossDepthMemoHits, prunedBranches);
+        }
+    }
+
+    private record SearchKey(List<String> textureIds) {}
+
+    private record MemoEntry(SearchResult exact, int maxFailedPagesLeft, int computedDepth) {
+        private static MemoEntry exact(final SearchResult result, final int computedDepth) {
+            return new MemoEntry(result, 0, computedDepth);
+        }
+
+        private static MemoEntry failed(final int maxFailedPagesLeft, final int computedDepth) {
+            return new MemoEntry(null, maxFailedPagesLeft, computedDepth);
+        }
+    }
 
     private record SearchResult(int pageCount, List<TextureAtlasPlacement> placements) {
         private static final Comparator<SearchResult> ORDER = Comparator.comparingInt(SearchResult::pageCount)
