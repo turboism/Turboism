@@ -43,8 +43,51 @@ final class HookInstrumentation {
     private static final Object MULTIPLEXER_LOCK = new Object();
     private static final ReferenceQueue<Instrumentation> RECLAIMED_DELEGATES = new ReferenceQueue<>();
     private static final List<DelegateBinding> MULTIPLEXERS = new ArrayList<>();
+    private static final ThreadLocal<List<Entry>> BATCH_PREPARE_ENTRIES = new ThreadLocal<>();
 
     private HookInstrumentation() {}
+
+    /**
+     * Marks a phase-level batch-prepare window during which newly registered {@code canRetransform}
+     * transformers are held dormant until the single phase {@code retransformClasses} call runs.
+     *
+     * <p>Holding pending entries dormant prevents read-only {@code captureLoadedBytes} probes or
+     * per-hook preparation rollbacks from prematurely invoking an earlier hook's transformer before
+     * the phase batch retransform executes.</p>
+     */
+    static BatchPrepareScope beginBatchPrepare() {
+        final List<Entry> existing = BATCH_PREPARE_ENTRIES.get();
+        if (existing != null) {
+            return new BatchPrepareScope(null);
+        }
+        final List<Entry> entries = new ArrayList<>();
+        BATCH_PREPARE_ENTRIES.set(entries);
+        return new BatchPrepareScope(entries);
+    }
+
+    static final class BatchPrepareScope implements AutoCloseable {
+        private final List<Entry> entries;
+        private boolean closed;
+
+        private BatchPrepareScope(final List<Entry> entries) {
+            this.entries = entries;
+        }
+
+        @Override
+        public void close() {
+            if (closed || entries == null) {
+                return;
+            }
+            closed = true;
+            try {
+                for (final Entry entry : entries) {
+                    entry.pendingBatch = false;
+                }
+            } finally {
+                BATCH_PREPARE_ENTRIES.remove();
+            }
+        }
+    }
 
     static Instrumentation wrap(final Instrumentation instrumentation, final String hookId) {
         return wrap(instrumentation, hookId, null, null);
@@ -133,7 +176,7 @@ final class HookInstrumentation {
         }
     }
 
-    private static Instrumentation unwrapBase(final Instrumentation instrumentation) {
+    static Instrumentation unwrapBase(final Instrumentation instrumentation) {
         Instrumentation current = instrumentation;
         while (current instanceof ReportingInstrumentation reporting) {
             current = reporting.delegate;
@@ -571,7 +614,7 @@ final class HookInstrumentation {
                 final Class<?> redefining,
                 final ProtectionDomain domain,
                 final byte[] current) {
-            if (!entry.active) {
+            if (!entry.active || entry.pendingBatch) {
                 return null;
             }
             byte[] transformed = null;
@@ -657,6 +700,7 @@ final class HookInstrumentation {
         private final Set<String> prefixes;
         private final Set<String> remainingTargets;
         private volatile boolean active = true;
+        private volatile boolean pendingBatch;
 
         private Entry(
                 final long sequence,
@@ -720,7 +764,7 @@ final class HookInstrumentation {
                 final boolean canRetransform,
                 final Set<String> targetInternalNames) {
             final Entry entry = multiplexer.add(transformer, canRetransform, hookId, reported, targetInternalNames);
-            invalidateCacheForRetransformEntry(entry);
+            markPendingOrInvalidateCache(entry);
         }
 
         private void captureLoadedBytesRaw(
@@ -734,6 +778,18 @@ final class HookInstrumentation {
                     throw new IllegalStateException(removalFailureMessage);
                 }
             }
+        }
+
+        private void markPendingOrInvalidateCache(final Entry entry) {
+            if (entry != null && entry.canRetransform) {
+                final List<Entry> pending = BATCH_PREPARE_ENTRIES.get();
+                if (pending != null) {
+                    entry.pendingBatch = true;
+                    pending.add(entry);
+                    return;
+                }
+            }
+            invalidateCacheForRetransformEntry(entry);
         }
 
         private void invalidateCacheForRetransformEntry(final Entry entry) {
@@ -750,7 +806,7 @@ final class HookInstrumentation {
         @Override
         public void addTransformer(final ClassFileTransformer transformer, final boolean canRetransform) {
             final Entry entry = multiplexer.add(transformer, canRetransform, hookId, reported, null);
-            invalidateCacheForRetransformEntry(entry);
+            markPendingOrInvalidateCache(entry);
         }
 
         @Override
@@ -775,6 +831,11 @@ final class HookInstrumentation {
 
         @Override
         public void retransformClasses(final Class<?>... classes) throws UnmodifiableClassException {
+            if (WeaveDeferral.isDirectRetransformForbidden()) {
+                throw new IllegalStateException(
+                        "Direct retransformClasses is forbidden during deferred binding; register a DeferredWeave instead: "
+                                + hookId);
+            }
             if (captureCache != null) {
                 captureCache.invalidate(classes);
             }

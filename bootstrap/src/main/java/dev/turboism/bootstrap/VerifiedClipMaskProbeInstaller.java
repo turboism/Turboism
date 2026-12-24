@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeBridge;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeMethodTransformer;
 import dev.turboism.adapter.cubism.performance.ClipMaskProbeTargets;
@@ -45,6 +46,7 @@ final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
     private final ClipMaskProbeBridge bridge;
     private final LoadedClassIndex loadedClasses;
     private final Set<Class<?>> retransformed = new LinkedHashSet<>();
+    private List<Class<?>> stagedTargets = List.of();
     private volatile Set<String> pendingOwners = Set.of();
     private boolean installed;
     private boolean restored;
@@ -95,30 +97,83 @@ final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
 
     synchronized void install() throws Exception {
         if (installed) return;
-        bridge.install();
-        try {
-            HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, owners);
-            retransformIfLoaded();
-            installed = true;
-        } catch (Exception | Error failure) {
-            VerifiedHookInstallerSupport.closeOnInstallFailure(failure, this);
-            throw failure;
-        }
+        BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+            @Override
+            public Instrumentation instrumentation() {
+                return instrumentation;
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() {
+                return VerifiedClipMaskProbeInstaller.this.prepareAndRegister();
+            }
+
+            @Override
+            public void finishAfterRetransform() {
+                VerifiedClipMaskProbeInstaller.this.finishAfterRetransform();
+            }
+
+            @Override
+            public void weave() throws Exception {
+                VerifiedClipMaskProbeInstaller.this.weaveInline();
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                VerifiedClipMaskProbeInstaller.this.resetAfterBatchRollback();
+            }
+        });
     }
 
-    private void retransformIfLoaded() throws Exception {
+    private synchronized List<Class<?>> prepareAndRegister() {
+        if (installed) {
+            return List.of();
+        }
+        bridge.install();
+        HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, owners);
         final Set<String> pending = new TreeSet<>(owners);
+        final List<Class<?>> targets = new ArrayList<>();
         for (final Class<?> loaded : loadedClasses().select(hostClassLoader, type -> true)) {
             final String owner = loaded.getName().replace('.', '/');
             if (!owners.contains(owner)) {
                 continue;
             }
             pending.remove(owner);
-            if (!instrumentation.isModifiableClass(loaded)) continue;
-            instrumentation.retransformClasses(loaded);
-            retransformed.add(loaded);
+            if (instrumentation.isModifiableClass(loaded)) {
+                targets.add(loaded);
+            }
         }
         pendingOwners = pending;
+        stagedTargets = List.copyOf(targets);
+        installed = true;
+        return stagedTargets;
+    }
+
+    private synchronized void finishAfterRetransform() {
+        retransformed.addAll(stagedTargets);
+        stagedTargets = List.of();
+    }
+
+    private synchronized void weaveInline() throws Exception {
+        if (installed) return;
+        try {
+            final List<Class<?>> targets = prepareAndRegister();
+            if (!targets.isEmpty()) {
+                BatchRetransform.retransformWithFallback(instrumentation, targets);
+            }
+            finishAfterRetransform();
+        } catch (Exception | Error failure) {
+            VerifiedHookInstallerSupport.closeOnInstallFailure(failure, this);
+            throw failure;
+        }
+    }
+
+    private synchronized void resetAfterBatchRollback() {
+        close();
+        restored = false;
+        retransformed.clear();
+        stagedTargets = List.of();
+        pendingOwners = Set.of();
     }
 
     private LoadedClassIndex loadedClasses() {
@@ -176,6 +231,24 @@ final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
                     && !verify.contains(loaded)) {
                 verify.add(loaded);
             }
+        }
+        if (BatchRetransform.isRestoreBatchActive()) {
+            installed = false;
+            BatchRetransform.restoreOrDefer(
+                    instrumentation,
+                    verify,
+                    () -> {
+                        synchronized (VerifiedClipMaskProbeInstaller.this) {
+                            restored = true;
+                        }
+                        dev.turboism.runtime.log.RuntimeDiagnostics.info(
+                                "bootstrap",
+                                "TURBOISM_CLIP_MASK_PROBE closed"
+                                        + ClipMaskProbeBridge.report(stats)
+                                        + " restored=true");
+                    },
+                    problem -> new IllegalStateException("clip mask probe restoration failed", problem));
+            return;
         }
         try {
             VerifiedHookInstallerSupport.retransformAll(

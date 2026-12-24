@@ -208,6 +208,13 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
         }
     }
 
+    /** Clears match counters and failure state so a rolled-back batch can replay cleanly. */
+    public void resetState() {
+        wovenOwners.clear();
+        matches.set(0);
+        failure = null;
+    }
+
     private record ClassSpec(String owner, Map<String, List<String>> shapes, Map<String, Injection> byMethod) {}
 
     private record Injection(
