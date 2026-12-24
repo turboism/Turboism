@@ -65,6 +65,7 @@ final class HostClassLocator {
                 if (registered && hostClassDefined.getCount() > 0L) {
                     final long waitNanos =
                             Math.min(remainingNanos, TimeUnit.MILLISECONDS.toNanos(FALLBACK_POLL_INTERVAL_MILLIS));
+                    // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
                     if (hostClassDefined.await(waitNanos, TimeUnit.NANOSECONDS)) {
                         // Allow the JVM to finish publishing the newly defined class to the system dictionary.
                         // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
