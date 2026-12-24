@@ -1,0 +1,349 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "editor-command-export",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.editor-command.export",
+    "capabilityIds": [
+      "cubism.editor-command.export"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-editor-command-export-provider",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-editor-command-export-static-verifier",
+    "safeMode": "Fail closed and keep typed model export commands unavailable when exact artifact identity, classloader identity, or export rendering selectors do not match.",
+    "capabilityConditions": {
+      "cubism.editor-command.export": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.editor-command.export.view-model",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/view/context/CEViewContext_ModelingView",
+        "memberName": "getModel",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_export.01"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.export.parameter-set",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModel",
+        "memberName": "getParameterSet",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSet;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_export.02"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.export.color-ctor",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/type/CColor",
+        "memberName": "<init>",
+        "descriptor": "(FFFF)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_export.03"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.export.render-image",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "getRenderedImage$default",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;IILcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/type/CColor;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Lcom/live2d/graphics/CWritableImage;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_export.04"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.export.write-image",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/graphics/CWritableImage",
+        "memberName": "writeImage",
+        "descriptor": "(Ljava/io/File;Ljp/noids/framework/e/c;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_export.05"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.export.render-psd",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModelSource",
+        "memberName": "getRenderedPsd",
+        "descriptor": "(IILcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/type/CColor;Lkotlin/jvm/functions/Function1;Lcom/live2d/util/a/a;)Lcom/live2d/graphics/psd/CPsdDocument;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_export.06"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.export.write-psd",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/graphics/psd/CPsdDocument",
+        "memberName": "b",
+        "descriptor": "(Ljava/io/File;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_export.07"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    }
+  }
+}

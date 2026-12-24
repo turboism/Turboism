@@ -312,6 +312,21 @@ public final class RuntimeUserFileAccessService
                 validated.options());
     }
 
+    @Override
+    public Path resolveWriteTarget(final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
+        final UserFileHandle validatedFile = Objects.requireNonNull(file, "file");
+        final EditorOverwritePolicy validatedPolicy = Objects.requireNonNull(overwritePolicy, "overwritePolicy");
+        final Authorization authorization =
+                authorize(validatedFile, UserFileMode.WRITE, PermissionIds.TURBOISM_FILE_WRITE);
+        if (authorization.error != null) return null;
+        if (!currentPathStillValid(authorization.target, UserFileMode.WRITE)) return null;
+        if (validatedPolicy == EditorOverwritePolicy.REJECT_EXISTING
+                && Files.exists(authorization.target, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        return authorization.target;
+    }
+
     /**
      * Revalidates the grant target right before admission so a path replaced by a symlink or a
      * non-regular file after selection cannot be handed to a host adapter. This is resolver-side

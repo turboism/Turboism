@@ -9,7 +9,11 @@ public sealed interface EditorParameterizedRequest
                 EditorGridSettingsRequest,
                 EditorCanvasSettingsRequest,
                 EditorModelingStatisticsRequest,
-                EditorExternalAppSettingsRequest {
+                EditorExternalAppSettingsRequest,
+                EditorModelingReflectionRequest,
+                EditorNewAnimationRequest,
+                EditorExportModelAsPngRequest,
+                EditorExportModelAsPsdRequest {
 
     /** Returns the parameterized command this request targets. */
     EditorParameterizedCommand command();

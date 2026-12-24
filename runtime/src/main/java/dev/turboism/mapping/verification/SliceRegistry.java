@@ -35,6 +35,21 @@ public final class SliceRegistry {
             artifact ->
                     CorePublicApiVerificationManifest.require(CorePublicApiVerificationManifest.profileFor(artifact)));
 
+    /** Typed Editor animation command slice descriptor. */
+    public static final SliceDescriptor EDITOR_COMMAND_ANIMATION = new SliceDescriptor(
+            EditorCommandAnimationVerificationManifest.ADAPTER_SLICE_ID,
+            EditorCommandAnimationVerificationManifest::forArtifact);
+
+    /** Typed Editor model export command slice descriptor. */
+    public static final SliceDescriptor EDITOR_COMMAND_EXPORT = new SliceDescriptor(
+            EditorCommandExportVerificationManifest.ADAPTER_SLICE_ID,
+            EditorCommandExportVerificationManifest::forArtifact);
+
+    /** Typed Editor modeling command slice descriptor. */
+    public static final SliceDescriptor EDITOR_COMMAND_MODELING = new SliceDescriptor(
+            EditorCommandModelingVerificationManifest.ADAPTER_SLICE_ID,
+            EditorCommandModelingVerificationManifest::forArtifact);
+
     /** Typed Editor file-command slice descriptor. */
     public static final SliceDescriptor EDITOR_FILE_COMMANDS = new SliceDescriptor(
             EditorFileCommandsVerificationManifest.ADAPTER_SLICE_ID,
@@ -85,6 +100,9 @@ public final class SliceRegistry {
             CLIP_MASK,
             CONTROL_APPEARANCE,
             CORE_PUBLIC_API,
+            EDITOR_COMMAND_ANIMATION,
+            EDITOR_COMMAND_EXPORT,
+            EDITOR_COMMAND_MODELING,
             EDITOR_FILE_COMMANDS,
             EDITOR_MODEL,
             EMBEDDED_PANEL,
