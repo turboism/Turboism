@@ -259,6 +259,8 @@ public final class EditorEditPartObjectSelectorContract {
             "cubism.editor-model.art-path-source.brush-guid",
             "cubism.editor-model.art-path-source.line-algorithm",
             "cubism.editor-model.art-path-source.default-key-form",
+            "cubism.editor-model.art-path-source.color-composition",
+            "cubism.editor-model.art-path-source.user-data",
             "cubism.editor-model.art-path.class",
             "cubism.editor-model.art-path.current-keyform",
             "cubism.editor-model.art-path-form.class",
@@ -266,7 +268,11 @@ public final class EditorEditPartObjectSelectorContract {
             "cubism.editor-model.art-path-point.class",
             "cubism.editor-model.model.get-object",
             "cubism.editor-model.drawable-form.draw-order",
-            "cubism.editor-model.drawable-form.opacity"
+            "cubism.editor-model.drawable-form.opacity",
+            "cubism.editor-model.float-color.red",
+            "cubism.editor-model.float-color.green",
+            "cubism.editor-model.float-color.blue",
+            "cubism.editor-model.float-color.alpha"
         )
     );
 

@@ -2846,6 +2846,30 @@ class EditorObjectReadAccessTest {
                         ArtPathSource.class,
                         "defaultKeyForm",
                         desc(ArtPathForm.class)),
+                method(
+                        "cubism.editor-model.art-path-source.color-composition",
+                        ArtPathSource.class,
+                        "colorComposition",
+                        "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-model.art-path-source.user-data",
+                        ArtPathSource.class,
+                        "userData",
+                        "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-model.drawable-form.multiply-color",
+                        Form.class,
+                        "multiplyColor",
+                        desc(FloatColor.class)),
+                method(
+                        "cubism.editor-model.drawable-form.screen-color",
+                        Form.class,
+                        "screenColor",
+                        desc(FloatColor.class)),
+                method("cubism.editor-model.float-color.red", FloatColor.class, "r", "()F"),
+                method("cubism.editor-model.float-color.green", FloatColor.class, "g", "()F"),
+                method("cubism.editor-model.float-color.blue", FloatColor.class, "b", "()F"),
+                method("cubism.editor-model.float-color.alpha", FloatColor.class, "a", "()F"),
                 StaticSelector.classSelector("cubism.editor-model.art-path.class", internal(ArtPath.class)),
                 method(
                         "cubism.editor-model.art-path.current-keyform",

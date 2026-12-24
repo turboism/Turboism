@@ -269,6 +269,177 @@ final class EditorArtPathAuthoringAndBrushCatalogTest {
                 () -> EditorHostThread.dispatch("fail-closed brush read", () -> pre51Core.artPathBrushes(modelSource)));
     }
 
+    @Test
+    void keyformMultiplyAndScreenColorReadAndWriteSingleAndBatch() {
+        final FakeArtPathSource source = new FakeArtPathSource();
+        final VerifiedMemberResolver resolver = authoringResolverWithColors();
+        final AtomicInteger writeCalls = new AtomicInteger();
+        final EditorArtPathKeyformAccess.Writer writer = (form, prop, label, mutation, applied, comp, restored) -> {
+            writeCalls.incrementAndGet();
+            mutation.run();
+            assertTrue(applied.getAsBoolean(), "expected applied check to hold");
+        };
+
+        final ArtPathAuthoringSnapshot before = EditorHostThread.dispatch(
+                "read before colors", () -> new EditorArtPathAuthoringReadAccess(resolver).read(ID, source));
+        final ArtPathAuthoringSnapshot.Form beforePos = before.forms().stream()
+                .filter(f -> f.formGuid().equals("f-pos"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(Optional.of(new Color(1.0F, 1.0F, 1.0F, 1.0F)), beforePos.multiplyColor());
+        assertEquals(Optional.of(new Color(0.0F, 0.0F, 0.0F, 1.0F)), beforePos.screenColor());
+
+        final Color newMultiply = new Color(0.8F, 0.6F, 0.4F, 1.0F);
+        final Color newScreen = new Color(0.1F, 0.2F, 0.3F, 1.0F);
+        EditorArtPathKeyformAccess.writeValues(
+                resolver,
+                ID,
+                () -> source,
+                before,
+                List.of(new ArtPathKeyformValues(
+                        List.of(new Coordinate("param-x", 1.0F)),
+                        "f-pos",
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.of(newMultiply),
+                        Optional.of(newScreen))),
+                () -> {},
+                writer);
+        assertEquals(1, writeCalls.get());
+
+        final ArtPathAuthoringSnapshot afterBatch = EditorHostThread.dispatch(
+                "read after batch colors", () -> new EditorArtPathAuthoringReadAccess(resolver).read(ID, source));
+        final ArtPathAuthoringSnapshot.Form afterPos = afterBatch.forms().stream()
+                .filter(f -> f.formGuid().equals("f-pos"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(Optional.of(newMultiply), afterPos.multiplyColor());
+        assertEquals(Optional.of(newScreen), afterPos.screenColor());
+
+        // Single-keyform handle mutates non-default form and rejects default form.
+        final ArtPathKeyform defaultHandle = EditorArtPathKeyformAccess.open(
+                resolver, ID, () -> source, List.of(new Coordinate("param-x", 0.0F)), () -> {}, writer);
+        assertThrows(UnsupportedOperationException.class, () -> defaultHandle.setMultiplyColor(newMultiply));
+        assertThrows(UnsupportedOperationException.class, () -> defaultHandle.setScreenColor(newScreen));
+
+        final ArtPathKeyform negHandle = EditorArtPathKeyformAccess.open(
+                resolver, ID, () -> source, List.of(new Coordinate("param-x", -1.0F)), () -> {}, writer);
+        final Color negMultiply = new Color(0.25F, 0.5F, 0.75F, 1.0F);
+        final Color negScreen = new Color(0.3F, 0.2F, 0.1F, 1.0F);
+        negHandle.setMultiplyColor(negMultiply);
+        negHandle.setScreenColor(negScreen);
+        assertEquals(Optional.of(negMultiply), negHandle.snapshot().multiplyColor());
+        assertEquals(Optional.of(negScreen), negHandle.snapshot().screenColor());
+    }
+
+    private static VerifiedMemberResolver authoringResolverWithColors() {
+        final var selectors = new ArrayList<StaticSelector>();
+        selectors.add(method(M + "art-mesh-source.guid", FakeArtPathSource.class, "guid"));
+        selectors.add(method(M + "guid.value", FakeGuid.class, "value"));
+        selectors.add(method(M + "id.value", FakeId.class, "value"));
+        selectors.add(method(M + "form-guid.value", FakeGuid.class, "value"));
+        selectors.add(method(M + "art-path-source.keyforms", FakeArtPathSource.class, "keyforms"));
+        selectors.add(method(M + "art-path-source.closed", FakeArtPathSource.class, "closed"));
+        selectors.add(method(M + "art-path-source.brush-guid", FakeArtPathSource.class, "brushGuid"));
+        selectors.add(method(M + "art-path-source.line-algorithm", FakeArtPathSource.class, "lineAlgorithm"));
+        selectors.add(type(M + "art-path-form.class", FakeForm.class));
+        selectors.add(method(M + "art-path-form.positions", FakeForm.class, "positions"));
+        selectors.add(type(M + "art-path-point.class", FakePoint.class));
+        selectors.add(method(M + "art-path-point.id", FakePoint.class, "id"));
+        selectors.add(method(M + "art-path-point.curve-position", FakePoint.class, "curvePosition"));
+        selectors.add(method(M + "art-path-point.width", FakePoint.class, "width"));
+        selectors.add(method(M + "art-path-point.opacity", FakePoint.class, "opacity"));
+        selectors.add(method(M + "art-path-point.color", FakePoint.class, "color"));
+        selectors.add(method(M + "art-path-point.corner", FakePoint.class, "corner"));
+        selectors.add(method(M + "spline-curve-point.point", FakeCurvePoint.class, "point"));
+        selectors.add(method(M + "vector.x", FakeVector.class, "x"));
+        selectors.add(method(M + "vector.y", FakeVector.class, "y"));
+        selectors.add(method(M + "float-color.red", FakeColor.class, "red"));
+        selectors.add(method(M + "float-color.green", FakeColor.class, "green"));
+        selectors.add(method(M + "float-color.blue", FakeColor.class, "blue"));
+        selectors.add(method(M + "float-color.alpha", FakeColor.class, "alpha"));
+        selectors.add(StaticSelector.constructor(
+                M + "float-color.create",
+                FakeColor.class.getName().replace('.', '/'),
+                MethodType.methodType(void.class, float.class, float.class, float.class, float.class)
+                        .toMethodDescriptorString(),
+                1));
+        selectors.add(method(M + "float-color.set-red", FakeColor.class, "setRed", float.class));
+        selectors.add(method(M + "float-color.set-green", FakeColor.class, "setGreen", float.class));
+        selectors.add(method(M + "float-color.set-blue", FakeColor.class, "setBlue", float.class));
+        selectors.add(method(M + "float-color.set-alpha", FakeColor.class, "setAlpha", float.class));
+        selectors.add(method(M + "drawable-form.draw-order", FakeForm.class, "drawOrder"));
+        selectors.add(method(M + "drawable-form.opacity", FakeForm.class, "opacity"));
+        selectors.add(method(M + "drawable-form.multiply-color", FakeForm.class, "multiplyColor"));
+        selectors.add(method(M + "drawable-form.screen-color", FakeForm.class, "screenColor"));
+        selectors.add(method(M + "drawable-form.set-draw-order", FakeForm.class, "setDrawOrder", int.class));
+        selectors.add(method(M + "drawable-form.set-opacity", FakeForm.class, "setOpacity", float.class));
+        selectors.add(method(M + "drawable-form.set-multiply-color", FakeForm.class, "setMultiplyColor", Object.class));
+        selectors.add(method(M + "drawable-form.set-screen-color", FakeForm.class, "setScreenColor", Object.class));
+        selectors.add(method(M + "parameter-controllable.keyform-grid", FakeArtPathSource.class, "grid"));
+        selectors.add(method(M + "keyform-grid.bindings", FakeGrid.class, "bindings"));
+        selectors.add(method(M + "keyform-binding.keys", FakeBinding.class, "keys"));
+        selectors.add(method(M + "keyform-binding.parameter-guid", FakeBinding.class, "parameterGuid"));
+        selectors.add(method(M + "keyform-binding.parameter-id", FakeBinding.class, "parameterId"));
+        selectors.add(method(M + "parameter-source.minimum", FakeParameter.class, "minimum"));
+        selectors.add(method(M + "parameter-source.default", FakeParameter.class, "defaultValue"));
+        selectors.add(method(M + "parameter-source.maximum", FakeParameter.class, "maximum"));
+        selectors.add(method(H + "keyform-binding.parameter", FakeBinding.class, "parameter"));
+        selectors.add(method(H + "form.guid", FakeForm.class, "guid"));
+        selectors.add(method(H + "keyform-grid.forms-for-guid", FakeGrid.class, "formsForGuid", Object.class));
+        selectors.add(method(H + "keyform-on-grid.access-key", FakeKeyformOnGrid.class, "accessKey"));
+        selectors.add(method(H + "keyform-access-key.coordinates", FakeAccessKey.class, "coordinates"));
+        selectors.add(method(H + "key-on-parameter.binding", FakeKeyOnParam.class, "binding"));
+        selectors.add(method(H + "key-on-parameter.value", FakeKeyOnParam.class, "value"));
+        selectors.add(method(M + "parameter-controllable.morph-target-set", FakeArtPathSource.class, "morphTargetSet"));
+        selectors.add(method(M + "morph-target-set.morph-targets", FakeMorphTargetSet.class, "morphTargets"));
+        selectors.add(method(M + "morph-target.key-value", FakeMorphTarget.class, "keyValue"));
+        selectors.add(method(M + "morph-target.keyform-guid", FakeMorphTarget.class, "keyformGuid"));
+        selectors.add(method(M + "morph-target.parameter-guid", FakeMorphTarget.class, "parameterGuid"));
+        selectors.add(method(M + "art-path-form.set-positions", FakeForm.class, "setPositions", Object.class));
+        selectors.add(StaticSelector.constructor(
+                M + "art-path-point.create",
+                FakePoint.class.getName().replace('.', '/'),
+                MethodType.methodType(void.class).toMethodDescriptorString(),
+                1));
+        selectors.add(method(M + "art-path-point.set-width", FakePoint.class, "setWidth", float.class));
+        selectors.add(method(M + "art-path-point.set-opacity", FakePoint.class, "setOpacity", float.class));
+        selectors.add(method(M + "art-path-point.set-corner", FakePoint.class, "setCorner", boolean.class));
+        selectors.add(method(M + "spline-curve-point.set-point", FakeCurvePoint.class, "setPoint", Object.class));
+        selectors.add(StaticSelector.constructor(
+                M + "vector.create",
+                FakeVector.class.getName().replace('.', '/'),
+                MethodType.methodType(void.class, float.class, float.class).toMethodDescriptorString(),
+                1));
+        selectors.add(StaticSelector.constructor(
+                M + "c-array-list.create",
+                FakeList.class.getName().replace('.', '/'),
+                MethodType.methodType(void.class).toMethodDescriptorString(),
+                1));
+        selectors.add(method(M + "c-array-list.add", FakeList.class, "addItem", Object.class));
+        selectors.add(method(M + "parameter-controllable-source.handler", FakeArtPathSource.class, "handler"));
+        selectors.add(
+                method(M + "parameter-controllable-handler.create-undo-for-keyform-edit", FakeStub.class, "noop"));
+        selectors.add(method(M + "undo.add", FakeStub.class, "noop"));
+        selectors.add(method(M + "undo.add-listener", FakeStub.class, "noop"));
+        selectors.add(type(M + "undo-listener.class", FakeStub.class));
+        selectors.add(method(M + "model-source.update-instances", FakeStub.class, "noop"));
+        selectors.add(method(M + "app-controller.instance", FakeStub.class, "noop"));
+        selectors.add(method(M + "app-controller.complete-pack", FakeStub.class, "noop"));
+        selectors.add(method(M + "complete-pack.update-part-palette", FakeStub.class, "noop"));
+        selectors.add(method(M + "complete-pack.update-deformer-palette", FakeStub.class, "noop"));
+        selectors.add(method(M + "complete-pack.repaint-canvas", FakeStub.class, "noop"));
+        final Set<String> caps = new HashSet<>(EditorArtPathAuthoringReadSelectorContract.CAPABILITY_IDS);
+        caps.add(EditorArtPathKeyformSelectorContract.CAPABILITY_ID);
+        return TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorArtPathAuthoringReadSelectorContract.ADAPTER_SLICE_ID,
+                caps,
+                selectors,
+                FakeArtPathSource.class.getClassLoader());
+    }
+
     private static VerifiedMemberResolver authoringResolver(final boolean includeOpacity, final boolean includeWrite) {
         final var selectors = new ArrayList<StaticSelector>();
         selectors.add(method(M + "art-mesh-source.guid", FakeArtPathSource.class, "guid"));
@@ -527,6 +698,10 @@ final class EditorArtPathAuthoringAndBrushCatalogTest {
             this.b = b;
         }
 
+        public FakeColor() {
+            this(1.0F, 1.0F, 1.0F, 1.0F);
+        }
+
         public void setAlpha(final float a) {
             this.a = a;
         }
@@ -602,6 +777,8 @@ final class EditorArtPathAuthoringAndBrushCatalogTest {
         List<FakePoint> positions;
         int drawOrder;
         float opacity;
+        FakeColor multiplyColor = new FakeColor(1.0F, 1.0F, 1.0F, 1.0F);
+        FakeColor screenColor = new FakeColor(0.0F, 0.0F, 0.0F, 1.0F);
 
         FakeForm(final String guid, final List<FakePoint> points, final int drawOrder, final float opacity) {
             this.guid = new FakeGuid(guid);
@@ -637,6 +814,22 @@ final class EditorArtPathAuthoringAndBrushCatalogTest {
 
         public void setOpacity(final float opacity) {
             this.opacity = opacity;
+        }
+
+        public FakeColor multiplyColor() {
+            return multiplyColor;
+        }
+
+        public FakeColor screenColor() {
+            return screenColor;
+        }
+
+        public void setMultiplyColor(final Object color) {
+            this.multiplyColor = (FakeColor) color;
+        }
+
+        public void setScreenColor(final Object color) {
+            this.screenColor = (FakeColor) color;
         }
     }
 

@@ -484,6 +484,47 @@ public final class EditorObjectReadTestFixtures {
         public Id guid() {
             return guid;
         }
+
+        public FloatColor multiplyColor() {
+            return FloatColor.WHITE;
+        }
+
+        public FloatColor screenColor() {
+            return FloatColor.TRANSPARENT;
+        }
+    }
+
+    public static final class FloatColor {
+        static final FloatColor WHITE = new FloatColor(1f, 1f, 1f, 1f);
+        static final FloatColor TRANSPARENT = new FloatColor(0f, 0f, 0f, 1f);
+
+        private final float r;
+        private final float g;
+        private final float b;
+        private final float a;
+
+        FloatColor(final float r, final float g, final float b, final float a) {
+            this.r = r;
+            this.g = g;
+            this.b = b;
+            this.a = a;
+        }
+
+        public float r() {
+            return r;
+        }
+
+        public float g() {
+            return g;
+        }
+
+        public float b() {
+            return b;
+        }
+
+        public float a() {
+            return a;
+        }
     }
 
     public static final class ArtMeshSource extends ObjectSource {
@@ -1196,6 +1237,14 @@ public final class EditorObjectReadTestFixtures {
 
         public ArtPathForm defaultKeyForm() {
             return defaultKeyForm;
+        }
+
+        public String colorComposition() {
+            return "NORMAL";
+        }
+
+        public String userData() {
+            return "";
         }
     }
 

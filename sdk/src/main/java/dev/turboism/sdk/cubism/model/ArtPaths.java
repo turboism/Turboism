@@ -86,6 +86,53 @@ public interface ArtPaths {
     }
 
     /**
+     * Creates a new custom ArtPath brush preset in this model's brush catalog
+     * ({@code CArtPathBrushSetting}) inside the native Undo envelope.
+     *
+     * @param spec brush configuration; {@link ArtPathBrushSpec#name()} must be present
+     * @return newly created brush preset projection including its generated GUID
+     * @throws IllegalArgumentException when {@code spec} is missing a name or has invalid fields
+     * @throws UnsupportedOperationException when custom brush creation is unavailable on this host
+     */
+    @CubismEditor(from = "5.0.00")
+    default ArtPathBrushPreset createBrush(final ArtPathBrushSpec spec) {
+        throw new UnsupportedOperationException("ArtPath custom brush creation is unavailable.");
+    }
+
+    /**
+     * Updates an existing ArtPath brush preset identified by {@code brushGuid} inside the native
+     * Undo envelope.
+     *
+     * @param brushGuid non-blank native {@code CArtPathBrushGuid} of the target brush
+     * @param spec sparse brush configuration updates
+     * @return updated brush preset projection read back from the host
+     * @throws NoSuchElementException when no brush matches {@code brushGuid}
+     * @throws IllegalArgumentException when {@code brushGuid} or {@code spec} is invalid
+     * @throws UnsupportedOperationException when custom brush editing is unavailable on this host
+     */
+    @CubismEditor(from = "5.0.00")
+    default ArtPathBrushPreset updateBrush(final String brushGuid, final ArtPathBrushSpec spec) {
+        throw new UnsupportedOperationException("ArtPath custom brush editing is unavailable.");
+    }
+
+    /**
+     * Removes an unused ArtPath brush preset identified by {@code brushGuid} from this model's
+     * brush catalog inside the native Undo envelope.
+     *
+     * <p>Implementations reject removal when any ArtPath in the model still references
+     * {@code brushGuid} so no dangling brush references are created.</p>
+     *
+     * @param brushGuid non-blank native {@code CArtPathBrushGuid} of the brush to remove
+     * @throws NoSuchElementException when no brush matches {@code brushGuid}
+     * @throws IllegalStateException when one or more ArtPaths currently reference {@code brushGuid}
+     * @throws UnsupportedOperationException when custom brush deletion is unavailable on this host
+     */
+    @CubismEditor(from = "5.0.00")
+    default void removeBrush(final String brushGuid) {
+        throw new UnsupportedOperationException("ArtPath custom brush deletion is unavailable.");
+    }
+
+    /**
      * Returns the exact Cubism Editor version of the verified ArtPath provider.
      *
      * <p>Core-only or otherwise unversioned providers return empty. Callers must compare the

@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDeformerInspectorSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorGlueInspectorSelectorContract;
@@ -22,16 +23,21 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
+import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.GlueVertexBinding;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
@@ -1034,6 +1040,485 @@ final class EditorObjectInspectorAccess {
                         value.source(),
                         Boolean.valueOf(inverted)),
                 () -> core.artPathInvertClippingMask(value.source()) == inverted);
+    }
+
+    void setArtPathColorComposition(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final ColorComposition composition) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathColorComposition(identity, modelSource, model, ref, composition);
+                return null;
+            });
+            return;
+        }
+        requireArtPathInspectorAuthorization();
+        Objects.requireNonNull(composition, "composition");
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        final Object hostValue =
+                hostEnumValue("cubism.editor-model.color-composition.values", "Color composition", composition.name());
+        final Object current = resolver.invoke("cubism.editor-model.art-path-source.color-composition", value.source());
+        if (current == hostValue) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Color Composition",
+                true,
+                () -> resolver.invoke(
+                        "cubism.editor-model.art-path-source.set-color-composition", value.source(), hostValue),
+                () -> resolver.invoke("cubism.editor-model.art-path-source.color-composition", value.source())
+                        == hostValue);
+    }
+
+    void setArtPathMultiplyColor(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final Color color) {
+        setArtPathFormColor(identity, modelSource, model, ref, color, true);
+    }
+
+    void setArtPathScreenColor(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final Color color) {
+        setArtPathFormColor(identity, modelSource, model, ref, color, false);
+    }
+
+    private void setArtPathFormColor(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final Color color,
+            final boolean multiply) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathFormColor(identity, modelSource, model, ref, color, multiply);
+                return null;
+            });
+            return;
+        }
+        requireArtPathInspectorAuthorization();
+        Objects.requireNonNull(color, "color");
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        final Object form = core.artPathForm(model, value.source());
+        final String getterAlias = multiply
+                ? "cubism.editor-model.drawable-form.multiply-color"
+                : "cubism.editor-model.drawable-form.screen-color";
+        final String setterAlias = multiply
+                ? "cubism.editor-model.drawable-form.set-multiply-color"
+                : "cubism.editor-model.drawable-form.set-screen-color";
+        final String action = multiply ? "Turboism: Set ArtPath Multiply Color" : "Turboism: Set ArtPath Screen Color";
+        final Color current = core.readColor(resolver.invoke(getterAlias, form));
+        if (current.equals(color)) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                action,
+                false,
+                () -> {
+                    final Object hostColor = resolver.construct(
+                            "cubism.editor-model.float-color.create",
+                            Float.valueOf(color.red()),
+                            Float.valueOf(color.green()),
+                            Float.valueOf(color.blue()),
+                            Float.valueOf(color.alpha()));
+                    resolver.invoke(setterAlias, form, hostColor);
+                },
+                () -> core.readColor(resolver.invoke(getterAlias, form)).equals(color));
+    }
+
+    void setArtPathUserData(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final String userData) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathUserData(identity, modelSource, model, ref, userData);
+                return null;
+            });
+            return;
+        }
+        requireArtPathInspectorAuthorization();
+        if (userData == null) {
+            throw new IllegalArgumentException("userData must not be null");
+        }
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        if (userData.equals(core.artPathUserData(value.source()))) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath User Data",
+                true,
+                () -> resolver.invoke("cubism.editor-model.art-path-source.set-user-data", value.source(), userData),
+                () -> userData.equals(core.artPathUserData(value.source())));
+    }
+
+    ArtPathBrushPreset createArtPathBrush(
+            final String identity, final Object modelSource, final Object model, final ArtPathBrushSpec spec) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(
+                    "Cubism custom brush creation", () -> createArtPathBrush(identity, modelSource, model, spec));
+        }
+        requireArtPathBrushWriteAuthorization();
+        Objects.requireNonNull(spec, "spec");
+        final String name = spec.name()
+                .orElseThrow(
+                        () -> new IllegalArgumentException("ArtPathBrushSpec.name is required when creating a brush"));
+        currentGuard.requireCurrent(identity, model);
+        final Object setting = requireBrushSetting(modelSource);
+        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final Object nativeId = spec.id()
+                .map(text -> resolver.construct("cubism.editor-model.art-path-brush-id.create", text))
+                .orElse(null);
+        final Object brush =
+                resolver.construct("cubism.editor-model.art-path-brush.create", modelSource, name, nativeId);
+        applyBrushSpec(modelSource, brush, spec, false);
+        final ArtPathBrushPreset expected = core.readArtPathBrushPreset(brush, true);
+        final String createdGuid = expected.guid();
+        final AtomicReference<ArtPathBrushPreset> createdRef = new AtomicReference<>();
+        final String action = "Turboism: Create ArtPath Brush";
+        core.invalidateReadSnapshot();
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
+                .subject("art-path-brush:create:" + createdGuid)
+                .refusalLabel(action)
+                .admit((edit, transactionLabel) -> admitBrushSettingUndo(edit, modelSource, setting, action, app))
+                .mutate(() -> {
+                    final List<?> existing = list(
+                            resolver.invoke("cubism.editor-model.art-path-brush-setting.brushes", setting),
+                            "Editor ArtPath brush catalog");
+                    resolver.invoke(
+                            "cubism.editor-model.art-path-brush-setting.add-brush",
+                            setting,
+                            brush,
+                            Integer.valueOf(existing.size()));
+                })
+                .verifyApplied(() -> {
+                    final Optional<ArtPathBrushPreset> found = findBrushPresetByGuid(modelSource, createdGuid);
+                    if (found.isEmpty()) {
+                        return false;
+                    }
+                    createdRef.set(found.orElseThrow());
+                    return found.orElseThrow().equals(expected);
+                })
+                .refresh(INSPECTOR_REFRESH)
+                .build());
+        return createdRef.get();
+    }
+
+    ArtPathBrushPreset updateArtPathBrush(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String brushGuid,
+            final ArtPathBrushSpec spec) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(
+                    "Cubism custom brush update",
+                    () -> updateArtPathBrush(identity, modelSource, model, brushGuid, spec));
+        }
+        requireArtPathBrushWriteAuthorization();
+        final String targetGuid = requireNonBlankGuid(brushGuid);
+        Objects.requireNonNull(spec, "spec");
+        currentGuard.requireCurrent(identity, model);
+        final Object setting = requireBrushSetting(modelSource);
+        final Object brush = findNativeBrushByGuid(setting, targetGuid)
+                .orElseThrow(() -> new NoSuchElementException("Cubism ArtPath brush is absent: " + targetGuid));
+        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final AtomicReference<ArtPathBrushPreset> updatedRef = new AtomicReference<>();
+        final String action = "Turboism: Update ArtPath Brush";
+        core.invalidateReadSnapshot();
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
+                .subject("art-path-brush:update:" + targetGuid)
+                .refusalLabel(action)
+                .admit((edit, transactionLabel) -> admitBrushSettingUndo(edit, modelSource, setting, action, app))
+                .mutate(() -> applyBrushSpec(modelSource, brush, spec, true))
+                .verifyApplied(() -> {
+                    final Optional<ArtPathBrushPreset> found = findBrushPresetByGuid(modelSource, targetGuid);
+                    if (found.isEmpty()) {
+                        return false;
+                    }
+                    final ArtPathBrushPreset actual = found.orElseThrow();
+                    if (spec.name().isPresent() && !spec.name().orElseThrow().equals(actual.name())) {
+                        return false;
+                    }
+                    if (spec.id().isPresent() && !spec.id().equals(actual.id())) {
+                        return false;
+                    }
+                    if (spec.drawingCurveType().isPresent()
+                            && !spec.drawingCurveType().equals(actual.drawingCurveType())) {
+                        return false;
+                    }
+                    if (spec.widthCoefficient().isPresent()
+                            && Float.compare(spec.widthCoefficient().orElseThrow(), actual.widthCoefficient()) != 0) {
+                        return false;
+                    }
+                    if (spec.textureUvData().isPresent()
+                            && !spec.textureUvData().equals(actual.textureUvData())) {
+                        return false;
+                    }
+                    if (spec.fixWidthData().isPresent() && !spec.fixWidthData().equals(actual.fixWidthData())) {
+                        return false;
+                    }
+                    if (spec.clearTextureInput() && actual.textureInput().isPresent()) {
+                        return false;
+                    }
+                    if (spec.textureInput().isPresent() && !spec.textureInput().equals(actual.textureInput())) {
+                        return false;
+                    }
+                    updatedRef.set(actual);
+                    return true;
+                })
+                .refresh(INSPECTOR_REFRESH)
+                .build());
+        return updatedRef.get();
+    }
+
+    void removeArtPathBrush(
+            final String identity, final Object modelSource, final Object model, final String brushGuid) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism custom brush deletion", () -> {
+                removeArtPathBrush(identity, modelSource, model, brushGuid);
+                return null;
+            });
+            return;
+        }
+        requireArtPathBrushWriteAuthorization();
+        final String targetGuid = requireNonBlankGuid(brushGuid);
+        currentGuard.requireCurrent(identity, model);
+        final Object setting = requireBrushSetting(modelSource);
+        final Object brush = findNativeBrushByGuid(setting, targetGuid)
+                .orElseThrow(() -> new NoSuchElementException("Cubism ArtPath brush is absent: " + targetGuid));
+        for (final ArtPathRef ref : core.artPathRefs(identity, modelSource, model)) {
+            if (core.artPathBrushGuid(ref.source()).filter(targetGuid::equals).isPresent()) {
+                throw new IllegalStateException("Cannot remove ArtPath brush " + targetGuid + " because ArtPath "
+                        + ref.id() + " references it.");
+            }
+        }
+        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+        final String action = "Turboism: Delete ArtPath Brush";
+        core.invalidateReadSnapshot();
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
+                .subject("art-path-brush:delete:" + targetGuid)
+                .refusalLabel(action)
+                .admit((edit, transactionLabel) -> admitBrushSettingUndo(edit, modelSource, setting, action, app))
+                .mutate(() ->
+                        resolver.invoke("cubism.editor-model.art-path-brush-setting.remove-brush", setting, brush))
+                .verifyApplied(
+                        () -> findBrushPresetByGuid(modelSource, targetGuid).isEmpty())
+                .refresh(INSPECTOR_REFRESH)
+                .build());
+    }
+
+    private void admitBrushSettingUndo(
+            final Object edit, final Object modelSource, final Object setting, final String action, final Object app) {
+        final Object undo = resolver.construct("cubism.editor-model.simple-undo.create", action, setting, null);
+        EditorAuthoringWrite.requireUndoAccepted(
+                resolver.invoke("cubism.editor-model.undo.add", edit, undo, Boolean.TRUE), "Editor ArtPath Brush");
+        final Object listener = resolver.createFunctionalProxy("cubism.editor-model.undo-listener.class", ignored -> {
+            resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
+            refreshBoth(app);
+            return null;
+        });
+        resolver.invoke("cubism.editor-model.undo.add-listener", undo, listener);
+    }
+
+    private Object requireBrushSetting(final Object modelSource) {
+        final Object setting =
+                resolver.invoke("cubism.editor-model.model-source.art-path-brushes-setting", modelSource);
+        if (setting == null || !resolver.isInstance("cubism.editor-model.art-path-brush-setting.class", setting)) {
+            throw unavailable("Editor ArtPath brush setting is unavailable.");
+        }
+        return setting;
+    }
+
+    private Optional<Object> findNativeBrushByGuid(final Object setting, final String brushGuid) {
+        final Object rawBrushes = resolver.invoke("cubism.editor-model.art-path-brush-setting.brushes", setting);
+        if (rawBrushes == null) {
+            return Optional.empty();
+        }
+        for (final Object brush : list(rawBrushes, "Editor ArtPath brush catalog")) {
+            final Object guidObj = resolver.invoke("cubism.editor-model.art-path-brush.guid", brush);
+            if (guidObj != null) {
+                final String value =
+                        string(resolver.invoke("cubism.editor-model.guid.value", guidObj), "Editor ArtPath brush GUID");
+                if (brushGuid.equals(value)) {
+                    return Optional.of(brush);
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<ArtPathBrushPreset> findBrushPresetByGuid(final Object modelSource, final String brushGuid) {
+        return core.artPathBrushes(modelSource).stream()
+                .filter(preset -> brushGuid.equals(preset.guid()))
+                .findFirst();
+    }
+
+    private void applyBrushSpec(
+            final Object modelSource, final Object brush, final ArtPathBrushSpec spec, final boolean applyIdentity) {
+        if (applyIdentity) {
+            spec.name().ifPresent(name -> resolver.invoke("cubism.editor-model.art-path-brush.set-name", brush, name));
+            spec.id().ifPresent(id -> {
+                final Object nativeId = resolver.construct("cubism.editor-model.art-path-brush-id.create", id);
+                resolver.invoke("cubism.editor-model.art-path-brush.set-id", brush, nativeId);
+            });
+        }
+        spec.drawingCurveType().ifPresent(curveType -> {
+            final Object hostCurve = hostEnumValue(
+                    "cubism.editor-model.art-path-drawing-curve-type.values", "ArtPath drawing curve type", curveType);
+            resolver.invoke("cubism.editor-model.art-path-brush.set-drawing-curve-type", brush, hostCurve);
+        });
+        spec.widthCoefficient()
+                .ifPresent(width -> resolver.invoke(
+                        "cubism.editor-model.art-path-brush.set-width-coefficient", brush, Float.valueOf(width)));
+        spec.textureUvData().ifPresent(uv -> applyBrushTextureUvData(brush, uv));
+        spec.fixWidthData().ifPresent(fw -> applyBrushFixWidthData(brush, fw));
+        if (spec.clearTextureInput()) {
+            clearBrushTextureInput(brush);
+        } else if (spec.textureInput().isPresent()) {
+            applyBrushTextureInput(modelSource, brush, spec.textureInput().orElseThrow());
+        }
+    }
+
+    private void applyBrushTextureUvData(final Object brush, final ArtPathBrushPreset.TextureUvData uv) {
+        final Object nativeUv = resolver.invoke("cubism.editor-model.art-path-brush.texture-uv-data", brush);
+        if (nativeUv == null || !resolver.isInstance("cubism.editor-model.art-path-texture-uv-data.class", nativeUv)) {
+            throw unavailable("Editor ArtPath brush TextureUvData is unavailable.");
+        }
+        resolver.invoke("cubism.editor-model.art-path-texture-uv-data.set-up", nativeUv, Float.valueOf(uv.up()));
+        resolver.invoke(
+                "cubism.editor-model.art-path-texture-uv-data.set-up-inter", nativeUv, Float.valueOf(uv.upInter()));
+        resolver.invoke(
+                "cubism.editor-model.art-path-texture-uv-data.set-center", nativeUv, Float.valueOf(uv.center()));
+        resolver.invoke(
+                "cubism.editor-model.art-path-texture-uv-data.set-down-inter", nativeUv, Float.valueOf(uv.downInter()));
+        resolver.invoke("cubism.editor-model.art-path-texture-uv-data.set-down", nativeUv, Float.valueOf(uv.down()));
+        resolver.invoke(
+                "cubism.editor-model.art-path-texture-uv-data.set-in-start", nativeUv, Float.valueOf(uv.inStart()));
+        resolver.invoke(
+                "cubism.editor-model.art-path-texture-uv-data.set-repeat-start",
+                nativeUv,
+                Float.valueOf(uv.repeatStart()));
+        resolver.invoke(
+                "cubism.editor-model.art-path-texture-uv-data.set-repeat-end", nativeUv, Float.valueOf(uv.repeatEnd()));
+        resolver.invoke(
+                "cubism.editor-model.art-path-texture-uv-data.set-out-end", nativeUv, Float.valueOf(uv.outEnd()));
+    }
+
+    private void applyBrushFixWidthData(final Object brush, final ArtPathBrushPreset.FixWidthData fw) {
+        final Object nativeFw = resolver.invoke("cubism.editor-model.art-path-brush.fix-width-data", brush);
+        if (nativeFw == null || !resolver.isInstance("cubism.editor-model.art-path-fix-width-data.class", nativeFw)) {
+            throw unavailable("Editor ArtPath brush FixWidthData is unavailable.");
+        }
+        resolver.invoke(
+                "cubism.editor-model.art-path-fix-width-data.set-up-fixed-width",
+                nativeFw,
+                Float.valueOf(fw.upFixedWidth()));
+        resolver.invoke(
+                "cubism.editor-model.art-path-fix-width-data.set-down-fixed-width",
+                nativeFw,
+                Float.valueOf(fw.downFixedWidth()));
+    }
+
+    private void clearBrushTextureInput(final Object brush) {
+        final Object current = resolver.invoke("cubism.editor-model.art-path-brush.current-texture-input", brush);
+        resolver.invoke("cubism.editor-model.art-path-brush.set-current-texture-input", brush, new Object[] {null});
+        if (current != null) {
+            resolver.invoke("cubism.editor-model.art-path-brush.remove-texture-input", brush, current);
+        }
+    }
+
+    private void applyBrushTextureInput(
+            final Object modelSource, final Object brush, final ArtPathBrushPreset.TextureInput input) {
+        final Object textureManager = resolver.invoke("cubism.editor-model.model-source.texture-manager", modelSource);
+        if (textureManager == null) {
+            throw unavailable("Editor texture manager is unavailable.");
+        }
+        final Object nativeInput;
+        if (ArtPathBrushPreset.TextureInput.KIND_MODEL_IMAGE.equals(input.kind())) {
+            final Object rawImages =
+                    resolver.invoke("cubism.editor-model.texture-manager.all-model-images", textureManager);
+            Object foundImage = null;
+            for (final Object image : list(rawImages, "Editor model images")) {
+                final Object guidObj = resolver.invoke("cubism.editor-model.model-image.guid", image);
+                if (guidObj != null
+                        && input.resourceGuid()
+                                .equals(string(
+                                        resolver.invoke("cubism.editor-model.guid.value", guidObj),
+                                        "ModelImage GUID"))) {
+                    foundImage = image;
+                    break;
+                }
+            }
+            if (foundImage == null) {
+                throw new NoSuchElementException("Model image is absent: " + input.resourceGuid());
+            }
+            nativeInput = resolver.construct("cubism.editor-model.texture-input-model-image.create", brush, foundImage);
+        } else {
+            final Object rawAtlases =
+                    resolver.invoke("cubism.editor-model.texture-manager.texture-atlases", textureManager);
+            Object foundAtlas = null;
+            for (final Object atlas : list(rawAtlases, "Editor texture atlases")) {
+                final Object guidObj = resolver.invoke("cubism.editor-model.texture-atlas.guid", atlas);
+                if (guidObj != null
+                        && input.resourceGuid()
+                                .equals(string(
+                                        resolver.invoke("cubism.editor-model.guid.value", guidObj),
+                                        "TextureAtlas GUID"))) {
+                    foundAtlas = atlas;
+                    break;
+                }
+            }
+            if (foundAtlas == null) {
+                throw new NoSuchElementException("Texture atlas is absent: " + input.resourceGuid());
+            }
+            nativeInput = resolver.construct(
+                    "cubism.editor-model.texture-input-texture-atlas-region.create", brush, foundAtlas);
+        }
+        resolver.invoke("cubism.editor-model.art-path-brush.add-texture-input", brush, nativeInput);
+        resolver.invoke("cubism.editor-model.art-path-brush.set-current-texture-input", brush, nativeInput);
+    }
+
+    private Object hostEnumValue(final String valuesAlias, final String label, final String name) {
+        final Object values = resolver.invokeStatic(valuesAlias);
+        if (!(values instanceof Object[] hostValues)) {
+            throw unavailable("Editor " + label + " host values are unavailable.");
+        }
+        for (final Object hostValue : hostValues) {
+            if (hostValue instanceof Enum<?> mode && name.equals(mode.name())) {
+                return hostValue;
+            }
+        }
+        throw new IllegalArgumentException(label + " " + name + " is not supported by this Cubism host.");
+    }
+
+    private void requireArtPathBrushWriteAuthorization() {
+        if (!EditorReviewedGeneration.admits(resolver)
+                || !resolver.authorizesFeature(
+                        EditorArtPathBrushCatalogSelectorContract.ADAPTER_SLICE_ID,
+                        EditorArtPathBrushCatalogSelectorContract.CAPABILITY_ID,
+                        EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES)) {
+            throw unavailable("Exact-version ArtPath custom brush editing is unavailable.");
+        }
+    }
+
+    private static String requireNonBlankGuid(final String brushGuid) {
+        final String trimmed = Objects.requireNonNull(brushGuid, "brushGuid").trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("brushGuid must not be blank");
+        }
+        return trimmed;
     }
 
     private void writeInspector(

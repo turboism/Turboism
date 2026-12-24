@@ -1842,6 +1842,39 @@ final class PermissionCheckedModel implements CubismModel {
             }
 
             @Override
+            public dev.turboism.sdk.cubism.model.ArtPathBrushPreset createBrush(
+                    final dev.turboism.sdk.cubism.model.ArtPathBrushSpec spec) {
+                facade.requireModelWrite("model.artPaths.createBrush");
+                final dev.turboism.sdk.cubism.model.ArtPathBrushSpec targetSpec = Objects.requireNonNull(spec, "spec");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.CREATE_ART_PATH_BRUSH,
+                        targetSpec.name().orElse("brush"),
+                        () -> values.createBrush(targetSpec),
+                        Objects::nonNull);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtPathBrushPreset updateBrush(
+                    final String brushGuid, final dev.turboism.sdk.cubism.model.ArtPathBrushSpec spec) {
+                facade.requireModelWrite("model.artPaths.updateBrush");
+                final String targetGuid = Objects.requireNonNull(brushGuid, "brushGuid");
+                final dev.turboism.sdk.cubism.model.ArtPathBrushSpec targetSpec = Objects.requireNonNull(spec, "spec");
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.UPDATE_ART_PATH_BRUSH,
+                        targetGuid,
+                        () -> values.updateBrush(targetGuid, targetSpec),
+                        Objects::nonNull);
+            }
+
+            @Override
+            public void removeBrush(final String brushGuid) {
+                facade.requireModelWrite("model.artPaths.removeBrush");
+                final String targetGuid = Objects.requireNonNull(brushGuid, "brushGuid");
+                facade.runSemanticConfirmed(
+                        CubismOperation.DELETE_ART_PATH_BRUSH, targetGuid, () -> values.removeBrush(targetGuid));
+            }
+
+            @Override
             public java.util.Optional<String> providerVersion() {
                 facade.requireModelRead("model.artPaths.providerVersion");
                 return values.providerVersion();

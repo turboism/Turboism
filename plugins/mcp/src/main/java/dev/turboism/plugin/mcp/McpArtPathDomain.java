@@ -19,11 +19,13 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
+import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
@@ -54,8 +56,24 @@ final class McpArtPathDomain {
     private static final int MAX_LIMIT = 200;
     private static final int MAX_CONTROL_POINTS = 4096;
     private static final int MAX_CLIPPING_MASKS = 256;
-    private static final List<String> WRITE_OPERATIONS =
+    private static final int MAX_USER_DATA_LENGTH = 4096;
+    private static final String BRUSH_TARGET_KIND = "art_path_brush";
+    private static final List<String> ART_PATH_WRITE_OPERATIONS =
             List.of("create", "rename", "set_id", "edit", "set_geometry", "set_brush", "delete");
+    private static final List<String> BRUSH_WRITE_OPERATIONS = List.of("create_brush", "update_brush", "delete_brush");
+    private static final List<String> WRITE_OPERATIONS = List.of(
+            "create",
+            "rename",
+            "set_id",
+            "edit",
+            "set_geometry",
+            "set_brush",
+            "delete",
+            "create_brush",
+            "update_brush",
+            "delete_brush");
+    private static final List<String> COLOR_COMPOSITION_NAMES =
+            java.util.Arrays.stream(ColorComposition.values()).map(Enum::name).toList();
     private static final McpArtPathGlueSupport SUPPORT = new McpArtPathGlueSupport(
             ART_PATH_CAPABILITY_ID, SUPPORTED_VERSIONS, "art_path", artPathSchema(), MAX_LIMIT);
 
@@ -164,6 +182,16 @@ final class McpArtPathDomain {
                         entry("drawOrder", form.drawOrder()),
                         entry("opacity", form.opacity()),
                         entry(
+                                "multiplyColor",
+                                form.multiplyColor()
+                                        .map(McpArtPathDomain::colorMap)
+                                        .orElse(null)),
+                        entry(
+                                "screenColor",
+                                form.screenColor()
+                                        .map(McpArtPathDomain::colorMap)
+                                        .orElse(null)),
+                        entry(
                                 "controlPoints",
                                 form.controlPoints().stream()
                                         .map(McpArtPathDomain::controlPoint)
@@ -199,12 +227,60 @@ final class McpArtPathDomain {
                 entry("name", preset.name()),
                 entry("id", preset.id().orElse(null)),
                 entry("curveType", preset.drawingCurveType().orElse(null)),
-                entry("widthCoefficient", preset.widthCoefficient()));
+                entry("widthCoefficient", preset.widthCoefficient()),
+                entry(
+                        "textureUvData",
+                        preset.textureUvData()
+                                .map(McpArtPathDomain::textureUvDataMap)
+                                .orElse(null)),
+                entry(
+                        "fixWidthData",
+                        preset.fixWidthData()
+                                .map(McpArtPathDomain::fixWidthDataMap)
+                                .orElse(null)),
+                entry(
+                        "textureInput",
+                        preset.textureInput()
+                                .map(McpArtPathDomain::textureInputMap)
+                                .orElse(null)));
+    }
+
+    private static Map<String, Object> textureUvDataMap(final ArtPathBrushPreset.TextureUvData uv) {
+        return linked(
+                entry("up", uv.up()),
+                entry("upInter", uv.upInter()),
+                entry("center", uv.center()),
+                entry("downInter", uv.downInter()),
+                entry("down", uv.down()),
+                entry("inStart", uv.inStart()),
+                entry("repeatStart", uv.repeatStart()),
+                entry("repeatEnd", uv.repeatEnd()),
+                entry("outEnd", uv.outEnd()));
+    }
+
+    private static Map<String, Object> fixWidthDataMap(final ArtPathBrushPreset.FixWidthData fw) {
+        return linked(entry("upFixedWidth", fw.upFixedWidth()), entry("downFixedWidth", fw.downFixedWidth()));
+    }
+
+    private static Map<String, Object> textureInputMap(final ArtPathBrushPreset.TextureInput ti) {
+        return linked(entry("kind", ti.kind()), entry("resourceGuid", ti.resourceGuid()));
+    }
+
+    private static Map<String, Object> colorMap(final Color color) {
+        return linked(
+                entry("red", color.red()),
+                entry("green", color.green()),
+                entry("blue", color.blue()),
+                entry("alpha", color.alpha()));
     }
 
     private Map<String, Object> write(final Map<String, Object> arguments) {
         final Map<String, Object> checked = copyObject(arguments, "arguments");
         final String operation = requiredString(checked, "operation");
+        final boolean brushOp = BRUSH_WRITE_OPERATIONS.contains(operation);
+        final Map<String, Object> failureTarget = brushOp
+                ? SUPPORT.target(BRUSH_TARGET_KIND, checked.get("brushGuid"))
+                : SUPPORT.target(checked.get("id"));
         try {
             return envelope(
                     switch (operation) {
@@ -215,12 +291,16 @@ final class McpArtPathDomain {
                         case "set_geometry" -> setGeometry(checked);
                         case "set_brush" -> setBrush(checked);
                         case "delete" -> delete(checked);
+                        case "create_brush" -> createBrush(checked);
+                        case "update_brush" -> updateBrush(checked);
+                        case "delete_brush" -> deleteBrush(checked);
                         default ->
                             SUPPORT.writeFailure(
                                     operation,
                                     "NOT_APPLIED",
                                     "INVALID_ARGUMENT",
-                                    "operation must be create, rename, set_id, edit, set_geometry, set_brush, or delete",
+                                    "operation must be create, rename, set_id, edit, set_geometry, set_brush, delete, "
+                                            + "create_brush, update_brush, or delete_brush",
                                     null,
                                     null);
                     });
@@ -236,9 +316,11 @@ final class McpArtPathDomain {
             return envelope(SUPPORT.writeFailure(
                     operation,
                     "NOT_APPLIED",
-                    "ART_PATH_NOT_FOUND",
-                    "The requested ArtPath is absent from the active model",
-                    SUPPORT.target(arguments.get("id")),
+                    brushOp ? "ART_PATH_BRUSH_NOT_FOUND" : "ART_PATH_NOT_FOUND",
+                    brushOp
+                            ? "The requested ArtPath brush is absent from the active model"
+                            : "The requested ArtPath is absent from the active model",
+                    failureTarget,
                     SUPPORT.safeStateToken(this::context)));
         } catch (dev.turboism.sdk.permission.CubismPermissionException | SecurityException failure) {
             return envelope(SUPPORT.writeFailure(
@@ -246,7 +328,7 @@ final class McpArtPathDomain {
                     "NOT_APPLIED",
                     "PERMISSION_DENIED",
                     "The MCP plugin is not permitted to modify the active Cubism model",
-                    SUPPORT.target(arguments.get("id")),
+                    failureTarget,
                     SUPPORT.safeStateToken(this::context)));
         } catch (UnsupportedOperationException failure) {
             return envelope(SUPPORT.writeFailure(
@@ -254,7 +336,7 @@ final class McpArtPathDomain {
                     "UNAVAILABLE",
                     "NO_VERIFIED_PROVIDER",
                     "The active Cubism version has no admitted ArtPath writer",
-                    SUPPORT.target(arguments.get("id")),
+                    failureTarget,
                     SUPPORT.safeStateToken(this::context)));
         } catch (IllegalArgumentException failure) {
             return envelope(SUPPORT.writeFailure(
@@ -262,18 +344,34 @@ final class McpArtPathDomain {
                     "NOT_APPLIED",
                     "INVALID_ARGUMENT",
                     safeMessage(failure),
-                    SUPPORT.target(arguments.get("id")),
+                    failureTarget,
                     SUPPORT.safeStateToken(this::context)));
         } catch (IllegalStateException failure) {
-            final boolean stale = safeMessage(failure).toLowerCase(Locale.ROOT).contains("stale");
+            final String lower = safeMessage(failure).toLowerCase(Locale.ROOT);
+            if (lower.contains("stale")) {
+                return envelope(SUPPORT.writeFailure(
+                        operation,
+                        "REJECTED_STALE",
+                        "STALE_REFERENCE",
+                        "The ArtPath reference became stale before the write completed",
+                        failureTarget,
+                        SUPPORT.safeStateToken(this::context)));
+            }
+            if ("delete_brush".equals(operation) && lower.contains("referenced")) {
+                return envelope(SUPPORT.writeFailure(
+                        operation,
+                        "NOT_APPLIED",
+                        "BRUSH_IN_USE",
+                        safeMessage(failure),
+                        failureTarget,
+                        SUPPORT.safeStateToken(this::context)));
+            }
             return envelope(SUPPORT.writeFailure(
                     operation,
-                    stale ? "REJECTED_STALE" : "OUTCOME_UNKNOWN",
-                    stale ? "STALE_REFERENCE" : "WRITE_FAILED",
-                    stale
-                            ? "The ArtPath reference became stale before the write completed"
-                            : "The ArtPath write outcome could not be proven",
-                    SUPPORT.target(arguments.get("id")),
+                    "OUTCOME_UNKNOWN",
+                    "WRITE_FAILED",
+                    "The ArtPath write outcome could not be proven",
+                    failureTarget,
                     SUPPORT.safeStateToken(this::context)));
         } catch (RuntimeException failure) {
             return envelope(SUPPORT.writeFailure(
@@ -281,7 +379,7 @@ final class McpArtPathDomain {
                     "OUTCOME_UNKNOWN",
                     "WRITE_FAILED",
                     "The ArtPath write outcome could not be proven",
-                    SUPPORT.target(arguments.get("id")),
+                    failureTarget,
                     SUPPORT.safeStateToken(this::context)));
         }
     }
@@ -389,6 +487,10 @@ final class McpArtPathDomain {
                 "locked",
                 "parent",
                 "parentIndex",
+                "colorComposition",
+                "multiplyColor",
+                "screenColor",
+                "userData",
                 "expectedState");
         final Float opacity = arguments.containsKey("opacity") ? requiredFloat(arguments, "opacity", 0.0F, 1.0F) : null;
         final Integer drawOrder =
@@ -399,9 +501,27 @@ final class McpArtPathDomain {
                 ? copyObject(arguments.get("parent"), "parent")
                 : null;
         final int parentIndex = optionalInteger(arguments, "parentIndex", -1, -1, Integer.MAX_VALUE);
-        if (opacity == null && drawOrder == null && visible == null && locked == null && parent == null) {
+        final ColorComposition colorComposition = arguments.containsKey("colorComposition")
+                ? parseColorComposition(arguments.get("colorComposition"))
+                : null;
+        final Color multiplyColor =
+                arguments.containsKey("multiplyColor") ? parseColor(arguments.get("multiplyColor")) : null;
+        final Color screenColor =
+                arguments.containsKey("screenColor") ? parseColor(arguments.get("screenColor")) : null;
+        final boolean hasUserData = arguments.containsKey("userData");
+        final String userData = hasUserData ? parseNullableUserData(arguments.get("userData")) : null;
+        if (opacity == null
+                && drawOrder == null
+                && visible == null
+                && locked == null
+                && parent == null
+                && colorComposition == null
+                && multiplyColor == null
+                && screenColor == null
+                && !hasUserData) {
             throw new IllegalArgumentException(
-                    "edit requires at least one of opacity, drawOrder, visible, locked, or parent");
+                    "edit requires at least one of opacity, drawOrder, visible, locked, parent, "
+                            + "colorComposition, multiplyColor, screenColor, or userData");
         }
         final String parentKind =
                 parent == null ? null : requiredString(parent, "kind").toLowerCase(Locale.ROOT);
@@ -421,6 +541,10 @@ final class McpArtPathDomain {
             if (locked != null) value.setLocked(locked);
             if (opacity != null) value.setOpacity(opacity);
             if (drawOrder != null) value.setDrawOrder(drawOrder);
+            if (colorComposition != null) value.setColorComposition(colorComposition);
+            if (multiplyColor != null) value.setMultiplyColor(multiplyColor);
+            if (screenColor != null) value.setScreenColor(screenColor);
+            if (hasUserData) value.setUserData(userData);
             if (parentKind != null) {
                 if ("part".equals(parentKind)) {
                     final Part targetPart = model.parts().find(new PartId(parentId));
@@ -431,6 +555,201 @@ final class McpArtPathDomain {
                 }
             }
         });
+    }
+
+    private Map<String, Object> createBrush(final Map<String, Object> arguments) {
+        only(
+                arguments,
+                "operation",
+                "name",
+                "brushId",
+                "curveType",
+                "widthCoefficient",
+                "textureUvData",
+                "fixWidthData",
+                "textureInput",
+                "expectedState");
+        final Context beforeContext = context();
+        SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
+        final String name = requiredBoundedString(arguments, "name", 1, 1024);
+        final ArtPathBrushSpec spec = parseBrushSpec(arguments, Optional.of(name), false);
+        final ArtPathBrushPreset created = beforeContext.artPaths().createBrush(spec);
+        final Context afterContext = context();
+        final ArtPathBrushPreset readback =
+                findBrush(afterContext.artPaths(), created.guid()).orElse(created);
+        return SUPPORT.writeSuccess(
+                "create_brush",
+                "APPLIED",
+                SUPPORT.target(BRUSH_TARGET_KIND, created.guid()),
+                null,
+                brushPreset(readback),
+                beforeContext,
+                afterContext);
+    }
+
+    private Map<String, Object> updateBrush(final Map<String, Object> arguments) {
+        only(
+                arguments,
+                "operation",
+                "brushGuid",
+                "name",
+                "brushId",
+                "curveType",
+                "widthCoefficient",
+                "textureUvData",
+                "fixWidthData",
+                "textureInput",
+                "clearTextureInput",
+                "expectedState");
+        final Context beforeContext = context();
+        SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
+        final String brushGuid = requiredBoundedString(arguments, "brushGuid", 1, 256);
+        final Optional<String> name = arguments.containsKey("name") && arguments.get("name") != null
+                ? Optional.of(requiredBoundedString(arguments, "name", 1, 1024))
+                : Optional.empty();
+        final boolean clearTextureInput = arguments.containsKey("clearTextureInput")
+                && arguments.get("clearTextureInput") != null
+                && requiredBoolean(arguments, "clearTextureInput");
+        final ArtPathBrushSpec spec = parseBrushSpec(arguments, name, clearTextureInput);
+        if (spec.name().isEmpty()
+                && spec.id().isEmpty()
+                && spec.drawingCurveType().isEmpty()
+                && spec.widthCoefficient().isEmpty()
+                && spec.textureUvData().isEmpty()
+                && spec.fixWidthData().isEmpty()
+                && spec.textureInput().isEmpty()
+                && !spec.clearTextureInput()) {
+            throw new IllegalArgumentException(
+                    "update_brush requires at least one of name, brushId, curveType, widthCoefficient, "
+                            + "textureUvData, fixWidthData, textureInput, or clearTextureInput");
+        }
+        final ArtPathBrushPreset existing = findBrush(beforeContext.artPaths(), brushGuid)
+                .orElseThrow(() -> new NoSuchElementException("ArtPath brush not found: " + brushGuid));
+        final Map<String, Object> before = brushPreset(existing);
+        final ArtPathBrushPreset updated = beforeContext.artPaths().updateBrush(brushGuid, spec);
+        final Context afterContext = context();
+        final Map<String, Object> after =
+                brushPreset(findBrush(afterContext.artPaths(), brushGuid).orElse(updated));
+        final String outcome = before.equals(after) ? "NO_CHANGE" : "APPLIED";
+        return SUPPORT.writeSuccess(
+                "update_brush",
+                outcome,
+                SUPPORT.target(BRUSH_TARGET_KIND, brushGuid),
+                before,
+                after,
+                beforeContext,
+                afterContext);
+    }
+
+    private Map<String, Object> deleteBrush(final Map<String, Object> arguments) {
+        only(arguments, "operation", "brushGuid", "expectedState");
+        final Context beforeContext = context();
+        SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
+        final String brushGuid = requiredBoundedString(arguments, "brushGuid", 1, 256);
+        final ArtPathBrushPreset existing = findBrush(beforeContext.artPaths(), brushGuid)
+                .orElseThrow(() -> new NoSuchElementException("ArtPath brush not found: " + brushGuid));
+        final Map<String, Object> before = brushPreset(existing);
+        beforeContext.artPaths().removeBrush(brushGuid);
+        final Context afterContext = context();
+        return SUPPORT.writeSuccess(
+                "delete_brush",
+                "APPLIED",
+                SUPPORT.target(BRUSH_TARGET_KIND, brushGuid),
+                before,
+                null,
+                beforeContext,
+                afterContext);
+    }
+
+    private static Optional<ArtPathBrushPreset> findBrush(final ArtPaths artPaths, final String brushGuid) {
+        return artPaths.brushes().stream()
+                .filter(b -> brushGuid.equals(b.guid()))
+                .findFirst();
+    }
+
+    private static ArtPathBrushSpec parseBrushSpec(
+            final Map<String, Object> arguments, final Optional<String> name, final boolean clearTextureInput) {
+        final Optional<String> brushId = optionalNullableBoundedString(arguments, "brushId", 1, 256);
+        final Optional<String> curveType = optionalNullableBoundedString(arguments, "curveType", 1, 64);
+        final Optional<Float> widthCoefficient =
+                arguments.containsKey("widthCoefficient") && arguments.get("widthCoefficient") != null
+                        ? Optional.of(requiredFloat(arguments, "widthCoefficient", 0.0F, Float.MAX_VALUE))
+                        : Optional.empty();
+        final Optional<ArtPathBrushPreset.TextureUvData> textureUvData =
+                arguments.containsKey("textureUvData") && arguments.get("textureUvData") != null
+                        ? Optional.of(parseTextureUvData(arguments.get("textureUvData")))
+                        : Optional.empty();
+        final Optional<ArtPathBrushPreset.FixWidthData> fixWidthData =
+                arguments.containsKey("fixWidthData") && arguments.get("fixWidthData") != null
+                        ? Optional.of(parseFixWidthData(arguments.get("fixWidthData")))
+                        : Optional.empty();
+        final Optional<ArtPathBrushPreset.TextureInput> textureInput =
+                arguments.containsKey("textureInput") && arguments.get("textureInput") != null
+                        ? Optional.of(parseTextureInput(arguments.get("textureInput")))
+                        : Optional.empty();
+        return new ArtPathBrushSpec(
+                name,
+                brushId,
+                curveType,
+                widthCoefficient,
+                textureUvData,
+                fixWidthData,
+                textureInput,
+                clearTextureInput);
+    }
+
+    private static ArtPathBrushPreset.TextureUvData parseTextureUvData(final Object raw) {
+        final Map<String, Object> map = copyObject(raw, "textureUvData");
+        only(map, "up", "upInter", "center", "downInter", "down", "inStart", "repeatStart", "repeatEnd", "outEnd");
+        return new ArtPathBrushPreset.TextureUvData(
+                requiredFiniteFloat(map, "up"),
+                requiredFiniteFloat(map, "upInter"),
+                requiredFiniteFloat(map, "center"),
+                requiredFiniteFloat(map, "downInter"),
+                requiredFiniteFloat(map, "down"),
+                requiredFiniteFloat(map, "inStart"),
+                requiredFiniteFloat(map, "repeatStart"),
+                requiredFiniteFloat(map, "repeatEnd"),
+                requiredFiniteFloat(map, "outEnd"));
+    }
+
+    private static ArtPathBrushPreset.FixWidthData parseFixWidthData(final Object raw) {
+        final Map<String, Object> map = copyObject(raw, "fixWidthData");
+        only(map, "upFixedWidth", "downFixedWidth");
+        return new ArtPathBrushPreset.FixWidthData(
+                requiredFiniteFloat(map, "upFixedWidth"), requiredFiniteFloat(map, "downFixedWidth"));
+    }
+
+    private static ArtPathBrushPreset.TextureInput parseTextureInput(final Object raw) {
+        final Map<String, Object> map = copyObject(raw, "textureInput");
+        only(map, "kind", "resourceGuid");
+        final String kind = requiredBoundedString(map, "kind", 1, 64);
+        final String resourceGuid = requiredBoundedString(map, "resourceGuid", 1, 256);
+        return new ArtPathBrushPreset.TextureInput(kind, resourceGuid);
+    }
+
+    private static ColorComposition parseColorComposition(final Object raw) {
+        if (!(raw instanceof String text) || text.isBlank()) {
+            throw new IllegalArgumentException("colorComposition must be a non-blank string");
+        }
+        try {
+            return ColorComposition.valueOf(text.trim());
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Unsupported colorComposition: " + text, failure);
+        }
+    }
+
+    private static String parseNullableUserData(final Object raw) {
+        if (raw == null) {
+            return "";
+        }
+        if (!(raw instanceof String text)) {
+            throw new IllegalArgumentException("userData must be a string or null");
+        }
+        if (text.length() > MAX_USER_DATA_LENGTH) {
+            throw new IllegalArgumentException("userData length must be at most " + MAX_USER_DATA_LENGTH);
+        }
+        return text;
     }
 
     private Map<String, Object> delete(final Map<String, Object> arguments) {
@@ -545,7 +864,19 @@ final class McpArtPathDomain {
                 checked.brushGuid(),
                 checked.curveType(),
                 checked.controlPointCount(),
-                EditLabelColor.of(EditLabelColorType.UNDEFINED));
+                EditLabelColor.of(EditLabelColorType.UNDEFINED),
+                optionalAttribute(checked::blendMode),
+                optionalAttribute(checked::multiplyColor),
+                optionalAttribute(checked::screenColor),
+                optionalAttribute(checked::userData));
+    }
+
+    private static <T> Optional<T> optionalAttribute(final java.util.function.Supplier<T> supplier) {
+        try {
+            return Optional.ofNullable(supplier.get());
+        } catch (UnsupportedOperationException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private static Map<String, Object> artPath(final ArtPath value) {
@@ -570,6 +901,14 @@ final class McpArtPathDomain {
                 entry("lockedInHierarchy", checked.lockedInHierarchy()),
                 entry("opacity", (float) data.opacity()),
                 entry("drawOrder", data.drawOrder()),
+                entry("blendMode", data.blendMode().map(Enum::name).orElse(null)),
+                entry(
+                        "multiplyColor",
+                        data.multiplyColor().map(McpArtPathDomain::colorMap).orElse(null)),
+                entry(
+                        "screenColor",
+                        data.screenColor().map(McpArtPathDomain::colorMap).orElse(null)),
+                entry("userData", data.userData().orElse(null)),
                 entry("brushGuid", data.brushGuid().orElse(null)),
                 entry("curveType", data.curveType().orElse(null)),
                 entry("controlPointCount", data.controlPointCount()),
@@ -671,8 +1010,9 @@ final class McpArtPathDomain {
                 entry("title", "Edit Cubism ArtPaths"),
                 entry(
                         "description",
-                        "Performs undoable Cubism 5.1+ ArtPath authoring and lifecycle edits (operation: create, rename, "
-                                + "set_id, edit, set_geometry, set_brush, or delete). "
+                        "Performs undoable Cubism 5.1+ ArtPath authoring, draw-attribute, and custom brush lifecycle "
+                                + "edits (operation: create, rename, set_id, edit, set_geometry, set_brush, delete, "
+                                + "create_brush, update_brush, or delete_brush). "
                                 + "All mutations run inside the native Editor Undo envelope with palette refresh."),
                 entry(
                         "inputSchema",
@@ -682,9 +1022,22 @@ final class McpArtPathDomain {
                                         entry(
                                                 "id",
                                                 stringSchema(
-                                                        "Target ArtPath ID (required except for create).", 1, 256)),
-                                        entry("name", stringSchema("Display name (create or rename).", 1, 1024)),
+                                                        "Target ArtPath ID (required for ArtPath mutations except create).",
+                                                        1,
+                                                        256)),
+                                        entry(
+                                                "name",
+                                                stringSchema(
+                                                        "Display name (create, rename, create_brush, or update_brush).",
+                                                        1,
+                                                        1024)),
                                         entry("newId", stringSchema("New Cubism ID (set_id only).", 1, 256)),
+                                        entry(
+                                                "brushId",
+                                                stringSchema(
+                                                        "Custom brush Cubism ID (create_brush or update_brush).",
+                                                        1,
+                                                        256)),
                                         entry(
                                                 "opacity",
                                                 linked(
@@ -705,6 +1058,21 @@ final class McpArtPathDomain {
                                                 linked(
                                                         entry("type", "boolean"),
                                                         entry("description", "Lock flag (edit only)."))),
+                                        entry(
+                                                "colorComposition",
+                                                enumSchema(
+                                                        "Color composition / blend mode (edit only).",
+                                                        COLOR_COMPOSITION_NAMES)),
+                                        entry("multiplyColor", colorSchema()),
+                                        entry("screenColor", colorSchema()),
+                                        entry(
+                                                "userData",
+                                                linked(
+                                                        entry("type", List.of("string", "null")),
+                                                        entry("maxLength", MAX_USER_DATA_LENGTH),
+                                                        entry(
+                                                                "description",
+                                                                "ArtPath user data string, or null/empty to clear (edit only)."))),
                                         entry(
                                                 "controlPoints",
                                                 linked(
@@ -728,13 +1096,31 @@ final class McpArtPathDomain {
                                                         entry("type", List.of("string", "null")),
                                                         entry(
                                                                 "description",
-                                                                "Brush GUID or null to clear (create or set_brush)."))),
+                                                                "Brush GUID (create, set_brush, update_brush, or delete_brush)."))),
                                         entry(
                                                 "curveType",
                                                 stringSchema(
-                                                        "Line algorithm / curve type (create or set_geometry).",
+                                                        "Line algorithm / curve type (create, set_geometry, create_brush, or update_brush).",
                                                         1,
                                                         64)),
+                                        entry(
+                                                "widthCoefficient",
+                                                linked(
+                                                        entry("type", "number"),
+                                                        entry("minimum", 0.0),
+                                                        entry(
+                                                                "description",
+                                                                "Non-negative brush stroke width coefficient (create_brush or update_brush)."))),
+                                        entry("textureUvData", textureUvDataSchema()),
+                                        entry("fixWidthData", fixWidthDataSchema()),
+                                        entry("textureInput", textureInputSchema()),
+                                        entry(
+                                                "clearTextureInput",
+                                                linked(
+                                                        entry("type", "boolean"),
+                                                        entry(
+                                                                "description",
+                                                                "Clear active texture input on update_brush."))),
                                         entry(
                                                 "clippingMaskIds",
                                                 linked(
@@ -784,7 +1170,13 @@ final class McpArtPathDomain {
                                                                 entry("providerVersion", Map.of("type", "string"))),
                                                         List.of()))),
                                 List.of("operation"))),
-                entry("outputSchema", SUPPORT.writeOutputSchema(WRITE_OPERATIONS)),
+                entry(
+                        "outputSchema",
+                        SUPPORT.writeOutputSchema(
+                                ART_PATH_WRITE_OPERATIONS,
+                                BRUSH_WRITE_OPERATIONS,
+                                BRUSH_TARGET_KIND,
+                                brushPresetSchema())),
                 entry(
                         "annotations",
                         linked(
@@ -811,8 +1203,18 @@ final class McpArtPathDomain {
                         entry("formGuid", Map.of("type", "string")),
                         entry("drawOrder", Map.of("type", "integer")),
                         entry("opacity", Map.of("type", "number")),
+                        entry("multiplyColor", nullable(colorSchema())),
+                        entry("screenColor", nullable(colorSchema())),
                         entry("controlPoints", linked(entry("type", "array"), entry("items", controlPointSchema())))),
-                List.of("coordinates", "defaultKeyform", "formGuid", "drawOrder", "opacity", "controlPoints"));
+                List.of(
+                        "coordinates",
+                        "defaultKeyform",
+                        "formGuid",
+                        "drawOrder",
+                        "opacity",
+                        "multiplyColor",
+                        "screenColor",
+                        "controlPoints"));
     }
 
     private static Map<String, Object> brushPageSchema() {
@@ -826,8 +1228,61 @@ final class McpArtPathDomain {
                         entry("name", stringSchema()),
                         entry("id", nullableString()),
                         entry("curveType", nullableString()),
-                        entry("widthCoefficient", numberSchema())),
-                List.of("guid", "name", "id", "curveType", "widthCoefficient"));
+                        entry("widthCoefficient", numberSchema()),
+                        entry("textureUvData", nullable(textureUvDataSchema())),
+                        entry("fixWidthData", nullable(fixWidthDataSchema())),
+                        entry("textureInput", nullable(textureInputSchema()))),
+                List.of(
+                        "guid",
+                        "name",
+                        "id",
+                        "curveType",
+                        "widthCoefficient",
+                        "textureUvData",
+                        "fixWidthData",
+                        "textureInput"));
+    }
+
+    private static Map<String, Object> textureUvDataSchema() {
+        return object(
+                linked(
+                        entry("up", numberSchema()),
+                        entry("upInter", numberSchema()),
+                        entry("center", numberSchema()),
+                        entry("downInter", numberSchema()),
+                        entry("down", numberSchema()),
+                        entry("inStart", numberSchema()),
+                        entry("repeatStart", numberSchema()),
+                        entry("repeatEnd", numberSchema()),
+                        entry("outEnd", numberSchema())),
+                List.of(
+                        "up",
+                        "upInter",
+                        "center",
+                        "downInter",
+                        "down",
+                        "inStart",
+                        "repeatStart",
+                        "repeatEnd",
+                        "outEnd"));
+    }
+
+    private static Map<String, Object> fixWidthDataSchema() {
+        return object(
+                linked(entry("upFixedWidth", numberSchema()), entry("downFixedWidth", numberSchema())),
+                List.of("upFixedWidth", "downFixedWidth"));
+    }
+
+    private static Map<String, Object> textureInputSchema() {
+        return object(
+                linked(
+                        entry(
+                                "kind",
+                                enumSchema(List.of(
+                                        ArtPathBrushPreset.TextureInput.KIND_MODEL_IMAGE,
+                                        ArtPathBrushPreset.TextureInput.KIND_TEXTURE_ATLAS_REGION))),
+                        entry("resourceGuid", stringSchema())),
+                List.of("kind", "resourceGuid"));
     }
 
     private static Map<String, Object> artPathSchema() {
@@ -844,6 +1299,10 @@ final class McpArtPathDomain {
                         entry("lockedInHierarchy", booleanSchema()),
                         entry("opacity", numberSchema()),
                         entry("drawOrder", integerSchema()),
+                        entry("blendMode", nullableString()),
+                        entry("multiplyColor", nullable(colorSchema())),
+                        entry("screenColor", nullable(colorSchema())),
+                        entry("userData", nullableString()),
                         entry("brushGuid", nullableString()),
                         entry("curveType", nullableString()),
                         entry("controlPointCount", nonNegativeInteger()),
@@ -864,6 +1323,10 @@ final class McpArtPathDomain {
                         "lockedInHierarchy",
                         "opacity",
                         "drawOrder",
+                        "blendMode",
+                        "multiplyColor",
+                        "screenColor",
+                        "userData",
                         "brushGuid",
                         "curveType",
                         "controlPointCount",

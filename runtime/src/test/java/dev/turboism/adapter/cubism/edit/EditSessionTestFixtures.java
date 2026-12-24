@@ -276,6 +276,7 @@ final class EditSessionTestFixtures {
     static final class ArtPathSource extends HostSource {
         Object brushGuid;
         Object curveType;
+        String userData;
 
         ArtPathSource(final String id, final String guid) {
             super(id, guid);
@@ -888,6 +889,8 @@ final class EditSessionTestFixtures {
             on("cubism.editor-model.glue-form.intensity", (t, a) -> ((GlueForm) t).intensity);
             on("cubism.editor-model.art-path-source.brush-guid", (t, a) -> ((ArtPathSource) t).brushGuid);
             on("cubism.editor-model.art-path-source.line-algorithm", (t, a) -> ((ArtPathSource) t).curveType);
+            on("cubism.editor-model.art-path-source.color-composition", (t, a) -> ((HostSource) t).colorBlend);
+            on("cubism.editor-model.art-path-source.user-data", (t, a) -> ((ArtPathSource) t).userData);
             on("cubism.editor-model.art-path-source.default-key-form", (t, a) -> ((ArtPathSource) t).form);
             on("cubism.editor-model.art-path.current-keyform", (t, a) -> ((HostInstance) t).source.form);
             on("cubism.editor-model.art-path-form.positions", (t, a) -> ((ArtPathForm) t).points);

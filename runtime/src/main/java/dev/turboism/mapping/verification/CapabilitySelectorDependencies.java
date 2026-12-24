@@ -380,6 +380,14 @@ final class CapabilitySelectorDependencies {
                 EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES);
         add(
                 result,
+                EditorArtPathBrushCatalogSelectorContract.CAPABILITY_ID,
+                EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES);
+        add(
+                result,
+                EditorArtPathBrushCatalogSelectorContract.CAPABILITY_ID,
+                EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES);
+        add(
+                result,
                 EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
                 EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES);
         add(

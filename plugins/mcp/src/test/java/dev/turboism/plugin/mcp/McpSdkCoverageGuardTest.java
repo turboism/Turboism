@@ -100,7 +100,17 @@ final class McpSdkCoverageGuardTest {
                 final Map<String, Set<String>> allowedUndoable = Map.ofEntries(
                         Map.entry(
                                 McpArtPathDomain.ART_PATHS_WRITE,
-                                Set.of("create", "rename", "set_id", "edit", "set_geometry", "set_brush", "delete")),
+                                Set.of(
+                                        "create",
+                                        "rename",
+                                        "set_id",
+                                        "edit",
+                                        "set_geometry",
+                                        "set_brush",
+                                        "delete",
+                                        "create_brush",
+                                        "update_brush",
+                                        "delete_brush")),
                         Map.entry(
                                 McpGlueDomain.GLUES_WRITE,
                                 Set.of(

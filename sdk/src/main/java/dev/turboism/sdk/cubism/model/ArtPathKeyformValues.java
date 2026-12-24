@@ -36,11 +36,11 @@ public record ArtPathKeyformValues(
      * @param opacity optional replacement absolute ordinary opacity in {@code [0, 1]}
      */
     public ArtPathKeyformValues(
-            List<ArtPathAuthoringSnapshot.Coordinate> coordinates,
-            String formGuid,
-            Optional<List<ArtPathPoint>> controlPoints,
-            Optional<Integer> drawOrder,
-            Optional<Float> opacity) {
+            final List<ArtPathAuthoringSnapshot.Coordinate> coordinates,
+            final String formGuid,
+            final Optional<List<ArtPathPoint>> controlPoints,
+            final Optional<Integer> drawOrder,
+            final Optional<Float> opacity) {
         this(coordinates, formGuid, controlPoints, drawOrder, opacity, Optional.empty(), Optional.empty());
     }
 

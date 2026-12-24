@@ -9,6 +9,7 @@ import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSel
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathKeyformSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
@@ -567,7 +568,16 @@ public final class EditorModelVerificationManifest {
                 EditorArtPathSelectorContract.REQUIRED_ALIASES,
                 union(
                     EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES,
-                    EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES
+                    union(
+                        union(
+                            EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES,
+                            EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES
+                        ),
+                        union(
+                            EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
+                            EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES
+                        )
+                    )
                 )
             )
         )
@@ -1577,7 +1587,7 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_0_00Aliases() {
-        return union(SIMPLE_UNDO_50_ALIASES, Set.of(
+        return union(union(SIMPLE_UNDO_50_ALIASES, Set.of(
             "cubism.editor-model.track-model-instance.model-instance",
             "cubism.editor-model.track-model.eye-blink",
             "cubism.editor-model.track-model.lip-sync",
@@ -3057,6 +3067,15 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-history.semantic.form-animation-undo.class",
             "cubism.editor-history.semantic.form-animation-undo.selected-objects",
             "cubism.editor-history.semantic.form-animation-undo-all.class"
+        )), union(
+            union(
+                EditorArtPathSelectorContract.REQUIRED_ALIASES,
+                EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES
+            ),
+            union(
+                EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES,
+                EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES
+            )
         ));
     }
 

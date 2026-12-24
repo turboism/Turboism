@@ -15,11 +15,15 @@ import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
+import dev.turboism.sdk.cubism.model.ArtPathBrushSpec;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
 import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
+import dev.turboism.sdk.cubism.model.BlendMode;
+import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ColorComposition;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
@@ -209,6 +213,26 @@ final class EditorArtPathReadViews {
         }
 
         @Override
+        public BlendMode blendMode() {
+            return core.artPathBlendMode(current().source());
+        }
+
+        @Override
+        public Color multiplyColor() {
+            return core.artPathMultiplyColor(model, current().source());
+        }
+
+        @Override
+        public Color screenColor() {
+            return core.artPathScreenColor(model, current().source());
+        }
+
+        @Override
+        public String userData() {
+            return core.artPathUserData(current().source());
+        }
+
+        @Override
         public List<ParameterBinding> getParameterBindings() {
             final ArtPathRef value = current();
             return bindingReads.parameterBindings(
@@ -307,6 +331,30 @@ final class EditorArtPathReadViews {
         public void setInvertClippingMask(final boolean inverted) {
             final ArtPathRef value = current();
             inspector.setArtPathInvertClippingMask(identity, modelSource, model, value, inverted);
+        }
+
+        @Override
+        public void setColorComposition(final ColorComposition composition) {
+            final ArtPathRef value = current();
+            inspector.setArtPathColorComposition(identity, modelSource, model, value, composition);
+        }
+
+        @Override
+        public void setMultiplyColor(final Color color) {
+            final ArtPathRef value = current();
+            inspector.setArtPathMultiplyColor(identity, modelSource, model, value, color);
+        }
+
+        @Override
+        public void setScreenColor(final Color color) {
+            final ArtPathRef value = current();
+            inspector.setArtPathScreenColor(identity, modelSource, model, value, color);
+        }
+
+        @Override
+        public void setUserData(final String userData) {
+            final ArtPathRef value = current();
+            inspector.setArtPathUserData(identity, modelSource, model, value, userData);
         }
 
         @Override
@@ -526,6 +574,21 @@ final class EditorArtPathReadViews {
                 currentGuard.requireCurrent(identity, model);
                 return core.artPathBrushes(source);
             });
+        }
+
+        @Override
+        public ArtPathBrushPreset createBrush(final ArtPathBrushSpec spec) {
+            return inspector.createArtPathBrush(identity, source, model, spec);
+        }
+
+        @Override
+        public ArtPathBrushPreset updateBrush(final String brushGuid, final ArtPathBrushSpec spec) {
+            return inspector.updateArtPathBrush(identity, source, model, brushGuid, spec);
+        }
+
+        @Override
+        public void removeBrush(final String brushGuid) {
+            inspector.removeArtPathBrush(identity, source, model, brushGuid);
         }
 
         @Override

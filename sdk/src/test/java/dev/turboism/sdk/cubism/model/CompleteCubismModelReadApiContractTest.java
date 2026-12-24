@@ -78,10 +78,21 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 CubismRenderedPixels.class, "argb", "argbAt", "equals", "hashCode", "height", "toString", "width");
         assertMethods(Canvas.class, "heightPixels", "originXPixels", "originYPixels", "pixelsPerUnit", "widthPixels");
-        assertMethods(ArtPaths.class, "all", "brushes", "create", "find", "providerVersion", "remove");
+        assertMethods(
+                ArtPaths.class,
+                "all",
+                "brushes",
+                "create",
+                "createBrush",
+                "find",
+                "providerVersion",
+                "remove",
+                "removeBrush",
+                "updateBrush");
         assertMethods(
                 ArtPath.class,
                 "authoringSnapshot",
+                "blendMode",
                 "brushGuid",
                 "clippingMaskIds",
                 "closed",
@@ -99,25 +110,32 @@ class CompleteCubismModelReadApiContractTest {
                 "invertClippingMask",
                 "locked",
                 "lockedInHierarchy",
+                "multiplyColor",
                 "name",
                 "ordinaryKeyform",
                 "ordinaryKeyformWriteSupport",
                 "parentDeformerId",
                 "parentPartId",
+                "screenColor",
                 "setBrushGuid",
                 "setClippingMaskIds",
                 "setClosed",
+                "setColorComposition",
                 "setControlPoints",
                 "setCurveType",
                 "setDrawOrder",
                 "setId",
                 "setInvertClippingMask",
                 "setLocked",
+                "setMultiplyColor",
                 "setName",
                 "setOpacity",
                 "setOrdinaryKeyformValues",
                 "setParent",
+                "setScreenColor",
+                "setUserData",
                 "setVisible",
+                "userData",
                 "visible",
                 "visibleInHierarchy");
         assertMethods(
@@ -467,8 +485,8 @@ class CompleteCubismModelReadApiContractTest {
                 "defaultKeyform",
                 "setControlPoints",
                 "setDrawOrder",
-                "setOpacity",
                 "setMultiplyColor",
+                "setOpacity",
                 "setScreenColor");
         assertEquals(OrdinaryKeyformWriteSupport.class, returnType(Drawable.class, "ordinaryKeyformWriteSupport"));
         assertEquals(OrdinaryKeyformWriteSupport.class, returnType(Deformer.class, "ordinaryKeyformWriteSupport"));

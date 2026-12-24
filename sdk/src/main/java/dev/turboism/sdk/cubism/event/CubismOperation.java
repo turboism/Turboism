@@ -256,7 +256,21 @@ public enum CubismOperation {
     /** Creates or removes Cubism 5.3+ Model Aliases. */
     MANAGE_ALIASES("cubism.model.alias.manage"),
     /** Updates Cubism 5.3+ Model Alias properties, compositing, or keyforms. */
-    UPDATE_ALIAS_PROPERTIES("cubism.model.alias.update-properties");
+    UPDATE_ALIAS_PROPERTIES("cubism.model.alias.update-properties"),
+    /** Changes ArtPath color composition / blend mode. */
+    SET_ART_PATH_COLOR_COMPOSITION("cubism.model.art-path.set-color-composition"),
+    /** Changes ArtPath multiply (base) color. */
+    SET_ART_PATH_MULTIPLY_COLOR("cubism.model.art-path.set-multiply-color"),
+    /** Changes ArtPath screen (effect) color. */
+    SET_ART_PATH_SCREEN_COLOR("cubism.model.art-path.set-screen-color"),
+    /** Changes ArtPath user data text. */
+    SET_ART_PATH_USER_DATA("cubism.model.art-path.set-user-data"),
+    /** Creates a custom ArtPath brush preset in the model brush catalog. */
+    CREATE_ART_PATH_BRUSH("cubism.model.art-path.brush.create"),
+    /** Updates a custom ArtPath brush preset in the model brush catalog. */
+    UPDATE_ART_PATH_BRUSH("cubism.model.art-path.brush.update"),
+    /** Deletes an unused custom ArtPath brush preset from the model brush catalog. */
+    DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete");
 
     private final String id;
 
