@@ -18,6 +18,7 @@
 | 剪贴蒙版 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Cubism Core | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 变形器编辑 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 变形器生命周期 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 编辑级别 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 编辑会话 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 编辑器 UI 表面 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -56,6 +57,9 @@
 - `cubism.editor-model.auto-yure.write` (自动摇动写入): 无已验证记录 5.0.00–5.0.06
 - `cubism.autobackup.backup` (自动备份创建): 无已验证记录 5.0.00–5.0.06
 - `cubism.autobackup.settings`: 无已验证记录 5.0.00–5.0.06
+- `cubism.deformer.lifecycle.auto-create`: 无已验证记录 5.0.00–5.0.06
+- `cubism.deformer.lifecycle.original-shape`: 无已验证记录 5.0.00–5.1.03
+- `cubism.deformer.lifecycle.smart-expand`: 无已验证记录 5.0.00–5.2.03
 - `cubism.geometry.read` (Core 变形器与胶水几何读取): 无已验证记录 5.0.00–5.1.03
 - `cubism.integration.edit-api-bridge.dispatch`: 无已验证记录 5.0.00–5.1.01
 - `cubism.integration.external-app-settings.edit-toggle` (外部应用编辑开关): 无已验证记录 5.0.00–5.0.06
@@ -154,6 +158,8 @@
 | `dev.turboism.sdk.cubism.model.ArtPathPoint#ArtPathPoint()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPaths` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ArtPaths#brushes()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult#AutoCreateDeformersResult()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#BindingSpec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#applyBinding()` | method | 5.1.00–5.3.05 |
@@ -170,6 +176,11 @@
 | `dev.turboism.sdk.cubism.model.CubismModel#parameterControllers()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#rotate3d()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#hasOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.Deformers#autoCreate()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ModelObjectCreateRequest#ArtPath()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings` | type | 5.1.00–5.3.05 |
@@ -235,6 +246,7 @@
 | `dev.turboism.sdk.cubism.model.Rotate3DKeyformScope` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3DMethod` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Rotate3DTargetKind` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig#Spec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.modeling.ModelingBrush` | type | 5.2.00–5.3.05 |

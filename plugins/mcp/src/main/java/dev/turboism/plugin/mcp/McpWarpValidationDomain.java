@@ -59,8 +59,16 @@ final class McpWarpValidationDomain {
                     "maxFindings");
             var allowed = new HashSet<>(required);
             allowed.add("proposedEdits");
+            allowed.add("includeContainment");
             if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet()))
                 throw new IllegalArgumentException();
+            boolean includeContainment = false;
+            if (args.containsKey("includeContainment")) {
+                if (!(args.get("includeContainment") instanceof Boolean flag)) {
+                    throw new IllegalArgumentException();
+                }
+                includeContainment = flag;
+            }
             var initial = context.get();
             if (!McpDomainSupport.text(args.get("documentId"), 4096)
                             .equals(initial.binding().get("documentId"))
@@ -99,6 +107,14 @@ final class McpWarpValidationDomain {
                 analyzed = plan.after();
             }
             var report = McpWarpQuality.analyze(analyzed, reference, selected, threshold, max);
+            DeformerContainmentReport containmentReport = null;
+            if (includeContainment) {
+                var liveDeformer = initial.model().deformers().find(new dev.turboism.sdk.cubism.id.DeformerId(id));
+                if (!(liveDeformer instanceof WarpDeformer liveWarp)) {
+                    throw new UnsupportedOperationException();
+                }
+                containmentReport = liveWarp.validateContainment();
+            }
             McpStoredSnapshotVerification.verify(entry, initial, context);
             var output = new LinkedHashMap<String, Object>();
             output.put("ok", true);
@@ -113,15 +129,25 @@ final class McpWarpValidationDomain {
             output.put(
                     "coordinateSpace",
                     "Native stored row-major controls; bilinear proxy per cell. No native surface, parent, pixel or evaluated-space conversion.");
-            output.put("implementedChecks", McpWarpQuality.IMPLEMENTED);
+            output.put(
+                    "implementedChecks",
+                    includeContainment ? McpWarpQuality.IMPLEMENTED_WITH_CONTAINMENT : McpWarpQuality.IMPLEMENTED);
             output.put("notImplementedChecks", McpWarpQuality.OMITTED);
-            output.put("verdict", report.findingCount() == 0 ? "NO_FINDINGS_FOR_IMPLEMENTED_CHECKS" : "FINDINGS");
+            boolean hasContainmentFindings = containmentReport != null && !containmentReport.contained();
+            output.put(
+                    "verdict",
+                    report.findingCount() == 0 && !hasContainmentFindings
+                            ? "NO_FINDINGS_FOR_IMPLEMENTED_CHECKS"
+                            : "FINDINGS");
             output.put("analysisComplete", true);
             output.put("comparisonComplete", report.skippedComparisons() == 0);
             output.put(
                     "findingsTruncated",
                     report.findingCount() > report.findings().size());
             output.put("findings", report.findings());
+            if (containmentReport != null) {
+                output.put("containment", McpWarpQuality.projectContainmentReport(containmentReport));
+            }
             output.put(
                     "statistics",
                     Map.of(

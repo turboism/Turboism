@@ -2936,6 +2936,199 @@ public final class CubismSliceCatalog {
         C_PROTECTED_EXPORT_5_3_05
     };
 
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_0_00 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.0.00-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.0.00-deformer-lifecycle.json",
+        "${record:cubism-5.0.00-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.0.00-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.0.00-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_0_01 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.0.01-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.0.01-deformer-lifecycle.json",
+        "${record:cubism-5.0.01-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.0.01-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.0.01-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_0_02 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.0.02-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.0.02-deformer-lifecycle.json",
+        "${record:cubism-5.0.02-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.0.02-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.0.02-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_0_03 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.0.03-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.0.03-deformer-lifecycle.json",
+        "${record:cubism-5.0.03-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.0.03-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.0.03-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_0_04 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.0.04-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.0.04-deformer-lifecycle.json",
+        "${record:cubism-5.0.04-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.0.04-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.0.04-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_0_05 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.0.05-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.0.05-deformer-lifecycle.json",
+        "${record:cubism-5.0.05-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.0.05-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.0.05-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_0_06 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.0.06-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.0.06-deformer-lifecycle.json",
+        "${record:cubism-5.0.06-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.0.06-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.0.06-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_1_00 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.1.00-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.1.00-deformer-lifecycle.json",
+        "${record:cubism-5.1.00-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.1.00-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.1.00-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_1_01 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.1.01-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.1.01-deformer-lifecycle.json",
+        "${record:cubism-5.1.01-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.1.01-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.1.01-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_1_02 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.1.02-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.1.02-deformer-lifecycle.json",
+        "${record:cubism-5.1.02-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.1.02-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.1.02-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_1_03 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.1.03-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.1.03-deformer-lifecycle.json",
+        "${record:cubism-5.1.03-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.1.03-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.1.03-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_2_00 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.2.00-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.2.00-deformer-lifecycle.json",
+        "${record:cubism-5.2.00-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.2.00-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.2.00-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_2_01 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.2.01-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.2.01-deformer-lifecycle.json",
+        "${record:cubism-5.2.01-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.2.01-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.2.01-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_2_02 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.2.02-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.2.02-deformer-lifecycle.json",
+        "${record:cubism-5.2.02-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.2.02-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.2.02-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_2_03 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.2.03-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.2.03-deformer-lifecycle.json",
+        "${record:cubism-5.2.03-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.2.03-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.2.03-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_3_00 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.3.00-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.3.00-deformer-lifecycle.json",
+        "${record:cubism-5.3.00-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.3.00-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.3.00-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_3_01 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.3.01-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.3.01-deformer-lifecycle.json",
+        "${record:cubism-5.3.01-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.3.01-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.3.01-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_3_02 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.3.02-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.3.02-deformer-lifecycle.json",
+        "${record:cubism-5.3.02-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.3.02-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.3.02-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_3_03 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.3.03-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.3.03-deformer-lifecycle.json",
+        "${record:cubism-5.3.03-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.3.03-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.3.03-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_3_04 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.3.04-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.3.04-deformer-lifecycle.json",
+        "${record:cubism-5.3.04-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.3.04-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.3.04-deformer-lifecycle.json:profileId}"
+    );
+    private static final Candidate C_DEFORMER_LIFECYCLE_5_3_05 = new Candidate(
+        "deformer-lifecycle",
+        "${record:cubism-5.3.05-deformer-lifecycle.json:cubismVersion}",
+        "cubism-5.3.05-deformer-lifecycle.json",
+        "${record:cubism-5.3.05-deformer-lifecycle.json:verificationId}",
+        "${record:cubism-5.3.05-deformer-lifecycle.json:adapterSliceId}",
+        "${record:cubism-5.3.05-deformer-lifecycle.json:profileId}"
+    );
+
+    private static final Candidate[] CANDIDATES_DEFORMER_LIFECYCLE = {
+        C_DEFORMER_LIFECYCLE_5_0_00,
+        C_DEFORMER_LIFECYCLE_5_0_01,
+        C_DEFORMER_LIFECYCLE_5_0_02,
+        C_DEFORMER_LIFECYCLE_5_0_03,
+        C_DEFORMER_LIFECYCLE_5_0_04,
+        C_DEFORMER_LIFECYCLE_5_0_05,
+        C_DEFORMER_LIFECYCLE_5_0_06,
+        C_DEFORMER_LIFECYCLE_5_1_00,
+        C_DEFORMER_LIFECYCLE_5_1_01,
+        C_DEFORMER_LIFECYCLE_5_1_02,
+        C_DEFORMER_LIFECYCLE_5_1_03,
+        C_DEFORMER_LIFECYCLE_5_2_00,
+        C_DEFORMER_LIFECYCLE_5_2_01,
+        C_DEFORMER_LIFECYCLE_5_2_02,
+        C_DEFORMER_LIFECYCLE_5_2_03,
+        C_DEFORMER_LIFECYCLE_5_3_00,
+        C_DEFORMER_LIFECYCLE_5_3_01,
+        C_DEFORMER_LIFECYCLE_5_3_02,
+        C_DEFORMER_LIFECYCLE_5_3_03,
+        C_DEFORMER_LIFECYCLE_5_3_04,
+        C_DEFORMER_LIFECYCLE_5_3_05
+    };
+
     private static final Map<String, Candidate[]> BY_SLICE = buildIndex();
 
     private CubismSliceCatalog() {
@@ -2946,6 +3139,7 @@ public final class CubismSliceCatalog {
         index.put("autobackup", CANDIDATES_AUTOBACKUP);
         index.put("clipmask", CANDIDATES_CLIPMASK);
         index.put("core-model-read", CANDIDATES_CORE_MODEL_READ);
+        index.put("deformer-lifecycle", CANDIDATES_DEFORMER_LIFECYCLE);
         index.put("editor-file-commands", CANDIDATES_EDITOR_FILE_COMMANDS);
         index.put("editor-model", CANDIDATES_EDITOR_MODEL);
         index.put("integration-external-app", CANDIDATES_INTEGRATION_EXTERNAL_APP);
@@ -2994,7 +3188,7 @@ public final class CubismSliceCatalog {
         return switch (sliceId) {
                 case "editor-file-commands", "integration-external-app", "ui-bounding-box-overlay", "ui-control-appearance", "ui-embedded-panel", "ui-main-toolbar", "ui-status-bar", "ui-top-menu" -> "chrome";
                 case "core-model-read" -> "core";
-                case "clipmask", "editor-model", "project-workspace", "protected-export", "workspace-control" -> "document";
+                case "clipmask", "deformer-lifecycle", "editor-model", "project-workspace", "protected-export", "workspace-control" -> "document";
                 case "autobackup" -> "lifecycle";
                 case "performance-render-scene" -> "performance";
             default -> sliceId;

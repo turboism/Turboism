@@ -30,7 +30,7 @@ Keep every connected layer connected. Verify each milestone with `turboism.valid
 - Select `Consider child keyforms` when you add a parent deformer around children with existing motion.
 - This option protects child extremes and stops them from crossing the parent frame.
 - Pad each parent deformer `6%–15%` beyond its child bounds. In MCP requests, use `paddingRatio: 0.08..0.15`.
-- Run `turboism.validation.warp` after each containment change. Resolve every fold and boundary warning.
+- Run `turboism.deformer.validate_containment` (or `turboism.validation.check` with `checks: ["warp", "containment"]`, or `turboism.validation.warp` with `includeContainment: true`) after each containment change. Resolve every fold (`FOLDED_BILINEAR_CELL`, `DEGENERATE_BILINEAR_CELL`) and child-overflow (`CHILD_OUTSIDE_PARENT_WARP_BOUNDS`) warning; on Cubism 5.3.00+, `turboism.deformer.smart_expand` can expand a parent warp deformer while preserving child positions.
 
 ### 1.4 Choose conversion grids and smoothing
 

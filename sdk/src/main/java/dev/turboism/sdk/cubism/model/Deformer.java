@@ -324,6 +324,45 @@ public interface Deformer {
         throw unavailable("Combined Deformer parameter binding projection");
     }
 
+    /**
+     * Returns whether this Deformer currently has a stored original shape (Cubism 5.2.00+).
+     *
+     * @return {@code true} if an original shape is stored, otherwise {@code false}
+     */
+    @CubismEditor(from = "5.2.00")
+    default boolean hasOriginalShape() {
+        throw unavailable("Deformer original shape inspection");
+    }
+
+    /**
+     * Restores this Deformer to its stored original shape inside one native Undo entry
+     * without mutating editor selection state (Cubism 5.2.00+).
+     *
+     * @throws IllegalStateException when no original shape is stored on this Deformer
+     */
+    @CubismEditor(from = "5.2.00")
+    default void restoreOriginalShape() {
+        throw unavailable("Deformer original shape restore");
+    }
+
+    /**
+     * Updates or creates this Deformer's stored original shape from its current evaluated
+     * form inside one native Undo entry without mutating editor selection state (Cubism 5.2.00+).
+     */
+    @CubismEditor(from = "5.2.00")
+    default void updateOriginalShape() {
+        throw unavailable("Deformer original shape update");
+    }
+
+    /**
+     * Deletes this Deformer's stored original shape inside one native Undo entry without
+     * mutating editor selection state (Cubism 5.2.00+).
+     */
+    @CubismEditor(from = "5.2.00")
+    default void deleteOriginalShape() {
+        throw unavailable("Deformer original shape deletion");
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

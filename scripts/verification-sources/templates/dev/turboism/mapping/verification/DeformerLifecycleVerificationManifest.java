@@ -1,0 +1,306 @@
+package dev.turboism.mapping.verification;
+
+import dev.turboism.internal.ReviewedVersions;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * Runtime trust root for the reviewed Cubism deformer lifecycle selector evidence
+ * (warp reshape, rotation parameter addition, auto-create deformers, original shape
+ * restore/update/delete, and smart warp expansion).
+ *
+ * <p>Each supported Cubism version is declared as its own {@link ReviewedSliceRecord}; every other
+ * artifact fails closed. Version-gated operations (5.1.00+ auto-create, 5.2.00+ original shape,
+ * 5.3.00+ smart warp expansion) are checked via {@link VerifiedMemberResolver#hasAlias(String)} at
+ * call time so unsupported releases fail closed without mutating model state or Undo history.</p>
+ */
+public final class DeformerLifecycleVerificationManifest {
+
+    /** Cubism version reported for the reviewed 5.0.00 artifact. */
+    public static final String CUBISM_VERSION_5_0_00 = "${record:cubism-5.0.00-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.01 artifact. */
+    public static final String CUBISM_VERSION_5_0_01 = "${record:cubism-5.0.01-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.02 artifact. */
+    public static final String CUBISM_VERSION_5_0_02 = "${record:cubism-5.0.02-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.03 artifact. */
+    public static final String CUBISM_VERSION_5_0_03 = "${record:cubism-5.0.03-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.04 artifact. */
+    public static final String CUBISM_VERSION_5_0_04 = "${record:cubism-5.0.04-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.05 artifact. */
+    public static final String CUBISM_VERSION_5_0_05 = "${record:cubism-5.0.05-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.06 artifact. */
+    public static final String CUBISM_VERSION_5_0_06 = "${record:cubism-5.0.06-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.1.00 artifact. */
+    public static final String CUBISM_VERSION_5_1_00 = "${record:cubism-5.1.00-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.1.01 artifact. */
+    public static final String CUBISM_VERSION_5_1_01 = "${record:cubism-5.1.01-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.1.02 artifact. */
+    public static final String CUBISM_VERSION_5_1_02 = "${record:cubism-5.1.02-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.1.03 artifact. */
+    public static final String CUBISM_VERSION_5_1_03 = "${record:cubism-5.1.03-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.2.00 artifact. */
+    public static final String CUBISM_VERSION_5_2_00 = "${record:cubism-5.2.00-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.2.01 artifact. */
+    public static final String CUBISM_VERSION_5_2_01 = "${record:cubism-5.2.01-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.2.02 artifact. */
+    public static final String CUBISM_VERSION_5_2_02 = "${record:cubism-5.2.02-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.2.03 artifact. */
+    public static final String CUBISM_VERSION_5_2_03 = "${record:cubism-5.2.03-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.3.00 artifact. */
+    public static final String CUBISM_VERSION_5_3_00 = "${record:cubism-5.3.00-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.3.01 artifact. */
+    public static final String CUBISM_VERSION_5_3_01 = "${record:cubism-5.3.01-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.3.02 artifact. */
+    public static final String CUBISM_VERSION_5_3_02 = "${record:cubism-5.3.02-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.3.03 artifact. */
+    public static final String CUBISM_VERSION_5_3_03 = "${record:cubism-5.3.03-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.3.04 artifact. */
+    public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-deformer-lifecycle.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.3.05 artifact. */
+    public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-deformer-lifecycle.json:cubismVersion}";
+
+    /** Reviewed record admitted for exact Cubism 5.0.00. */
+    public static final ReviewedSliceRecord RECORD_5_0_00 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_00,
+        "${record:cubism-5.0.00-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_0_00,
+        "${record:cubism-5.0.00-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.01. */
+    public static final ReviewedSliceRecord RECORD_5_0_01 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_01,
+        "${record:cubism-5.0.01-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_0_01,
+        "${record:cubism-5.0.01-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.02. */
+    public static final ReviewedSliceRecord RECORD_5_0_02 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_02,
+        "${record:cubism-5.0.02-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_0_02,
+        "${record:cubism-5.0.02-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.03. */
+    public static final ReviewedSliceRecord RECORD_5_0_03 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_03,
+        "${record:cubism-5.0.03-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_0_03,
+        "${record:cubism-5.0.03-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.04. */
+    public static final ReviewedSliceRecord RECORD_5_0_04 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_04,
+        "${record:cubism-5.0.04-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_0_04,
+        "${record:cubism-5.0.04-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.05. */
+    public static final ReviewedSliceRecord RECORD_5_0_05 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_05,
+        "${record:cubism-5.0.05-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_0_05,
+        "${record:cubism-5.0.05-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.0.06. */
+    public static final ReviewedSliceRecord RECORD_5_0_06 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_06,
+        "${record:cubism-5.0.06-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_0_06,
+        "${record:cubism-5.0.06-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.1.00. */
+    public static final ReviewedSliceRecord RECORD_5_1_00 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_1_00,
+        "${record:cubism-5.1.00-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_1_00,
+        "${record:cubism-5.1.00-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.1.01. */
+    public static final ReviewedSliceRecord RECORD_5_1_01 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_1_01,
+        "${record:cubism-5.1.01-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_1_01,
+        "${record:cubism-5.1.01-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.1.02. */
+    public static final ReviewedSliceRecord RECORD_5_1_02 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_1_02,
+        "${record:cubism-5.1.02-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_1_02,
+        "${record:cubism-5.1.02-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.1.03. */
+    public static final ReviewedSliceRecord RECORD_5_1_03 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_1_03,
+        "${record:cubism-5.1.03-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_1_03,
+        "${record:cubism-5.1.03-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.2.00. */
+    public static final ReviewedSliceRecord RECORD_5_2_00 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_2_00,
+        "${record:cubism-5.2.00-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_2_00,
+        "${record:cubism-5.2.00-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.2.01. */
+    public static final ReviewedSliceRecord RECORD_5_2_01 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_2_01,
+        "${record:cubism-5.2.01-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_2_01,
+        "${record:cubism-5.2.01-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.2.02. */
+    public static final ReviewedSliceRecord RECORD_5_2_02 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_2_02,
+        "${record:cubism-5.2.02-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_2_02,
+        "${record:cubism-5.2.02-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.2.03. */
+    public static final ReviewedSliceRecord RECORD_5_2_03 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_2_03,
+        "${record:cubism-5.2.03-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_2_03,
+        "${record:cubism-5.2.03-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.3.00. */
+    public static final ReviewedSliceRecord RECORD_5_3_00 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_3_00,
+        "${record:cubism-5.3.00-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_3_00,
+        "${record:cubism-5.3.00-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.3.01. */
+    public static final ReviewedSliceRecord RECORD_5_3_01 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_3_01,
+        "${record:cubism-5.3.01-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_3_01,
+        "${record:cubism-5.3.01-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.3.02. */
+    public static final ReviewedSliceRecord RECORD_5_3_02 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_3_02,
+        "${record:cubism-5.3.02-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_3_02,
+        "${record:cubism-5.3.02-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.3.03. */
+    public static final ReviewedSliceRecord RECORD_5_3_03 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_3_03,
+        "${record:cubism-5.3.03-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_3_03,
+        "${record:cubism-5.3.03-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.3.04. */
+    public static final ReviewedSliceRecord RECORD_5_3_04 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_3_04,
+        "${record:cubism-5.3.04-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_3_04,
+        "${record:cubism-5.3.04-deformer-lifecycle.json:profileId}"
+    );
+    /** Reviewed record admitted for exact Cubism 5.3.05. */
+    public static final ReviewedSliceRecord RECORD_5_3_05 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_3_05,
+        "${record:cubism-5.3.05-deformer-lifecycle.json:verificationId}",
+        CUBISM_VERSION_5_3_05,
+        "${record:cubism-5.3.05-deformer-lifecycle.json:profileId}"
+    );
+
+    private static final List<ReviewedSliceRecord> RECORDS = List.of(
+        RECORD_5_0_00,
+        RECORD_5_0_01,
+        RECORD_5_0_02,
+        RECORD_5_0_03,
+        RECORD_5_0_04,
+        RECORD_5_0_05,
+        RECORD_5_0_06,
+        RECORD_5_1_00,
+        RECORD_5_1_01,
+        RECORD_5_1_02,
+        RECORD_5_1_03,
+        RECORD_5_2_00,
+        RECORD_5_2_01,
+        RECORD_5_2_02,
+        RECORD_5_2_03,
+        RECORD_5_3_00,
+        RECORD_5_3_01,
+        RECORD_5_3_02,
+        RECORD_5_3_03,
+        RECORD_5_3_04,
+        RECORD_5_3_05
+    );
+
+    /** Adapter slice identity for the deformer-lifecycle family. */
+    public static final String ADAPTER_SLICE_ID = "${record:cubism-5.3.05-deformer-lifecycle.json:adapterSliceId}";
+
+    /** Base capabilities exposed by all reviewed releases (5.0.00+). */
+    public static final Set<String> CAPABILITY_IDS = Set.of(
+        "cubism.deformer.lifecycle.reshape",
+        "cubism.deformer.lifecycle.rotation-param"
+    );
+
+    /** Base selector aliases every reviewed version (5.0.00+) must authorise in full. */
+    public static final Set<String> REQUIRED_ALIASES = Set.of(
+        "cubism.deformer-lifecycle.warp-deformer.class",
+        "cubism.deformer-lifecycle.warp-deformer.current-keyform",
+        "cubism.deformer-lifecycle.warp-deformer.bezier-controller-cache",
+        "cubism.deformer-lifecycle.warp-deformer.handler",
+        "cubism.deformer-lifecycle.warp-deformer-handler.class",
+        "cubism.deformer-lifecycle.warp-deformer-handler.create-undo-keyform",
+        "cubism.deformer-lifecycle.warp-reshape.helper.class",
+        "cubism.deformer-lifecycle.warp-reshape.helper.instance",
+        "cubism.deformer-lifecycle.warp-reshape.helper.reshape",
+        "cubism.deformer-lifecycle.param-utils.class",
+        "cubism.deformer-lifecycle.param-utils.instance"
+    );
+
+    /** Selector alias for 6-argument rotation-parameter addition on Cubism 5.0.00-5.2.03. */
+    public static final Set<String> ROTATION_PARAM_V50_ALIASES = Set.of(
+        "cubism.deformer-lifecycle.param-utils.add-rotation-param-v50"
+    );
+
+    /** Selector alias for 7-argument rotation-parameter addition on Cubism 5.3.00+. */
+    public static final Set<String> ROTATION_PARAM_V53_ALIASES = Set.of(
+        "cubism.deformer-lifecycle.param-utils.add-rotation-param-v53"
+    );
+
+    /** Selector aliases for Auto-Create Deformers on Cubism 5.1.00+. */
+    public static final Set<String> AUTO_CREATE_ALIASES = Set.of(
+        "cubism.deformer-lifecycle.auto-create.creator.class",
+        "cubism.deformer-lifecycle.auto-create.creator.init",
+        "cubism.deformer-lifecycle.auto-create.creator.execute",
+        "cubism.deformer-lifecycle.auto-create.slot.class",
+        "cubism.deformer-lifecycle.auto-create.slot.value-of"
+    );
+
+    /** Selector aliases for Deformer Original Shape operations on Cubism 5.2.00+. */
+    public static final Set<String> ORIGINAL_SHAPE_ALIASES = Set.of(
+        "cubism.deformer-lifecycle.original-shape.helper.class",
+        "cubism.deformer-lifecycle.original-shape.helper.instance",
+        "cubism.deformer-lifecycle.original-shape.helper.find",
+        "cubism.deformer-lifecycle.original-shape.helper.update",
+        "cubism.deformer-lifecycle.original-shape.helper.delete",
+        "cubism.deformer-lifecycle.original-shape.helper.restore"
+    );
+
+    /** Selector aliases for Smart Warp Expansion on Cubism 5.3.00+. */
+    public static final Set<String> SMART_EXPAND_ALIASES = Set.of(
+        "cubism.deformer-lifecycle.smart-expand.helper.class",
+        "cubism.deformer-lifecycle.smart-expand.helper.instance",
+        "cubism.deformer-lifecycle.smart-expand.helper.expand"
+    );
+
+    /** Reviewed exact Cubism versions this deformer-lifecycle trust root can serve. */
+    public static Set<String> reviewedCubismVersions() {
+        return ReviewedVersions.since("5.0.00");
+    }
+
+    static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
+        return ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "deformer-lifecycle")
+            .toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
+    }
+
+    private DeformerLifecycleVerificationManifest() {
+    }
+}
