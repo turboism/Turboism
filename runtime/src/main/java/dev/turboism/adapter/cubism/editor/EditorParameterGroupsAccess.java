@@ -197,6 +197,7 @@ final class EditorParameterGroupsAccess {
          *                                       slice requires
          * @throws NoSuchElementException        if the created group cannot be found afterwards
          */
+        @Override
         public ParameterGroup addGroup(final String name) {
             return EditorHostThread.dispatch("Cubism parameter groups", () -> {
                 current();

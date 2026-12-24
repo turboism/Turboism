@@ -76,6 +76,13 @@ class PhysicsEditorCoordinatorTest {
      * fenced by the owning scope's liveness, delegating to {@code delegate}.
      */
     private static PhysicsEditorService scoped(
+            final PhysicsEditorCoordinator delegate,
+            final DisposableScope scope,
+            final java.util.function.BooleanSupplier scopeActive) {
+        return scoped(delegate.asPhysicsEditorService(), scope, scopeActive);
+    }
+
+    private static PhysicsEditorService scoped(
             final PhysicsEditorService delegate,
             final DisposableScope scope,
             final java.util.function.BooleanSupplier scopeActive) {

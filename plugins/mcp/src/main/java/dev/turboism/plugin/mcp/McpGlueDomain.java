@@ -1152,6 +1152,7 @@ final class McpGlueDomain {
         return linked(entry("type", List.of("integer", "null")), entry("minimum", minimum));
     }
 
+    @SafeVarargs
     private static Map<String, Object> oneOf(final Map<String, Object>... alternatives) {
         return Map.of("oneOf", List.of(alternatives));
     }

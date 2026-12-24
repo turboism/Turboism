@@ -24,11 +24,13 @@ public record FrameItem(int index, String name, BufferedImage image) implements 
     }
 
     /** Returns the raster width in pixels. */
+    @Override
     public int width() {
         return image.getWidth();
     }
 
     /** Returns the raster height in pixels. */
+    @Override
     public int height() {
         return image.getHeight();
     }

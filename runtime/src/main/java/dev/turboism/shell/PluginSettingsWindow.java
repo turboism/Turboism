@@ -354,7 +354,9 @@ final class PluginSettingsWindow {
             }
         };
 
-        applyButton.addActionListener(e -> saveAction.getAsBoolean());
+        applyButton.addActionListener(e -> {
+            final boolean unused = saveAction.getAsBoolean();
+        });
         okButton.addActionListener(e -> {
             if (saveAction.getAsBoolean()) {
                 dismiss.run();

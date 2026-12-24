@@ -390,7 +390,9 @@ public final class PsdClipMaskImportService implements AutoCloseable {
     private Identity currentIdentity(final CubismModel model) {
         final DocumentSnapshot document =
                 context.cubism().activeDocument().orElseThrow(() -> new IllegalStateException("no active document"));
-        document.model().orElseThrow(() -> new IllegalStateException("active document has no model"));
+        if (document.model().isEmpty()) {
+            throw new IllegalStateException("active document has no model");
+        }
         // DocumentSnapshot.modelId is a runtime-generated snapshot identity, while
         // CubismModel.id is the Editor model-source GUID. They identify the same model
         // in different namespaces and must not be compared. Document identity plus the

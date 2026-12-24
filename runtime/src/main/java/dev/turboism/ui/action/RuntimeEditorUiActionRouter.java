@@ -77,6 +77,7 @@ public final class RuntimeEditorUiActionRouter implements EditorUiActionRouter, 
     }
 
     /** Routes an action with a typed runtime-owned invocation context. */
+    @Override
     public void invoke(final String pluginId, final String actionId, final ActionRegistry.ActionContext context) {
         if (closed) {
             return;

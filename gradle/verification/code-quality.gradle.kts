@@ -52,6 +52,35 @@ tasks.register<Exec>("checkThrowableContainment") {
 }
 
 /*
+ * Ratchets @SuppressWarnings counts across core production Java sources so suppressions
+ * never grow silently and new suppressions must carry an inline rationale comment.
+ */
+tasks.register<Exec>("checkSuppressWarnings") {
+    group = "verification"
+    description =
+        "Enforces a ratcheted ceiling on @SuppressWarnings annotations and rejects new " +
+            "suppressions without inline rationales across core production Java sources."
+    workingDir(rootDir)
+    inputs.file("scripts/test/check_suppress_warnings.py")
+    inputs.files(
+        fileTree("sdk/src/main/java") { include("**/*.java") },
+        fileTree("core/contract/src/main/java") { include("**/*.java") },
+        fileTree("core/persistence/src/main/java") { include("**/*.java") },
+        fileTree("core/compatibility-policy/src/main/java") { include("**/*.java") },
+        fileTree("core/event-processor/src/main/java") { include("**/*.java") },
+        fileTree("bootstrap/src/main/java") { include("**/*.java") },
+        fileTree("runtime/src/main/java") { include("**/*.java") },
+    )
+    VerificationStamps.apply(this)
+    commandLine(
+        "python3",
+        "scripts/test/check_suppress_warnings.py",
+        rootDir.absolutePath,
+        "--ratchet",
+    )
+}
+
+/*
  * Wired into devCheck as a ratchet: the naming and asset rules are enforced absolutely,
  * and Javadoc is enforced as a non-increasing maximum so new undocumented public API is blocked
  * immediately while the existing backlog burns down.

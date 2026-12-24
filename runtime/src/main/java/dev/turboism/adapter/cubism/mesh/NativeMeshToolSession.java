@@ -28,6 +28,7 @@ public final class NativeMeshToolSession implements MeshToolCoordinator.Session,
     }
 
     /** Returns the host generation captured when this session opened. */
+    @Override
     public long hostGeneration() {
         return hostGeneration;
     }
@@ -38,6 +39,7 @@ public final class NativeMeshToolSession implements MeshToolCoordinator.Session,
     }
 
     /** Returns the SDK drawable paired with this session. */
+    @Override
     public Drawable drawable() {
         return drawable;
     }
@@ -47,6 +49,7 @@ public final class NativeMeshToolSession implements MeshToolCoordinator.Session,
     }
 
     /** Re-resolves and verifies every captured native identity. */
+    @Override
     public boolean revalidate() {
         if (!active.get()) return false;
         return resolver.currentSnapshot(identity.mode(), identity.artMesh())
