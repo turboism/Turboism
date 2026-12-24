@@ -1311,24 +1311,16 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
 
     private void startDirectoryWatcher(final Path backupDir) {
         final Path targetBackupDir = backupDir.toAbsolutePath().normalize();
-        final Path initialWatchDir = findWatchTarget(targetBackupDir);
-        if (initialWatchDir == null) {
-            final PluginContext active = currentContext();
-            if (active != null) {
-                active.logger().warn("WEBDAV_AUTO_WATCH_FAILED NoExistingAncestor");
-            }
-            return;
-        }
-        final WatchRegistration registration = registerWatchDirectory(initialWatchDir);
-        if (registration == null) {
+        final ActiveWatch initialWatch = registerNearestWatchDirectory(targetBackupDir, null);
+        if (initialWatch == null) {
             return;
         }
         final Thread watcher = new Thread(
-                () -> watchBackupDirectory(targetBackupDir, registration, initialWatchDir),
+                () -> watchBackupDirectory(targetBackupDir, initialWatch.registration(), initialWatch.watchedDir()),
                 "turboism-webdav-autobackup-watch-" + workerSequence.incrementAndGet());
         watcher.setDaemon(true);
         synchronized (watchLock) {
-            backupWatchService = registration.watchService();
+            backupWatchService = initialWatch.registration().watchService();
             backupWatchThread = watcher;
             watchedBackupDir = backupDir;
         }
@@ -1337,12 +1329,41 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
 
     record WatchRegistration(java.nio.file.WatchService watchService, java.nio.file.WatchKey watchKey) {}
 
-    private static Path findWatchTarget(final Path targetBackupDir) {
+    private record ActiveWatch(Path watchedDir, WatchRegistration registration) {}
+
+    private ActiveWatch registerNearestWatchDirectory(final Path targetBackupDir, final Path stopAtDir) {
         Path candidate = targetBackupDir;
-        while (candidate != null && !java.nio.file.Files.isDirectory(candidate)) {
-            candidate = candidate.getParent();
+        while (candidate != null && !candidate.equals(stopAtDir)) {
+            java.nio.file.WatchService watchService = null;
+            try {
+                watchService = candidate.getFileSystem().newWatchService();
+                final java.nio.file.WatchKey watchKey = candidate.register(
+                        watchService,
+                        java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
+                        java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY,
+                        java.nio.file.StandardWatchEventKinds.OVERFLOW);
+                return new ActiveWatch(candidate, new WatchRegistration(watchService, watchKey));
+            } catch (java.nio.file.NoSuchFileException | java.nio.file.NotDirectoryException missing) {
+                closeWatchServiceQuietly(watchService);
+                candidate = candidate.getParent();
+            } catch (IOException | RuntimeException failure) {
+                closeWatchServiceQuietly(watchService);
+                final PluginContext active = currentContext();
+                if (active != null) {
+                    active.logger()
+                            .warn("WEBDAV_AUTO_WATCH_FAILED "
+                                    + failure.getClass().getSimpleName());
+                }
+                return null;
+            }
         }
-        return candidate;
+        if (stopAtDir == null) {
+            final PluginContext active = currentContext();
+            if (active != null) {
+                active.logger().warn("WEBDAV_AUTO_WATCH_FAILED NoExistingAncestor");
+            }
+        }
+        return null;
     }
 
     WatchRegistration registerWatchDirectory(final Path directory) {
@@ -1385,33 +1406,31 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         try {
             while (!Thread.currentThread().isInterrupted()) {
                 if (!currentWatchDir.equals(targetBackupDir)) {
-                    final Path promotedDir = findWatchTarget(targetBackupDir);
-                    if (promotedDir != null && !promotedDir.equals(currentWatchDir)) {
-                        final WatchRegistration promoted = registerWatchDirectory(promotedDir);
-                        if (promoted != null) {
-                            final boolean activeWatcher;
-                            synchronized (watchLock) {
-                                activeWatcher = backupWatchThread == Thread.currentThread();
-                                if (activeWatcher) {
-                                    backupWatchService = promoted.watchService();
-                                }
+                    final ActiveWatch promotedWatch = registerNearestWatchDirectory(targetBackupDir, currentWatchDir);
+                    if (promotedWatch != null) {
+                        final WatchRegistration promoted = promotedWatch.registration();
+                        final boolean activeWatcher;
+                        synchronized (watchLock) {
+                            activeWatcher = backupWatchThread == Thread.currentThread();
+                            if (activeWatcher) {
+                                backupWatchService = promoted.watchService();
                             }
-                            if (!activeWatcher) {
-                                promoted.watchKey().cancel();
-                                closeWatchServiceQuietly(promoted.watchService());
-                                return;
-                            }
-                            currentKey.cancel();
-                            closeWatchServiceQuietly(currentService);
-                            currentService = promoted.watchService();
-                            currentKey = promoted.watchKey();
-                            currentWatchDir = promotedDir;
-                            if (currentWatchDir.equals(targetBackupDir)
-                                    && triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC) {
-                                submitAutoBackupScan();
-                            }
-                            continue;
                         }
+                        if (!activeWatcher) {
+                            promoted.watchKey().cancel();
+                            closeWatchServiceQuietly(promoted.watchService());
+                            return;
+                        }
+                        currentKey.cancel();
+                        closeWatchServiceQuietly(currentService);
+                        currentService = promoted.watchService();
+                        currentKey = promoted.watchKey();
+                        currentWatchDir = promotedWatch.watchedDir();
+                        if (currentWatchDir.equals(targetBackupDir)
+                                && triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC) {
+                            submitAutoBackupScan();
+                        }
+                        continue;
                     }
                 }
                 final java.nio.file.WatchKey key;
