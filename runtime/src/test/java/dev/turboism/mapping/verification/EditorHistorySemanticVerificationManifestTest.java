@@ -82,6 +82,8 @@ class EditorHistorySemanticVerificationManifestTest {
         aliases.addAll(EditorHistorySemanticSelectorContract.ART_MESH_FORM_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.WARP_FORM_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.ROTATION_FORM_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.CANVAS_MOVE_REQUIRED_ALIASES);
         return Set.copyOf(aliases);
     }
 

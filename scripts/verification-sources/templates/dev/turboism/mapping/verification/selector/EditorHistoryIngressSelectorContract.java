@@ -36,6 +36,8 @@ public final class EditorHistoryIngressSelectorContract {
      * there is no third target.</p>
      */
     public static final String BASE_EDIT_ENTRY_ALIAS = "cubism.editor-history.edit-mode.begin";
+    /** Internal class name of the inherited {@code ACEditMode.beginEdit} owner. */
+    public static final String BASE_EDIT_ENTRY_OWNER = "com/live2d/cubism/doc/ACEditMode";
 
     /**
      * The modeling editor's own {@code beginEdit} entry, which the four HR-05 ingress families
@@ -47,6 +49,10 @@ public final class EditorHistoryIngressSelectorContract {
      * family.</p>
      */
     public static final String MODELING_EDIT_ENTRY_ALIAS = "cubism.editor-model.edit-mode.begin";
+    /** Internal class name of the modeling {@code CModelingEditMode_Main.beginEdit} owner. */
+    public static final String MODELING_EDIT_ENTRY_OWNER = "com/live2d/cubism/doc/modeling/CModelingEditMode_Main";
+    /** JVM method descriptor shared by both admitted {@code beginEdit} entry targets. */
+    public static final String EDIT_ENTRY_DESCRIPTOR = "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;";
 
     public static final Set<String> REQUIRED_ALIASES = Set.of(
         "cubism.editor-history.manager.undo-state-listener",

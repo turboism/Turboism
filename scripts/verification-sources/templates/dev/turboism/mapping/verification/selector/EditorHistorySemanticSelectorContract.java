@@ -191,6 +191,96 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-history.semantic.entry.post-selection"
     );
 
+    private static final Set<String> TARGET_PROJECTION_ALIASES = Set.of(
+        "cubism.editor-model.art-mesh-source.class",
+        "cubism.editor-model.warp-source.class",
+        "cubism.editor-model.rotation-source.class",
+        "cubism.editor-model.part-source.class",
+        "cubism.editor-model.glue-source.class",
+        "cubism.editor-model.parameter-controllable-source.id",
+        "cubism.editor-model.parameter-controllable-source.local-name",
+        "cubism.editor-model.part-source.id",
+        "cubism.editor-model.id.value",
+        "cubism.editor-model.part-id.value"
+    );
+
+    /** Selector aliases required to project stored ArtMesh object and vertex selection snapshots. */
+    public static final Set<String> SELECTION_PROJECTION_REQUIRED_ALIASES = union(
+        TARGET_PROJECTION_ALIASES,
+        Set.of(
+            "cubism.editor-history.semantic.entry.pre-selection",
+            "cubism.editor-history.semantic.entry.post-selection",
+            "cubism.editor-history.semantic.selection-snapshot.class",
+            "cubism.editor-history.semantic.selection-snapshot.copy",
+            "cubism.editor-history.semantic.art-mesh-selection.class",
+            "cubism.editor-model.parameter-selection.source",
+            "cubism.editor-model.parameter-selection.point-selector",
+            "cubism.editor-model.point-selector.selected-points",
+            "cubism.editor-model.modeling-mesh-point.class",
+            "cubism.editor-model.modeling-mesh-point.index"
+        ),
+        Set.of()
+    );
+
+    private static final Set<String> CANVAS_MOVE_NAVIGATION_ALIASES = Set.of(
+        "cubism.editor-model.app-controller.instance",
+        "cubism.editor-model.app-controller.current-view",
+        "cubism.editor-history.semantic.view.action-manager",
+        "cubism.editor-history.semantic.action-manager.current-action"
+    );
+
+    /** Selector aliases required to attribute bounding-box canvas move gestures. */
+    public static final Set<String> CANVAS_MOVE_BOX_REQUIRED_ALIASES = union(
+        CANVAS_MOVE_NAVIGATION_ALIASES,
+        TARGET_PROJECTION_ALIASES,
+        Set.of(
+            "cubism.editor-history.semantic.canvas-move.box-action.class",
+            "cubism.editor-history.semantic.canvas-move.box-action.kind",
+            "cubism.editor-history.semantic.canvas-move.box-action.undo",
+            "cubism.editor-history.semantic.canvas-move.action-kind.code",
+            "cubism.editor-model.app-controller.current-document",
+            "cubism.editor-model.modeling-document.class",
+            "cubism.editor-model.modeling-document.selector",
+            "cubism.editor-model.modeling-selector.class",
+            "cubism.editor-model.modeling-selector.selected-objects"
+        )
+    );
+
+    /** Selector aliases required to attribute ArtMesh vertex-point canvas move gestures. */
+    public static final Set<String> CANVAS_MOVE_MESH_POINT_REQUIRED_ALIASES = union(
+        CANVAS_MOVE_NAVIGATION_ALIASES,
+        TARGET_PROJECTION_ALIASES,
+        Set.of(
+            "cubism.editor-history.semantic.canvas-move.mesh-point-action.class",
+            "cubism.editor-history.semantic.canvas-move.mesh-point-action.hit",
+            "cubism.editor-history.semantic.canvas-move.mesh-point-action.undo",
+            "cubism.editor-history.semantic.canvas-move.point-hit.point",
+            "cubism.editor-model.modeling-mesh-point.class",
+            "cubism.editor-model.modeling-point.source"
+        )
+    );
+
+    /** Selector aliases required to attribute rotation-deformer handle canvas move gestures. */
+    public static final Set<String> CANVAS_MOVE_ROTATION_POINT_REQUIRED_ALIASES = union(
+        CANVAS_MOVE_NAVIGATION_ALIASES,
+        TARGET_PROJECTION_ALIASES,
+        Set.of(
+            "cubism.editor-history.semantic.canvas-move.rotation-point-action.class",
+            "cubism.editor-history.semantic.canvas-move.rotation-point-action.hit",
+            "cubism.editor-history.semantic.canvas-move.rotation-point-action.undo",
+            "cubism.editor-history.semantic.canvas-move.point-hit.point",
+            "cubism.editor-history.semantic.canvas-move.rotation-point.class",
+            "cubism.editor-model.modeling-point.source"
+        )
+    );
+
+    /** Union of all canvas move gesture attribution selector families. */
+    public static final Set<String> CANVAS_MOVE_REQUIRED_ALIASES = union(
+        CANVAS_MOVE_BOX_REQUIRED_ALIASES,
+        CANVAS_MOVE_MESH_POINT_REQUIRED_ALIASES,
+        CANVAS_MOVE_ROTATION_POINT_REQUIRED_ALIASES
+    );
+
     public static final Set<String> GLUE_FORM_REQUIRED_ALIASES = union(
         FORM_CONTEXT_ALIASES,
         Set.of(
@@ -287,6 +377,8 @@ public final class EditorHistorySemanticSelectorContract {
         ADD_REMOVE_AFFECTER_REQUIRED_ALIASES,
         PART_MEMBERSHIP_REQUIRED_ALIASES,
         SELECTION_REQUIRED_ALIASES,
+        SELECTION_PROJECTION_REQUIRED_ALIASES,
+        CANVAS_MOVE_REQUIRED_ALIASES,
         BASIC_DATA_REQUIRED_ALIASES,
         ART_MESH_TOPOLOGY_REQUIRED_ALIASES,
         KEYFORM_GRID_REQUIRED_ALIASES

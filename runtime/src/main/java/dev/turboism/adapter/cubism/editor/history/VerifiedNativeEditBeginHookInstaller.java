@@ -36,10 +36,8 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
     /** System-property key holding the loader-neutral receiver the injected code calls. */
     public static final String CALLBACK_KEY = "dev.turboism.editor-history.begin-edit.ingress";
 
-    private static final String MODELING_EDIT_ENTRY_OWNER = "com/live2d/cubism/doc/modeling/CModelingEditMode_Main";
-    private static final String INHERITED_EDIT_ENTRY_OWNER = "com/live2d/cubism/doc/ACEditMode";
     private static final String EDIT_ENTRY_NAME = "beginEdit";
-    private static final String EDIT_ENTRY_DESCRIPTOR = "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;";
+    private static final String EDIT_ENTRY_DESCRIPTOR = EditorHistoryIngressSelectorContract.EDIT_ENTRY_DESCRIPTOR;
 
     private final Instrumentation instrumentation;
     private final ClassLoader hostClassLoader;
@@ -94,33 +92,30 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
                 aliases)) {
             throw new IllegalArgumentException("Native edit entry hook is not authorized.");
         }
-        final List<StaticSelector> entries = new ArrayList<>();
-        for (final String alias : aliases) {
-            final StaticSelector selector = verified.verifiedSelector(alias);
-            if (selector.kind() != StaticSelector.Kind.METHOD
-                    || !EDIT_ENTRY_NAME.equals(selector.memberName())
-                    || !EDIT_ENTRY_DESCRIPTOR.equals(selector.descriptor())
-                    || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
-                throw new IllegalArgumentException("Verified native edit entry selector is invalid: " + alias);
-            }
-            entries.add(selector);
+        final StaticSelector modeling =
+                verified.verifiedSelector(EditorHistoryIngressSelectorContract.MODELING_EDIT_ENTRY_ALIAS);
+        final StaticSelector inherited =
+                verified.verifiedSelector(EditorHistoryIngressSelectorContract.BASE_EDIT_ENTRY_ALIAS);
+        if (!isValidEditEntry(modeling, EditorHistoryIngressSelectorContract.MODELING_EDIT_ENTRY_OWNER)) {
+            throw new IllegalArgumentException("Verified native edit entry selector is invalid: "
+                    + EditorHistoryIngressSelectorContract.MODELING_EDIT_ENTRY_ALIAS);
         }
-        if (entries.size() != 2
-                || count(entries, MODELING_EDIT_ENTRY_OWNER) != 1
-                || count(entries, INHERITED_EDIT_ENTRY_OWNER) != 1) {
-            throw new IllegalArgumentException(
-                    "Native edit entry hook needs the modeling entry plus the inherited entry," + " and nothing else.");
+        if (!isValidEditEntry(inherited, EditorHistoryIngressSelectorContract.BASE_EDIT_ENTRY_OWNER)) {
+            throw new IllegalArgumentException("Verified native edit entry selector is invalid: "
+                    + EditorHistoryIngressSelectorContract.BASE_EDIT_ENTRY_ALIAS);
         }
         return new VerifiedNativeEditBeginHookInstaller(
                 Objects.requireNonNull(instrumentation, "instrumentation"),
                 Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
-                entries);
+                List.of(modeling, inherited));
     }
 
-    private static long count(final List<StaticSelector> entries, final String owner) {
-        return entries.stream()
-                .filter(entry -> owner.equals(entry.ownerInternalName()))
-                .count();
+    private static boolean isValidEditEntry(final StaticSelector selector, final String expectedOwner) {
+        return selector.kind() == StaticSelector.Kind.METHOD
+                && expectedOwner.equals(selector.ownerInternalName())
+                && EDIT_ENTRY_NAME.equals(selector.memberName())
+                && EDIT_ENTRY_DESCRIPTOR.equals(selector.descriptor())
+                && (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) != 0;
     }
 
     /**
