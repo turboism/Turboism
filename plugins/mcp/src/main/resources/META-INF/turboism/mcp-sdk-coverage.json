@@ -9372,6 +9372,26 @@
     "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Imports a .paramctrl3.json document headlessly via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#movePoint(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/ParameterControllers$PointPosition;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "move_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Moves a Parameter Controller point by GUID via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#points()Ljava/util/List;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.parameter_controller.read",
+    "operation": "points",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads Cubism 5.2+ Parameter Controller points (ArtMesh triangle-bound and InstantDragEdit canvas-space points) on turboism.parameter_controller.read."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#previewBake()Ldev/turboism/sdk/cubism/model/ParameterControllers$PreviewBakeResult;",
     "classification": "MCP_WRITE_STANDALONE_UNDO",
     "endpoint": "turboism.parameter_controller.apply",
@@ -9391,6 +9411,16 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Removes one Parameter Controller by GUID via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#removePoint(Ljava/lang/String;)V",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "remove_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Removes an unreferenced Parameter Controller point by GUID via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#reverseLineControllerDirection(Ljava/lang/String;)Ljava/lang/String;",
     "classification": "MCP_WRITE_UNDOABLE",
@@ -9430,7 +9460,17 @@
     "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Creates or updates one Single-point or Direction Parameter Controller with optional target tracking (0–100) via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
+    "reason": "Creates or updates one Single-point or Direction Parameter Controller with optional point bindings and target tracking (0–100) via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterControllers#upsertPoint(Ldev/turboism/sdk/cubism/model/ParameterControllers$PointSpec;)Ljava/lang/String;",
+    "classification": "MCP_WRITE_UNDOABLE",
+    "endpoint": "turboism.parameter_controller.apply",
+    "operation": "upsert_point",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Creates or updates a Parameter Controller point (ArtMesh triangle-bound or InstantDragEdit canvas-space) via CoordinatorAuthoringWriter with native Undo admission; joins ambient modeling transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterDefinitions#all()Ljava/util/List;",
     "classification": "MCP_READ",

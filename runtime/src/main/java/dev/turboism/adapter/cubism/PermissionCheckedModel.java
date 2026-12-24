@@ -296,6 +296,44 @@ final class PermissionCheckedModel implements CubismModel {
             }
 
             @Override
+            public List<dev.turboism.sdk.cubism.model.ParameterControllerPoint> points() {
+                facade.requireModelRead("model.parameterControllers.points");
+                return controllers.points();
+            }
+
+            @Override
+            public String upsertPoint(final PointSpec spec) {
+                facade.requireModelWrite("model.parameterControllers.upsertPoint");
+                final PointSpec checked = java.util.Objects.requireNonNull(spec, "spec");
+                final String subject = checked.pointGuid() != null
+                        ? checked.pointGuid()
+                        : checked.kind().name();
+                return facade.runSemanticWithOutcome(
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS, subject, () -> controllers.upsertPoint(checked));
+            }
+
+            @Override
+            public void movePoint(final String pointGuid, final PointPosition position) {
+                facade.requireModelWrite("model.parameterControllers.movePoint");
+                final String checkedGuid = java.util.Objects.requireNonNull(pointGuid, "pointGuid");
+                final PointPosition checkedPos = java.util.Objects.requireNonNull(position, "position");
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                        checkedGuid,
+                        () -> controllers.movePoint(checkedGuid, checkedPos));
+            }
+
+            @Override
+            public void removePoint(final String pointGuid) {
+                facade.requireModelWrite("model.parameterControllers.removePoint");
+                final String checkedGuid = java.util.Objects.requireNonNull(pointGuid, "pointGuid");
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                        checkedGuid,
+                        () -> controllers.removePoint(checkedGuid));
+            }
+
+            @Override
             public void upsertController(final ControllerSpec spec) {
                 facade.requireModelWrite("model.parameterControllers.upsertController");
                 final ControllerSpec checked = java.util.Objects.requireNonNull(spec, "spec");

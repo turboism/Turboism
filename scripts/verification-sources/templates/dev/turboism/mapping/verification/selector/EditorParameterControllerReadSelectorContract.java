@@ -66,7 +66,24 @@ public final class EditorParameterControllerReadSelectorContract {
         "cubism.editor-model.param-ctrl-calc-group-info.enabled",
         "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
         "cubism.editor-model.param-ctrl-group.head-guid",
-        "cubism.editor-model.param-ctrl-group.markers"
+        "cubism.editor-model.param-ctrl-group.markers",
+        "cubism.editor-model.param-ctrl-group-set.point-list",
+        "cubism.editor-model.param-ctrl-point.guid",
+        "cubism.editor-model.param-ctrl-point.can-use-effector",
+        "cubism.editor-model.art-mesh-param-ctrl-point.class",
+        "cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id",
+        "cubism.editor-model.art-mesh-param-ctrl-point.triangle",
+        "cubism.editor-model.art-mesh-param-ctrl-point.recovery-point",
+        "cubism.editor-model.instant-drag-edit-point.class",
+        "cubism.editor-model.instant-drag-edit-point.canvas-pos",
+        "cubism.editor-model.point-in-triangle.pt-index-1",
+        "cubism.editor-model.point-in-triangle.weight-1",
+        "cubism.editor-model.point-in-triangle.pt-index-2",
+        "cubism.editor-model.point-in-triangle.weight-2",
+        "cubism.editor-model.point-in-triangle.pt-index-3",
+        "cubism.editor-model.point-in-triangle.weight-3",
+        "cubism.editor-model.vector2.x",
+        "cubism.editor-model.vector2.y"
     );
 
     private EditorParameterControllerReadSelectorContract() {

@@ -287,6 +287,53 @@ final class EditorDocumentReadAccess {
             }
 
             @Override
+            public List<dev.turboism.sdk.cubism.model.ParameterControllerPoint> points() {
+                requireAuthorization(
+                        EditorParameterControllerReadSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerReadSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerReadSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller point inspection");
+                modelGuard.requireCurrent(identity, model);
+                final List<dev.turboism.sdk.cubism.model.ParameterControllerPoint> result =
+                        NativeParameterControllerBridge.listPoints(resolver, source);
+                modelGuard.requireCurrent(identity, model);
+                return result;
+            }
+
+            @Override
+            public String upsertPoint(final PointSpec spec) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller point authoring");
+                return NativeParameterControllerBridge.upsertPoint(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, spec);
+            }
+
+            @Override
+            public void movePoint(final String pointGuid, final PointPosition position) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller point authoring");
+                NativeParameterControllerBridge.movePoint(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, pointGuid, position);
+            }
+
+            @Override
+            public void removePoint(final String pointGuid) {
+                requireAuthorization(
+                        EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
+                        "Parameter Controller point authoring");
+                NativeParameterControllerBridge.removePoint(
+                        resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, pointGuid);
+            }
+
+            @Override
             public void upsertController(final ControllerSpec spec) {
                 requireAuthorization(
                         EditorParameterControllerWriteSelectorContract.ADAPTER_SLICE_ID,

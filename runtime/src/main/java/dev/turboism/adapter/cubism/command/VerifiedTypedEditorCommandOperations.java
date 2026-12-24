@@ -57,6 +57,30 @@ final class VerifiedTypedEditorCommandOperations {
         static final String GRID_SET_RESET = "cubism.editor-command.grid.set-reset";
         static final String GRID_UPDATE_MANAGER = "cubism.editor-command.grid.update-manager";
         static final String GRID_REPAINT_DEFAULT = "cubism.editor-command.grid.repaint-default";
+        static final String PARAM_CTRL_DISPLAY_APP_SETTING_INSTANCE =
+                "cubism.editor-command.param-ctrl-display.app-setting-instance";
+        static final String PARAM_CTRL_DISPLAY_GET_TOOL = "cubism.editor-command.param-ctrl-display.get-tool";
+        static final String PARAM_CTRL_DISPLAY_GET_SETTING = "cubism.editor-command.param-ctrl-display.get-setting";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_NAME =
+                "cubism.editor-command.param-ctrl-display.is-show-marker-name";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_NAME =
+                "cubism.editor-command.param-ctrl-display.set-show-marker-name";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_MARKER_TARGET_LINK =
+                "cubism.editor-command.param-ctrl-display.is-show-marker-target-link";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_MARKER_TARGET_LINK =
+                "cubism.editor-command.param-ctrl-display.set-show-marker-target-link";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_MOVE_AREA =
+                "cubism.editor-command.param-ctrl-display.is-show-move-area";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_MOVE_AREA =
+                "cubism.editor-command.param-ctrl-display.set-show-move-area";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_PLAY_SCENE =
+                "cubism.editor-command.param-ctrl-display.is-show-when-play-scene";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_PLAY_SCENE =
+                "cubism.editor-command.param-ctrl-display.set-show-when-play-scene";
+        static final String PARAM_CTRL_DISPLAY_IS_SHOW_WHEN_HIDE_TRACK =
+                "cubism.editor-command.param-ctrl-display.is-show-when-hide-track";
+        static final String PARAM_CTRL_DISPLAY_SET_SHOW_WHEN_HIDE_TRACK =
+                "cubism.editor-command.param-ctrl-display.set-show-when-hide-track";
 
         static final String CANVAS_CURRENT_VIEW_CONTEXT = "cubism.editor-command.canvas.current-view-context";
         static final String CANVAS_MODELING_VIEW = "cubism.editor-command.canvas.modeling-view";
@@ -294,6 +318,7 @@ final class VerifiedTypedEditorCommandOperations {
         this.parameterizedExecutors = registerExecutors(List.of(
                 new VerifiedExternalAppCommandExecutor(support, externalAppResolver),
                 new VerifiedGridSettingsCommandExecutor(support),
+                new VerifiedParamControllerDisplaySettingsCommandExecutor(support),
                 new VerifiedModelingCommandExecutor(support, editorModelResolver, modelingCommandResolver),
                 new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver),
                 new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver),
