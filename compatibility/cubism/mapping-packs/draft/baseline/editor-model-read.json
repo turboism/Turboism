@@ -27289,6 +27289,63 @@
       "descriptor": "()[Lcom/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt;"
     },
     {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.mutable_sequence_create",
+      "kind": "constructor",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.mutable-sequence.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;D)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.bezier_point_pos",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.bezier-point.pos",
+      "runtime": "getPos",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt"
+      },
+      "intermediary": "",
+      "descriptor": "()I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.bezier_point_value",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.bezier-point.value",
+      "runtime": "getValue",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/Object;"
+    },
+    {
       "semanticName": "cubism.mapping.v5_2_03.editor_model.method.physics_controller_step",
       "kind": "method",
       "owner": "editor-model-read",
@@ -27961,9 +28018,9 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1501
+      "entryUnionCount": 1504
     },
-    "selectorCount": 1501,
+    "selectorCount": 1504,
     "capabilityCount": 141,
     "capabilityIds": [
       "cubism.editor-history.move",

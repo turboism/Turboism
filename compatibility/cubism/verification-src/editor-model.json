@@ -64665,6 +64665,120 @@
           "id": "cubism.mapping.track_asset.track_scene_replace"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mutable-sequence.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CMutableSequence",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;D)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.constructor.mutable_sequence_create"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.constructor.mutable_sequence_create"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.constructor.mutable_sequence_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.bezier-point.pos",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt",
+        "memberName": "getPos",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.bezier_point_pos"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.bezier_point_pos"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.bezier_point_pos"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.bezier-point.value",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/value/CBezierPt",
+        "memberName": "getValue",
+        "descriptor": "()Ljava/lang/Object;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.bezier_point_value"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.method.bezier_point_value"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.method.bezier_point_value"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -65933,7 +66047,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -67203,7 +67320,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -68474,7 +68594,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -69745,7 +69868,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -71209,7 +71335,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -72673,7 +72802,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -74144,7 +74276,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -75650,7 +75785,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -77156,7 +77294,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -78689,7 +78830,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -80231,7 +80375,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -81773,7 +81920,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -83315,7 +83465,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     },
     {
@@ -84857,7 +85010,10 @@
         1676,
         1677,
         1678,
-        1679
+        1679,
+        1680,
+        1681,
+        1682
       ]
     }
   ],
