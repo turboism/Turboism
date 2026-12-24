@@ -249,6 +249,7 @@ final class ExtendedInterpolationParallelBridgeTest {
                     new ExtendedInterpolationParallelBridge.WeightedExtension(extD, 100L)));
             final Thread caller = Thread.currentThread();
             final CountDownLatch workerParticipated = new CountDownLatch(1);
+            final CountDownLatch callerStarted = new CountDownLatch(1);
             final AtomicBoolean callerParticipated = new AtomicBoolean(false);
             final AtomicInteger activeWorkers = new AtomicInteger();
             final List<Object> visitedPartial = new CopyOnWriteArrayList<>();
@@ -258,11 +259,13 @@ final class ExtendedInterpolationParallelBridgeTest {
                     ext -> {
                         if (Thread.currentThread() == caller) {
                             callerParticipated.set(true);
+                            callerStarted.countDown();
                             assertTrue(workerParticipated.await(5, TimeUnit.SECONDS));
                         } else {
                             activeWorkers.incrementAndGet();
                             try {
                                 workerParticipated.countDown();
+                                assertTrue(callerStarted.await(5, TimeUnit.SECONDS));
                             } finally {
                                 activeWorkers.decrementAndGet();
                             }
@@ -314,6 +317,7 @@ final class ExtendedInterpolationParallelBridgeTest {
     @Test
     void cancelsSiblingsAndConvergesInFlightWorkersOnFatalExecutionException() throws Exception {
         final ExecutorService backing = Executors.newFixedThreadPool(2);
+        final CountDownLatch fatalWorkerEnteredTask = new CountDownLatch(1);
         final CountDownLatch siblingEnteredTask = new CountDownLatch(1);
         final CountDownLatch siblingObservedCancel = new CountDownLatch(1);
         final CountDownLatch allowSiblingExit = new CountDownLatch(1);
@@ -349,11 +353,13 @@ final class ExtendedInterpolationParallelBridgeTest {
                                     try {
                                         if (Thread.currentThread() == callerRef.get()) {
                                             assertTrue(siblingEnteredTask.await(5, TimeUnit.SECONDS));
+                                            assertTrue(fatalWorkerEnteredTask.await(5, TimeUnit.SECONDS));
                                             return;
                                         }
                                         final Integer slot = workerSlot.get();
                                         backgroundWorkersStarted.incrementAndGet();
                                         if (Integer.valueOf(0).equals(slot)) {
+                                            fatalWorkerEnteredTask.countDown();
                                             assertTrue(siblingEnteredTask.await(5, TimeUnit.SECONDS));
                                             throw new InternalError("simulated fatal worker error");
                                         }
