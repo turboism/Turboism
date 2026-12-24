@@ -21,6 +21,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalDouble;
+import java.util.OptionalInt;
 import java.util.Set;
 
 /**
@@ -201,14 +203,10 @@ public final class RuntimeAnimationExporter {
             final Map<String, Object> curve = new LinkedHashMap<>();
             curve.put("Target", target);
             curve.put("Id", id);
-            final Double curveFadeIn = settings.parameterFadeInTimes().get(id);
-            if (curveFadeIn != null) {
-                curve.put("FadeInTime", curveFadeIn);
-            }
-            final Double curveFadeOut = settings.parameterFadeOutTimes().get(id);
-            if (curveFadeOut != null) {
-                curve.put("FadeOutTime", curveFadeOut);
-            }
+            resolveParameterFadeTime(id, attribute, settings.parameterFadeInTimes(), true)
+                    .ifPresent(value -> curve.put("FadeInTime", value));
+            resolveParameterFadeTime(id, attribute, settings.parameterFadeOutTimes(), false)
+                    .ifPresent(value -> curve.put("FadeOutTime", value));
             curve.put("Segments", segments);
             curves.add(curve);
         }
@@ -435,16 +433,10 @@ public final class RuntimeAnimationExporter {
         final List<Double> fadeOuts = new ArrayList<>(ids.size());
         for (String id : ids) {
             final AnimationAttribute attribute = parameterAttributes.get(id);
-            final double fadeIn = settings.parameterFadeInTimes().containsKey(id)
-                    ? settings.parameterFadeInTimes().get(id)
-                    : attribute.fadeInMillis().isPresent()
-                            ? attribute.fadeInMillis().getAsInt() / 1000.0
-                            : settings.fadeInTime();
-            final double fadeOut = settings.parameterFadeOutTimes().containsKey(id)
-                    ? settings.parameterFadeOutTimes().get(id)
-                    : attribute.fadeOutMillis().isPresent()
-                            ? attribute.fadeOutMillis().getAsInt() / 1000.0
-                            : settings.fadeOutTime();
+            final double fadeIn = resolveParameterFadeTime(id, attribute, settings.parameterFadeInTimes(), true)
+                    .orElse(settings.fadeInTime());
+            final double fadeOut = resolveParameterFadeTime(id, attribute, settings.parameterFadeOutTimes(), false)
+                    .orElse(settings.fadeOutTime());
             fadeIns.add(fadeIn);
             fadeOuts.add(fadeOut);
         }
@@ -458,6 +450,22 @@ public final class RuntimeAnimationExporter {
         final String json = Json.stringify(root);
         validate(RuntimeAnimationAssetKind.FADE, json);
         return json;
+    }
+
+    private static OptionalDouble resolveParameterFadeTime(
+            final String id,
+            final AnimationAttribute attribute,
+            final Map<String, Double> overrides,
+            final boolean fadeIn) {
+        final Double explicit = overrides.get(id);
+        if (explicit != null) {
+            return OptionalDouble.of(explicit);
+        }
+        final OptionalInt nativeMillis = fadeIn ? attribute.fadeInMillis() : attribute.fadeOutMillis();
+        if (nativeMillis.isPresent()) {
+            return OptionalDouble.of(nativeMillis.getAsInt() / 1000.0);
+        }
+        return OptionalDouble.empty();
     }
 
     /**

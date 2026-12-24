@@ -412,7 +412,7 @@ final class McpParameterizedCommandRegistry {
                     "lipsync",
                     EditorParameterizedCommand.LIPSYNC,
                     EditorLipSyncRequest.class,
-                    List.of("modelTrackName", "invert", "relative"),
+                    List.of("modelTrackName", "invert", "relative", "parameterIds"),
                     objectSchema(
                             immutableMap(
                                     entry("kind", constantSchema("lipsync")),
@@ -420,12 +420,17 @@ final class McpParameterizedCommandRegistry {
                                             "modelTrackName",
                                             stringSchema("Model track name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
                                     entry("invert", booleanSchema()),
-                                    entry("relative", booleanSchema())),
+                                    entry("relative", booleanSchema()),
+                                    entry(
+                                            "parameterIds",
+                                            stringArraySchema(
+                                                    "Optional Live2D parameter IDs to bind to the lip-sync effect."))),
                             List.of("kind", "modelTrackName", "invert", "relative")),
                     arguments -> new EditorLipSyncRequest(
                             McpHistoryCommandDomain.requiredString(arguments, "modelTrackName"),
                             McpHistoryCommandDomain.requiredBoolean(arguments, "invert"),
-                            McpHistoryCommandDomain.requiredBoolean(arguments, "relative"))),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "relative"),
+                            optionalStringList(arguments, "parameterIds"))),
             new Contract(
                     "add_parameter_for_rotation_deformer",
                     EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER,
@@ -574,6 +579,31 @@ final class McpParameterizedCommandRegistry {
 
     private static Map<String, Object> booleanSchema() {
         return immutableMap(entry("type", "boolean"));
+    }
+
+    private static List<String> optionalStringList(final Map<String, Object> arguments, final String key) {
+        final Object value = arguments.get(key);
+        if (value == null) {
+            return List.of();
+        }
+        if (!(value instanceof List<?> rawList)) {
+            throw new McpHistoryCommandDomain.InputException(key + " must be an array of strings");
+        }
+        final List<String> result = new ArrayList<>(rawList.size());
+        for (Object item : rawList) {
+            if (!(item instanceof String text) || text.isBlank() || text.length() > MAX_ARGUMENT_STRING_LENGTH) {
+                throw new McpHistoryCommandDomain.InputException(key + " entries must be non-blank strings");
+            }
+            result.add(text.trim());
+        }
+        return List.copyOf(result);
+    }
+
+    private static Map<String, Object> stringArraySchema(final String description) {
+        return immutableMap(
+                entry("type", "array"),
+                entry("description", description),
+                entry("items", stringSchema("Non-blank identifier.", 1, MAX_ARGUMENT_STRING_LENGTH)));
     }
 
     private static Map<String, Object> numberSchema() {
