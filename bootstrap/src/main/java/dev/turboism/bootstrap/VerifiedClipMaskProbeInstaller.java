@@ -97,7 +97,7 @@ final class VerifiedClipMaskProbeInstaller implements AutoCloseable {
         if (installed) return;
         bridge.install();
         try {
-            instrumentation.addTransformer(transformer, true);
+            HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, owners);
             retransformIfLoaded();
             installed = true;
         } catch (Exception | Error failure) {

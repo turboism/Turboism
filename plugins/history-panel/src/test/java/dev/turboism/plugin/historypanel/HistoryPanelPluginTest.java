@@ -170,6 +170,38 @@ class HistoryPanelPluginTest {
         assertEquals(List.of(4), context.movePositions);
     }
 
+    @Test
+    void moveActionsRegisterLocalizedLabelsInsteadOfRawHostTitles() {
+        final String rawJapanese =
+                "\u30c7\u30d5\u30a9\u30fc\u30de\u30fb\u30b3\u30f3\u30c8\u30ed\u30fc\u30eb\u7de8\u96c6";
+        final RecordingContext context = new RecordingContext();
+        context.historySnapshot = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                7,
+                11,
+                1,
+                List.of(new HistoryEntry(
+                        0,
+                        rawJapanese,
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("entry-jp")),
+                        Optional.empty(),
+                        dev.turboism.sdk.cubism.history.HistoryEntryDetail.labelOnly(rawJapanese))),
+                true,
+                false);
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+
+        final var action = context.actions()
+                .find(HistoryPanelService.moveActionId("entry-jp"))
+                .orElseThrow();
+        assertTrue(!action.label().contains(rawJapanese), "action label leaked raw Japanese: " + action.label());
+        assertTrue(action.label().contains("history.entry.fallback.unmapped"), action.label());
+    }
+
     private static final class RecordingContext extends FakePluginContext {
 
         private final RecordingUiHost uiHost = new RecordingUiHost();

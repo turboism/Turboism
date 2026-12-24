@@ -47,6 +47,7 @@ public final class EditorParameterControllerWriteSelectorContract {
         "cubism.editor-model.attr.set-value-auto",
         "cubism.editor-model.param-ctrl-track-source.class",
         "cubism.editor-model.param-ctrl-track-source.group-set",
+        "cubism.editor-model.param-ctrl-track-source.group-effect",
         "cubism.editor-model.param-ctrl-track-source.or-add-group-effect",
         "cubism.editor-model.param-ctrl-group-set.class",
         "cubism.editor-model.param-ctrl-group-set.markers",

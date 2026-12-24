@@ -7,6 +7,7 @@ import static org.objectweb.asm.Opcodes.POP;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -55,6 +56,15 @@ public final class PrimitiveArraySerializerPatcher {
      */
     public static boolean isSupportedTarget(final String internalName) {
         return FLOAT_SERIALIZER.equals(internalName) || INT_SERIALIZER.equals(internalName);
+    }
+
+    /**
+     * Returns the exact JVM internal class names handled by this patcher.
+     *
+     * @return immutable set of serializer target internal names
+     */
+    public static Set<String> targetInternalNames() {
+        return Set.of(FLOAT_SERIALIZER, INT_SERIALIZER);
     }
 
     /**

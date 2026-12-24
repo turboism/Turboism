@@ -1,0 +1,9 @@
+id: no-self-rescheduling-timer
+valid:
+  - 'class Safe { void run() { executor.schedule(task, 5, TimeUnit.SECONDS); } }'
+  - 'class Safe { void run() { activation.schedule(); } }'
+invalid:
+  - 'class Bad { void scheduleNext(Duration delay) { scheduler.schedule(delay, this::tick); } }'
+  - 'class Bad { void scheduleNext() { executor.schedule(this::tick, 1, TimeUnit.SECONDS); } }'
+  - 'class Bad { void scheduleNext(Duration delay) { scheduler.schedule(delay, () -> tick()); } }'
+  - 'class Bad { void scheduleNext() { executor.schedule(() -> tick(), 1, TimeUnit.SECONDS); } }'

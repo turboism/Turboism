@@ -16,8 +16,16 @@ history.entry.change.set-after
 history.entry.context.coordinate
 history.entry.context.default-form
 history.entry.context.keyform
+history.entry.fallback.edit
+history.entry.fallback.group
+history.entry.fallback.group-truncated
+history.entry.fallback.limit
+history.entry.fallback.partial
+history.entry.fallback.post-state-unavailable
+history.entry.fallback.unmapped
 history.entry.level.full
 history.entry.level.label_only
+history.entry.level.partial
 history.entry.multi-target
 history.entry.navigation.unavailable
 history.entry.no-detail

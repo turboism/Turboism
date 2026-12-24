@@ -997,6 +997,26 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-history.semantic.keyform-grid-undo.class",
         "cubism.editor-history.semantic.keyform-grid-undo.target",
         "cubism.editor-history.semantic.selection.class",
+        "cubism.editor-model.controller-extension.class",
+        "cubism.editor-history.semantic.add-remove-extension.class",
+        "cubism.editor-history.semantic.add-remove-extension.source",
+        "cubism.editor-history.semantic.add-remove-extension.item",
+        "cubism.editor-history.semantic.add-morph-target.class",
+        "cubism.editor-history.semantic.add-morph-target.obj",
+        "cubism.editor-history.semantic.add-morph-target.is-add",
+        "cubism.editor-history.semantic.change-morph-target-param.class",
+        "cubism.editor-history.semantic.change-morph-target-param.morph-target",
+        "cubism.editor-history.semantic.auto-yure-undoable.class",
+        "cubism.editor-history.semantic.auto-yure-undoable.target-extensions",
+        "cubism.editor-history.semantic.scene-basic-data.class",
+        "cubism.editor-history.semantic.scene-basic-data.original",
+        "cubism.editor-history.semantic.track-basic-data.class",
+        "cubism.editor-history.semantic.track-basic-data.original",
+        "cubism.editor-history.semantic.add-remove-track.class",
+        "cubism.editor-history.semantic.add-remove-track.child",
+        "cubism.editor-history.semantic.form-animation-undo.class",
+        "cubism.editor-history.semantic.form-animation-undo.selected-objects",
+        "cubism.editor-history.semantic.form-animation-undo-all.class",
         "object-context-menu.parameter.group-row.class",
         "object-context-menu.parameter.group-row.source",
         "object-context-menu.parameter.row-parameters",
@@ -2768,7 +2788,25 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.model-source.all-art-paths",
             "cubism.editor-model.model-source.art-path-brushes-setting",
             "cubism.editor-model.spline-curve-point.point",
-            "cubism.editor-model.spline-curve-point.set-point"
+            "cubism.editor-model.spline-curve-point.set-point",
+            "cubism.editor-model.controller-extension.class",
+            "cubism.editor-history.semantic.add-remove-extension.class",
+            "cubism.editor-history.semantic.add-remove-extension.source",
+            "cubism.editor-history.semantic.add-remove-extension.item",
+            "cubism.editor-history.semantic.add-morph-target.class",
+            "cubism.editor-history.semantic.add-morph-target.obj",
+            "cubism.editor-history.semantic.add-morph-target.is-add",
+            "cubism.editor-history.semantic.change-morph-target-param.class",
+            "cubism.editor-history.semantic.change-morph-target-param.morph-target",
+            "cubism.editor-history.semantic.scene-basic-data.class",
+            "cubism.editor-history.semantic.scene-basic-data.original",
+            "cubism.editor-history.semantic.track-basic-data.class",
+            "cubism.editor-history.semantic.track-basic-data.original",
+            "cubism.editor-history.semantic.add-remove-track.class",
+            "cubism.editor-history.semantic.add-remove-track.child",
+            "cubism.editor-history.semantic.form-animation-undo.class",
+            "cubism.editor-history.semantic.form-animation-undo.selected-objects",
+            "cubism.editor-history.semantic.form-animation-undo-all.class"
         );
     }
 
@@ -2974,11 +3012,14 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_1_01Aliases() {
-        return cubism5_1_00Aliases();
+        return union(cubism5_1_00Aliases(), Set.of(
+            "cubism.editor-history.semantic.auto-yure-undoable.class",
+            "cubism.editor-history.semantic.auto-yure-undoable.target-extensions"
+        ));
     }
 
     private static Set<String> cubism5_1_02Aliases() {
-        return cubism5_1_00Aliases();
+        return cubism5_1_01Aliases();
     }
 
     private static Set<String> cubism5_1_03Aliases() {

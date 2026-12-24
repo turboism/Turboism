@@ -3,8 +3,10 @@ package dev.turboism.adapter.cubism.edit;
 import dev.turboism.mapping.verification.selector.EditorEditParameterKeySelectorContract;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
 import dev.turboism.sdk.cubism.edit.ParameterKeyOps;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -51,6 +53,10 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
             access.invoke(
                     "cubism.editor-model.keyform-grid.add-key", grid, Float.valueOf((float) request.keyValue()), guid);
             ops.finishWrite(access);
+            ops.recordMutation(
+                    CubismOperation.CREATE_PARAMETER_BINDING_POINT,
+                    request.object().id(),
+                    "AddParameterKey");
             return true;
         });
     }
@@ -111,6 +117,12 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
             }
             if (deleted) {
                 ops.finishWrite(access);
+                ops.recordMutation(
+                        CubismOperation.DELETE_PARAMETER_BINDING_POINT,
+                        request.object()
+                                .map(ModelObjectReference::id)
+                                .or(() -> request.parameter().map(ParameterId::value)),
+                        "DeleteParameterKey");
             }
             return deleted;
         });
@@ -188,6 +200,12 @@ final class SessionParameterKeyOps implements ParameterKeyOps {
             }
             if (moved) {
                 ops.finishWrite(access);
+                ops.recordMutation(
+                        CubismOperation.MOVE_PARAMETER_BINDING_POINT,
+                        request.object()
+                                .map(ModelObjectReference::id)
+                                .or(() -> request.parameter().map(ParameterId::value)),
+                        "MoveParameterKey");
             }
             return moved;
         });
