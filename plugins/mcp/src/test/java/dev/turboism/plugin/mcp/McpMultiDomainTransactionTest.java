@@ -42,7 +42,6 @@ final class McpMultiDomainTransactionTest {
             Set.of("EXTERNAL_SIDE_EFFECT", "HISTORY_CONTROL", "TRANSACTION_CONTROL");
     private static final Set<String> NON_JOINING_OR_INEXACT_TOOLS = Set.of(
             McpArtMeshGeometryDomain.APPLY_DECLARATIVE,
-            McpAtlasDomain.APPLY,
             McpMaskDomain.IMPORT_PSD,
             McpModelTemplateDomain.APPLY,
             McpSkinningDomain.APPLY,
@@ -164,6 +163,7 @@ final class McpMultiDomainTransactionTest {
                     McpGlueDomain.GLUES_WRITE,
                     McpTextureDomain.TEXTURES_READ,
                     McpTextureDomain.TEXTURES_WRITE,
+                    McpAtlasDomain.APPLY,
                     McpPhysicsDomain.READ,
                     McpPhysicsDomain.APPLY,
                     McpValidationDomain.CHECK,
@@ -182,7 +182,6 @@ final class McpMultiDomainTransactionTest {
                         "Expected opted-in tool to be transactionEligible=true: " + expectedEligible);
             }
             for (String expectedIneligible : List.of(
-                    McpAtlasDomain.APPLY,
                     McpPsdRoundTripDomain.EXPORT,
                     McpPsdRoundTripDomain.REPLACE,
                     McpPsdRoundTripDomain.RELEASE,
@@ -240,7 +239,7 @@ final class McpMultiDomainTransactionTest {
                             List.of(Map.of("id", "step1", "tool", McpAtlasDomain.APPLY, "arguments", Map.of()))));
             assertEquals(Boolean.FALSE, result.get("ok"), result.toString());
             assertEquals("REJECTED_REQUEST", result.get("outcome"), result.toString());
-            assertEquals("mcp.transaction.tool_not_eligible", result.get("diagnosticId"), result.toString());
+            assertEquals("mcp.transaction.input_schema_mismatch", result.get("diagnosticId"), result.toString());
             final Map<String, Object> historyAfter =
                     callTool(server.endpoint(), token, session, McpHistoryCommandDomain.HISTORY_READ, Map.of());
             assertEquals(

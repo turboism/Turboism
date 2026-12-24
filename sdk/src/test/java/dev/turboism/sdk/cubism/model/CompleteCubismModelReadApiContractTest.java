@@ -374,6 +374,7 @@ class CompleteCubismModelReadApiContractTest {
                 "removeRawImage",
                 "removeTextureAtlas",
                 "replaceRawImagePsd",
+                "resizeTextureAtlas",
                 "sources",
                 "supportsAppendTextureAtlasPages",
                 "textureAtlases",

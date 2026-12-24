@@ -139,6 +139,12 @@ final class SessionModelTextures
     }
 
     @Override
+    public void resizeTextureAtlas(
+            final dev.turboism.sdk.cubism.id.TextureAtlasId id, final int widthPixels, final int heightPixels) {
+        host.guardedVoid(generation, () -> delegate.resizeTextureAtlas(id, widthPixels, heightPixels));
+    }
+
+    @Override
     public void removeRawImage(final dev.turboism.sdk.cubism.id.RawImageId id) {
         host.guardedVoid(generation, () -> delegate.removeRawImage(id));
     }

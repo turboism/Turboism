@@ -91,6 +91,7 @@ final class McpTextureDomainTest {
                         "remove_model_image",
                         "add_texture_atlas",
                         "append_texture_atlas_pages",
+                        "resize_texture_atlas",
                         "remove_texture_atlas",
                         "remove_raw_image"),
                 writes.operations().stream()
@@ -236,6 +237,84 @@ final class McpTextureDomainTest {
                         placement));
         assertEquals("NOT_APPLIED", overDimension.get("outcome"));
         assertEquals("INVALID_ARGUMENT", codeOf(overDimension));
+    }
+
+    @Test
+    void resizeTextureAtlasPreservesIdAndRejectsUnknownOrOutOfBounds() {
+        final TextureHarness harness = TextureHarness.create();
+        final ModelStub stub = (ModelStub) harness.activeModel.get();
+
+        final Map<String, Object> resized = invokeWrite(
+                harness,
+                Map.of(
+                        "operation",
+                        "resize_texture_atlas",
+                        "expectedState",
+                        harness.state(),
+                        "id",
+                        "atlas-1",
+                        "widthPixels",
+                        512,
+                        "heightPixels",
+                        1024));
+        assertEquals(true, resized.get("ok"), resized.toString());
+        assertEquals("APPLIED", resized.get("outcome"));
+        assertEquals("atlas-1", resized.get("id"));
+        assertEquals(512, resized.get("widthPixels"));
+        assertEquals(1024, resized.get("heightPixels"));
+        assertEquals(1, stub.resizeTextureAtlasCalls.get());
+        assertEquals(512, harness.atlases.get().get(0).width());
+        assertEquals(1024, harness.atlases.get().get(0).height());
+
+        final Map<String, Object> missing = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation",
+                        "resize_texture_atlas",
+                        "expectedState",
+                        harness.state(),
+                        "id",
+                        "missing-atlas",
+                        "widthPixels",
+                        512,
+                        "heightPixels",
+                        512));
+        assertEquals("NOT_APPLIED", missing.get("outcome"));
+        assertEquals("UNKNOWN_TARGET", codeOf(missing));
+
+        final Map<String, Object> zeroWidth = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation",
+                        "resize_texture_atlas",
+                        "expectedState",
+                        harness.state(),
+                        "id",
+                        "atlas-1",
+                        "widthPixels",
+                        0,
+                        "heightPixels",
+                        512));
+        assertEquals("NOT_APPLIED", zeroWidth.get("outcome"));
+        assertEquals("INVALID_ARGUMENT", codeOf(zeroWidth));
+
+        // Simulate native bounds rejection when shrinking below an existing placement
+        stub.rejectResizeBelow = 256;
+        final Map<String, Object> boundsRejected = invokeWriteExpectingFailure(
+                harness,
+                Map.of(
+                        "operation",
+                        "resize_texture_atlas",
+                        "expectedState",
+                        harness.state(),
+                        "id",
+                        "atlas-1",
+                        "widthPixels",
+                        128,
+                        "heightPixels",
+                        128));
+        assertEquals("NOT_APPLIED", boundsRejected.get("outcome"));
+        assertEquals("INVALID_ARGUMENT", codeOf(boundsRejected));
     }
 
     @Test
@@ -1247,6 +1326,8 @@ final class McpTextureDomainTest {
     private static final class ModelStub implements CubismModel, ModelTextures {
         private RuntimeException failureAfterWrite;
         private boolean supportsAppendPages;
+        private int rejectResizeBelow;
+        private final AtomicInteger resizeTextureAtlasCalls = new AtomicInteger();
         private dev.turboism.sdk.cubism.model.AtlasPageAppendPlan lastAppendPlan;
         private final String modelId;
         private final String name;
@@ -1368,6 +1449,29 @@ final class McpTextureDomainTest {
         @Override
         public void removeTextureAtlas(final TextureAtlasId id) {
             removeTextureAtlasCalls.incrementAndGet();
+        }
+
+        @Override
+        public void resizeTextureAtlas(final TextureAtlasId id, final int widthPixels, final int heightPixels) {
+            if (rejectResizeBelow > 0 && (widthPixels < rejectResizeBelow || heightPixels < rejectResizeBelow)) {
+                throw new IllegalArgumentException("Existing placement exceeds target bounds");
+            }
+            resizeTextureAtlasCalls.incrementAndGet();
+            final List<AtlasTexture> updated = new ArrayList<>();
+            for (final AtlasTexture atlas : atlases.get()) {
+                if (atlas.id().equals(id)) {
+                    updated.add(new AtlasTextureStub(
+                            atlas.id(),
+                            atlas.name(),
+                            widthPixels,
+                            heightPixels,
+                            atlas.atlasVersion(),
+                            atlas.modelImageCount()));
+                } else {
+                    updated.add(atlas);
+                }
+            }
+            atlases.set(List.copyOf(updated));
         }
 
         @Override
