@@ -2,8 +2,12 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import java.io.File;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /** Versioned host seam for safe no-argument Editor commands. */
@@ -37,6 +41,20 @@ public interface EditorCommandAdapter {
      * @return the structured result
      */
     EditorCommandResult execute(EditorParameterizedRequest command);
+
+    /**
+     * Executes {@link EditorParameterizedCommand#CREATE_SCENE_FROM_SOUNDS} with already-authorized
+     * host audio files resolved through {@link EditorFileCommandResolver}.
+     *
+     * @param soundFiles non-empty list of validated host audio files
+     * @param targetModelName optional linked model name or track identifier
+     * @return the structured result
+     */
+    default EditorCommandResult executeCreateSceneFromSounds(
+            final List<File> soundFiles, final Optional<String> targetModelName) {
+        return new EditorCommandResult(
+                EditorCommandResult.Status.UNAVAILABLE, EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id());
+    }
 
     /**
      * Executes a parameterized Editor command request with an optional pre-resolved file target.

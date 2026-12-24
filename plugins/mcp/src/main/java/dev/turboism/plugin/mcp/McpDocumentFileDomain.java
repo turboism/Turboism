@@ -472,6 +472,10 @@ final class McpDocumentFileDomain {
         return map.containsKey(key) ? ((Number) map.get(key)).floatValue() : defaultValue;
     }
 
+    private static double doubleArg(Map<String, Object> map, String key, double defaultValue) {
+        return map.containsKey(key) ? ((Number) map.get(key)).doubleValue() : defaultValue;
+    }
+
     private Map<String, Object> conflictOrError(Map<String, Object> args) {
         String session = McpRequestRegistry.currentSessionId();
         synchronized (jobs) {

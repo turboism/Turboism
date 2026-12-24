@@ -1985,6 +1985,15 @@ public final class CubismFacadeImpl implements CubismFacade {
         permissionGate.require(MODEL_WRITE_PERMISSION, operation);
     }
 
+    void requireFileRead(final String operation) {
+        requireActiveScope();
+        permissionGate.require(PermissionIds.TURBOISM_FILE_READ, operation);
+    }
+
+    String pluginId() {
+        return permissionGate.pluginId();
+    }
+
     void requireActiveScope() {
         if (!activeScope.getAsBoolean()) {
             throw new IllegalStateException("Cubism service reference is stale because the owning plugin is disabled.");

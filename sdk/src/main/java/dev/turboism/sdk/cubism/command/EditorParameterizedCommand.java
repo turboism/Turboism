@@ -105,7 +105,8 @@ public enum EditorParameterizedCommand {
      */
     public Availability availability() {
         return switch (this) {
-            case EXPORT_MODEL_AS_PNG,
+            case CREATE_SCENE_FROM_SOUNDS,
+                    EXPORT_MODEL_AS_PNG,
                     EXPORT_MODEL_AS_PSD,
                     EXTERNAL_APP_SETTING,
                     GRID_SETTING,
