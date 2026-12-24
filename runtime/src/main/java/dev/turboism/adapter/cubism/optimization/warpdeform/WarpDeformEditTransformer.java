@@ -72,7 +72,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private static final String BUFFER_UPLOAD_METHOD = OptimizationHostNames.BUFFER_UPLOAD_METHOD2;
     private static final String BUFFER_UPLOAD_DESCRIPTOR = "()V";
     private static final String ACTION_PACK_OWNER = OptimizationHostNames.ACTION_PACK_OWNER;
-    private static final String ACTION_PACK_DEFORMERS_METHOD = "V";
+    private static final String ACTION_PACK_DEFORMERS_METHOD = OptimizationHostNames.ACTION_PACK_BASE_DEFORMERS_METHOD;
     private static final String ACTION_PACK_DEFORMERS_DESC = "()Ljava/util/List;";
     private static final String CANVAS_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$CanvasSetting";
     private static final String HIDE_SELECTED_METHOD = "getHideSelectedState";
