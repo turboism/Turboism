@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/view/gl/SGFramework/h$d", "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/pack/CECompletePack", "com/live2d/cubism/view/context/CEViewContext", "@cubism.view.context.canvasDrawInnerA", "com/live2d/graphics3d/geometry/GSimpleMeshEntity", "com/live2d/graphics3d/component/GMeshRenderer", "com/live2d/graphics3d/component/AGRenderer", "com/live2d/graphics3d/material/GMaterial", "com/live2d/type/CColor", "com/live2d/cubism/CEUpdateManager" ],
+  "default": [ "com/live2d/cubism/view/gl/SGFramework/h$d", "com/live2d/cubism/CEAppCtrl", "com/live2d/cubism/pack/CECompletePack", "com/live2d/cubism/view/context/CEViewContext", "@cubism.view.context.canvasDrawInnerA", "com/live2d/graphics3d/geometry/GSimpleMeshEntity", "com/live2d/graphics3d/component/GMeshRenderer", "com/live2d/graphics3d/component/AGRenderer", "com/live2d/graphics3d/material/GMaterial", "com/live2d/type/CColor", "com/live2d/cubism/CEUpdateManager", "com/live2d/ui/FlatLaF/CubismDarkTheme/CubismDarkTheme", "com/live2d/ui/FlatLaF/CubismLightTheme/CubismLightTheme" ],
   "values": {
     "default": {
       "colorsHolder": "com/live2d/cubism/view/gl/SGFramework/h$d",
@@ -17,7 +17,11 @@
       "nativeColor": "com/live2d/type/CColor",
       "updateManager": "com/live2d/cubism/CEUpdateManager",
       "lazyColorField": "d",
-      "backgroundPanelMethod": "f"
+      "backgroundPanelMethod": "f",
+      "darkThemeSetupOwner": "com/live2d/ui/FlatLaF/CubismDarkTheme/CubismDarkTheme",
+      "lightThemeSetupOwner": "com/live2d/ui/FlatLaF/CubismLightTheme/CubismLightTheme",
+      "defaultsReadyMethod": "setup",
+      "defaultsReadyDescriptor": "()Z"
     }
   }
 }

@@ -266,7 +266,6 @@ final class McpHttpServer implements AutoCloseable {
         this.labelStyles = labelStyles;
         this.history = history;
         this.sessionCleanups = List.copyOf(sessionCleanups);
-        fileGrants.startMaintenance();
         graphReady.countDown();
     }
 

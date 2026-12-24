@@ -63,6 +63,24 @@ class OffCanvasBackgroundHostAccessTest {
         }
     }
 
+    @Test
+    void everyReviewedReleaseResolvesDefaultsReadyHookTargets() {
+        for (final String version : dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedCubismVersions()) {
+            final List<OffCanvasBackgroundHostAccess.DefaultsReadyHookTarget> targets =
+                    OffCanvasBackgroundHostAccess.defaultsReadyTargets(version);
+            assertEquals(2, targets.size(), version);
+            for (OffCanvasBackgroundHostAccess.DefaultsReadyHookTarget target : targets) {
+                assertEquals("setup", target.methodName(), version);
+                assertEquals("()Z", target.methodDescriptor(), version);
+                assertTrue(
+                        dev.turboism.adapter.cubism.optimization.TargetClassTable.classes(
+                                        "off-canvas-background", version)
+                                .contains(target.ownerInternalName()),
+                        version + " missing " + target.ownerInternalName());
+            }
+        }
+    }
+
     private static String expectedAppearanceOwner(final String version) {
         if (version.compareTo("5.1.00") < 0) return "bG";
         if (version.compareTo("5.2.00") < 0) return "bJ";

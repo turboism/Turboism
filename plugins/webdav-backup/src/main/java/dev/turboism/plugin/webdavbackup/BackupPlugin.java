@@ -118,7 +118,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
      */
     private final Object workersLock = new Object();
 
-    /** Delays and periods: target retries and the auto-backup scanner. */
+    /** Delays and one-shot background work: target retries and auto-backup reconciliation. */
     private java.util.concurrent.ScheduledExecutorService scheduler;
 
     /** Blocking upload work: publisher drains and HTTP client dependent tasks. */
@@ -134,7 +134,10 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
     /** Set while the worker executors are stopped; guards late rebuilds. */
     private boolean workersShutdown = true;
 
-    private volatile java.util.concurrent.ScheduledFuture<?> scannerFuture;
+    private final Object watchLock = new Object();
+    private java.nio.file.WatchService backupWatchService;
+    private Thread backupWatchThread;
+    private Path watchedBackupDir;
     private volatile java.util.concurrent.ScheduledFuture<?> retryFuture;
     private final AtomicLong workerSequence = new AtomicLong();
 
@@ -420,9 +423,6 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             new RetryPolicy(List.of(500L, 1_000L, 2_000L, 4_000L, 8_000L).stream()
                     .map(Duration::ofMillis)
                     .toList());
-
-    /** AUTO_BACKUP_SYNC scan period. */
-    static final long AUTO_BACKUP_SCAN_INTERVAL_MILLIS = 30_000L;
 
     private volatile int targetRetryAttempts;
     private final java.util.concurrent.atomic.AtomicBoolean targetRetryPending =
@@ -947,13 +947,15 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         }
     }
 
-    /** Observes completed backups and records save-triggered remote-backup activity. */
+    /** Observes completed backups and triggers uploads in AUTO_BACKUP_SYNC mode. */
     @SubscribeEvent
     public void onBackupCompleted(final BackupCompletedEvent event) {
         if (triggerMode == WebDavConfig.RemoteTrigger.SAVE_TRIGGERED) {
             requireContext()
                     .logger()
                     .info("BACKUP_COMPLETED artifacts=" + event.artifacts().size());
+        } else if (triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC && enabled) {
+            submitAutoBackupScan();
         }
     }
 
@@ -1248,15 +1250,30 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                 && java.util.Objects.equals(first.username(), second.username());
     }
 
-    // Preserve active dedup state when refreshTarget repeats for the same upload destination.
+    // Preserve active watch and dedup state when refreshTarget repeats for the same upload destination.
     private void startScanner(final boolean resetDedup) {
-        if (!resetDedup && scannerFuture != null && !scannerFuture.isCancelled() && !scannerFuture.isDone()) {
-            return;
+        final Path backupDir = resolveHostBackupDir();
+        synchronized (watchLock) {
+            if (!resetDedup
+                    && backupWatchThread != null
+                    && backupWatchThread.isAlive()
+                    && java.util.Objects.equals(watchedBackupDir, backupDir)) {
+                return;
+            }
         }
         stopScanner();
         if (resetDedup) {
             scannedArtifacts.clear();
         }
+        // Subscribe to directory events BEFORE running the single startup reconciliation pass
+        // so artifacts written concurrently during startup are never missed.
+        if (backupDir != null) {
+            startDirectoryWatcher(backupDir);
+        }
+        submitAutoBackupScan();
+    }
+
+    private void submitAutoBackupScan() {
         final java.util.concurrent.ScheduledExecutorService sched;
         synchronized (workersLock) {
             sched = workersShutdown ? null : scheduler;
@@ -1265,18 +1282,131 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             return;
         }
         try {
-            scannerFuture = sched.scheduleWithFixedDelay(
-                    this::scanPeriod, 0L, AUTO_BACKUP_SCAN_INTERVAL_MILLIS, java.util.concurrent.TimeUnit.MILLISECONDS);
-        } catch (java.util.concurrent.RejectedExecutionException stopped) {
-            scannerFuture = null;
+            sched.execute(this::scanPeriod);
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // Plugin is shutting down; ignore late event-triggered scan.
+        }
+    }
+
+    private Path resolveHostBackupDir() {
+        final PluginContext ctx = currentContext();
+        if (ctx == null) {
+            return null;
+        }
+        try {
+            final EditorAutoBackupService service =
+                    ctx.services().find(EditorAutoBackupService.class).orElse(null);
+            if (service == null || !service.isAvailable()) {
+                return null;
+            }
+            final java.util.Optional<String> display = service.settings().backupDirDisplay();
+            if (display.isEmpty() || display.get().isBlank()) {
+                return null;
+            }
+            final Path path = Path.of(display.get());
+            return java.nio.file.Files.isDirectory(path) ? path : null;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+    }
+
+    private void startDirectoryWatcher(final Path backupDir) {
+        final java.nio.file.WatchService watchService;
+        try {
+            watchService = backupDir.getFileSystem().newWatchService();
+            backupDir.register(
+                    watchService,
+                    java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
+                    java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY,
+                    java.nio.file.StandardWatchEventKinds.OVERFLOW);
+        } catch (IOException | RuntimeException failure) {
+            final PluginContext active = currentContext();
+            if (active != null) {
+                active.logger()
+                        .warn("WEBDAV_AUTO_WATCH_FAILED " + failure.getClass().getSimpleName());
+            }
+            return;
+        }
+        final Thread watcher = new Thread(
+                () -> watchBackupDirectory(watchService),
+                "turboism-webdav-autobackup-watch-" + workerSequence.incrementAndGet());
+        watcher.setDaemon(true);
+        synchronized (watchLock) {
+            backupWatchService = watchService;
+            backupWatchThread = watcher;
+            watchedBackupDir = backupDir;
+        }
+        watcher.start();
+    }
+
+    private void watchBackupDirectory(final java.nio.file.WatchService watchService) {
+        try {
+            while (!Thread.currentThread().isInterrupted()) {
+                final java.nio.file.WatchKey key;
+                try {
+                    key = watchService.take();
+                } catch (InterruptedException | java.nio.file.ClosedWatchServiceException stopped) {
+                    return;
+                }
+                boolean relevant = false;
+                for (java.nio.file.WatchEvent<?> event : key.pollEvents()) {
+                    final java.nio.file.WatchEvent.Kind<?> kind = event.kind();
+                    if (kind == java.nio.file.StandardWatchEventKinds.OVERFLOW) {
+                        relevant = true;
+                        continue;
+                    }
+                    final Object context = event.context();
+                    if (context instanceof Path relative) {
+                        final String name = relative.getFileName().toString();
+                        if (name.contains("_backup") && name.endsWith(".cmo3")) {
+                            relevant = true;
+                        }
+                    }
+                }
+                final boolean valid = key.reset();
+                if (relevant && triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC) {
+                    submitAutoBackupScan();
+                }
+                if (!valid) {
+                    return;
+                }
+            }
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException | Error failure) {
+            final PluginContext active = currentContext();
+            if (active != null) {
+                active.logger()
+                        .warn("WEBDAV_AUTO_WATCH_FAILED " + failure.getClass().getSimpleName());
+            }
+        } finally {
+            try {
+                watchService.close();
+            } catch (IOException ignored) {
+                // Already closed or closing.
+            }
         }
     }
 
     private void stopScanner() {
-        final java.util.concurrent.ScheduledFuture<?> pending = scannerFuture;
-        scannerFuture = null;
-        if (pending != null) {
-            pending.cancel(false);
+        final java.nio.file.WatchService service;
+        final Thread thread;
+        synchronized (watchLock) {
+            service = backupWatchService;
+            thread = backupWatchThread;
+            backupWatchService = null;
+            backupWatchThread = null;
+            watchedBackupDir = null;
+        }
+        if (service != null) {
+            try {
+                service.close();
+            } catch (IOException ignored) {
+                // Best-effort close on teardown.
+            }
+        }
+        if (thread != null) {
+            thread.interrupt();
         }
     }
 

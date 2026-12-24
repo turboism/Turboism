@@ -6,6 +6,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Thread-safe rolling value store fed by the sampling consumer. The standalone
@@ -24,6 +25,7 @@ final class ChartStore {
 
     private final int capacity;
     private final Map<String, ArrayDeque<Double>> series = new LinkedHashMap<>();
+    private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     ChartStore(final int capacity) {
         if (capacity < MIN_CAPACITY) {
@@ -35,12 +37,21 @@ final class ChartStore {
         }
     }
 
+    AutoCloseable addListener(final Runnable listener) {
+        Objects.requireNonNull(listener, "listener");
+        listeners.add(listener);
+        return () -> listeners.remove(listener);
+    }
+
     void append(final PerformanceSnapshot snapshot) {
         Objects.requireNonNull(snapshot, "snapshot");
         synchronized (series) {
             append(KEY_CPU, snapshot.cpuPercent());
             append(KEY_HEAP, bytesToMebibytes(snapshot.jvmHeapBytes()));
             append(KEY_NONHEAP, bytesToMebibytes(snapshot.jvmNonHeapBytes()));
+        }
+        for (Runnable listener : listeners) {
+            listener.run();
         }
     }
 
