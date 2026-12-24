@@ -136,6 +136,7 @@ dev.turboism.sdk.event.EventPriority
 dev.turboism.sdk.event.EventSubscriberHandler
 dev.turboism.sdk.event.EventSubscriberRegistrar
 dev.turboism.sdk.event.GeneratedSubscriberCatalog
+dev.turboism.sdk.event.PluginCustomEvent
 dev.turboism.sdk.hostread.AsyncHostReadErrorCode
 dev.turboism.sdk.hostread.AsyncHostReadService
 dev.turboism.sdk.hostread.AsyncHostReadStatus

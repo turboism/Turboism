@@ -397,7 +397,7 @@ final class GatewayPermissionPolicy {
             final Set<String> grantedPermissionIds,
             final boolean narrowed) {
         if (receiver instanceof EventBus) {
-            if ("publish".equals(memberName)) {
+            if ("publish".equals(memberName) || "publishCustom".equals(memberName)) {
                 requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_EVENT_PUBLISH);
                 return new DomainMatch(HandleCapabilityScope.full(PermissionIds.TURBOISM_EVENT_PUBLISH));
             }

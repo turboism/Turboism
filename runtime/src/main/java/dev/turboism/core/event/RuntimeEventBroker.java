@@ -6,10 +6,12 @@ import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -193,6 +195,37 @@ public final class RuntimeEventBroker {
             final Consumer<T> listener) {
         publicRoutes.requireSubscription(owner, type);
         return subscribe(owner, type, Objects.requireNonNull(priority, "priority"), 0, 0, true, true, listener);
+    }
+
+    /**
+     * Registers a priority-ordered subscription for contracted custom envelope events exported by
+     * {@code providerId} under {@code eventId}.
+     *
+     * @param owner active or staged plugin generation key that owns the subscription
+     * @param providerId reverse-domain plugin identifier of the declaring provider
+     * @param eventId stable lowercase event identifier declared in {@code eventImports}
+     * @param priority dispatch priority for {@code listener}
+     * @param listener event callback invoked when matching custom events are published
+     * @return registration handle that unsubscribes {@code listener} when closed
+     */
+    public Registration subscribeCustom(
+            final PluginEventOwnerKey owner,
+            final String providerId,
+            final String eventId,
+            final EventPriority priority,
+            final Consumer<PluginCustomEvent> listener) {
+        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
+        final EventRouteKey routeKey =
+                new EventRouteKey(Requirements.text(providerId, "providerId"), Requirements.text(eventId, "eventId"));
+        final EventPriority effectivePriority = Objects.requireNonNull(priority, "priority");
+        final Consumer<PluginCustomEvent> callback = Objects.requireNonNull(listener, "listener");
+        publicRoutes.requireCustomSubscription(key, routeKey.providerId(), routeKey.eventId());
+        final EventSubscription<PluginCustomEvent> subscription;
+        synchronized (generations.require(key).monitor()) {
+            generations.requireSubscribable(key);
+            subscription = registry.registerCustom(key, routeKey, effectivePriority, 0, 0, true, true, callback);
+        }
+        return () -> registry.removeCustom(routeKey, subscription);
     }
 
     /** Registers a deterministically ordered adapter subscription for a legacy hook. */
@@ -491,7 +524,30 @@ public final class RuntimeEventBroker {
         final T value = Objects.requireNonNull(event, "event");
         contractCatalog.requirePluginPublicationAllowed(publisher, value);
         publicRoutes.requirePublication(publisher, value);
+        if (value instanceof PluginCustomEvent customEvent) {
+            pipeline.publishCustom(customEvent);
+            return;
+        }
         pipeline.publishExact(value);
+    }
+
+    /**
+     * Publishes a contracted custom envelope event declared in {@code publisher}'s active
+     * {@code eventExports}.
+     *
+     * @param publisher active plugin generation key of the declaring provider
+     * @param eventId stable lowercase event identifier declared in {@code eventExports}
+     * @param payload pure-data payload map (or {@code null} for an empty payload)
+     */
+    public void publishCustom(
+            final PluginEventOwnerKey publisher, final String eventId, final Map<String, Object> payload) {
+        generations.requireActive(publisher, "publish");
+        final String id = Requirements.text(eventId, "eventId");
+        final String contractVersion = publicRoutes.resolveCustomExport(publisher, id);
+        final PluginCustomEvent event = new PluginCustomEvent(publisher.pluginId(), id, contractVersion, payload);
+        contractCatalog.requirePluginPublicationAllowed(publisher, event);
+        publicRoutes.requirePublication(publisher, event);
+        pipeline.publishCustom(event);
     }
 
     /** Publishes a Runtime-owned event from a reviewed Runtime integration point. */

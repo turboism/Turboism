@@ -3,6 +3,7 @@ package dev.turboism.core.event;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.lang.reflect.Modifier;
 import java.util.ArrayList;
@@ -16,6 +17,8 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Resolves descriptor-declared provider-owned event contracts without ClassLoader delegation. */
 final class PublicEventRouteCatalog {
+
+    private static final String CUSTOM_ENVELOPE_EVENT_TYPE = PluginCustomEvent.class.getName();
 
     private final Map<PluginEventOwnerKey, Provider> admitted = new HashMap<>();
     private final Map<String, Provider> active = new HashMap<>();
@@ -43,12 +46,12 @@ final class PublicEventRouteCatalog {
                 throw new IllegalArgumentException(
                         "Duplicate public event export: " + value.id() + ":" + contract.id());
             }
-            if (!exportedTypes.add(contract.eventType())) {
+            if (!isEnvelopeType(contract.eventType()) && !exportedTypes.add(contract.eventType())) {
                 throw new IllegalArgumentException(
                         "Public event type is exported more than once: " + contract.eventType());
             }
         }
-        final Map<RouteKey, Import> imports = new HashMap<>();
+        final Map<EventRouteKey, Import> imports = new HashMap<>();
         for (PluginDescriptor.EventImport imported : value.eventImports()) {
             requireSharedSdkType(imported.eventType());
             final Import contract = Import.of(imported);
@@ -115,6 +118,10 @@ final class PublicEventRouteCatalog {
     void requirePublication(final PluginEventOwnerKey publisher, final EventBus.TurboismEvent event) {
         final PluginEventOwnerKey owner = Objects.requireNonNull(publisher, "publisher");
         final EventBus.TurboismEvent value = Objects.requireNonNull(event, "event");
+        if (value instanceof PluginCustomEvent customEvent) {
+            requireCustomPublication(owner, customEvent);
+            return;
+        }
         final RouteSnapshot current = snapshot;
         if (current.routesByType().isEmpty()) {
             return;
@@ -139,10 +146,52 @@ final class PublicEventRouteCatalog {
         }
     }
 
+    String resolveCustomExport(final PluginEventOwnerKey publisher, final String eventId) {
+        final PluginEventOwnerKey owner = Objects.requireNonNull(publisher, "publisher");
+        final String id = Objects.requireNonNull(eventId, "eventId");
+        final EventRouteKey routeKey = new EventRouteKey(owner.pluginId(), id);
+        final RouteSnapshot current = snapshot;
+        final Provider provider = current.activeByPluginId().get(owner.pluginId());
+        if (provider == null || !provider.owner().equals(owner)) {
+            throw new IllegalStateException(
+                    "Inactive or stale provider generation cannot publish public events: " + owner);
+        }
+        final Export exported = provider.exports().get(id);
+        if (exported == null || !isEnvelopeType(exported.eventType())) {
+            throw new IllegalArgumentException("Active provider does not export custom event " + routeKey);
+        }
+        return exported.contractVersion();
+    }
+
+    private void requireCustomPublication(final PluginEventOwnerKey owner, final PluginCustomEvent event) {
+        final EventRouteKey routeKey = new EventRouteKey(event.providerId(), event.eventId());
+        if (!event.providerId().equals(owner.pluginId())) {
+            throw new IllegalArgumentException("Only the declared provider may publish custom event " + routeKey);
+        }
+        final RouteSnapshot current = snapshot;
+        final Provider provider = current.activeByPluginId().get(owner.pluginId());
+        if (provider == null || !provider.owner().equals(owner)) {
+            throw new IllegalStateException(
+                    "Inactive or stale provider generation cannot publish public events: " + owner);
+        }
+        final Export exported = provider.exports().get(event.eventId());
+        if (exported == null || !isEnvelopeType(exported.eventType())) {
+            throw new IllegalArgumentException("Active provider does not export custom event " + routeKey);
+        }
+        if (!exported.contractVersion().equals(event.contractVersion())) {
+            throw new IllegalArgumentException(
+                    "Custom event contractVersion does not match declared export: " + routeKey);
+        }
+    }
+
     synchronized void requireSubscription(
             final PluginEventOwnerKey subscriber, final Class<? extends EventBus.TurboismEvent> eventType) {
         final PluginEventOwnerKey owner = Objects.requireNonNull(subscriber, "subscriber");
         final Class<?> type = Objects.requireNonNull(eventType, "eventType");
+        if (type == PluginCustomEvent.class) {
+            throw new IllegalArgumentException(
+                    "PluginCustomEvent must be subscribed via subscribeCustom(providerId, eventId, ...)");
+        }
         final PublicRoute route = route(type.getName());
         if (route == null) {
             return;
@@ -170,9 +219,52 @@ final class PublicEventRouteCatalog {
         }
     }
 
+    synchronized void requireCustomSubscription(
+            final PluginEventOwnerKey subscriber, final String providerId, final String eventId) {
+        final PluginEventOwnerKey owner = Objects.requireNonNull(subscriber, "subscriber");
+        final EventRouteKey routeKey = new EventRouteKey(
+                Objects.requireNonNull(providerId, "providerId"), Objects.requireNonNull(eventId, "eventId"));
+        if (routeKey.providerId().equals(owner.pluginId())) {
+            final Provider selfProvider = admitted.get(owner);
+            final Export selfExport =
+                    selfProvider == null ? null : selfProvider.exports().get(routeKey.eventId());
+            if (selfExport != null && isEnvelopeType(selfExport.eventType())) {
+                return;
+            }
+            throw new IllegalArgumentException("Plugin does not export custom event " + routeKey);
+        }
+        final Provider consumer = admitted.get(owner);
+        if (consumer == null) {
+            throw new IllegalArgumentException("Plugin has not imported public event " + routeKey);
+        }
+        final Import imported = consumer.imports().get(routeKey);
+        if (imported == null) {
+            throw new IllegalArgumentException("Plugin has not imported public event " + routeKey);
+        }
+        if (!isEnvelopeType(imported.eventType())) {
+            throw new IllegalArgumentException(
+                    "Public event contract type does not match PluginCustomEvent: " + routeKey);
+        }
+        final Provider provider = effectiveProvider(routeKey.providerId());
+        if (provider != null) {
+            final Export exported = provider.exports().get(routeKey.eventId());
+            if (exported != null) {
+                requireCompatible(consumer, imported, exported, provider, PluginCustomEvent.class);
+            } else if (imported.required()) {
+                throw new IllegalArgumentException("Required public event export is absent: " + routeKey);
+            }
+        } else if (imported.required()) {
+            throw new IllegalArgumentException(
+                    "Required public event provider is not admitted: " + routeKey.providerId());
+        }
+    }
+
     boolean isPublicType(final Class<?> eventType) {
         final String eventTypeName =
                 Objects.requireNonNull(eventType, "eventType").getName();
+        if (isEnvelopeType(eventTypeName)) {
+            return true;
+        }
         final RouteSnapshot current = snapshot;
         return !current.routesByType().isEmpty() && current.routesByType().containsKey(eventTypeName);
     }
@@ -194,8 +286,33 @@ final class PublicEventRouteCatalog {
         }
         return current.mayReceiveCache()
                 .computeIfAbsent(
-                        new MayReceiveKey(owner, concreteEventType),
+                        new MayReceiveKey(owner, concreteEventType, null),
                         ignored -> evaluateMayReceive(current, route, owner, concreteEventType));
+    }
+
+    boolean mayReceiveCustom(final PluginEventOwnerKey subscriber, final PluginCustomEvent event) {
+        final PluginEventOwnerKey owner = Objects.requireNonNull(subscriber, "subscriber");
+        final PluginCustomEvent value = Objects.requireNonNull(event, "event");
+        final EventRouteKey routeKey = new EventRouteKey(value.providerId(), value.eventId());
+        if (routeKey.providerId().equals(owner.pluginId())) {
+            return true;
+        }
+        final RouteSnapshot current = snapshot;
+        final Boolean allowed = current.mayReceiveCache()
+                .computeIfAbsent(
+                        new MayReceiveKey(owner, PluginCustomEvent.class, routeKey),
+                        ignored -> evaluateMayReceiveCustom(current, routeKey, owner));
+        if (!allowed) {
+            return false;
+        }
+        final Provider consumer = current.admittedByOwner().get(owner);
+        if (consumer == null) {
+            return false;
+        }
+        final Import imported = consumer.imports().get(routeKey);
+        return imported != null
+                && VersionRange.parse(imported.contractVersion())
+                        .contains(PluginVersion.parse(value.contractVersion()));
     }
 
     private void rebuildSnapshot() {
@@ -212,31 +329,59 @@ final class PublicEventRouteCatalog {
             }
         }
         final Map<String, PublicRoute> routesByType = new HashMap<>();
+        final Map<EventRouteKey, PublicRoute> routesByKey = new HashMap<>();
         for (final Provider provider : effectiveByPluginId.values()) {
             for (final Export exported : provider.exports().values()) {
-                final PublicRoute candidate =
-                        new PublicRoute(new RouteKey(exported.providerId(), exported.id()), exported.eventType());
-                final PublicRoute existing = routesByType.get(exported.eventType());
-                routesByType.put(exported.eventType(), mergeRoute(existing, candidate));
+                final EventRouteKey routeKey = new EventRouteKey(exported.providerId(), exported.id());
+                final PublicRoute candidate = new PublicRoute(routeKey, exported.eventType());
+                routesByKey.put(routeKey, mergeRoute(routesByKey.get(routeKey), candidate));
+                if (!isEnvelopeType(exported.eventType())) {
+                    final PublicRoute existing = routesByType.get(exported.eventType());
+                    routesByType.put(exported.eventType(), mergeRoute(existing, candidate));
+                }
             }
         }
         for (final Provider consumer : admitted.values()) {
             for (final Import imported : consumer.imports().values()) {
                 final PublicRoute candidate = new PublicRoute(imported.route(), imported.eventType());
-                final PublicRoute existing = routesByType.get(imported.eventType());
-                routesByType.put(imported.eventType(), mergeRoute(existing, candidate));
+                routesByKey.put(imported.route(), mergeRoute(routesByKey.get(imported.route()), candidate));
+                if (!isEnvelopeType(imported.eventType())) {
+                    final PublicRoute existing = routesByType.get(imported.eventType());
+                    routesByType.put(imported.eventType(), mergeRoute(existing, candidate));
+                }
             }
         }
-        if (routesByType.isEmpty()) {
+        if (routesByType.isEmpty() && routesByKey.isEmpty()) {
             snapshot = RouteSnapshot.EMPTY;
             return;
         }
         snapshot = new RouteSnapshot(
                 Map.copyOf(routesByType),
+                Map.copyOf(routesByKey),
                 Map.copyOf(active),
                 Map.copyOf(admitted),
                 Map.copyOf(effectiveByPluginId),
                 new ConcurrentHashMap<>());
+    }
+
+    private boolean evaluateMayReceiveCustom(
+            final RouteSnapshot current, final EventRouteKey routeKey, final PluginEventOwnerKey owner) {
+        final Provider consumer = current.admittedByOwner().get(owner);
+        if (consumer == null) {
+            return false;
+        }
+        final Import imported = consumer.imports().get(routeKey);
+        if (imported == null || !isEnvelopeType(imported.eventType())) {
+            return false;
+        }
+        final Provider provider = current.effectiveByPluginId().get(routeKey.providerId());
+        if (provider != null) {
+            final Export exported = provider.exports().get(routeKey.eventId());
+            if (exported != null) {
+                return isCompatible(consumer, imported, exported, provider, PluginCustomEvent.class);
+            }
+        }
+        return true;
     }
 
     private boolean evaluateMayReceive(
@@ -336,7 +481,8 @@ final class PublicEventRouteCatalog {
                 if (current.owner().equals(candidate.owner())) {
                     continue;
                 }
-                if (current.eventType().equals(claim.eventType())
+                if (!isEnvelopeType(claim.eventType())
+                        && current.eventType().equals(claim.eventType())
                         && !current.route().equals(claim.route())) {
                     throw new IllegalArgumentException(
                             "Public event type is already claimed by " + current.route() + ": " + claim.eventType());
@@ -362,7 +508,9 @@ final class PublicEventRouteCatalog {
         provider.exports()
                 .values()
                 .forEach(exported -> claims.add(new PublicClaim(
-                        provider.owner(), new RouteKey(exported.providerId(), exported.id()), exported.eventType())));
+                        provider.owner(),
+                        new EventRouteKey(exported.providerId(), exported.id()),
+                        exported.eventType())));
         provider.imports()
                 .values()
                 .forEach(imported ->
@@ -371,6 +519,9 @@ final class PublicEventRouteCatalog {
     }
 
     private PublicRoute route(final String eventType) {
+        if (isEnvelopeType(eventType)) {
+            return null;
+        }
         PublicRoute matched = null;
         for (Provider provider : effectiveProviders()) {
             for (Export exported : provider.exports().values()) {
@@ -379,7 +530,7 @@ final class PublicEventRouteCatalog {
                 }
                 matched = mergeRoute(
                         matched,
-                        new PublicRoute(new RouteKey(exported.providerId(), exported.id()), exported.eventType()));
+                        new PublicRoute(new EventRouteKey(exported.providerId(), exported.id()), exported.eventType()));
             }
         }
         for (Provider consumer : admitted.values()) {
@@ -456,11 +607,15 @@ final class PublicEventRouteCatalog {
         }
     }
 
+    private static boolean isEnvelopeType(final String eventType) {
+        return CUSTOM_ENVELOPE_EVENT_TYPE.equals(eventType);
+    }
+
     private record Provider(
             PluginEventOwnerKey owner,
             String pluginVersion,
             Map<String, Export> exports,
-            Map<RouteKey, Import> imports,
+            Map<EventRouteKey, Import> imports,
             Map<String, PluginDescriptor.DependencyRef> dependencies) {}
 
     // Public event payload types are SDK-owned. Resolving them through the shared SDK
@@ -492,41 +647,30 @@ final class PublicEventRouteCatalog {
         }
     }
 
-    private record Import(RouteKey route, String contractVersion, String eventType, boolean required) {
+    private record Import(EventRouteKey route, String contractVersion, String eventType, boolean required) {
         private static Import of(final PluginDescriptor.EventImport imported) {
             return new Import(
-                    new RouteKey(imported.providerId(), imported.eventId()),
+                    new EventRouteKey(imported.providerId(), imported.eventId()),
                     imported.contractVersion(),
                     imported.eventType(),
                     imported.required());
         }
     }
 
-    private record PublicClaim(PluginEventOwnerKey owner, RouteKey route, String eventType) {}
+    private record PublicClaim(PluginEventOwnerKey owner, EventRouteKey route, String eventType) {}
 
-    private record PublicRoute(RouteKey key, String eventType) {}
+    private record PublicRoute(EventRouteKey key, String eventType) {}
 
-    private record RouteKey(String providerId, String eventId) {
-        private RouteKey {
-            providerId = Objects.requireNonNull(providerId, "providerId");
-            eventId = Objects.requireNonNull(eventId, "eventId");
-        }
-
-        @Override
-        public String toString() {
-            return providerId + ":" + eventId;
-        }
-    }
-
-    private record MayReceiveKey(PluginEventOwnerKey owner, Class<?> eventType) {}
+    private record MayReceiveKey(PluginEventOwnerKey owner, Class<?> eventType, EventRouteKey routeKey) {}
 
     private record RouteSnapshot(
             Map<String, PublicRoute> routesByType,
+            Map<EventRouteKey, PublicRoute> routesByKey,
             Map<String, Provider> activeByPluginId,
             Map<PluginEventOwnerKey, Provider> admittedByOwner,
             Map<String, Provider> effectiveByPluginId,
             ConcurrentHashMap<MayReceiveKey, Boolean> mayReceiveCache) {
         private static final RouteSnapshot EMPTY =
-                new RouteSnapshot(Map.of(), Map.of(), Map.of(), Map.of(), new ConcurrentHashMap<>());
+                new RouteSnapshot(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), new ConcurrentHashMap<>());
     }
 }

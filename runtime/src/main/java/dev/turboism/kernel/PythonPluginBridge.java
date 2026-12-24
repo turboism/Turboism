@@ -68,7 +68,8 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
                 context,
                 pluginScope,
                 spec.vendorDir().orElse(null),
-                spec.requiresPython().orElse(null));
+                spec.requiresPython().orElse(null),
+                descriptor);
     }
 
     @Override
