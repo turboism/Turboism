@@ -529,8 +529,16 @@ final class PythonPluginPathAndPreflightTest {
 
     private PreparedPluginJar prepareMetadata(final byte[] zipBytes, final String fileName) throws IOException {
         final Path zipFile = Files.write(temporary.resolve(fileName), zipBytes);
-        return PythonPluginZipInstaller.prepareZip(zipFile, temporary.resolve("meta-" + fileName))
-                .prepared();
+        final var inspected = PythonPluginZipInstaller.inspectZip(zipFile);
+        assertTrue(inspected.valid(), inspected.code() + ": " + inspected.message());
+        final var validated = inspected.value();
+        return new PreparedPluginJar(
+                validated.descriptor(),
+                validated.descriptorSha256(),
+                zipFile,
+                validated.zipSha256(),
+                validated.zipSize(),
+                PreparedPluginJar.ArtifactType.PYTHON_ZIP);
     }
 
     private static byte[] buildPythonZip(
