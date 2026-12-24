@@ -495,10 +495,11 @@ final class NativeMotionSyncBridge {
             final MotionSyncSettings.BakeOptions options) {
         EditorHostThread.requireHostThread(BAKE_LABEL);
         modelGuard.requireCurrent(identity, model);
-        final AnimationTrack track = resolveTargetTrack(sdkModel, target);
         final AnimationBakingBridge.SessionToken token =
                 AnimationBakingBridge.enterBakeSession(modelSource, AnimationBakingBridge.BakeKind.MOTION_SYNC);
         try {
+            final AnimationTrack track = AnimationBakingBridge.resolveParameterTrack(
+                    modelSource, target, () -> resolveTargetTrack(sdkModel, target));
             return writeToAnimationTarget(track, keyframesByParam, startFrame, frameCount, options);
         } finally {
             AnimationBakingBridge.exitBakeSession(token);
