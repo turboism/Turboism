@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.command;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
@@ -227,6 +228,11 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         try {
+            if (command.command() == EditorFileCommand.REIMPORT_PSD) {
+                // REIMPORT_PSD stages and parses potentially large PSDs on the calling worker thread
+                // and brackets only host pre-checks, native mutation, and palette refreshes on the EDT.
+                return operations.execute(command);
+            }
             return onEdt(() -> operations.execute(command));
         } catch (RuntimeException exception) {
             reportFailure(command.commandId(), exception);
