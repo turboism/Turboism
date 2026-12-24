@@ -161,4 +161,54 @@ final class SessionGlue implements Glue {
     public void setVertexBindings(final List<GlueVertexBinding> vertexBindings) {
         host.guardedVoid(generation, () -> delegate.setVertexBindings(vertexBindings));
     }
+
+    @Override
+    public List<dev.turboism.sdk.cubism.model.ParameterBinding> getParameterBindings() {
+        return host.guarded(generation, delegate::getParameterBindings);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+        return host.guarded(generation, delegate::ordinaryKeyformWriteSupport);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot authoringSnapshot() {
+        return host.guarded(generation, delegate::authoringSnapshot);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.GlueKeyform ordinaryKeyform(
+            final List<dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Coordinate> coordinates) {
+        final var target = host.guarded(generation, () -> delegate.ordinaryKeyform(coordinates));
+        return new dev.turboism.sdk.cubism.model.GlueKeyform() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Coordinate> coordinates() {
+                return host.guarded(generation, target::coordinates);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Form snapshot() {
+                return host.guarded(generation, target::snapshot);
+            }
+
+            @Override
+            public boolean defaultKeyform() {
+                return host.guarded(generation, target::defaultKeyform);
+            }
+
+            @Override
+            public void setIntensity(final float intensity) {
+                host.guardedVoid(generation, () -> target.setIntensity(intensity));
+            }
+        };
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            final dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot expected,
+            final List<dev.turboism.sdk.cubism.model.GlueKeyformValues> edits) {
+        final var input = List.copyOf(edits);
+        host.guardedVoid(generation, () -> delegate.setOrdinaryKeyformValues(expected, input));
+    }
 }

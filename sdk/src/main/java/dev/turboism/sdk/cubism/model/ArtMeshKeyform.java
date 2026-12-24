@@ -71,4 +71,34 @@ public interface ArtMeshKeyform {
     default void setOpacity(final float opacity) {
         throw new UnsupportedOperationException("stored keyform opacity editing is unavailable");
     }
+
+    /**
+     * Writes only this ordinary form's stored multiply color without clamping.
+     * Positions, draw order, opacity, screen color, source geometry and other forms are unchanged;
+     * equal values are a no-op. Participates in the Editor authoring transaction and its native
+     * Undo/Redo history.
+     *
+     * @param color finite RGBA multiply color with channels from 0 through 1, inclusive
+     * @throws IllegalArgumentException when any channel is outside 0..1
+     * @throws IllegalStateException when the reference, grid, source geometry or default-keyform lock prevents writing
+     * @throws UnsupportedOperationException when verified color authoring is unavailable
+     */
+    default void setMultiplyColor(final Color color) {
+        throw new UnsupportedOperationException("stored keyform multiply color editing is unavailable");
+    }
+
+    /**
+     * Writes only this ordinary form's stored screen color without clamping.
+     * Positions, draw order, opacity, multiply color, source geometry and other forms are unchanged;
+     * equal values are a no-op. Participates in the Editor authoring transaction and its native
+     * Undo/Redo history.
+     *
+     * @param color finite RGBA screen color with channels from 0 through 1, inclusive
+     * @throws IllegalArgumentException when any channel is outside 0..1
+     * @throws IllegalStateException when the reference, grid, source geometry or default-keyform lock prevents writing
+     * @throws UnsupportedOperationException when verified color authoring is unavailable
+     */
+    default void setScreenColor(final Color color) {
+        throw new UnsupportedOperationException("stored keyform screen color editing is unavailable");
+    }
 }

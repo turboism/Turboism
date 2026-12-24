@@ -48,6 +48,13 @@ final class EditorOrdinaryKeyformWriteSupport {
                                 EditorArtMeshKeyformSelectorContract.ADAPTER_SLICE_ID,
                                 EditorArtMeshKeyformSelectorContract.CAPABILITY_ID,
                                 EditorArtMeshKeyformSelectorContract.OPACITY_REQUIRED_ALIASES)));
+                operations.put(
+                        Operation.ART_MESH_VALUES_WITH_COLORS,
+                        check(writer
+                                && resolver.authorizesFeature(
+                                        EditorArtMeshKeyformSelectorContract.ADAPTER_SLICE_ID,
+                                        EditorArtMeshKeyformSelectorContract.CAPABILITY_ID,
+                                        EditorArtMeshKeyformSelectorContract.COLOR_REQUIRED_ALIASES)));
             }
             case WARP -> {
                 operations.put(Operation.WARP_CONTROL_POINTS, check(writer));
@@ -58,19 +65,34 @@ final class EditorOrdinaryKeyformWriteSupport {
                                 EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
                                 EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID,
                                 EditorWarpAuthoringSelectorContract.OPACITY_WRITE_ALIASES)));
+                operations.put(
+                        Operation.WARP_VALUES_WITH_COLORS,
+                        check(writer
+                                && resolver.authorizesFeature(
+                                        EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                                        EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID,
+                                        EditorWarpAuthoringSelectorContract.COLOR_WRITE_ALIASES)));
             }
             case ROTATION -> {
                 operations.put(Operation.ROTATION_FORMS, check(writer));
                 operations.put(Operation.ROTATION_VALUES, check(writer));
+                final boolean rotationSourceAuthorized = resolver.authorizesFeature(
+                        EditorObjectWriteSelectorContract.ADAPTER_SLICE_ID,
+                        EditorObjectWriteSelectorContract.ROTATION_CAPABILITY_ID,
+                        EditorObjectWriteSelectorContract.ROTATION_REQUIRED_ALIASES);
                 final boolean rotationOpacityWriter = resolver.authorizesFeature(
                                 EditorRotationAuthoringSelectorContract.ADAPTER_SLICE_ID,
                                 EditorRotationAuthoringSelectorContract.WRITE_CAPABILITY_ID,
                                 EditorRotationAuthoringSelectorContract.OPACITY_WRITE_ALIASES)
-                        && resolver.authorizesFeature(
-                                EditorObjectWriteSelectorContract.ADAPTER_SLICE_ID,
-                                EditorObjectWriteSelectorContract.ROTATION_CAPABILITY_ID,
-                                EditorObjectWriteSelectorContract.ROTATION_REQUIRED_ALIASES);
+                        && rotationSourceAuthorized;
                 operations.put(Operation.ROTATION_VALUES_WITH_OPACITY, check(rotationOpacityWriter));
+                final boolean rotationColorWriter = writer
+                        && resolver.authorizesFeature(
+                                EditorRotationAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                                EditorRotationAuthoringSelectorContract.WRITE_CAPABILITY_ID,
+                                EditorRotationAuthoringSelectorContract.COLOR_WRITE_ALIASES)
+                        && rotationSourceAuthorized;
+                operations.put(Operation.ROTATION_VALUES_WITH_COLORS, check(rotationColorWriter));
             }
         }
         return new OrdinaryKeyformWriteSupport(
@@ -99,6 +121,33 @@ final class EditorOrdinaryKeyformWriteSupport {
                         EditorArtPathKeyformSelectorContract.ADAPTER_SLICE_ID,
                         EditorArtPathKeyformSelectorContract.CAPABILITY_ID,
                         EditorArtPathKeyformSelectorContract.OPACITY_REQUIRED_ALIASES)));
+        operations.put(
+                Operation.ART_PATH_VALUES_WITH_COLORS,
+                check(writer
+                        && resolver.authorizesFeature(
+                                EditorArtPathKeyformSelectorContract.ADAPTER_SLICE_ID,
+                                EditorArtPathKeyformSelectorContract.CAPABILITY_ID,
+                                EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES)));
+        return new OrdinaryKeyformWriteSupport(
+                resolver.cubismVersion(),
+                check(EditorReviewedGeneration.admits(resolver)),
+                check(writer),
+                check(resolver.authorizesFeature(
+                        "adapter.editor-model.readwrite",
+                        "cubism.editor-history.read",
+                        EditorHistoryReadSelectorContract.REQUIRED_ALIASES)),
+                check(coordinatorPresent),
+                Check.UNKNOWN,
+                operations);
+    }
+
+    static OrdinaryKeyformWriteSupport readGlue(VerifiedMemberResolver resolver, boolean coordinatorPresent) {
+        final boolean writer = resolver.authorizesFeature(
+                EditorGlueKeyformSelectorContract.ADAPTER_SLICE_ID,
+                EditorGlueKeyformSelectorContract.CAPABILITY_ID,
+                EditorGlueKeyformSelectorContract.REQUIRED_ALIASES);
+        final var operations = new java.util.EnumMap<Operation, Check>(Operation.class);
+        operations.put(Operation.GLUE_VALUES, check(writer));
         return new OrdinaryKeyformWriteSupport(
                 resolver.cubismVersion(),
                 check(EditorReviewedGeneration.admits(resolver)),

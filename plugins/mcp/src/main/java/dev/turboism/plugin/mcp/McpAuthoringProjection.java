@@ -53,6 +53,8 @@ final class McpAuthoringProjection {
             row.put("drawOrder", form.drawOrder());
             row.put("pointCount", form.positions().size());
             row.put("opacity", form.opacity().orElse(null));
+            row.put("multiplyColor", colorMap(form.multiplyColor()));
+            row.put("screenColor", colorMap(form.screenColor()));
             rows.add(java.util.Collections.unmodifiableMap(row));
             points(rows, "form_point", form.formGuid(), form.positions());
         }
@@ -97,6 +99,8 @@ final class McpAuthoringProjection {
             row.put("drawOrder", form.drawOrder());
             row.put("pointCount", form.controlPoints().size());
             row.put("opacity", form.opacity().orElse(null));
+            row.put("multiplyColor", colorMap(form.multiplyColor()));
+            row.put("screenColor", colorMap(form.screenColor()));
             rows.add(java.util.Collections.unmodifiableMap(row));
             artPathPoints(rows, form.formGuid(), form.controlPoints());
         }
@@ -138,13 +142,14 @@ final class McpAuthoringProjection {
                             .map(c -> coordinate(c.parameterGuid(), c.value()))
                             .toList()));
         for (var form : snapshot.forms()) {
-            rows.add(Map.of(
-                    "kind",
-                    "warp_form",
-                    "formGuid",
-                    form.formGuid(),
-                    "pointCount",
-                    form.controlPoints().size()));
+            var row = new LinkedHashMap<String, Object>();
+            row.put("kind", "warp_form");
+            row.put("formGuid", form.formGuid());
+            row.put("pointCount", form.controlPoints().size());
+            row.put("opacity", form.opacity().orElse(null));
+            row.put("multiplyColor", colorMap(form.multiplyColor()));
+            row.put("screenColor", colorMap(form.screenColor()));
+            rows.add(java.util.Collections.unmodifiableMap(row));
             points(rows, "form_point", form.formGuid(), form.controlPoints());
         }
         return rows.finish();
@@ -170,25 +175,56 @@ final class McpAuthoringProjection {
                             .toList()));
         for (var form : snapshot.forms()) {
             var value = form.value();
-            rows.add(Map.of(
-                    "kind",
-                    "rotation_form",
-                    "formGuid",
-                    form.formGuid(),
-                    "angle",
-                    value.angle(),
-                    "originX",
-                    value.originX(),
-                    "originY",
-                    value.originY(),
-                    "scale",
-                    value.scale(),
-                    "reflectedX",
-                    value.reflectedX(),
-                    "reflectedY",
-                    value.reflectedY()));
+            var row = new LinkedHashMap<String, Object>();
+            row.put("kind", "rotation_form");
+            row.put("formGuid", form.formGuid());
+            row.put("angle", value.angle());
+            row.put("originX", value.originX());
+            row.put("originY", value.originY());
+            row.put("scale", value.scale());
+            row.put("reflectedX", value.reflectedX());
+            row.put("reflectedY", value.reflectedY());
+            row.put("opacity", form.opacity().orElse(null));
+            row.put("multiplyColor", colorMap(form.multiplyColor()));
+            row.put("screenColor", colorMap(form.screenColor()));
+            rows.add(java.util.Collections.unmodifiableMap(row));
         }
         return rows.finish();
+    }
+
+    static List<Map<String, Object>> glue(GlueAuthoringSnapshot snapshot) {
+        var rows = new Rows();
+        McpKeyformWritePlan.eligibility(snapshot).forEach(rows::add);
+        rows.add(Map.of(
+                "kind",
+                "glue_source",
+                "drawableAGuid",
+                snapshot.drawableAGuid(),
+                "drawableBGuid",
+                snapshot.drawableBGuid()));
+        for (var axis : snapshot.axes())
+            rows.add(axis(
+                    axis.parameterGuid(),
+                    axis.parameterId().value(),
+                    axis.minimum(),
+                    axis.defaultValue(),
+                    axis.maximum(),
+                    axis.keys()));
+        for (var cell : snapshot.cells())
+            rows.add(cell(
+                    cell.formGuid(),
+                    cell.coordinates().stream()
+                            .map(c -> coordinate(c.parameterGuid(), c.value()))
+                            .toList()));
+        for (var form : snapshot.forms()) {
+            rows.add(Map.of("kind", "glue_form", "formGuid", form.formGuid(), "intensity", form.intensity()));
+        }
+        return rows.finish();
+    }
+
+    private static Map<String, Object> colorMap(java.util.Optional<Color> color) {
+        return color.map(c -> Map.<String, Object>of("r", c.red(), "g", c.green(), "b", c.blue(), "a", c.alpha()))
+                .orElse(null);
     }
 
     private static Map<String, Object> axis(
@@ -360,17 +396,20 @@ final class McpAuthoringProjection {
                                         "SHARED_OR_MORPH_DEFAULT_FORM")),
                         "hostWriteAdmission",
                         Map.of("const", "UNPROVEN"))));
-        alternatives.add(row(
-                "mesh_form",
-                Map.of(
-                        "formGuid",
-                        id(),
-                        "drawOrder",
-                        Map.of("type", "integer"),
-                        "pointCount",
-                        nonNegativeInteger(),
-                        "opacity",
-                        Map.of("type", List.of("number", "null")))));
+        var nullableColor = Map.<String, Object>of(
+                "oneOf",
+                List.of(
+                        object(Map.of(
+                                "r", numberSchema(), "g", numberSchema(), "b", numberSchema(), "a", numberSchema())),
+                        Map.of("type", "null")));
+        var meshFormFields = new LinkedHashMap<String, Object>();
+        meshFormFields.put("formGuid", id());
+        meshFormFields.put("drawOrder", Map.of("type", "integer"));
+        meshFormFields.put("pointCount", nonNegativeInteger());
+        meshFormFields.put("opacity", Map.of("type", List.of("number", "null")));
+        meshFormFields.put("multiplyColor", nullableColor);
+        meshFormFields.put("screenColor", nullableColor);
+        alternatives.add(row("mesh_form", meshFormFields));
         alternatives.add(row(
                 "art_path_source",
                 Map.of(
@@ -380,17 +419,14 @@ final class McpAuthoringProjection {
                         Map.of("type", List.of("string", "null")),
                         "curveType",
                         Map.of("type", List.of("string", "null")))));
-        alternatives.add(row(
-                "art_path_form",
-                Map.of(
-                        "formGuid",
-                        id(),
-                        "drawOrder",
-                        Map.of("type", "integer"),
-                        "pointCount",
-                        nonNegativeInteger(),
-                        "opacity",
-                        Map.of("type", List.of("number", "null")))));
+        var artPathFormFields = new LinkedHashMap<String, Object>();
+        artPathFormFields.put("formGuid", id());
+        artPathFormFields.put("drawOrder", Map.of("type", "integer"));
+        artPathFormFields.put("pointCount", nonNegativeInteger());
+        artPathFormFields.put("opacity", Map.of("type", List.of("number", "null")));
+        artPathFormFields.put("multiplyColor", nullableColor);
+        artPathFormFields.put("screenColor", nullableColor);
+        alternatives.add(row("art_path_form", artPathFormFields));
         var artPathPointFields = new LinkedHashMap<String, Object>();
         artPathPointFields.put("formGuid", id());
         artPathPointFields.put("index", nonNegativeInteger());
@@ -404,7 +440,13 @@ final class McpAuthoringProjection {
                 object(Map.of("r", numberSchema(), "g", numberSchema(), "b", numberSchema(), "a", numberSchema())));
         artPathPointFields.put("corner", Map.of("type", "boolean"));
         alternatives.add(row("art_path_form_point", artPathPointFields));
-        alternatives.add(row("warp_form", Map.of("formGuid", id(), "pointCount", nonNegativeInteger())));
+        var warpFormFields = new LinkedHashMap<String, Object>();
+        warpFormFields.put("formGuid", id());
+        warpFormFields.put("pointCount", nonNegativeInteger());
+        warpFormFields.put("opacity", Map.of("type", List.of("number", "null")));
+        warpFormFields.put("multiplyColor", nullableColor);
+        warpFormFields.put("screenColor", nullableColor);
+        alternatives.add(row("warp_form", warpFormFields));
         alternatives.add(row(
                 "warp_grid",
                 Map.of(
@@ -415,23 +457,20 @@ final class McpAuthoringProjection {
                         "quadTransform",
                         Map.of("type", "boolean"))));
         alternatives.add(row("rotation_source", Map.of("baseAngle", numberSchema())));
-        alternatives.add(row(
-                "rotation_form",
-                Map.of(
-                        "formGuid",
-                        id(),
-                        "angle",
-                        numberSchema(),
-                        "originX",
-                        numberSchema(),
-                        "originY",
-                        numberSchema(),
-                        "scale",
-                        numberSchema(),
-                        "reflectedX",
-                        Map.of("type", "boolean"),
-                        "reflectedY",
-                        Map.of("type", "boolean"))));
+        var rotationFormFields = new LinkedHashMap<String, Object>();
+        rotationFormFields.put("formGuid", id());
+        rotationFormFields.put("angle", numberSchema());
+        rotationFormFields.put("originX", numberSchema());
+        rotationFormFields.put("originY", numberSchema());
+        rotationFormFields.put("scale", numberSchema());
+        rotationFormFields.put("reflectedX", Map.of("type", "boolean"));
+        rotationFormFields.put("reflectedY", Map.of("type", "boolean"));
+        rotationFormFields.put("opacity", Map.of("type", List.of("number", "null")));
+        rotationFormFields.put("multiplyColor", nullableColor);
+        rotationFormFields.put("screenColor", nullableColor);
+        alternatives.add(row("rotation_form", rotationFormFields));
+        alternatives.add(row("glue_source", Map.of("drawableAGuid", id(), "drawableBGuid", id())));
+        alternatives.add(row("glue_form", Map.of("formGuid", id(), "intensity", numberSchema())));
         alternatives.add(row(
                 "morph_key",
                 Map.of(

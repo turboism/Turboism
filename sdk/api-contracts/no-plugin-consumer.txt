@@ -108,6 +108,7 @@ dev.turboism.sdk.cubism.model.ArtMeshKeyform
 dev.turboism.sdk.cubism.model.ArtMeshMorphKeyform
 dev.turboism.sdk.cubism.model.Deformers
 dev.turboism.sdk.cubism.model.DrawableEvaluationState
+dev.turboism.sdk.cubism.model.GlueKeyform
 dev.turboism.sdk.cubism.model.InstanceRenderType
 dev.turboism.sdk.cubism.model.ModelEditLevel
 dev.turboism.sdk.cubism.model.ModelImageGroupRelation

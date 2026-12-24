@@ -1,12 +1,13 @@
 package dev.turboism.adapter.cubism.editor;
 
-import dev.turboism.adapter.cubism.editor.GlueAuthoringSnapshot.Axis;
-import dev.turboism.adapter.cubism.editor.GlueAuthoringSnapshot.Cell;
-import dev.turboism.adapter.cubism.editor.GlueAuthoringSnapshot.Coordinate;
-import dev.turboism.adapter.cubism.editor.GlueAuthoringSnapshot.Form;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorGlueAuthoringReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Axis;
+import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Cell;
+import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Coordinate;
+import dev.turboism.sdk.cubism.model.GlueAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.GlueId;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
