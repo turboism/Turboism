@@ -211,7 +211,7 @@ public final class NativeHistoryOperations {
                 switch (property) {
                     case "visible" -> Optional.of(CubismOperation.SET_DRAWABLE_VISIBLE);
                     case "locked" -> Optional.of(CubismOperation.SET_DRAWABLE_LOCKED);
-                    case "culling" -> Optional.of(CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+                    case "culling", "invertClippingMask" -> Optional.of(CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
                     case "vertexPositions" -> Optional.of(CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS);
                     case "meshTopology" -> Optional.of(CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
                     case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);

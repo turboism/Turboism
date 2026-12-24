@@ -598,6 +598,12 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     private static boolean observedUsable(
             final VerifiedMemberResolver resolver, final Object entry, final Optional<HistoryEntryDetail> observed) {
         if (observed.isEmpty()) return false;
+        if (observed.orElseThrow()
+                .degradationCode()
+                .filter("history.detail.post-state-unavailable"::equals)
+                .isPresent()) {
+            return false;
+        }
         final Optional<HistoryGroup> group = observed.orElseThrow().group();
         if (group.isEmpty()) return true;
         if (group.orElseThrow().truncated()) return false;

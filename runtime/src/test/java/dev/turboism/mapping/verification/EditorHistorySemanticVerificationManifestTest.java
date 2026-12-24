@@ -185,6 +185,39 @@ class EditorHistorySemanticVerificationManifestTest {
         assertTrue(EditorHistorySemanticSelectorContract.ART_MESH_FORM_REQUIRED_ALIASES.containsAll(Set.of(
                 "cubism.editor-history.semantic.art-mesh-form.class",
                 "cubism.editor-model.drawable-form.multiply-color")));
+        // 5.3.00+ alias payload selectors must remain independently authorized and excluded from REQUIRED_ALIASES
+        // so Cubism 5.0.00-5.2.03 remain authorized for cubism.editor-history.semantic-read.
+        assertFalse(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES.isEmpty());
+        final Set<String> aliasSpecific5300 = Set.of(
+                "cubism.editor-history.semantic.basic-data.alias.class",
+                "cubism.editor-history.semantic.basic-data.alias.reference-object-guid",
+                "cubism.editor-history.semantic.basic-data.alias.use-offscreen",
+                "cubism.editor-history.semantic.basic-data.alias.invert-clipping-mask",
+                "cubism.editor-history.semantic.basic-data.alias.color-composition",
+                "cubism.editor-history.semantic.basic-data.alias.alpha-composition",
+                "cubism.editor-model.alias-source.class",
+                "cubism.editor-model.alias-source.reference-object-guid",
+                "cubism.editor-model.alias-source.use-offscreen",
+                "cubism.editor-model.alias-source.invert-clipping-mask",
+                "cubism.editor-model.alias-source.color-composition",
+                "cubism.editor-model.alias-source.alpha-composition");
+        assertTrue(
+                EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES.containsAll(aliasSpecific5300));
+        assertTrue(
+                java.util.Collections.disjoint(
+                        EditorHistorySemanticSelectorContract.REQUIRED_ALIASES, aliasSpecific5300),
+                "5.3.00+ alias-specific selectors must not be included in REQUIRED_ALIASES");
+        assertTrue(
+                java.util.Collections.disjoint(EditorModelVerificationManifest.cubism52Aliases(), aliasSpecific5300),
+                "5.2.03 manifest must not require 5.3.00+ alias selectors");
+        assertTrue(
+                EditorModelVerificationManifest.cubism5302Aliases()
+                        .containsAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES),
+                "5.3.02 manifest must admit ALIAS_BASIC_DATA_REQUIRED_ALIASES");
+        assertTrue(
+                EditorModelVerificationManifest.cubism5303Aliases()
+                        .containsAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES),
+                "5.3.03 manifest must admit ALIAS_BASIC_DATA_REQUIRED_ALIASES");
     }
 
     private static Set<String> semanticAliases() {
@@ -203,6 +236,12 @@ class EditorHistorySemanticVerificationManifestTest {
         aliases.addAll(EditorHistorySemanticSelectorContract.ART_MESH_FORM_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.WARP_FORM_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.ROTATION_FORM_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.ART_PATH_BRUSH_UNDO_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.SCENE_BASIC_DATA_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.SCENE_SELECTION_INFO_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.TRACK_BASIC_DATA_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.GESTURE_BASE_REQUIRED_ALIASES);
         return Set.copyOf(aliases);

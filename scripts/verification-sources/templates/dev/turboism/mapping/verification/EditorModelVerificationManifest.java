@@ -589,7 +589,16 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-model.inherits.PropertyUndo.extends.ACUndoable"
     );
 
-    public static final Set<String> REQUIRED_ALIASES = union(EditorGlueWeightsSelectorContract.REQUIRED_ALIASES, union(EditorTextureRelationsSelectorContract.REQUIRED_ALIASES, union(union(union(TYPE_RELATION_ALIASES, dev.turboism.mapping.selector.MeshToolSessionSelectorContract.REQUIRED_ALIASES), union(dev.turboism.mapping.selector.ModelingSelectionSelectorContract.REQUIRED_ALIASES, dev.turboism.mapping.selector.ModelingSelectionSelectorContract.VIEW_LISTENERS_EXTENSION_ALIASES)), union(union(Set.of(
+    private static final Set<String> SIMPLE_UNDO_50_ALIASES = unionAll(
+        EditorHistorySemanticSelectorContract.BASIC_DATA_REQUIRED_ALIASES,
+        EditorHistorySemanticSelectorContract.ART_PATH_BRUSH_UNDO_REQUIRED_ALIASES,
+        EditorHistorySemanticSelectorContract.SCENE_BASIC_DATA_REQUIRED_ALIASES,
+        EditorHistorySemanticSelectorContract.SCENE_SELECTION_INFO_REQUIRED_ALIASES,
+        EditorHistorySemanticSelectorContract.TRACK_BASIC_DATA_REQUIRED_ALIASES,
+        EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES
+    );
+
+    public static final Set<String> REQUIRED_ALIASES = union(SIMPLE_UNDO_50_ALIASES, union(EditorGlueWeightsSelectorContract.REQUIRED_ALIASES, union(EditorTextureRelationsSelectorContract.REQUIRED_ALIASES, union(union(union(TYPE_RELATION_ALIASES, dev.turboism.mapping.selector.MeshToolSessionSelectorContract.REQUIRED_ALIASES), union(dev.turboism.mapping.selector.ModelingSelectionSelectorContract.REQUIRED_ALIASES, dev.turboism.mapping.selector.ModelingSelectionSelectorContract.VIEW_LISTENERS_EXTENSION_ALIASES)), union(union(Set.of(
         "cubism.editor-model.app-controller.class",
         "cubism.editor-model.app-controller.instance",
         "cubism.editor-model.app-controller.current-document",
@@ -1251,7 +1260,7 @@ public final class EditorModelVerificationManifest {
                 )
             )
         )
-    ))));
+    )))));
 
 
     /**
@@ -1564,7 +1573,7 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_0_00Aliases() {
-        return Set.of(
+        return union(SIMPLE_UNDO_50_ALIASES, Set.of(
             "cubism.editor-model.track-model-instance.model-instance",
             "cubism.editor-model.track-model.eye-blink",
             "cubism.editor-model.track-model.lip-sync",
@@ -3027,7 +3036,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-history.semantic.form-animation-undo.class",
             "cubism.editor-history.semantic.form-animation-undo.selected-objects",
             "cubism.editor-history.semantic.form-animation-undo-all.class"
-        );
+        ));
     }
 
     private static Set<String> cubism5_0_01Aliases() {
@@ -3342,7 +3351,11 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_3_00Aliases() {
-        return unionAll(cubism5_2_00Aliases(), EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES, Set.of(
+        return unionAll(
+            cubism5_2_00Aliases(),
+            EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES,
+            Set.of(
             "cubism.editor-model.alpha-composition.atop",
             "cubism.editor-model.alpha-composition.class",
             "cubism.editor-model.alpha-composition.conjoint",
@@ -3654,6 +3667,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
         return Set.copyOf(values);
     }
 
@@ -3703,6 +3717,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         return Set.copyOf(values);
@@ -3815,6 +3830,8 @@ public final class EditorModelVerificationManifest {
                 EditorHistorySemanticSelectorContract.ADD_REMOVE_DEFORMER_REQUIRED_ALIASES,
                 EditorHistorySemanticSelectorContract.ADD_REMOVE_PARAMETER_GROUP_REQUIRED_ALIASES,
                 EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_REQUIRED_ALIASES,
+                SIMPLE_UNDO_50_ALIASES,
+                EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES,
                 EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES,
                 EditorHistorySemanticSelectorContract.GESTURE_BASE_REQUIRED_ALIASES,
                 EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES
