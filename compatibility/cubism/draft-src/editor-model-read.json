@@ -8487,7 +8487,7 @@
     ],
     "cubism.integration.websocket.dispatch.session-lookup": [
       {
-        "versions": "5.1.02-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 98
       }
     ],
@@ -8505,37 +8505,37 @@
     ],
     "cubism.integration.websocket.server.class": [
       {
-        "versions": "5.1.02-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 97
       }
     ],
     "cubism.integration.websocket.session.approved": [
       {
-        "versions": "5.1.02-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 98
       }
     ],
     "cubism.integration.websocket.session.class": [
       {
-        "versions": "5.1.02-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 97
       }
     ],
     "cubism.integration.websocket.session.key": [
       {
-        "versions": "5.1.02-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 98
       }
     ],
     "cubism.integration.websocket.session.registered": [
       {
-        "versions": "5.1.02-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 98
       }
     ],
     "cubism.integration.websocket.session.socket": [
       {
-        "versions": "5.1.02-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 98
       }
     ],

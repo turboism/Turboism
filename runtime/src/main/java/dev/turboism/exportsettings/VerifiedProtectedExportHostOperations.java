@@ -299,6 +299,20 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     private static final Set<String> CUBISM_5_2_METHOD_ALIASES_USED =
             without(METHOD_ALIASES_USED, CUBISM_5_3_ONLY_ALIASES);
 
+    /**
+     * MotionSync correction selectors gated to Cubism 5.1.00+ (absent on 5.0.00
+     * and gated uniformly across 5.0.x).
+     */
+    private static final Set<String> CUBISM_5_0_OMITTED_ALIASES =
+            Set.of(MS_CONTAIN_MOTION_SYNC_FIX, MOTION_SYNC_VERSION);
+
+    private static final Set<String> CUBISM_5_0_METHOD_ALIASES_USED =
+            without(CUBISM_5_2_METHOD_ALIASES_USED, CUBISM_5_0_OMITTED_ALIASES);
+
+    /** Exact alias roster this implementation requires on the reviewed 5.0.x builds. */
+    public static final Set<String> CUBISM_5_0_REQUIRED_ALIASES =
+            without(without(REQUIRED_ALIASES, CUBISM_5_3_ONLY_ALIASES), CUBISM_5_0_OMITTED_ALIASES);
+
     /** Exact alias roster this implementation requires on the reviewed 5.2.03 build. */
     public static final Set<String> CUBISM_5_2_REQUIRED_ALIASES = without(REQUIRED_ALIASES, CUBISM_5_3_ONLY_ALIASES);
 
@@ -348,6 +362,9 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     private static final Map<String, String> CUBISM_5_2_FEATURE_GATES =
             withoutGates(FEATURE_GATES, CUBISM_5_3_ONLY_ALIASES);
 
+    private static final Map<String, String> CUBISM_5_0_FEATURE_GATES =
+            withoutGates(CUBISM_5_2_FEATURE_GATES, CUBISM_5_0_OMITTED_ALIASES);
+
     /**
      * Table flag stating the reviewed record carries the legacy protected-export surface — the
      * {@code cubism52} selector roster without the 5.3-only alias family, matching
@@ -357,6 +374,12 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
      * release declares its own row instead of inheriting an inlined range.</p>
      */
     private static final String LEGACY_SURFACE_FLAG = "legacySurface";
+
+    /**
+     * Table flag stating the reviewed record carries the 5.1.00+ MotionSync correction selectors
+     * ({@code containMotionSyncSettingNeedCorrection} and {@code getMotionSyncVersion}).
+     */
+    private static final String MOTION_SYNC_CORRECTION_FLAG = "motionSyncCorrection";
 
     /** Reviewed table that states the legacy protected-export surface per version. */
     private static final String TABLE = "protected-export";
@@ -372,6 +395,15 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     private static boolean legacySurface(final String cubismVersion) {
         return REVIEWED_VERSIONS.contains(cubismVersion)
                 && TargetClassTable.flag(TABLE, cubismVersion, LEGACY_SURFACE_FLAG);
+    }
+
+    /**
+     * @param cubismVersion the exact host version the resolver bound to
+     * @return whether the reviewed table states the MotionSync correction selectors on that version
+     */
+    private static boolean motionSyncCorrection(final String cubismVersion) {
+        return !REVIEWED_VERSIONS.contains(cubismVersion)
+                || TargetClassTable.flag(TABLE, cubismVersion, MOTION_SYNC_CORRECTION_FLAG);
     }
 
     private static Map<String, String> featureGates() {
@@ -412,17 +444,30 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         // Only an exact binding admits the legacy roster: a compatibility-bound plan keeps the
         // full alias family even when its contract generation is flagged.
         final boolean cubism52 = !resolver.isCompatibilityBinding() && legacySurface(resolver.cubismVersion());
-        final Map<String, String> admittedFeatureGates = cubism52 ? CUBISM_5_2_FEATURE_GATES : FEATURE_GATES;
+        final boolean hasMotionSyncCorrection =
+                resolver.isCompatibilityBinding() || motionSyncCorrection(resolver.cubismVersion());
+        final Set<String> requiredAliases;
+        final Map<String, String> admittedFeatureGates;
+        if (cubism52 && !hasMotionSyncCorrection) {
+            requiredAliases = CUBISM_5_0_REQUIRED_ALIASES;
+            admittedFeatureGates = CUBISM_5_0_FEATURE_GATES;
+        } else if (cubism52) {
+            requiredAliases = CUBISM_5_2_REQUIRED_ALIASES;
+            admittedFeatureGates = CUBISM_5_2_FEATURE_GATES;
+        } else {
+            requiredAliases = REQUIRED_ALIASES;
+            admittedFeatureGates = FEATURE_GATES;
+        }
         if (!resolver.authorizes(
                 ProtectedExportVerificationManifest.ADAPTER_SLICE_ID,
                 ProtectedExportVerificationManifest.CAPABILITY_IDS,
-                cubism52 ? CUBISM_5_2_REQUIRED_ALIASES : REQUIRED_ALIASES)) {
+                requiredAliases)) {
             throw new IllegalArgumentException("verified access plan does not authorize the protected-export slice");
         }
         // The halves are built only after the plan is authorized, so a rejected plan can never
         // expose a partially wired host surface.
         this.modelOps = new ProtectedExportHostModelReadWriteOps(resolver, cubism52, admittedFeatureGates);
-        this.settingsOps = new ProtectedExportHostSettingsOps(resolver, modelOps);
+        this.settingsOps = new ProtectedExportHostSettingsOps(resolver, modelOps, hasMotionSyncCorrection);
         this.exportSurfaceOps = new ProtectedExportHostExportSurfaceOps(resolver, mocExportAccess);
     }
 

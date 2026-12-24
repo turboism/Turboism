@@ -48,10 +48,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.class.manager_class"
         },
         {
@@ -82,10 +82,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.field.manager_instance"
         },
         {
@@ -116,10 +116,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.is_enabled"
         },
         {
@@ -150,10 +150,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.set_enabled"
         },
         {
@@ -184,10 +184,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.set_interval_minute"
         },
         {
@@ -218,10 +218,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.attach_pack"
         },
         {
@@ -252,10 +252,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.get_interval_minute"
         },
         {
@@ -286,10 +286,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.set_max_mb"
         },
         {
@@ -320,10 +320,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.get_max_mb"
         },
         {
@@ -422,10 +422,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.class.app_controller_class"
         },
         {
@@ -456,10 +456,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.app_controller_get_complete_pack"
         },
         {
@@ -490,10 +490,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.class.complete_pack_class"
         },
         {
@@ -524,10 +524,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.complete_pack_file_contents"
         },
         {
@@ -558,10 +558,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.class.file_content_class"
         },
         {
@@ -592,10 +592,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.file_content_last_auto_backup_time"
         },
         {
@@ -626,10 +626,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.file_content_set_last_auto_backup_time"
         },
         {
@@ -660,10 +660,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.file_content_last_saved_time"
         },
         {
@@ -694,10 +694,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.file_content_modified_after_saving"
         },
         {
@@ -728,10 +728,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.file_content_file"
         },
         {
@@ -762,10 +762,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.autobackup.method.app_controller_instance"
         },
         {
@@ -830,10 +830,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.1.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.1.00-5.2.02,5.3.00-",
+          "versions": "5.0.00-5.2.02,5.3.00-",
           "id": "cubism.mapping.v5_3_02.method.scene_docs"
         },
         {
@@ -875,9 +875,159 @@
           "id": "cubism.mapping.v5_2_03.method.document_uid_scene"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.auto-backup.update",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/util/a",
+        "memberName": "g",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.06",
+          "id": "cubism.mapping.v5_0_00.method.update"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.auto-backup.backup-dir",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/util/a",
+        "memberName": "h",
+        "descriptor": "()Ljava/io/File;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.06",
+          "id": "cubism.mapping.v5_0_00.method.backup_dir"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.auto-backup.document-uid.modeling",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/CModelingDocument",
+        "memberName": "getFileContentInstanceGuid",
+        "descriptor": "()Lcom/live2d/type/FileContentInstanceGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.06",
+          "id": "cubism.mapping.v5_0_00.method.document_uid_modeling"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.auto-backup.document-uid.scene",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimationFileContent",
+        "memberName": "getFileContentInstanceGuid",
+        "descriptor": "()Lcom/live2d/type/FileContentInstanceGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.06",
+          "id": "cubism.mapping.v5_0_00.method.document_uid_scene"
+        }
+      ]
     }
   ],
   "selectorOrder": [
+    {
+      "versions": "5.0.00-5.0.06",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        25,
+        26,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        27,
+        23,
+        28
+      ]
+    },
     {
       "versions": "5.1.00-",
       "value": [
@@ -911,7 +1061,7 @@
   ],
   "layouts": [
     {
-      "versions": "5.1.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+      "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
       "value": {
         "keyOrder": [
           "format",
@@ -978,6 +1128,27 @@
     }
   ],
   "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-24T00:00:00Z"
+    },
     "5.1.00": {
       "verifiedAt": "2026-09-27T00:00:00Z"
     },

@@ -129,6 +129,21 @@ class VerifiedMethodCallSiteTest {
         assertNull(failure.getCause());
     }
 
+    @Test
+    void opensPrivateMethodOnlyWhenExplicitlyPinnedWithAccessPrivate() {
+        final VerifiedMemberResolver resolver = resolver();
+        final VerifiedMethodCallSite pinnedPrivate = resolver.bind("fixture.host.private-method-pinned");
+        final VerifiedMethodCallSite unpinnedPrivate = resolver.bind("fixture.host.private-method-unpinned");
+
+        assertEquals("private:session-1", pinnedPrivate.invoke(PackagePrivateMethodOnlyHost.create(), "session-1"));
+
+        final var failure = assertThrows(
+                VerifiedAccessException.class,
+                () -> unpinnedPrivate.invoke(PackagePrivateMethodOnlyHost.create(), "session-1"));
+        assertEquals(VerifiedAccessException.FailureKind.RESOLUTION, failure.failureKind());
+        assertNull(failure.getCause());
+    }
+
     private static VerifiedMemberResolver resolver() {
         final String owner = FixtureHost.class.getName().replace('.', '/');
         final String packagePrivateOwner =
@@ -173,6 +188,18 @@ class VerifiedMethodCallSiteTest {
                                 packagePrivateMethodOwner,
                                 "hidden",
                                 "()Ljava/lang/String;",
+                                0),
+                        StaticSelector.method(
+                                "fixture.host.private-method-pinned",
+                                packagePrivateMethodOwner,
+                                "privateLookup",
+                                "(Ljava/lang/String;)Ljava/lang/String;",
+                                StaticSelector.ACCESS_PRIVATE),
+                        StaticSelector.method(
+                                "fixture.host.private-method-unpinned",
+                                packagePrivateMethodOwner,
+                                "privateLookup",
+                                "(Ljava/lang/String;)Ljava/lang/String;",
                                 0),
                         StaticSelector.method(
                                 "fixture.host.bad-descriptor", owner, "value", "()I", StaticSelector.ACCESS_PUBLIC)),

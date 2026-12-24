@@ -55,9 +55,9 @@ final class McpHistoryCommandDomainTest {
                 List.of(EditorCommand.SAVE.id(), EditorCommand.UNDO.id()),
                 commandResult.content().get("availableDirectCommands"));
         final List<?> contracts = (List<?>) commandResult.content().get("typedContracts");
-        assertEquals(7, contracts.size());
+        assertEquals(22, contracts.size());
         assertFalse(Json.stringify(commandResult.content()).contains("EditorFileCommandRequest"));
-        assertFalse(Json.stringify(commandResult.content()).contains("path"));
+        assertFalse(Json.stringify(commandResult.content()).contains("\"path\""));
     }
 
     @Test
@@ -354,11 +354,22 @@ final class McpHistoryCommandDomainTest {
         assertTrue(exportRejected.isError());
         assertEquals("INVALID_ARGUMENT", errorCode(exportRejected));
 
+        final McpHistoryCommandDomain.ToolCallResult statsRejected = domain.call(
+                McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
+                Map.of("kind", "modeling_statistics", "autoUpdate", true));
+        assertTrue(statsRejected.isError());
+        assertEquals("INVALID_ARGUMENT", errorCode(statsRejected));
+
         final Set<Class<?>> covered =
                 new java.util.HashSet<>(McpParameterizedCommandRegistry.EXCLUDED_FILE_GRANT_REQUESTS);
-        McpParameterizedCommandRegistry.defaultRegistry().contracts().stream()
-                .map(McpParameterizedCommandRegistry.Contract::requestType)
-                .forEach(covered::add);
+        covered.addAll(McpParameterizedCommandRegistry.EXCLUDED_UNAVAILABLE_REQUESTS);
+        McpParameterizedCommandRegistry.defaultRegistry().contracts().forEach(contract -> {
+            assertEquals(
+                    dev.turboism.sdk.cubism.command.EditorParameterizedCommand.Availability.TYPED_CONTRACT_VERIFIED,
+                    contract.command().availability(),
+                    "MCP registry must only expose TYPED_CONTRACT_VERIFIED commands: " + contract.kind());
+            covered.add(contract.requestType());
+        });
         assertEquals(
                 Set.of(EditorParameterizedRequest.class.getPermittedSubclasses()),
                 covered,

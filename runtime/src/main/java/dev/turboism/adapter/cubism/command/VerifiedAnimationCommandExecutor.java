@@ -35,6 +35,14 @@ final class VerifiedAnimationCommandExecutor implements VerifiedParameterizedCom
         return SUPPORTED;
     }
 
+    private static final Set<String> NEW_ANIMATION_ALIASES = Set.of(
+            Aliases.ANIMATION_COMPANION,
+            Aliases.ANIMATION_CREATE,
+            Aliases.ANIMATION_SETUP,
+            Aliases.ANIMATION_VERIFY,
+            Aliases.ANIMATION_OPENER_INSTANCE,
+            Aliases.ANIMATION_OPEN_CONTENT);
+
     @Override
     public EditorCommandResult execute(final EditorParameterizedRequest request, final Path resolvedFile) {
         final EditorNewAnimationRequest createRequest = (EditorNewAnimationRequest) request;
@@ -43,7 +51,7 @@ final class VerifiedAnimationCommandExecutor implements VerifiedParameterizedCom
                 || !animation.authorizesFeature(
                         EditorCommandAnimationVerificationManifest.ADAPTER_SLICE_ID,
                         EditorCommandAnimationVerificationManifest.CAPABILITY_ID,
-                        EditorCommandAnimationVerificationManifest.REQUIRED_ALIASES)) {
+                        NEW_ANIMATION_ALIASES)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
         VerifiedCommandSupport.requireResolvable(

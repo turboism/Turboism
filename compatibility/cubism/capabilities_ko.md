@@ -14,7 +14,7 @@
 | 아트메시 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 얼굴 모션 자동 생성 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 자동 흔들림 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 자동 백업 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 자동 백업 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 클리핑 마스크 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Cubism Core | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 디포머 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -24,7 +24,7 @@
 | 에디터 UI 표면 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 지오메트리 읽기 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 편집 기록 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 통합 브리지 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 통합 브리지 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 메시 도구 세션 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 메시 도구 모음 기여 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 기타 모델 표면 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -41,7 +41,7 @@
 | 물리 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 플러그인 UI 표면 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 프로젝트 읽기 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 보호된 내보내기 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 보호된 내보내기 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PSD 원본 이미지 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 3D 회전 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 선택 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -55,13 +55,11 @@
 - `cubism.editor-model.animation-eval`: 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.auto-yure.read` (자동 흔들림 읽기): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.auto-yure.write` (자동 흔들림 쓰기): 검증된 레코드 없음 5.0.00–5.0.06
-- `cubism.autobackup.backup` (자동 백업 생성): 검증된 레코드 없음 5.0.00–5.0.06
-- `cubism.autobackup.settings`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.deformer.lifecycle.auto-create`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.deformer.lifecycle.original-shape`: 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.deformer.lifecycle.smart-expand`: 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.geometry.read` (Core 디포머 및 글루 지오메트리 읽기): 검증된 레코드 없음 5.0.00–5.1.03
-- `cubism.integration.edit-api-bridge.dispatch`: 검증된 레코드 없음 5.0.00–5.1.01
+- `cubism.integration.edit-api-bridge.dispatch`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.integration.external-app-settings.edit-toggle` (외부 앱 편집 토글): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.bake`: 검증된 레코드 없음 5.0.00–5.0.06
@@ -71,7 +69,6 @@
 - `cubism.editor-model.parameter-controller.write` (파라미터 컨트롤러 쓰기): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (파트 인스펙터 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (파트 불투명도 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
-- `cubism.protected-export.orchestration` (보호된 내보내기 오케스트레이션): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.rotate-3d.read` (3D 회전 읽기): 검증된 레코드 없음 5.0.00–5.0.06
 - `cubism.editor-model.rotate-3d.write` (3D 회전 쓰기): 검증된 레코드 없음 5.0.00–5.0.06
 
@@ -81,65 +78,45 @@
 
 | API | 종류 | 버전 |
 |---|---|---|
-| `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.CubismFacade#textureAtlasEditorSession()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.CubismFacade#textureAtlasPolygonLayouts()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#artifacts()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#backupAfterSave()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#backupNow()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#registerSyncTarget()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#settings()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#statuses()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#updateSettings()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditArtMeshData#EditArtMeshData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditArtPathData#EditArtPathData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditCancelledException` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditColorBlend` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditDeformerAttachMode` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditGlueData#EditGlueData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditLabelColor#EditLabelColor()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditLabelColorType` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectData` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectKind` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectNode#EditObjectNode()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectSnapshot#EditObjectSnapshot()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterGroupNode#EditParameterGroupNode()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterKeyCondition#EditParameterKeyCondition()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterNode#EditParameterNode()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterStructureEntry` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditPartData#EditPartData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditRectangle#EditRectangle()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditRotationDeformerData#EditRotationDeformerData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSession` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionCloseOutcome` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionCloseResult#EditSessionCloseResult()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionException` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionOpenResult#EditSessionOpenResult()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionOptions#EditSessionOptions()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionService` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionState` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditUnavailableException` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditWarpDeformerData#EditWarpDeformerData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.ParameterKeyOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.ParameterStructureOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.PartObjectOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.SelectionOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ExportSettingsContribution#ExportSettingsContribution()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ExportSettingsContributionService` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ExportSettingsContributionService.Unavailable` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ExportSettingsDecision#ExportSettingsDecision()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.Outcome` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportCensus#ProtectedExportCensus()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportContribution#ProtectedExportContribution()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlan#ProtectedExportPlan()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlan#Target()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Admitted()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Rejected()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditArtMeshData#EditArtMeshData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditArtPathData#EditArtPathData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditCancelledException` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditColorBlend` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditDeformerAttachMode` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditGlueData#EditGlueData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditLabelColor#EditLabelColor()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditLabelColorType` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditObjectData` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditObjectKind` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditObjectNode#EditObjectNode()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditObjectSnapshot#EditObjectSnapshot()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditParameterGroupNode#EditParameterGroupNode()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditParameterKeyCondition#EditParameterKeyCondition()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditParameterNode#EditParameterNode()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditParameterStructureEntry` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditPartData#EditPartData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditRectangle#EditRectangle()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditRotationDeformerData#EditRotationDeformerData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSession` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionCloseOutcome` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionCloseResult#EditSessionCloseResult()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionException` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionOpenResult#EditSessionOpenResult()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionOptions#EditSessionOptions()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionService` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionState` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditUnavailableException` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditWarpDeformerData#EditWarpDeformerData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.ParameterKeyOps` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.ParameterStructureOps` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.PartObjectOps` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.SelectionOps` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult#AutoCreateDeformersResult()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | type | 5.1.00–5.3.05 |
@@ -268,6 +245,10 @@
 | `SWITCH_LOOP_EDITING_SUPPORT` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
 | `SYNC_PARAMETERS_ACROSS_TABS` | EditorCommand | 5.0.05–5.3.05 | 실제 경계 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `UPDATE_DEFORMER_ORIGINAL_SHAPE` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `CHANGE_SYNC_PARAMETER_TO_SAME_MODEL` | EditorCommand | 5.0.00–5.0.04 | 실제 경계 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `CHANGE_VISIBLE_GUIDE_IMAGE` | EditorCommand | 5.2.00–5.3.05 | 실제 경계 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
+| `HIDE_PALETTE` | EditorCommand | 5.0.00–5.0.02 | 실제 경계 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
+| `TOOL_MODE_MESH_EDIT_DEFORM_BRUSH` | EditorCommand | 5.3.04–5.3.05 | 실제 경계 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `AUTO_CREATE_DEFORMERS` | EditorParameterizedCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
 | `CHANGE_ALL_MESH_DRAW_ORDER` | EditorParameterizedCommand | 5.2.03–5.3.05 | 실제 경계 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
 | `CHANGE_MESH_DRAW_ORDER` | EditorParameterizedCommand | 5.2.03–5.3.05 | 실제 경계 | [5.2.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) |
@@ -313,13 +294,6 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `command:SHOW_LABEL_COPY_DIALOG` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | 5.3 rename of the 5.2 SHOW_SHOW_LABEL_COPY_DIALOG command. |
 | `command:MESH_EDIT_RESET` | 5.0.00–5.3.01 | [5.3.02](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Command added in Cubism 5.3.02. |
 | `command:OPEN_FAQ_PAGE` | 5.3.00–5.3.05 | — | Command was dropped in Cubism 5.3 (present through 5.2.03). |
-| `cubism.autobackup.settings` | 5.0.00–5.0.06 | — | com/live2d/cubism/doc/modeling/CModelingDocument::getDocumentUID()Ljava/lang/String; is absent on every 5.0.x jar (MEMBER_MISSING); the document-UID identity chain the autobackup session depends on was introduced in 5.1 — 5.0.x exposes only getFileContentInstanceGuid(). |
-| `cubism.autobackup.backup` | 5.0.00–5.0.06 | — | com/live2d/cubism/doc/modeling/CModelingDocument::getDocumentUID()Ljava/lang/String; is absent on every 5.0.x jar (MEMBER_MISSING); the document-UID identity chain the autobackup session depends on was introduced in 5.1 — 5.0.x exposes only getFileContentInstanceGuid(). |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService` | 5.0.00–5.0.06 | — | Auto-backup service requires the document-UID identity chain introduced in Cubism 5.1.00. |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#artifacts()` | 5.0.00–5.0.06 | — | Auto-backup artifact listing requires the document-UID identity chain introduced in Cubism 5.1.00. |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#backupAfterSave()` | 5.0.00–5.0.06 | — | Auto-backup after save requires the document-UID identity chain introduced in Cubism 5.1.00. |
-| `cubism.protected-export.orchestration` | 5.0.00–5.0.06 | — | Three incompatible members on every 5.0.x jar: export driver com/live2d/cubism/appCtrlImpl/al::a(CModelSource;CFrame;Function1)V takes Function1 (5.1+ uses Function2 — the staged output-file + absolute-path-list callback contract does not exist), CModelSource::containMotionSyncSettingNeedCorrection()Z missing, CMotionSyncSettingSource::getMotionSyncVersion() missing. The reviewed transformation premise fails closed. |
-| `dev.turboism.sdk.cubism.export.ExportSettingsContributionService` | 5.0.00–5.0.06 | — | Export settings contribution requires the 5.1+ export driver (al.a taking Function2) and motion sync settings source. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService` | 5.0.00–5.1.03 | — | Texture atlas polygon packing service requires layout algorithm and shape infrastructure introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPanel` | 5.0.00–5.1.03 | — | Texture atlas editor panel integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | 5.0.00–5.1.03 | — | Texture atlas editor session integration requires editor UI selectors introduced in Cubism 5.2.00. |
@@ -333,7 +307,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `cubism.editor-model.rotate-3d.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/model/extension/rotate3d and CRotate3DExtension contain zero classes in every 5.0.x jar; 3D rotation expression was introduced in 5.1.00. |
 | `cubism.editor-model.parameter-controller.read` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Package com/live2d/cubism/doc/animation/paramCtrl contains zero classes in every 5.0.x and 5.1.x jar; Animation Parameter Controllers were introduced in 5.2.00. |
 | `cubism.editor-model.parameter-controller.write` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Package com/live2d/cubism/doc/animation/paramCtrl contains zero classes in every 5.0.x and 5.1.x jar; Animation Parameter Controllers were introduced in 5.2.00. |
-| `cubism.integration.edit-api-bridge.dispatch` | 5.0.00–5.1.01 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | On 5.0.x the com/live2d/cubism/doc/webSocket package is absent entirely (CLASS_MISSING on all 10 dispatch selectors). On 5.1.00/5.1.01 the session-lookup com/live2d/cubism/doc/webSocket/l::b(Lorg/java_websocket/WebSocket;) is private (contract requires public+final) and the only public bridge is static (forbidden by the selector); the session class is webSocket/aa with a different auth manager call shape (CExternalAppAuthManager.getAuth(String) vs getAuth(String,String) on 5.1.02+). |
+| `cubism.integration.edit-api-bridge.dispatch` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | On 5.0.x the com/live2d/cubism/doc/webSocket package is absent entirely (CLASS_MISSING on all WebSocket dispatch selectors); the external-app WebSocket Edit API was introduced in Cubism 5.1.00. |
 | `cubism.integration.external-app-settings.edit-toggle` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/webSocket contains zero classes in every 5.0.x jar; the external-app settings dialog selectors are CLASS_MISSING on all 5.0.x. |
 | `cubism.editor-model.animation-eval` | 5.0.00–5.1.03 | — | com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance::getParameterSet() is absent on every 5.0.x/5.1.x jar — evaluated-parameter recording cannot complete. |
 | `cubism.editor-model.part-opacity.write` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | com/live2d/cubism/doc/model/parts/CPartForm::getOpacity()F / setOpacity(F)V are absent on every 5.0.x/5.1.x/5.2.x jar — part-form opacity accessors were introduced in 5.3. |
@@ -346,6 +320,10 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition (blend modes) was introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.model.Part#setMaskIds` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Part clipping masks (offscreen drawing) were introduced in Cubism 5.3.00. |
 | `command:HIDE_OR_RESTORE_PALETTE` | 5.0.00–5.0.02 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command added in Cubism 5.0.03 (replacing 5.0.00–5.0.02 CMD_HIDE_PALETTE). |
+| `command:HIDE_PALETTE` | 5.0.03–5.3.05 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command present in Cubism 5.0.00–5.0.02; replaced by CMD_HIDE_OR_RESTORE_PALETTE in 5.0.03. |
+| `command:CHANGE_SYNC_PARAMETER_TO_SAME_MODEL` | 5.0.05–5.3.05 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command present in Cubism 5.0.00–5.0.04; replaced by CMD_SYNC_PARAMETERS_ACROSS_TABS in 5.0.05. |
+| `command:CHANGE_VISIBLE_GUIDE_IMAGE` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Command added in Cubism 5.2.00. |
+| `command:TOOL_MODE_MESH_EDIT_DEFORM_BRUSH` | 5.0.00–5.3.03 | [5.3.04](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Command added in Cubism 5.3.04. |
 | `command:IMPORT_SCENE_FROM_ANIMATION` | 5.0.00–5.0.02 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command added in Cubism 5.0.03. |
 | `command:SYNC_PARAMETERS_ACROSS_TABS` | 5.0.00–5.0.04 | [5.0.05](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command added in Cubism 5.0.05 (replacing 5.0.00–5.0.04 CMD_CHANGE_SYNC_PARAMETER_TO_SAME_MODEL). |
 | `command:AUTO_CREATE_DEFORMERS` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Command added in Cubism 5.1.00 (automatic deformer generation). |
@@ -468,7 +446,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/renderpass/RenderPassTraversalTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpdraw/WarpNormalPointElisionTarget.java` | `SUPPORTED_VERSIONS` | 5.0.06–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpgrid/WarpGridInterpolationTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
-| `runtime/src/main/java/dev/turboism/exportsettings/ExportSettingsHostProfile.java` | `SUPPORTED_HOST_VERSIONS` | 5.1.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/exportsettings/ExportSettingsHostProfile.java` | `SUPPORTED_HOST_VERSIONS` | 5.0.00–5.3.05 |
 
 ## 버전 단조성 원칙
 

@@ -174,14 +174,30 @@ public enum EditorParameterizedCommand {
      */
     public Availability availability() {
         return switch (this) {
-            case CREATE_SCENE_FROM_SOUNDS,
+            case ADD_PARAMETER_FOR_ROTATION_DEFORMER,
+                    AUTO_BLEND_4_CORNER,
+                    AUTO_CREATE_DEFORMERS,
+                    CHANGE_ALL_MESH_DRAW_ORDER,
+                    CHANGE_MESH_DRAW_ORDER,
+                    CREATE_SCENE_FROM_SOUNDS,
+                    EDIT_EXTENSION_INTERPOLATION,
+                    EDIT_MULTIKEY,
+                    EDIT_MULTIKEY_FOR_ARTPATH,
+                    EDIT_REVERSE_ALL_KEYS,
                     EXPORT_MODEL_AS_PNG,
                     EXPORT_MODEL_AS_PSD,
                     EXTERNAL_APP_SETTING,
+                    FADE_SETTING,
+                    GENERATE_MESH_IN_MESH_EDITOR_MODE,
+                    GENERATE_MESH_IN_MODELING_MODE,
                     GRID_SETTING,
+                    INVERSION_OF_MOVEMENT,
+                    LIPSYNC,
                     MODEL_SETTING,
                     MODELING_REFLECTION,
                     NEW_ANIMATION,
+                    REFLECT_FADE,
+                    RESIZE_ARTMESH_WITH_SCALE,
                     RESIZE_MODEL_DOCUMENT -> Availability.TYPED_CONTRACT_VERIFIED;
             default -> Availability.EVIDENCE_REQUIRED;
         };

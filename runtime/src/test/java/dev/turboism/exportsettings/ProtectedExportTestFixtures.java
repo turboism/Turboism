@@ -259,6 +259,15 @@ final class ProtectedExportTestFixtures {
                     entry -> {});
         }
 
+        final java.util.concurrent.CopyOnWriteArrayList<Runnable> lifecycleListeners =
+                new java.util.concurrent.CopyOnWriteArrayList<>();
+
+        void fireLifecycleEvent() {
+            for (Runnable listener : lifecycleListeners) {
+                listener.run();
+            }
+        }
+
         ProtectedExportOrchestrator orchestrator(
                 final Supplier<ProtectedExportHardeningPolicy> policySupplier,
                 final ProtectedExportOrchestrator.WatermarkPrompt watermarkPrompt,
@@ -286,7 +295,11 @@ final class ProtectedExportTestFixtures {
                         policySupplier,
                         watermarkPrompt,
                         watermarkLedgerSink,
-                        java.util.Locale.ENGLISH);
+                        java.util.Locale.ENGLISH,
+                        listener -> {
+                            lifecycleListeners.add(listener);
+                            return () -> lifecycleListeners.remove(listener);
+                        });
             }
             return orchestrator;
         }
@@ -1094,8 +1107,14 @@ final class ProtectedExportTestFixtures {
             return new Object();
         }
 
+        volatile java.util.function.Predicate<File> deferOpenFile;
+
         @Override
         public void openFile(final File file) {
+            final java.util.function.Predicate<File> defer = deferOpenFile;
+            if (defer != null && defer.test(file)) {
+                return;
+            }
             if (bindDelayMillis > 0L && !file.equals(original.file)) {
                 try {
                     Thread.sleep(bindDelayMillis);

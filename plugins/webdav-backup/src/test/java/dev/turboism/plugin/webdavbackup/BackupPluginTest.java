@@ -278,8 +278,10 @@ final class BackupPluginTest {
     }
 
     @Test
-    void storedTriggerModeIsLoggedAndAutoModeIgnoresEvents() throws Exception {
+    void storedTriggerModeIsLoggedAndAutoModeReactsToBackupCompletedEvent() throws Exception {
         FakeContext context = new FakeContext();
+        java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-event-");
+        context.hostBackupDir = backupDir;
         BackupPlugin plugin =
                 new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
         plugins.add(plugin);
@@ -289,12 +291,49 @@ final class BackupPluginTest {
         assertTrue(
                 context.awaitLog("WEBDAV_TRIGGER_MODE mode=AUTO_BACKUP_SYNC", Duration.ofSeconds(2)),
                 "the trigger mode must be logged");
+        java.nio.file.Files.writeString(backupDir.resolve("model_backup2026_08_08_120001.cmo3"), "host-artifact");
         context.bus.publish(completedEvent());
-        // publish() dispatches synchronously and an upload is submitted before the handler returns
-        assertTrue(context.submittedTaskKinds.isEmpty(), "AUTO_BACKUP_SYNC must not submit an upload task");
-        assertFalse(
-                context.hasLog("WEBDAV_SYNC_UPLOAD"),
-                "AUTO_BACKUP_SYNC must not react to BackupCompletedEvent (the scanner owns it)");
+        assertTrue(
+                context.awaitLog("WEBDAV_SYNC_UPLOAD file=model_backup2026_08_08_120001.cmo3", Duration.ofSeconds(3)),
+                "AUTO_BACKUP_SYNC must upload when BackupCompletedEvent fires");
+        assertTrue(
+                context.submittedTaskKinds.isEmpty(),
+                "AUTO_BACKUP_SYNC must not schedule repeating fixed-delay polling tasks");
+    }
+
+    @Test
+    void autoBackupWatchServiceUploadsNewFileWithoutManualScan() throws Exception {
+        FakeContext context = new FakeContext();
+        java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-watch-");
+        context.hostBackupDir = backupDir;
+        BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, autoConfig());
+        // Create a file after WatchService has started without calling scanOnce() or publishing BackupCompletedEvent.
+        java.nio.file.Files.writeString(backupDir.resolve("model_backup2026_08_08_120002.cmo3"), "watched-artifact");
+        assertTrue(
+                context.awaitLog("WEBDAV_SYNC_UPLOAD file=model_backup2026_08_08_120002.cmo3", Duration.ofSeconds(5)),
+                "WatchService must detect new backup files and trigger upload");
+    }
+
+    @Test
+    void autoBackupStartupReconciliationUploadsPreExistingFile() throws Exception {
+        FakeContext context = new FakeContext();
+        java.nio.file.Path backupDir = java.nio.file.Files.createTempDirectory("host-backup-startup-");
+        java.nio.file.Files.writeString(backupDir.resolve("model_backup2026_08_08_120003.cmo3"), "preexisting");
+        context.hostBackupDir = backupDir;
+        BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, autoConfig());
+        assertTrue(
+                context.awaitLog("WEBDAV_SYNC_UPLOAD file=model_backup2026_08_08_120003.cmo3", Duration.ofSeconds(5)),
+                "startup reconciliation pass must upload pre-existing backup files");
     }
 
     @Test

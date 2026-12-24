@@ -47,6 +47,7 @@ final class KernelProtectedExportFactory {
             final KernelLog log,
             final java.util.function.Consumer<dev.turboism.exportsettings.ExportSettingsVetoDiagnostic> vetoSurface,
             final java.util.function.Supplier<LocalPluginRuntime.LoadReport> loadReport,
+            final dev.turboism.core.event.RuntimeEventBroker eventBroker,
             final Locale effectiveLocale) {
         if (protectedExportVerificationRecord.isEmpty()) {
             return null;
@@ -88,6 +89,15 @@ final class KernelProtectedExportFactory {
             final dev.turboism.adapter.cubism.editor.EditorMocExportAccess mocExportAccess = editorModelResolver == null
                     ? null
                     : new dev.turboism.adapter.cubism.editor.EditorMocExportAccess(editorModelResolver);
+            final dev.turboism.core.event.PluginEventOwnerKey lifecycleOwner =
+                    eventBroker == null ? null : eventBroker.pluginOwner("dev.turboism.runtime.protected-export");
+            final dev.turboism.exportsettings.ProtectedExportOrchestrator.DocumentLifecycleSubscription
+                    lifecycleSubscription = lifecycleOwner == null
+                            ? listener -> () -> {}
+                            : listener -> eventBroker.subscribe(
+                                    lifecycleOwner,
+                                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.class,
+                                    ignored -> listener.run());
             final dev.turboism.exportsettings.ProtectedExportOrchestrator orchestrator =
                     new dev.turboism.exportsettings.ProtectedExportOrchestrator(
                             new dev.turboism.exportsettings.VerifiedProtectedExportHostOperations(
@@ -136,7 +146,8 @@ final class KernelProtectedExportFactory {
                             () -> loadHardeningPolicy(layout, orchestrationOwner),
                             dev.turboism.exportsettings.ProtectedExportWatermarkPromptDialog::prompt,
                             entry -> recordWatermarkLedger(layout, orchestrationOwner, entry, log),
-                            effectiveLocale);
+                            effectiveLocale,
+                            lifecycleSubscription);
             orchestrator.refusalReporter(vetoSurface);
             return orchestrator;
         } catch (Throwable failure) {

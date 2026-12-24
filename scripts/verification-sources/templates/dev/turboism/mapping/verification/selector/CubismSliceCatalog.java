@@ -50,6 +50,62 @@ public final class CubismSliceCatalog {
         }
     }
 
+    private static final Candidate C_AUTOBACKUP_5_0_00 = new Candidate(
+        "autobackup",
+        "${record:cubism-5.0.00-autobackup.json:cubismVersion}",
+        "cubism-5.0.00-autobackup.json",
+        "${record:cubism-5.0.00-autobackup.json:verificationId}",
+        "${record:cubism-5.0.00-autobackup.json:adapterSliceId}",
+        "${record:cubism-5.0.00-autobackup.json:profileId}"
+    );
+    private static final Candidate C_AUTOBACKUP_5_0_01 = new Candidate(
+        "autobackup",
+        "${record:cubism-5.0.01-autobackup.json:cubismVersion}",
+        "cubism-5.0.01-autobackup.json",
+        "${record:cubism-5.0.01-autobackup.json:verificationId}",
+        "${record:cubism-5.0.01-autobackup.json:adapterSliceId}",
+        "${record:cubism-5.0.01-autobackup.json:profileId}"
+    );
+    private static final Candidate C_AUTOBACKUP_5_0_02 = new Candidate(
+        "autobackup",
+        "${record:cubism-5.0.02-autobackup.json:cubismVersion}",
+        "cubism-5.0.02-autobackup.json",
+        "${record:cubism-5.0.02-autobackup.json:verificationId}",
+        "${record:cubism-5.0.02-autobackup.json:adapterSliceId}",
+        "${record:cubism-5.0.02-autobackup.json:profileId}"
+    );
+    private static final Candidate C_AUTOBACKUP_5_0_03 = new Candidate(
+        "autobackup",
+        "${record:cubism-5.0.03-autobackup.json:cubismVersion}",
+        "cubism-5.0.03-autobackup.json",
+        "${record:cubism-5.0.03-autobackup.json:verificationId}",
+        "${record:cubism-5.0.03-autobackup.json:adapterSliceId}",
+        "${record:cubism-5.0.03-autobackup.json:profileId}"
+    );
+    private static final Candidate C_AUTOBACKUP_5_0_04 = new Candidate(
+        "autobackup",
+        "${record:cubism-5.0.04-autobackup.json:cubismVersion}",
+        "cubism-5.0.04-autobackup.json",
+        "${record:cubism-5.0.04-autobackup.json:verificationId}",
+        "${record:cubism-5.0.04-autobackup.json:adapterSliceId}",
+        "${record:cubism-5.0.04-autobackup.json:profileId}"
+    );
+    private static final Candidate C_AUTOBACKUP_5_0_05 = new Candidate(
+        "autobackup",
+        "${record:cubism-5.0.05-autobackup.json:cubismVersion}",
+        "cubism-5.0.05-autobackup.json",
+        "${record:cubism-5.0.05-autobackup.json:verificationId}",
+        "${record:cubism-5.0.05-autobackup.json:adapterSliceId}",
+        "${record:cubism-5.0.05-autobackup.json:profileId}"
+    );
+    private static final Candidate C_AUTOBACKUP_5_0_06 = new Candidate(
+        "autobackup",
+        "${record:cubism-5.0.06-autobackup.json:cubismVersion}",
+        "cubism-5.0.06-autobackup.json",
+        "${record:cubism-5.0.06-autobackup.json:verificationId}",
+        "${record:cubism-5.0.06-autobackup.json:adapterSliceId}",
+        "${record:cubism-5.0.06-autobackup.json:profileId}"
+    );
     private static final Candidate C_AUTOBACKUP_5_1_00 = new Candidate(
         "autobackup",
         "${record:cubism-5.1.00-autobackup.json:cubismVersion}",
@@ -2348,6 +2404,13 @@ public final class CubismSliceCatalog {
     );
 
     private static final Candidate[] CANDIDATES_AUTOBACKUP = {
+        C_AUTOBACKUP_5_0_00,
+        C_AUTOBACKUP_5_0_01,
+        C_AUTOBACKUP_5_0_02,
+        C_AUTOBACKUP_5_0_03,
+        C_AUTOBACKUP_5_0_04,
+        C_AUTOBACKUP_5_0_05,
+        C_AUTOBACKUP_5_0_06,
         C_AUTOBACKUP_5_1_00,
         C_AUTOBACKUP_5_1_01,
         C_AUTOBACKUP_5_1_02,
@@ -2806,6 +2869,62 @@ public final class CubismSliceCatalog {
         C_INTEGRATION_EXTERNAL_APP_5_3_05
     };
 
+    private static final Candidate C_PROTECTED_EXPORT_5_0_00 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.0.00-protected-export.json:cubismVersion}",
+        "cubism-5.0.00-protected-export.json",
+        "${record:cubism-5.0.00-protected-export.json:verificationId}",
+        "${record:cubism-5.0.00-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.0.00-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_0_01 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.0.01-protected-export.json:cubismVersion}",
+        "cubism-5.0.01-protected-export.json",
+        "${record:cubism-5.0.01-protected-export.json:verificationId}",
+        "${record:cubism-5.0.01-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.0.01-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_0_02 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.0.02-protected-export.json:cubismVersion}",
+        "cubism-5.0.02-protected-export.json",
+        "${record:cubism-5.0.02-protected-export.json:verificationId}",
+        "${record:cubism-5.0.02-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.0.02-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_0_03 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.0.03-protected-export.json:cubismVersion}",
+        "cubism-5.0.03-protected-export.json",
+        "${record:cubism-5.0.03-protected-export.json:verificationId}",
+        "${record:cubism-5.0.03-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.0.03-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_0_04 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.0.04-protected-export.json:cubismVersion}",
+        "cubism-5.0.04-protected-export.json",
+        "${record:cubism-5.0.04-protected-export.json:verificationId}",
+        "${record:cubism-5.0.04-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.0.04-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_0_05 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.0.05-protected-export.json:cubismVersion}",
+        "cubism-5.0.05-protected-export.json",
+        "${record:cubism-5.0.05-protected-export.json:verificationId}",
+        "${record:cubism-5.0.05-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.0.05-protected-export.json:profileId}"
+    );
+    private static final Candidate C_PROTECTED_EXPORT_5_0_06 = new Candidate(
+        "protected-export",
+        "${record:cubism-5.0.06-protected-export.json:cubismVersion}",
+        "cubism-5.0.06-protected-export.json",
+        "${record:cubism-5.0.06-protected-export.json:verificationId}",
+        "${record:cubism-5.0.06-protected-export.json:adapterSliceId}",
+        "${record:cubism-5.0.06-protected-export.json:profileId}"
+    );
     private static final Candidate C_PROTECTED_EXPORT_5_1_00 = new Candidate(
         "protected-export",
         "${record:cubism-5.1.00-protected-export.json:cubismVersion}",
@@ -2920,6 +3039,13 @@ public final class CubismSliceCatalog {
     );
 
     private static final Candidate[] CANDIDATES_PROTECTED_EXPORT = {
+        C_PROTECTED_EXPORT_5_0_00,
+        C_PROTECTED_EXPORT_5_0_01,
+        C_PROTECTED_EXPORT_5_0_02,
+        C_PROTECTED_EXPORT_5_0_03,
+        C_PROTECTED_EXPORT_5_0_04,
+        C_PROTECTED_EXPORT_5_0_05,
+        C_PROTECTED_EXPORT_5_0_06,
         C_PROTECTED_EXPORT_5_1_00,
         C_PROTECTED_EXPORT_5_1_01,
         C_PROTECTED_EXPORT_5_1_02,

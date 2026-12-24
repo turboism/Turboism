@@ -1,0 +1,1022 @@
+package dev.turboism.adapter.cubism.command;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.mapping.verification.EditorCommandAnimationVerificationManifest;
+import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.TopMenuVerificationManifest;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
+import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
+import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
+import dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest;
+import dev.turboism.sdk.cubism.command.EditorChangeMeshDrawOrderRequest;
+import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorEditExtensionInterpolationRequest;
+import dev.turboism.sdk.cubism.command.EditorEditMultiKeyForArtPathRequest;
+import dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest;
+import dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest;
+import dev.turboism.sdk.cubism.command.EditorFadeSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorGenerateMeshInMeshEditorModeRequest;
+import dev.turboism.sdk.cubism.command.EditorGenerateMeshInModelingModeRequest;
+import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
+import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
+import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
+import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+class VerifiedWave1Wave2ExecutorsTest {
+
+    private static final int PUB = StaticSelector.ACCESS_PUBLIC;
+    private static final int PUB_STATIC = StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC;
+
+    @Test
+    void modelingMeshCommandsExecuteValidateActiveEditVersionGateAndRollBack() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        // RESIZE_ARTMESH_WITH_SCALE
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(1.25f, 1.5f))
+                        .status());
+        assertTrue(host.pointRefReadCount > 0);
+        assertEquals(1, host.inspectorUpdates);
+
+        // Active edit blocks mutation with INVALID_STATE.
+        host.editMode.editing = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorResizeArtMeshWithScaleRequest(1.0f, 1.0f))
+                        .status());
+        host.editMode.editing = false;
+
+        // GENERATE_MESH_IN_MODELING_MODE & GENERATE_MESH_IN_MESH_EDITOR_MODE (5.3.05 2-arg updateMesh)
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorGenerateMeshInModelingModeRequest(20, 15, 5))
+                        .status());
+        assertEquals(20, host.meshSetting.outerDensity);
+        assertEquals(15, host.meshSetting.innerDensity);
+        assertEquals(5, host.meshSetting.margin);
+        assertEquals(1, host.meshUpdate2ArgCalls);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorGenerateMeshInMeshEditorModeRequest(30, 10, 2))
+                        .status());
+        assertEquals(2, host.meshUpdate2ArgCalls);
+
+        // Cubism 5.0.06 uses 3-arg updateMesh(CECompletePack, z, Function0).
+        VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.06");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter50
+                        .execute(new EditorGenerateMeshInModelingModeRequest(12, 8, 3))
+                        .status());
+        assertEquals(1, host.meshUpdate3ArgCalls);
+
+        // CHANGE_MESH_DRAW_ORDER & CHANGE_ALL_MESH_DRAW_ORDER: version-gated to 5.2.03+.
+        VerifiedEditorCommandAdapter adapter5200 = host.adapter("5.2.00");
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter5200.execute(new EditorChangeMeshDrawOrderRequest(550)).status());
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter5200
+                        .execute(new EditorChangeAllMeshDrawOrderRequest(600))
+                        .status());
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53.execute(new EditorChangeMeshDrawOrderRequest(550)).status());
+        assertEquals(550, host.form.drawOrder);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53.execute(new EditorChangeAllMeshDrawOrderRequest(650)).status());
+        assertEquals(650, host.form.drawOrder);
+
+        // Rollback on mid-execution failure.
+        host.failOnSetDrawOrder = true;
+        int undosBefore = host.undoManager.undoCount;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53.execute(new EditorChangeMeshDrawOrderRequest(700)).status());
+        assertEquals(undosBefore + 1, host.undoManager.undoCount, "partial edit must roll back");
+    }
+
+    @Test
+    void modelingKeyformCommandsExecuteVersionGateAndRollBack() {
+        FakeModelingHost host = new FakeModelingHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(true, true, true, true))
+                        .status());
+        assertEquals(1, host.autoBlendCalls);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamAngleX",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.ELLIPTICAL,
+                                8,
+                                1.0f))
+                        .status());
+        assertEquals(1, host.extendedInterpCalls);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest("ParamAngleX", true, false))
+                        .status());
+        assertEquals(1, host.reverseCalls);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditReverseAllKeysRequest("ParamAngleX"))
+                        .status());
+        assertEquals(2, host.reverseCalls);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyRequest(Optional.of(0.75f), Optional.of(420)))
+                        .status());
+        assertEquals(0.75f, host.form.opacity, 1e-4f);
+        assertEquals(420, host.form.drawOrder);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorEditMultiKeyForArtPathRequest(Optional.of(0.5f), Optional.empty()))
+                        .status());
+        assertEquals(0.5f, host.form.opacity, 1e-4f);
+
+        // AUTO_CREATE_DEFORMERS: version-gated to 5.1.00+.
+        VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.06");
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter50
+                        .execute(new EditorAutoCreateDeformersRequest("ParentDeformer", true))
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoCreateDeformersRequest("ParentDeformer", true))
+                        .status());
+
+        // ADD_PARAMETER_FOR_ROTATION_DEFORMER: 7-arg on 5.3.05, 6-arg on 5.2.03.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAddParameterForRotationDeformerRequest("ArmRot", "ParamArmRot", 30.0f, 2))
+                        .status());
+        assertEquals(1, host.addParam7ArgCalls);
+
+        VerifiedEditorCommandAdapter adapter5203 = host.adapter("5.2.03");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter5203
+                        .execute(new EditorAddParameterForRotationDeformerRequest("ArmRot", "ParamArmRot", 30.0f, 0))
+                        .status());
+        assertEquals(1, host.addParam6ArgCalls);
+
+        // Rollback on failure.
+        host.failOnAutoBlend = true;
+        int undosBefore = host.undoManager.undoCount;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(true, true, true, true))
+                        .status());
+        assertEquals(undosBefore + 1, host.undoManager.undoCount, "partial keyform edit must roll back");
+    }
+
+    @Test
+    void animationEffectCommandsExecuteVersionGateGuardActiveEditAndRollBack() {
+        FakeAnimationHost host = new FakeAnimationHost();
+        VerifiedEditorCommandAdapter adapter53 = host.adapter("5.3.05");
+        VerifiedEditorCommandAdapter adapter52 = host.adapter("5.2.03");
+
+        // FADE_SETTING & REFLECT_FADE: version-gated to 5.3 line.
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter52.execute(new EditorFadeSettingRequest(250, 500)).status());
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                adapter52.execute(new EditorReflectFadeRequest(true, true)).status());
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53.execute(new EditorFadeSettingRequest(250, 500)).status());
+        assertEquals(250, host.movieInfo.fadeIn);
+        assertEquals(500, host.movieInfo.fadeOut);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53.execute(new EditorReflectFadeRequest(true, true)).status());
+
+        // Active edit returns INVALID_STATE.
+        host.editMode.editing = true;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53.execute(new EditorFadeSettingRequest(100, 100)).status());
+        host.editMode.editing = false;
+
+        // LIPSYNC executes on 5.2.03 and 5.3.05.
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter52
+                        .execute(new EditorLipSyncRequest("voice.wav", true, false))
+                        .status());
+        assertTrue(host.lipSync.invert);
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorLipSyncRequest("voice.wav", false, true))
+                        .status());
+        assertTrue(host.lipSync.relative);
+
+        // Rollback on failure.
+        host.failOnSetFadeOut = true;
+        int undosBefore = host.undoManager.undoCount;
+        assertEquals(
+                EditorCommandResult.Status.FAILED,
+                adapter53.execute(new EditorFadeSettingRequest(300, 400)).status());
+        assertEquals(undosBefore + 1, host.undoManager.undoCount, "partial animation edit must roll back");
+
+        // Missing animation slice returns UNAVAILABLE.
+        VerifiedEditorCommandAdapter noSlice = new VerifiedEditorCommandAdapter(
+                host.baseResolver("5.3.05"),
+                host.baseResolver("5.3.05"),
+                host.baseResolver("5.3.05"),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                noSlice.execute(new EditorLipSyncRequest("voice.wav", false, false))
+                        .status());
+    }
+
+    private static String internalName(final Class<?> type) {
+        return type.getName().replace('.', '/');
+    }
+
+    // ---- Modeling Test Doubles ----
+
+    public static final class FakeModelingHost {
+        final FakeUndoManager undoManager = new FakeUndoManager();
+        final FakeEditMode editMode = new FakeEditMode(undoManager);
+        final FakeDocument document = new FakeDocument(editMode);
+        final FakeViewContext viewContext = new FakeViewContext(document);
+        final FakeApp app = new FakeApp(viewContext);
+        final FakeMeshSetting meshSetting = new FakeMeshSetting();
+        final FakeForm form = new FakeForm();
+        final FakeGrid grid = new FakeGrid();
+        final FakeSelectable selectable = new FakeSelectable(this);
+        final FakeSelector selector = new FakeSelector(List.of(selectable));
+        final FakeUpdateManager updateManager = new FakeUpdateManager();
+
+        int pointRefReadCount;
+        int inspectorUpdates;
+        int meshUpdate2ArgCalls;
+        int meshUpdate3ArgCalls;
+        int autoBlendCalls;
+        int extendedInterpCalls;
+        int reverseCalls;
+        int addParam6ArgCalls;
+        int addParam7ArgCalls;
+        boolean failOnSetDrawOrder;
+        boolean failOnAutoBlend;
+
+        public static FakeModelingHost CURRENT;
+        public static final FakeAutoBlend AUTO_BLEND = new FakeAutoBlend();
+        public static final FakeExtendedInterp EXTENDED_INTERP = new FakeExtendedInterp();
+        public static final FakeParamUtils PARAM_UTILS = new FakeParamUtils();
+
+        VerifiedEditorCommandAdapter adapter(final String version) {
+            CURRENT = this;
+            VerifiedMemberResolver base = baseResolver(version);
+            VerifiedMemberResolver modeling = modelingResolver(version);
+            return new VerifiedEditorCommandAdapter(base, base, base, null, modeling, null, null, null, null);
+        }
+
+        VerifiedMemberResolver baseResolver(final String version) {
+            String appC = internalName(FakeApp.class);
+            String vcC = internalName(FakeViewContext.class);
+            String docC = internalName(FakeDocument.class);
+            String editC = internalName(FakeEditMode.class);
+            String undoC = internalName(FakeUndoManager.class);
+            List<StaticSelector> selectors = List.of(
+                    StaticSelector.staticMethod(
+                            "cubism.ui-top-menu.app-controller.instance",
+                            appC,
+                            "instance",
+                            "()L" + appC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appC, "currentViewContext", "()L" + vcC + ";", PUB),
+                    StaticSelector.classSelector(Aliases.CANVAS_MODELING_VIEW, vcC),
+                    StaticSelector.method(Aliases.CANVAS_MODELING_DOC, vcC, "modelingDoc", "()L" + docC + ";", PUB),
+                    StaticSelector.method(Aliases.CANVAS_EDIT_MODE, docC, "editMode", "()L" + editC + ";", PUB),
+                    StaticSelector.classSelector(Aliases.CANVAS_EDIT_MODE_MAIN, editC),
+                    StaticSelector.method(Aliases.CANVAS_MODEL_SOURCE, docC, "modelSource", "()L" + docC + ";", PUB),
+                    StaticSelector.method(Aliases.CANVAS_CANVAS, docC, "canvas", "()Ljava/lang/Object;", PUB),
+                    StaticSelector.method(Aliases.CANVAS_MODEL, vcC, "model", "()Ljava/lang/Object;", PUB),
+                    StaticSelector.method(Aliases.CANVAS_IS_EDITING, editC, "isEditing", "()Z", PUB),
+                    StaticSelector.method(Aliases.CANVAS_UNDO_MANAGER, editC, "undoManager", "()L" + undoC + ";", PUB),
+                    StaticSelector.method(Aliases.CANVAS_UNDO_POS, undoC, "position", "()I", PUB),
+                    StaticSelector.method(Aliases.CANVAS_UNDO, undoC, "undo", "()V", PUB),
+                    StaticSelector.method(Aliases.CANVAS_END_EDIT_DEFAULT, editC, "endEditDefault", "()V", PUB),
+                    StaticSelector.method(
+                            Aliases.CANVAS_COMPLETE_PACK, appC, "completePack", "()Ljava/lang/Object;", PUB));
+            return TestVerifiedResolvers.create(
+                    version,
+                    TopMenuVerificationManifest.ADAPTER_SLICE_ID,
+                    Set.of(TopMenuVerificationManifest.CAPABILITY_ID),
+                    selectors,
+                    FakeModelingHost.class.getClassLoader());
+        }
+
+        VerifiedMemberResolver modelingResolver(final String version) {
+            boolean is50 = version.startsWith("5.0.");
+            boolean is53 = version.startsWith("5.3.");
+            String hostC = internalName(FakeModelingHost.class);
+            String appC = internalName(FakeApp.class);
+            String editC = internalName(FakeEditMode.class);
+            String selC = internalName(FakeSelector.class);
+            String mgrC = internalName(FakeUpdateManager.class);
+            String itemC = internalName(FakeSelectable.class);
+            String formC = internalName(FakeForm.class);
+            String gridC = internalName(FakeGrid.class);
+            String msC = internalName(FakeMeshSetting.class);
+            String abC = internalName(FakeAutoBlend.class);
+            String eiC = internalName(FakeExtendedInterp.class);
+            String puC = internalName(FakeParamUtils.class);
+
+            List<StaticSelector> selectors = new ArrayList<>(List.of(
+                    StaticSelector.method(Aliases.MODELING_SELECTOR, editC, "selector", "()L" + selC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_SELECTED_OBJECTS, selC, "selected", "()Ljava/util/List;", PUB),
+                    StaticSelector.method(Aliases.MODELING_EDIT_MODE_IS_EDITING, editC, "isEditing", "()Z", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
+                            editC,
+                            "beginEdit",
+                            "(Ljava/lang/String;)Ljava/lang/Object;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_EDIT_MODE_END_EDIT, editC, "endEdit", "(ZLjava/util/List;)V", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_UPDATE_MANAGER, appC, "updateManager", "()L" + mgrC + ";", PUB),
+                    StaticSelector.staticMethod(
+                            Aliases.MODELING_UPDATE_INSPECTOR,
+                            mgrC,
+                            "updateInspector",
+                            "(L" + mgrC + ";IILjava/lang/Object;)V",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_MESH_KEYFORMS, itemC, "keyforms", "()Ljava/util/List;", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_ART_MESH_FORM_ALL_POINT_REF,
+                            formC,
+                            "allPointRef",
+                            "()Ljava/lang/Object;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER, formC, "getDrawOrder", "()I", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER, formC, "setDrawOrder", "(I)V", PUB),
+                    StaticSelector.method(Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY, formC, "getOpacity", "()F", PUB),
+                    StaticSelector.method(Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY, formC, "setOpacity", "(F)V", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID, itemC, "keyformGrid", "()L" + gridC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_KEYFORMS, itemC, "keyforms", "()Ljava/util/List;", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER,
+                            gridC,
+                            "reverseOnParameter",
+                            "(Ljava/lang/Object;)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_KEYFORM_GRID_CONTAINS_PARAMETER,
+                            gridC,
+                            "containsParameter",
+                            "(Ljava/lang/Object;)Z",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MESH_GENERATOR_SETTING, itemC, "meshSetting", "()L" + msC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MESH_GENERATOR_SET_OUTER_DENSITY, msC, "setOuterDensity", "(I)V", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_MESH_GENERATOR_SET_INNER_DENSITY, msC, "setInnerDensity", "(I)V", PUB),
+                    StaticSelector.method(Aliases.MODELING_MESH_GENERATOR_SET_MARGIN, msC, "setMargin", "(I)V", PUB),
+                    StaticSelector.field(
+                            Aliases.MODELING_AUTO_BLEND_INSTANCE, hostC, "AUTO_BLEND", "L" + abC + ";", PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA,
+                            abC,
+                            "setupEditData",
+                            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_APPLY_4_CORNER,
+                            abC,
+                            "apply4Corner",
+                            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+                            PUB),
+                    StaticSelector.field(
+                            Aliases.MODELING_EXTENDED_INTERP_INSTANCE,
+                            hostC,
+                            "EXTENDED_INTERP",
+                            "L" + eiC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_EXTENDED_INTERP_APPLY,
+                            eiC,
+                            "apply",
+                            "(Ljava/util/List;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Integer;Ljava/lang/Float;)V",
+                            PUB),
+                    StaticSelector.staticMethod(
+                            Aliases.MODELING_EXTENDED_INTERP_TYPES, eiC, "types", "()[Ljava/lang/Object;", PUB_STATIC),
+                    StaticSelector.field(
+                            Aliases.MODELING_PARAM_UTILS_INSTANCE, hostC, "PARAM_UTILS", "L" + puC + ";", PUB_STATIC),
+                    StaticSelector.method(Aliases.MODELING_PARAMETER_GUID, formC, "guid", "()Ljava/lang/String;", PUB),
+                    StaticSelector.method(Aliases.MODELING_PARAMETER_ID, formC, "id", "()Ljava/lang/String;", PUB)));
+
+            if (is50) {
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH,
+                        itemC,
+                        "updateMesh3",
+                        "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+                        PUB));
+            } else {
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH,
+                        itemC,
+                        "updateMesh2",
+                        "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                        PUB));
+            }
+
+            if (is53) {
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
+                        puC,
+                        "add7",
+                        "(Ljava/lang/Object;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;FLjava/lang/Object;I)V",
+                        PUB));
+            } else {
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
+                        puC,
+                        "add6",
+                        "(Ljava/lang/Object;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;FLjava/lang/Object;)V",
+                        PUB));
+            }
+
+            return TestVerifiedResolvers.create(
+                    version,
+                    EditorCommandModelingVerificationManifest.ADAPTER_SLICE_ID,
+                    Set.of(EditorCommandModelingVerificationManifest.CAPABILITY_ID),
+                    selectors,
+                    FakeModelingHost.class.getClassLoader());
+        }
+    }
+
+    public static final class FakeApp {
+        private final FakeViewContext vc;
+
+        FakeApp(final FakeViewContext vc) {
+            this.vc = vc;
+        }
+
+        public static FakeApp instance() {
+            return FakeModelingHost.CURRENT.app;
+        }
+
+        public FakeViewContext currentViewContext() {
+            return vc;
+        }
+
+        public FakeUpdateManager updateManager() {
+            return FakeModelingHost.CURRENT.updateManager;
+        }
+
+        public Object completePack() {
+            return "pack";
+        }
+    }
+
+    public static final class FakeViewContext {
+        private final FakeDocument doc;
+
+        FakeViewContext(final FakeDocument doc) {
+            this.doc = doc;
+        }
+
+        public FakeDocument modelingDoc() {
+            return doc;
+        }
+
+        public Object model() {
+            return "model";
+        }
+    }
+
+    public static final class FakeDocument {
+        private final FakeEditMode editMode;
+
+        FakeDocument(final FakeEditMode editMode) {
+            this.editMode = editMode;
+        }
+
+        public FakeEditMode editMode() {
+            return editMode;
+        }
+
+        public FakeDocument modelSource() {
+            return this;
+        }
+
+        public Object canvas() {
+            return "canvas";
+        }
+    }
+
+    public static final class FakeUndoManager {
+        int pos;
+        int undoCount;
+
+        public int position() {
+            return pos;
+        }
+
+        public void undo() {
+            if (pos > 0) {
+                pos--;
+                undoCount++;
+            }
+        }
+    }
+
+    public static final class FakeEditMode {
+        private final FakeUndoManager undoManager;
+        boolean editing;
+
+        FakeEditMode(final FakeUndoManager undoManager) {
+            this.undoManager = undoManager;
+        }
+
+        public boolean isEditing() {
+            return editing;
+        }
+
+        public Object beginEdit(final String label) {
+            editing = true;
+            undoManager.pos++;
+            return "groupUndo:" + label;
+        }
+
+        public void endEdit(final boolean cancel, final List<?> changed) {
+            editing = false;
+        }
+
+        public void endEditDefault() {
+            editing = false;
+        }
+
+        public FakeUndoManager undoManager() {
+            return undoManager;
+        }
+
+        public FakeSelector selector() {
+            return FakeModelingHost.CURRENT.selector;
+        }
+    }
+
+    public static final class FakeSelector {
+        private final List<?> items;
+
+        FakeSelector(final List<?> items) {
+            this.items = items;
+        }
+
+        public List<?> selected() {
+            return items;
+        }
+    }
+
+    public static final class FakeUpdateManager {
+        public static void updateInspector(final FakeUpdateManager mgr, final int a, final int b, final Object c) {
+            FakeModelingHost.CURRENT.inspectorUpdates++;
+        }
+    }
+
+    public static final class FakeMeshSetting {
+        int outerDensity;
+        int innerDensity;
+        int margin;
+
+        public void setOuterDensity(final int v) {
+            outerDensity = v;
+        }
+
+        public void setInnerDensity(final int v) {
+            innerDensity = v;
+        }
+
+        public void setMargin(final int v) {
+            margin = v;
+        }
+    }
+
+    public static final class FakeForm {
+        int drawOrder = 500;
+        float opacity = 1.0f;
+
+        public Object allPointRef() {
+            FakeModelingHost.CURRENT.pointRefReadCount++;
+            return new float[] {0f, 0f};
+        }
+
+        public int getDrawOrder() {
+            return drawOrder;
+        }
+
+        public void setDrawOrder(final int v) {
+            if (FakeModelingHost.CURRENT.failOnSetDrawOrder) {
+                throw new IllegalStateException("simulated draw-order failure");
+            }
+            drawOrder = v;
+        }
+
+        public float getOpacity() {
+            return opacity;
+        }
+
+        public void setOpacity(final float v) {
+            opacity = v;
+        }
+
+        public String guid() {
+            return "guid-1";
+        }
+
+        public String id() {
+            return "ParamAngleX";
+        }
+    }
+
+    public static final class FakeGrid {
+        public void reverseOnParameter(final Object param) {
+            FakeModelingHost.CURRENT.reverseCalls++;
+        }
+
+        public boolean containsParameter(final Object param) {
+            return true;
+        }
+    }
+
+    public static final class FakeSelectable {
+        private final FakeModelingHost host;
+
+        FakeSelectable(final FakeModelingHost host) {
+            this.host = host;
+        }
+
+        public List<FakeForm> keyforms() {
+            return List.of(host.form);
+        }
+
+        public FakeGrid keyformGrid() {
+            return host.grid;
+        }
+
+        public FakeMeshSetting meshSetting() {
+            return host.meshSetting;
+        }
+
+        public void updateMesh2(final Object a, final Object b) {
+            host.meshUpdate2ArgCalls++;
+        }
+
+        public void updateMesh3(final Object pack, final Object a, final Object b) {
+            host.meshUpdate3ArgCalls++;
+        }
+    }
+
+    public static final class FakeAutoBlend {
+        public Object setupEditData(final Object a, final Object b, final Object c) {
+            return "editData";
+        }
+
+        public void apply4Corner(final Object a, final Object b, final Object c, final Object d) {
+            if (FakeModelingHost.CURRENT.failOnAutoBlend) {
+                throw new IllegalStateException("simulated auto-blend failure");
+            }
+            FakeModelingHost.CURRENT.autoBlendCalls++;
+        }
+    }
+
+    public static final class FakeExtendedInterp {
+        public static Object[] types() {
+            return new Object[] {"LINEAR", "ELLIPTICAL"};
+        }
+
+        public void apply(
+                final List<?> targets, final Object param, final Object type, final Integer div, final Float radius) {
+            FakeModelingHost.CURRENT.extendedInterpCalls++;
+        }
+    }
+
+    public static final class FakeParamUtils {
+        public void add6(
+                final Object model,
+                final List<?> deformers,
+                final String name,
+                final String id,
+                final float range,
+                final Object undo) {
+            FakeModelingHost.CURRENT.addParam6ArgCalls++;
+        }
+
+        public void add7(
+                final Object model,
+                final List<?> deformers,
+                final String name,
+                final String id,
+                final float range,
+                final Object undo,
+                final int index) {
+            FakeModelingHost.CURRENT.addParam7ArgCalls++;
+        }
+    }
+
+    // ---- Animation Test Doubles ----
+
+    public static final class FakeAnimationHost {
+        final FakeUndoManager undoManager = new FakeUndoManager();
+        final FakeSceneEditMode editMode = new FakeSceneEditMode(undoManager);
+        final FakeMovieInfo movieInfo = new FakeMovieInfo(this);
+        final FakeLipSync lipSync = new FakeLipSync();
+        final FakeTrack track = new FakeTrack(lipSync);
+        final FakeSceneSource sceneSource = new FakeSceneSource(movieInfo, List.of(track));
+        final FakeSceneDoc sceneDoc = new FakeSceneDoc(editMode, sceneSource);
+        final FakeSceneContent sceneContent = new FakeSceneContent(sceneDoc);
+        final FakeAnimApp app = new FakeAnimApp(sceneContent);
+        boolean failOnSetFadeOut;
+
+        public static FakeAnimationHost CURRENT;
+
+        VerifiedEditorCommandAdapter adapter(final String version) {
+            CURRENT = this;
+            VerifiedMemberResolver base = baseResolver(version);
+            VerifiedMemberResolver anim = animationResolver(version);
+            return new VerifiedEditorCommandAdapter(base, base, base, null, null, anim, null, null, null);
+        }
+
+        VerifiedMemberResolver baseResolver(final String version) {
+            String appC = internalName(FakeAnimApp.class);
+            String scC = internalName(FakeSceneContent.class);
+            String docC = internalName(FakeSceneDoc.class);
+            String editC = internalName(FakeSceneEditMode.class);
+            String undoC = internalName(FakeUndoManager.class);
+            List<StaticSelector> selectors = List.of(
+                    StaticSelector.staticMethod(
+                            "cubism.ui-top-menu.app-controller.instance",
+                            appC,
+                            "instance",
+                            "()L" + appC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT, appC, "currentViewContext", "()L" + scC + ";", PUB),
+                    StaticSelector.classSelector(Aliases.FILE_SCENE_CONTENT, scC),
+                    StaticSelector.method(Aliases.FILE_SCENE_DOCUMENT, scC, "sceneDoc", "()L" + docC + ";", PUB),
+                    StaticSelector.method(Aliases.CANVAS_IS_EDITING, editC, "isEditing", "()Z", PUB),
+                    StaticSelector.method(Aliases.CANVAS_UNDO_MANAGER, editC, "undoManager", "()L" + undoC + ";", PUB),
+                    StaticSelector.method(Aliases.CANVAS_UNDO_POS, undoC, "position", "()I", PUB),
+                    StaticSelector.method(Aliases.CANVAS_UNDO, undoC, "undo", "()V", PUB),
+                    StaticSelector.method(Aliases.CANVAS_END_EDIT_DEFAULT, editC, "endEditDefault", "()V", PUB));
+            return TestVerifiedResolvers.create(
+                    version,
+                    TopMenuVerificationManifest.ADAPTER_SLICE_ID,
+                    Set.of(TopMenuVerificationManifest.CAPABILITY_ID),
+                    selectors,
+                    FakeAnimationHost.class.getClassLoader());
+        }
+
+        VerifiedMemberResolver animationResolver(final String version) {
+            String docC = internalName(FakeSceneDoc.class);
+            String srcC = internalName(FakeSceneSource.class);
+            String editC = internalName(FakeSceneEditMode.class);
+            String miC = internalName(FakeMovieInfo.class);
+            String trkC = internalName(FakeTrack.class);
+            String lsC = internalName(FakeLipSync.class);
+            List<StaticSelector> selectors = List.of(
+                    StaticSelector.method(
+                            Aliases.ANIMATION_SCENE_DOC_EDIT_MODE, docC, "editMode", "()L" + editC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_SCENE_DOC_SCENE_SOURCE, docC, "sceneSource", "()L" + srcC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_SCENE_SOURCE_MOVIE_INFO, srcC, "movieInfo", "()L" + miC + ";", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_SCENE_SOURCE_ALL_TRACKS, srcC, "allTracks", "()Ljava/util/List;", PUB),
+                    StaticSelector.method(Aliases.ANIMATION_SCENE_EDIT_MODE_IS_EDITING, editC, "isEditing", "()Z", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT,
+                            editC,
+                            "beginEdit",
+                            "(Ljava/lang/String;)Ljava/lang/Object;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_SCENE_EDIT_MODE_END_EDIT, editC, "endEdit", "(ZLjava/util/List;)V", PUB),
+                    StaticSelector.method(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN, miC, "getFadeIn", "()I", PUB),
+                    StaticSelector.method(Aliases.ANIMATION_MOVIE_INFO_SET_FADE_IN, miC, "setFadeIn", "(I)V", PUB),
+                    StaticSelector.method(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT, miC, "getFadeOut", "()I", PUB),
+                    StaticSelector.method(Aliases.ANIMATION_MOVIE_INFO_SET_FADE_OUT, miC, "setFadeOut", "(I)V", PUB),
+                    StaticSelector.method(
+                            Aliases.ANIMATION_MODEL_TRACK_GET_LIPSYNC, trkC, "lipSync", "()L" + lsC + ";", PUB),
+                    StaticSelector.method(Aliases.ANIMATION_LIPSYNC_SET_INVERT, lsC, "setInvert", "(Z)V", PUB),
+                    StaticSelector.method(Aliases.ANIMATION_LIPSYNC_SET_RELATIVE, lsC, "setRelative", "(Z)V", PUB));
+            return TestVerifiedResolvers.create(
+                    version,
+                    EditorCommandAnimationVerificationManifest.ADAPTER_SLICE_ID,
+                    Set.of(EditorCommandAnimationVerificationManifest.CAPABILITY_ID),
+                    selectors,
+                    FakeAnimationHost.class.getClassLoader());
+        }
+    }
+
+    public static final class FakeAnimApp {
+        private final FakeSceneContent content;
+
+        FakeAnimApp(final FakeSceneContent content) {
+            this.content = content;
+        }
+
+        public static FakeAnimApp instance() {
+            return FakeAnimationHost.CURRENT.app;
+        }
+
+        public FakeSceneContent currentViewContext() {
+            return content;
+        }
+    }
+
+    public static final class FakeSceneContent {
+        private final FakeSceneDoc doc;
+
+        FakeSceneContent(final FakeSceneDoc doc) {
+            this.doc = doc;
+        }
+
+        public FakeSceneDoc sceneDoc() {
+            return doc;
+        }
+    }
+
+    public static final class FakeSceneDoc {
+        private final FakeSceneEditMode editMode;
+        private final FakeSceneSource sceneSource;
+
+        FakeSceneDoc(final FakeSceneEditMode editMode, final FakeSceneSource sceneSource) {
+            this.editMode = editMode;
+            this.sceneSource = sceneSource;
+        }
+
+        public FakeSceneEditMode editMode() {
+            return editMode;
+        }
+
+        public FakeSceneSource sceneSource() {
+            return sceneSource;
+        }
+    }
+
+    public static final class FakeSceneEditMode {
+        private final FakeUndoManager undoManager;
+        boolean editing;
+
+        FakeSceneEditMode(final FakeUndoManager undoManager) {
+            this.undoManager = undoManager;
+        }
+
+        public boolean isEditing() {
+            return editing;
+        }
+
+        public Object beginEdit(final String label) {
+            editing = true;
+            undoManager.pos++;
+            return "groupUndo:" + label;
+        }
+
+        public void endEdit(final boolean cancel, final List<?> changed) {
+            editing = false;
+        }
+
+        public void endEditDefault() {
+            editing = false;
+        }
+
+        public FakeUndoManager undoManager() {
+            return undoManager;
+        }
+    }
+
+    public static final class FakeSceneSource {
+        private final FakeMovieInfo movieInfo;
+        private final List<FakeTrack> tracks;
+
+        FakeSceneSource(final FakeMovieInfo movieInfo, final List<FakeTrack> tracks) {
+            this.movieInfo = movieInfo;
+            this.tracks = new ArrayList<>(tracks);
+        }
+
+        public FakeMovieInfo movieInfo() {
+            return movieInfo;
+        }
+
+        public List<FakeTrack> allTracks() {
+            return tracks;
+        }
+    }
+
+    public static final class FakeMovieInfo {
+        private final FakeAnimationHost host;
+        int fadeIn;
+        int fadeOut;
+
+        FakeMovieInfo(final FakeAnimationHost host) {
+            this.host = host;
+        }
+
+        public int getFadeIn() {
+            return fadeIn;
+        }
+
+        public void setFadeIn(final int v) {
+            fadeIn = v;
+        }
+
+        public int getFadeOut() {
+            return fadeOut;
+        }
+
+        public void setFadeOut(final int v) {
+            if (host.failOnSetFadeOut) {
+                throw new IllegalStateException("simulated fade-out failure");
+            }
+            fadeOut = v;
+        }
+    }
+
+    public static final class FakeTrack {
+        private final FakeLipSync lipSync;
+
+        FakeTrack(final FakeLipSync lipSync) {
+            this.lipSync = lipSync;
+        }
+
+        public FakeLipSync lipSync() {
+            return lipSync;
+        }
+    }
+
+    public static final class FakeLipSync {
+        boolean invert;
+        boolean relative;
+
+        public void setInvert(final boolean v) {
+            invert = v;
+        }
+
+        public void setRelative(final boolean v) {
+            relative = v;
+        }
+    }
+}

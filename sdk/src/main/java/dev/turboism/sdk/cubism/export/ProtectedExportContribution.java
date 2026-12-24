@@ -17,7 +17,7 @@ import java.util.Objects;
  * @param callback the callback
  * @param planner the planner
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ProtectedExportContribution(
         String optionId, String labelKey, ExportSettingsDecisionCallback callback, ProtectedExportPlanner planner) {
     /**

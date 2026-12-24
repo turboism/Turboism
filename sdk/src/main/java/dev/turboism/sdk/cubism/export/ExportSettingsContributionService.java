@@ -15,7 +15,7 @@ import dev.turboism.sdk.plugin.Registration;
  * never implies execution. A selected contribution is resolved by the runtime in a
  * later host-orchestration phase; until then it fails closed.</p>
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public interface ExportSettingsContributionService {
 
     /**
@@ -55,7 +55,7 @@ public interface ExportSettingsContributionService {
     }
 
     /** Fail-closed {@link #unavailable()} sentinel: every contribution is refused. */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     enum Unavailable implements ExportSettingsContributionService {
         /** Instance option. */
         INSTANCE;
