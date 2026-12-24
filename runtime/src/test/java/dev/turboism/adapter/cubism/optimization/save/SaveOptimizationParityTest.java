@@ -18,8 +18,10 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -549,6 +551,76 @@ final class SaveOptimizationParityTest {
                 "Expected StreamingXmlArchivePatcher catch-all handler to clear PENDING_DOCUMENT on exception");
     }
 
+    @Test
+    void streamingXmlArchiveFallbackProxyHandlesObjectMethodsInvokeAndUnsupportedMethods() throws Throwable {
+        StreamingXmlArchiveBridge.clearPendingDocument();
+        final String expectedXml = "<root/>";
+        final Map<String, byte[]> stubs = syntheticFallbackArchiveStubs(expectedXml);
+        final InMemoryClassLoader loader = new InMemoryClassLoader(getClass().getClassLoader(), stubs, true);
+
+        final Object document =
+                loader.loadClass("org.jdom.Document").getDeclaredConstructor().newInstance();
+        final Object compressOption = loader.loadClass("com.live2d.serialize.CompressOption")
+                .getDeclaredConstructor()
+                .newInstance();
+        final Class<?> archiveWriterClass = loader.loadClass("com.live2d.serialize.archiver.ArchiveWriter");
+        final Object archiveWriter = archiveWriterClass.getDeclaredConstructor().newInstance();
+        final Class<?> function2Class = loader.loadClass("kotlin.jvm.functions.Function2");
+
+        try {
+            StreamingXmlArchiveBridge.captureDocumentForArchive(null, document, "  ", true);
+            final String resolvedPath = StreamingXmlArchiveBridge.addMainXmlEntry(
+                    archiveWriter, "main.xml", "MAIN_XML", compressOption, null);
+            assertEquals("main.xml", resolvedPath);
+
+            final Object proxy = archiveWriterClass.getField("capturedLambda").get(archiveWriter);
+            assertNotNull(proxy);
+            assertTrue(Proxy.isProxyClass(proxy.getClass()));
+
+            assertEquals("StreamingXmlArchiveFallbackWriter", proxy.toString());
+            assertEquals(System.identityHashCode(proxy), proxy.hashCode());
+            assertTrue(proxy.equals(proxy));
+            assertFalse(proxy.equals(new Object()));
+            assertFalse(proxy.equals(null));
+
+            final InvocationHandler handler = Proxy.getInvocationHandler(proxy);
+            final Method equalsMethod = Object.class.getMethod("equals", Object.class);
+            assertEquals(Boolean.FALSE, handler.invoke(proxy, equalsMethod, null));
+            assertEquals(Boolean.FALSE, handler.invoke(proxy, equalsMethod, new Object[0]));
+
+            final Method invokeMethod = function2Class.getMethod("invoke", Object.class, Object.class);
+            final ByteArrayOutputStream out = new ByteArrayOutputStream();
+            assertNull(invokeMethod.invoke(proxy, "main.xml", out));
+            assertEquals(expectedXml, out.toString(StandardCharsets.UTF_8));
+            final UnsupportedOperationException wrongArityFailure = assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> handler.invoke(proxy, invokeMethod, new Object[] {"main.xml"}));
+            assertEquals("invoke", wrongArityFailure.getMessage());
+
+            final Method unexpectedMethod = function2Class.getMethod("unexpectedMethod");
+            final InvocationTargetException directFailure =
+                    assertThrows(InvocationTargetException.class, () -> unexpectedMethod.invoke(proxy));
+            final UnsupportedOperationException directCause =
+                    assertInstanceOf(UnsupportedOperationException.class, directFailure.getCause());
+            assertEquals("unexpectedMethod", directCause.getMessage());
+
+            archiveWriterClass.getField("invokeUnexpected").setBoolean(archiveWriter, true);
+            StreamingXmlArchiveBridge.captureDocumentForArchive(null, document, "  ", true);
+            final IllegalStateException wrappedFailure = assertThrows(
+                    IllegalStateException.class,
+                    () -> StreamingXmlArchiveBridge.addMainXmlEntry(
+                            archiveWriter, "main.xml", "MAIN_XML", compressOption, null));
+            assertEquals("Failed fallback XML serialization", wrappedFailure.getMessage());
+            final InvocationTargetException wrappedInvocationFailure =
+                    assertInstanceOf(InvocationTargetException.class, wrappedFailure.getCause());
+            final UnsupportedOperationException wrappedCause =
+                    assertInstanceOf(UnsupportedOperationException.class, wrappedInvocationFailure.getCause());
+            assertEquals("unexpectedMethod", wrappedCause.getMessage());
+        } finally {
+            StreamingXmlArchiveBridge.clearPendingDocument();
+        }
+    }
+
     private static Object readPendingDocumentThreadLocal() {
         try {
             final Field field = StreamingXmlArchiveBridge.class.getDeclaredField("PENDING_DOCUMENT");
@@ -764,6 +836,199 @@ final class SaveOptimizationParityTest {
         return cw.toByteArray();
     }
 
+    private static Map<String, byte[]> syntheticFallbackArchiveStubs(final String xmlPayload) {
+        final Map<String, byte[]> stubs = new HashMap<>();
+        stubs.put("org/jdom/Document", emptyStubClass("org/jdom/Document"));
+        stubs.put("org/jdom/output/Format", syntheticJdomFormatBytes());
+        stubs.put("org/jdom/output/XMLOutputter", syntheticJdomOutputterBytes(xmlPayload));
+        stubs.put("com/live2d/serialize/CompressOption", syntheticRawCompressOptionBytes());
+        stubs.put("kotlin/jvm/functions/Function2", syntheticFunction2InterfaceBytes());
+        stubs.put("com/live2d/serialize/archiver/ArchiveWriter", syntheticCapturingArchiveWriterBytes());
+        return stubs;
+    }
+
+    private static byte[] syntheticJdomFormatBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "org/jdom/output/Format", null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        for (final String factoryName : new String[] {"getPrettyFormat", "getCompactFormat"}) {
+            final MethodVisitor factory = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, factoryName, "()Lorg/jdom/output/Format;", null, null);
+            factory.visitCode();
+            factory.visitTypeInsn(Opcodes.NEW, "org/jdom/output/Format");
+            factory.visitInsn(Opcodes.DUP);
+            factory.visitMethodInsn(Opcodes.INVOKESPECIAL, "org/jdom/output/Format", "<init>", "()V", false);
+            factory.visitInsn(Opcodes.ARETURN);
+            factory.visitMaxs(0, 0);
+            factory.visitEnd();
+        }
+
+        final MethodVisitor setIndent = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, "setIndent", "(Ljava/lang/String;)Lorg/jdom/output/Format;", null, null);
+        setIndent.visitCode();
+        setIndent.visitVarInsn(Opcodes.ALOAD, 0);
+        setIndent.visitInsn(Opcodes.ARETURN);
+        setIndent.visitMaxs(0, 0);
+        setIndent.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticJdomOutputterBytes(final String xmlPayload) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "org/jdom/output/XMLOutputter", null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor setFormat =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "setFormat", "(Lorg/jdom/output/Format;)V", null, null);
+        setFormat.visitCode();
+        setFormat.visitInsn(Opcodes.RETURN);
+        setFormat.visitMaxs(0, 0);
+        setFormat.visitEnd();
+
+        final MethodVisitor output = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, "output", "(Lorg/jdom/Document;Ljava/io/OutputStream;)V", null, new String[] {
+                    "java/io/IOException"
+                });
+        output.visitCode();
+        output.visitVarInsn(Opcodes.ALOAD, 2);
+        output.visitLdcInsn(xmlPayload);
+        output.visitFieldInsn(
+                Opcodes.GETSTATIC, "java/nio/charset/StandardCharsets", "UTF_8", "Ljava/nio/charset/Charset;");
+        output.visitMethodInsn(
+                Opcodes.INVOKEVIRTUAL, "java/lang/String", "getBytes", "(Ljava/nio/charset/Charset;)[B", false);
+        output.visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/io/OutputStream", "write", "([B)V", false);
+        output.visitInsn(Opcodes.RETURN);
+        output.visitMaxs(0, 0);
+        output.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticRawCompressOptionBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/serialize/CompressOption", null, "java/lang/Object", null);
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor name = cw.visitMethod(Opcodes.ACC_PUBLIC, "name", "()Ljava/lang/String;", null, null);
+        name.visitCode();
+        name.visitLdcInsn("RAW");
+        name.visitInsn(Opcodes.ARETURN);
+        name.visitMaxs(0, 0);
+        name.visitEnd();
+
+        final MethodVisitor zipLevel = cw.visitMethod(Opcodes.ACC_PUBLIC, "getZipLevel", "()I", null, null);
+        zipLevel.visitCode();
+        zipLevel.visitInsn(Opcodes.ICONST_0);
+        zipLevel.visitInsn(Opcodes.IRETURN);
+        zipLevel.visitMaxs(0, 0);
+        zipLevel.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticFunction2InterfaceBytes() {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE,
+                "kotlin/jvm/functions/Function2",
+                null,
+                "java/lang/Object",
+                null);
+        cw.visitMethod(
+                        Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT,
+                        "invoke",
+                        "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                        null,
+                        null)
+                .visitEnd();
+        cw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT, "unexpectedMethod", "()V", null, null)
+                .visitEnd();
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] syntheticCapturingArchiveWriterBytes() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                "com/live2d/serialize/archiver/ArchiveWriter",
+                null,
+                "java/lang/Object",
+                null);
+        cw.visitField(Opcodes.ACC_PUBLIC, "capturedLambda", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "invokeUnexpected", "Z", null, null).visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor addFileEntry = cw.visitMethod(
+                Opcodes.ACC_PUBLIC,
+                "addFileEntry",
+                "(Ljava/lang/String;Ljava/lang/String;Lcom/live2d/serialize/CompressOption;"
+                        + "Lkotlin/jvm/functions/Function2;)Ljava/lang/String;",
+                null,
+                null);
+        addFileEntry.visitCode();
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 0);
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 4);
+        addFileEntry.visitFieldInsn(
+                Opcodes.PUTFIELD,
+                "com/live2d/serialize/archiver/ArchiveWriter",
+                "capturedLambda",
+                "Ljava/lang/Object;");
+        final Label returnPath = new Label();
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 0);
+        addFileEntry.visitFieldInsn(
+                Opcodes.GETFIELD, "com/live2d/serialize/archiver/ArchiveWriter", "invokeUnexpected", "Z");
+        addFileEntry.visitJumpInsn(Opcodes.IFEQ, returnPath);
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 4);
+        addFileEntry.visitMethodInsn(
+                Opcodes.INVOKEINTERFACE, "kotlin/jvm/functions/Function2", "unexpectedMethod", "()V", true);
+        addFileEntry.visitLabel(returnPath);
+        addFileEntry.visitVarInsn(Opcodes.ALOAD, 1);
+        addFileEntry.visitInsn(Opcodes.ARETURN);
+        addFileEntry.visitMaxs(0, 0);
+        addFileEntry.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
     private static final class FailingMidStreamOutputStream extends OutputStream {
 
         private final int failAfterBytes;
@@ -802,14 +1067,38 @@ final class SaveOptimizationParityTest {
     private static final class InMemoryClassLoader extends ClassLoader {
 
         private final Map<String, byte[]> classes;
+        private final boolean childFirst;
 
         private InMemoryClassLoader(final ClassLoader parent, final Map<String, byte[]> classes) {
+            this(parent, classes, false);
+        }
+
+        private InMemoryClassLoader(
+                final ClassLoader parent, final Map<String, byte[]> classes, final boolean childFirst) {
             super(parent);
             this.classes = new HashMap<>(classes);
+            this.childFirst = childFirst;
         }
 
         private void define(final String internalName, final byte[] bytes) {
             this.classes.put(internalName, bytes);
+        }
+
+        @Override
+        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            if (this.childFirst && this.classes.containsKey(name.replace('.', '/'))) {
+                synchronized (getClassLoadingLock(name)) {
+                    Class<?> loaded = findLoadedClass(name);
+                    if (loaded == null) {
+                        loaded = findClass(name);
+                    }
+                    if (resolve) {
+                        resolveClass(loaded);
+                    }
+                    return loaded;
+                }
+            }
+            return super.loadClass(name, resolve);
         }
 
         @Override
