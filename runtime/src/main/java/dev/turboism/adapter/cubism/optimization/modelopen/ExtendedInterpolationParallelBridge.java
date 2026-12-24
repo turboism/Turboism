@@ -13,8 +13,11 @@ import java.util.Comparator;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -27,6 +30,9 @@ public final class ExtendedInterpolationParallelBridge {
     private static final int MAX_POOL_THREADS = 16;
     private static final int WORK_QUEUE_CAPACITY = 4096;
     private static final int CALLER_THREAD_RESERVE = 1;
+    private static final int WORKER_PENDING = 0;
+    private static final int WORKER_STARTED = 1;
+    private static final int WORKER_CANCELLED = 2;
     private static final int IDENTITY_MAP_CAPACITY_FACTOR = 2;
     private static final long DEFAULT_EXTENSION_WEIGHT = 1L;
     private static final String WORKER_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-ext-interp-setup";
@@ -140,21 +146,68 @@ public final class ExtendedInterpolationParallelBridge {
 
     static Set<Object> executeParallel(final List<WeightedExtension> extensions, final ExtensionTask task)
             throws Exception {
+        return executeParallel(extensions, task, WORKER_POOL, Math.max(0, POOL_THREADS - CALLER_THREAD_RESERVE));
+    }
+
+    static Set<Object> executeParallel(
+            final List<WeightedExtension> extensions,
+            final ExtensionTask task,
+            final ExecutorService executor,
+            final int maxBackgroundWorkers)
+            throws Exception {
         // Schedule heaviest meshes first to eliminate tail latency on high-vertex extensions.
         extensions.sort(HEAVIEST_FIRST);
         final int total = extensions.size();
         final Object[] completedSlots = new Object[total];
         final AtomicInteger nextIndex = new AtomicInteger();
-        final int workerCount =
-                Math.min(Math.max(0, POOL_THREADS - CALLER_THREAD_RESERVE), total - CALLER_THREAD_RESERVE);
-        final List<Future<?>> futures = new ArrayList<>(workerCount);
-        for (int worker = 0; worker < workerCount; worker++) {
-            futures.add(WORKER_POOL.submit(() -> drainExtensions(extensions, nextIndex, completedSlots, task)));
-        }
-        // Let the caller thread drain work concurrently instead of idling on future.get().
-        drainExtensions(extensions, nextIndex, completedSlots, task);
-        for (final Future<?> future : futures) {
-            future.get();
+        final AtomicBoolean aborted = new AtomicBoolean(false);
+        final int workerCount = Math.min(Math.max(0, maxBackgroundWorkers), Math.max(0, total - CALLER_THREAD_RESERVE));
+        final CountDownLatch workersFinished = new CountDownLatch(workerCount);
+        final List<WorkerHandle> submitted = new ArrayList<>(workerCount);
+        boolean completedNormally = false;
+        boolean restoreInterrupt = false;
+        try {
+            int unsubmittedPermits = workerCount;
+            try {
+                for (int worker = 0; worker < workerCount; worker++) {
+                    final AtomicInteger workerState = new AtomicInteger(WORKER_PENDING);
+                    final Future<?> future = executor.submit(() -> {
+                        if (!workerState.compareAndSet(WORKER_PENDING, WORKER_STARTED)) {
+                            return;
+                        }
+                        try {
+                            drainExtensions(extensions, nextIndex, completedSlots, aborted, task);
+                        } finally {
+                            workersFinished.countDown();
+                        }
+                    });
+                    submitted.add(new WorkerHandle(future, workerState));
+                    unsubmittedPermits--;
+                }
+            } catch (final RejectedExecutionException rejected) {
+                // Bounded queue saturated: accepted workers and the caller thread cooperatively drain remaining items.
+            } finally {
+                while (unsubmittedPermits > 0) {
+                    workersFinished.countDown();
+                    unsubmittedPermits--;
+                }
+            }
+            // Let the caller thread drain work concurrently instead of idling on future.get().
+            drainExtensions(extensions, nextIndex, completedSlots, aborted, task);
+            for (final WorkerHandle handle : submitted) {
+                handle.future().get();
+            }
+            completedNormally = true;
+        } catch (final InterruptedException interrupted) {
+            restoreInterrupt = true;
+            throw interrupted;
+        } finally {
+            if (!completedNormally) {
+                abortAndConverge(aborted, nextIndex, total, submitted, workersFinished);
+            }
+            if (restoreInterrupt) {
+                Thread.currentThread().interrupt();
+            }
         }
         final Set<Object> completed =
                 Collections.newSetFromMap(new IdentityHashMap<>(total * IDENTITY_MAP_CAPACITY_FACTOR));
@@ -166,17 +219,57 @@ public final class ExtendedInterpolationParallelBridge {
         return completed;
     }
 
+    private static void abortBatch(final AtomicBoolean aborted, final AtomicInteger nextIndex, final int total) {
+        aborted.set(true);
+        nextIndex.accumulateAndGet(total, Math::max);
+    }
+
+    private static void abortAndConverge(
+            final AtomicBoolean aborted,
+            final AtomicInteger nextIndex,
+            final int total,
+            final List<WorkerHandle> submitted,
+            final CountDownLatch workersFinished) {
+        abortBatch(aborted, nextIndex, total);
+        for (final WorkerHandle handle : submitted) {
+            handle.future().cancel(true);
+            if (handle.state().compareAndSet(WORKER_PENDING, WORKER_CANCELLED)) {
+                workersFinished.countDown();
+            }
+        }
+        awaitUninterruptibly(workersFinished);
+    }
+
+    private static void awaitUninterruptibly(final CountDownLatch latch) {
+        boolean interrupted = false;
+        try {
+            while (true) {
+                try {
+                    latch.await();
+                    return;
+                } catch (final InterruptedException ignored) {
+                    interrupted = true;
+                }
+            }
+        } finally {
+            if (interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        }
+    }
+
     private static void drainExtensions(
             final List<WeightedExtension> extensions,
             final AtomicInteger nextIndex,
             final Object[] completedSlots,
+            final AtomicBoolean aborted,
             final ExtensionTask task) {
         final int total = extensions.size();
         WORKER_ACTIVE.set(Boolean.TRUE);
         try {
-            while (true) {
+            while (!aborted.get()) {
                 final int index = nextIndex.getAndIncrement();
-                if (index >= total) {
+                if (index >= total || aborted.get()) {
                     return;
                 }
                 final Object ext = extensions.get(index).extension();
@@ -184,6 +277,9 @@ public final class ExtendedInterpolationParallelBridge {
                     task.run(ext);
                     completedSlots[index] = ext;
                 } catch (final Throwable failure) {
+                    if (FatalErrors.isFatal(failure)) {
+                        abortBatch(aborted, nextIndex, total);
+                    }
                     FatalErrors.rethrowIfFatal(failure);
                 }
             }
@@ -297,6 +393,8 @@ public final class ExtendedInterpolationParallelBridge {
     }
 
     record WeightedExtension(Object extension, long weight) {}
+
+    private record WorkerHandle(Future<?> future, AtomicInteger state) {}
 
     @FunctionalInterface
     interface ExtensionTask {
