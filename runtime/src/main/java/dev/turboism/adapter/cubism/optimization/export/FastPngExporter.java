@@ -141,9 +141,9 @@ public final class FastPngExporter {
         ACTIVE_BATCH.set(batch);
         final SpeculativeBatch speculative = SPECULATIVE_BATCH.get();
         SPECULATIVE_BATCH.remove();
+        boolean speculativeConsumed = false;
         try {
             if (!writeTextures || exportPack == null || scale <= 0) {
-                cancel(speculative);
                 return;
             }
             if (Thread.interrupted()) {
@@ -152,7 +152,6 @@ public final class FastPngExporter {
             final ExportHandles h = resolveHandles(exportPack.getClass());
             final Object listObj = h.getTextureResources.invoke(exportPack);
             if (!(listObj instanceof List<?> resources) || resources.isEmpty()) {
-                cancel(speculative);
                 return;
             }
             final Object setting = h.getSetting.invoke(exportPack);
@@ -162,6 +161,7 @@ public final class FastPngExporter {
             if (prefetched == SPECULATIVE_MATCHED) {
                 final byte[][] speculativePages = speculative.tryJoin();
                 if (speculativePages != null) {
+                    speculativeConsumed = true;
                     batch.pages = speculativePages;
                     batch.cursor = 0;
                     return;
@@ -183,12 +183,14 @@ public final class FastPngExporter {
             batch.cursor = 0;
         } catch (InterruptedException interruption) {
             Thread.currentThread().interrupt();
-            cancel(speculative);
             batch.pages = null;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            cancel(speculative);
             batch.pages = null;
+        } finally {
+            if (!speculativeConsumed) {
+                cancel(speculative);
+            }
         }
     }
 
