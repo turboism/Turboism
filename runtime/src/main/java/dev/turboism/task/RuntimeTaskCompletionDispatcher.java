@@ -156,6 +156,7 @@ final class RuntimeTaskCompletionDispatcher {
         if (dispatched.started.get()) {
             return;
         }
+        // ast-grep-ignore: no-fixed-delay-polling (bounded retry schedule for task completion backpressure)
         final var timer = runtimeScheduler.schedule(RETRY_DELAY, () -> attempt(dispatched));
         if (!timer.accepted()) {
             failDispatch();

@@ -220,6 +220,7 @@ public final class RuntimePerformanceProbeService implements PerformanceProbeSer
                 .min()
                 .orElseThrow();
         final ScheduledFuture<?> replacement =
+                // ast-grep-ignore: no-fixed-delay-polling (user-enabled performance probe frame-rate sampling)
                 sampler.scheduleAtFixedRate(() -> tick(generation), initialDelay, period, TimeUnit.NANOSECONDS);
         if (samplingTask != null) samplingTask.cancel(false);
         samplingTask = replacement;

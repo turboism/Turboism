@@ -1325,6 +1325,7 @@ public final class PythonHostManager implements AutoCloseable {
                 throw new IOException("Python worker exited prematurely with code " + process.exitValue() + detail);
             }
             try {
+                // ast-grep-ignore: no-sleep-polling-loop (bounded subprocess IPC socket accept wait)
                 Thread.sleep(ACCEPT_POLL_INTERVAL_MS);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
@@ -1886,6 +1887,7 @@ public final class PythonHostManager implements AutoCloseable {
             }
             if (attempt + 1 < DIRECTORY_DELETE_MAX_ATTEMPTS) {
                 try {
+                    // ast-grep-ignore: no-sleep-polling-loop (bounded Windows sandbox directory cleanup retry)
                     Thread.sleep(DIRECTORY_DELETE_RETRY_DELAY_MS);
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
