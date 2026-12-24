@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -292,15 +293,17 @@ final class EdgeAndDownscalePatcher {
                         if (!DOWNSCALE_METHOD.equals(name) || !DOWNSCALE_DESC.equals(desc)) {
                             return mv;
                         }
+                        final BytecodeContractTable.MethodContract contract =
+                                BytecodeContractTable.load("edge-and-downscale").method("downscale");
                         mv.visitCode();
                         mv.visitVarInsn(ILOAD, 1);
                         mv.visitVarInsn(ALOAD, 2);
                         mv.visitVarInsn(ILOAD, 3);
-                        mv.visitVarInsn(ILOAD, 4);
-                        mv.visitVarInsn(ALOAD, 5);
-                        mv.visitVarInsn(ILOAD, 6);
-                        mv.visitVarInsn(ILOAD, 7);
-                        mv.visitVarInsn(ILOAD, 8);
+                        mv.visitVarInsn(ILOAD, contract.hostSlot("arg4"));
+                        mv.visitVarInsn(ALOAD, contract.hostSlot("arg5"));
+                        mv.visitVarInsn(ILOAD, contract.hostSlot("arg6"));
+                        mv.visitVarInsn(ILOAD, contract.hostSlot("arg7"));
+                        mv.visitVarInsn(ILOAD, contract.hostSlot("arg8"));
                         mv.visitMethodInsn(
                                 INVOKESTATIC, DOWNSCALE_HELPER, DOWNSCALE_HELPER_METHOD, DOWNSCALE_DESC, false);
                         mv.visitInsn(RETURN);

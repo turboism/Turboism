@@ -59,8 +59,10 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             }
         });
 
+        final String status = (node.has("status") && !node.get("status").isNull())
+                ? node.get("status").asText("")
+                : "";
         if (node.has("status") && !node.get("status").isNull()) {
-            final String status = node.get("status").asText("");
             if (!ALLOWED_STATUSES.contains(status)) {
                 errors.add(error(
                         "BYTECODE_CONTRACT_BAD_STATUS",
@@ -85,14 +87,83 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                         "methods",
                         source));
             }
+            boolean hasNonVacuousMethod = false;
             final Iterator<Map.Entry<String, JsonNode>> entries = methods.fields();
             while (entries.hasNext()) {
                 final Map.Entry<String, JsonNode> entry = entries.next();
                 validateMethod(entry.getKey(), entry.getValue(), "methods." + entry.getKey(), false, errors, source);
+                if (!isVacuousMethod(entry.getValue())) {
+                    hasNonVacuousMethod = true;
+                }
+            }
+            if ("VERIFIED".equals(status) && !methods.isEmpty() && !hasNonVacuousMethod) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_VACUOUS",
+                        "VERIFIED contract must declare at least one concrete target signature, hostSlots, "
+                                + "scratchSlots.budget > 0, or expectedShape",
+                        "methods",
+                        source));
             }
         }
 
         return errors;
+    }
+
+    private static boolean isVacuousMethod(final JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return true;
+        }
+        if (!isVacuousEntry(node)) {
+            return false;
+        }
+        if (node.has("overrides") && node.get("overrides").isObject()) {
+            final Iterator<JsonNode> overrides = node.get("overrides").elements();
+            while (overrides.hasNext()) {
+                if (!isVacuousEntry(overrides.next())) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static boolean isVacuousEntry(final JsonNode node) {
+        if (node == null || !node.isObject()) {
+            return true;
+        }
+        if (!isWildcardOrAbsent(node.get("owner"))
+                || !isWildcardOrAbsent(node.get("method"))
+                || !isWildcardOrAbsent(node.get("descriptor"))) {
+            return false;
+        }
+        if (node.has("hostSlots")
+                && node.get("hostSlots").isObject()
+                && !node.get("hostSlots").isEmpty()) {
+            return false;
+        }
+        if (node.has("scratchSlots") && node.get("scratchSlots").isObject()) {
+            final JsonNode scratch = node.get("scratchSlots");
+            if (scratch.has("budget")
+                    && scratch.get("budget").isIntegralNumber()
+                    && scratch.get("budget").asInt(0) > 0) {
+                return false;
+            }
+            if (scratch.has("slotGroups")
+                    && scratch.get("slotGroups").isObject()
+                    && !scratch.get("slotGroups").isEmpty()) {
+                return false;
+            }
+        }
+        if (node.has("expectedShape")
+                && node.get("expectedShape").isArray()
+                && !node.get("expectedShape").isEmpty()) {
+            return false;
+        }
+        return true;
+    }
+
+    private static boolean isWildcardOrAbsent(final JsonNode field) {
+        return field == null || field.isNull() || (field.isTextual() && "*".equals(field.asText()));
     }
 
     private void validateMethod(

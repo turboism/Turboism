@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.sorting;
 
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -267,6 +269,14 @@ public final class MeshContainerLookupTransformer implements ClassFileTransforme
         }
 
         private void emitIndexedLookup() {
+            final BytecodeContractTable.MethodContract contract =
+                    BytecodeContractTable.load(CONTRACT_ID).method("default");
+            final DynamicLocalAllocator allocator = DynamicLocalAllocator.above(1, contract.scratchSlots());
+            final int componentsSlot = allocator.allocateRef();
+            final int indexSlot = allocator.allocateInt();
+            final int sizeSlot = allocator.allocateInt();
+            final int componentSlot = allocator.allocateRef();
+
             final Label loop = new Label();
             final Label next = new Label();
             final Label done = new Label();
@@ -290,33 +300,33 @@ public final class MeshContainerLookupTransformer implements ClassFileTransforme
                     SortingInfoCacheTarget.COMPONENTS_LIST_METHOD,
                     SortingInfoCacheTarget.COMPONENTS_LIST_DESCRIPTOR,
                     false);
-            super.visitVarInsn(Opcodes.ASTORE, 1);
+            super.visitVarInsn(Opcodes.ASTORE, componentsSlot);
 
             super.visitInsn(Opcodes.ICONST_0);
-            super.visitVarInsn(Opcodes.ISTORE, 2);
-            super.visitVarInsn(Opcodes.ALOAD, 1);
+            super.visitVarInsn(Opcodes.ISTORE, indexSlot);
+            super.visitVarInsn(Opcodes.ALOAD, componentsSlot);
             super.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "size", "()I", true);
-            super.visitVarInsn(Opcodes.ISTORE, 3);
+            super.visitVarInsn(Opcodes.ISTORE, sizeSlot);
 
             super.visitLabel(loop);
-            super.visitVarInsn(Opcodes.ILOAD, 2);
-            super.visitVarInsn(Opcodes.ILOAD, 3);
+            super.visitVarInsn(Opcodes.ILOAD, indexSlot);
+            super.visitVarInsn(Opcodes.ILOAD, sizeSlot);
             super.visitJumpInsn(Opcodes.IF_ICMPGE, done);
 
-            super.visitVarInsn(Opcodes.ALOAD, 1);
-            super.visitVarInsn(Opcodes.ILOAD, 2);
+            super.visitVarInsn(Opcodes.ALOAD, componentsSlot);
+            super.visitVarInsn(Opcodes.ILOAD, indexSlot);
             super.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/List", "get", "(I)Ljava/lang/Object;", true);
-            super.visitVarInsn(Opcodes.ASTORE, 4);
+            super.visitVarInsn(Opcodes.ASTORE, componentSlot);
 
-            super.visitVarInsn(Opcodes.ALOAD, 4);
+            super.visitVarInsn(Opcodes.ALOAD, componentSlot);
             super.visitTypeInsn(Opcodes.INSTANCEOF, SortingInfoCacheTarget.MESH_CONTAINER_OWNER);
             super.visitJumpInsn(Opcodes.IFEQ, next);
-            super.visitVarInsn(Opcodes.ALOAD, 4);
+            super.visitVarInsn(Opcodes.ALOAD, componentSlot);
             super.visitTypeInsn(Opcodes.CHECKCAST, SortingInfoCacheTarget.MESH_CONTAINER_OWNER);
             super.visitInsn(Opcodes.ARETURN);
 
             super.visitLabel(next);
-            super.visitIincInsn(2, 1);
+            super.visitIincInsn(indexSlot, 1);
             super.visitJumpInsn(Opcodes.GOTO, loop);
 
             super.visitLabel(done);

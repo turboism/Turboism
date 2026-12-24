@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -218,13 +219,16 @@ final class TriangulationMembershipPatcher implements Opcodes {
         @Override
         @SuppressWarnings("ReferenceEquality") // Branch must land at this exact recorded instruction.
         public void visitEnd() {
+            final int receiverSlot = BytecodeContractTable.load("triangulation-membership")
+                    .method("triangulate")
+                    .hostSlot("receiverList");
             final List<Event> ops = events.stream().filter(e -> e.opcode >= 0).toList();
             final Map<Event, Event[]> sites = new IdentityHashMap<>();
             for (int i = 2; i + 6 < ops.size(); i++) {
                 if (!call(ops.get(i), OptimizationHostNames.TRIANGULATION_MEMBERSHIP_METHOD_C)
                         || ops.get(i + 1).opcode != IFNE) continue;
                 final Event[] block = ops.subList(i - 2, i + 6).toArray(Event[]::new);
-                require(load(block[0], 4) && load(block[4], 4), "receiver local");
+                require(load(block[0], receiverSlot) && load(block[4], receiverSlot), "receiver local");
                 final int argument = sites.isEmpty() ? 7 : 8;
                 require(load(block[1], argument) && load(block[5], argument), "argument local");
                 require(
@@ -255,7 +259,7 @@ final class TriangulationMembershipPatcher implements Opcodes {
                             "()Z",
                             false);
                     mv.visitJumpInsn(IFNE, original);
-                    mv.visitVarInsn(ALOAD, 4);
+                    mv.visitVarInsn(ALOAD, receiverSlot);
                     mv.visitVarInsn(ALOAD, block[1].variable);
                     mv.visitMethodInsn(INVOKEVIRTUAL, LIST, OptimizationHostNames.LIST_ARG_METHOD_A, ARG, false);
                     mv.visitInsn(POP);

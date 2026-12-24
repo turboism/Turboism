@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.interpolation;
 
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -13,7 +14,7 @@ import org.objectweb.asm.*;
 /** First-definition-only hook. Hash admission does not resolve any host class. */
 public final class MeshInterpolationTransformer implements TargetedClassFileTransformer {
 
-    private static final String CONTRACT_ID = "mesh-interpolation";
+    static final String CONTRACT_ID = "mesh-interpolation";
     public static final String OWNER = NativeMeshInterpolationBridge.EXTENSION.replace('.', '/');
     private static final java.util.Map<String, java.util.List<String>> REVIEWED_CLASSES =
             dev.turboism.adapter.cubism.optimization.TargetClassTable.load("mesh-interpolation");
@@ -119,7 +120,7 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
     public static java.util.List<String> composedShape(byte[] reference) {
         return dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.resolveExpected(
                 CONTRACT_ID,
-                "default",
+                "updateInterpolatedFormsCommon",
                 patch(java.util.Objects.requireNonNull(reference, "reference")),
                 OWNER,
                 METHOD,
@@ -127,6 +128,10 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
     }
 
     static byte[] patch(byte[] bytes) {
+        final BytecodeContractTable.MethodContract methodContract =
+                BytecodeContractTable.load(CONTRACT_ID).method("updateInterpolatedFormsCommon");
+        final int typeSlot = methodContract.hostSlot("type");
+        final int weightSlot = methodContract.hostSlot("weight");
         ClassReader reader = new ClassReader(StructureLookupPatch.patch(bytes));
         if (!reader.getClassName().equals(OWNER)) throw new IllegalArgumentException("owner");
         ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
@@ -183,8 +188,8 @@ public final class MeshInterpolationTransformer implements TargetedClassFileTran
                             @Override
                             public void visitCode() {
                                 super.visitCode();
-                                for (int slot = 0; slot <= 4; slot++) visitVarInsn(Opcodes.ALOAD, slot);
-                                visitVarInsn(Opcodes.FLOAD, 5);
+                                for (int slot = 0; slot <= typeSlot; slot++) visitVarInsn(Opcodes.ALOAD, slot);
+                                visitVarInsn(Opcodes.FLOAD, weightSlot);
                                 visitMethodInsn(
                                         Opcodes.INVOKESTATIC,
                                         "dev/turboism/adapter/cubism/optimization/interpolation/NativeMeshInterpolationBridge",

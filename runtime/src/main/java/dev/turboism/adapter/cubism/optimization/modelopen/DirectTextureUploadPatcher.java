@@ -34,8 +34,10 @@ import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.NEWARRAY;
 import static org.objectweb.asm.Opcodes.T_INT;
 
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -128,6 +130,13 @@ final class DirectTextureUploadPatcher {
     }
 
     private static void emitFlaggedWrapper(final MethodVisitor mv, final String ownerInternalName) {
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load("direct-texture-upload").method("uploadFlagged");
+        final int flag2Slot = contract.hostSlot("flag2");
+        final int extraSlot = contract.hostSlot("extra");
+        final DynamicLocalAllocator allocator = DynamicLocalAllocator.above(extraSlot + 1, contract.scratchSlots());
+        final int packedIdSlot = allocator.allocateLong();
+
         final Label fallback = new Label();
         mv.visitCode();
         mv.visitVarInsn(ALOAD, 1);
@@ -147,18 +156,18 @@ final class DirectTextureUploadPatcher {
         mv.visitVarInsn(ALOAD, 2);
         mv.visitMethodInsn(INVOKEVIRTUAL, WRITABLE_IMAGE_OWNER, "getJBufferedImage", GET_BUFFERED_IMAGE_DESC, false);
         mv.visitVarInsn(ILOAD, 3);
-        mv.visitVarInsn(ILOAD, 4);
+        mv.visitVarInsn(ILOAD, flag2Slot);
         mv.visitMethodInsn(INVOKESTATIC, BRIDGE_INTERNAL_NAME, "tryUploadFlagged", TRY_UPLOAD_FLAGGED_DESC, false);
-        mv.visitVarInsn(LSTORE, 6);
+        mv.visitVarInsn(LSTORE, packedIdSlot);
 
-        mv.visitVarInsn(LLOAD, 6);
+        mv.visitVarInsn(LLOAD, packedIdSlot);
         mv.visitInsn(LCONST_1);
         mv.visitInsn(LAND);
         mv.visitInsn(LCONST_0);
         mv.visitInsn(LCMP);
         mv.visitJumpInsn(IFEQ, fallback);
 
-        mv.visitVarInsn(LLOAD, 6);
+        mv.visitVarInsn(LLOAD, packedIdSlot);
         mv.visitIntInsn(BIPUSH, PACKED_ID_SHIFT);
         mv.visitInsn(LUSHR);
         mv.visitInsn(L2I);
@@ -169,8 +178,8 @@ final class DirectTextureUploadPatcher {
         mv.visitVarInsn(ALOAD, 1);
         mv.visitVarInsn(ALOAD, 2);
         mv.visitVarInsn(ILOAD, 3);
-        mv.visitVarInsn(ILOAD, 4);
-        mv.visitVarInsn(ALOAD, 5);
+        mv.visitVarInsn(ILOAD, flag2Slot);
+        mv.visitVarInsn(ALOAD, extraSlot);
         mv.visitMethodInsn(INVOKESPECIAL, ownerInternalName, NATIVE_FLAGGED_NAME, FLAGGED_METHOD_DESC, false);
         mv.visitInsn(IRETURN);
         mv.visitMaxs(0, 0);
@@ -178,6 +187,12 @@ final class DirectTextureUploadPatcher {
     }
 
     private static void emitMipmapWrapper(final MethodVisitor mv, final String ownerInternalName) {
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load("direct-texture-upload").method("uploadMipmap");
+        final int extraSlot = contract.hostSlot("extra");
+        final DynamicLocalAllocator allocator = DynamicLocalAllocator.above(extraSlot + 1, contract.scratchSlots());
+        final int outBufSlot = allocator.allocateRef();
+
         final Label fallback = new Label();
         final Label nullSize = new Label();
         final Label buildPair = new Label();
@@ -189,7 +204,7 @@ final class DirectTextureUploadPatcher {
 
         mv.visitInsn(ICONST_3);
         mv.visitIntInsn(NEWARRAY, T_INT);
-        mv.visitVarInsn(ASTORE, 5);
+        mv.visitVarInsn(ASTORE, outBufSlot);
 
         mv.visitVarInsn(ALOAD, 0);
         mv.visitVarInsn(ALOAD, 1);
@@ -211,27 +226,27 @@ final class DirectTextureUploadPatcher {
                 COLOR_TYPE_CODE_DESC,
                 false);
         mv.visitVarInsn(ILOAD, 3);
-        mv.visitVarInsn(ALOAD, 5);
+        mv.visitVarInsn(ALOAD, outBufSlot);
         mv.visitMethodInsn(INVOKESTATIC, BRIDGE_INTERNAL_NAME, "tryUploadMipmapAligned", TRY_UPLOAD_MIPMAP_DESC, false);
         mv.visitJumpInsn(IFEQ, fallback);
 
         mv.visitTypeInsn(NEW, PAIR_OWNER);
         mv.visitInsn(DUP);
-        mv.visitVarInsn(ALOAD, 5);
+        mv.visitVarInsn(ALOAD, outBufSlot);
         mv.visitInsn(ICONST_0);
         mv.visitInsn(IALOAD);
         mv.visitMethodInsn(INVOKESTATIC, INTEGER_OWNER, "valueOf", INTEGER_VALUE_OF_DESC, false);
-        mv.visitVarInsn(ALOAD, 5);
+        mv.visitVarInsn(ALOAD, outBufSlot);
         mv.visitInsn(ICONST_1);
         mv.visitInsn(IALOAD);
         mv.visitJumpInsn(IFEQ, nullSize);
 
         mv.visitTypeInsn(NEW, CSIZE_OWNER);
         mv.visitInsn(DUP);
-        mv.visitVarInsn(ALOAD, 5);
+        mv.visitVarInsn(ALOAD, outBufSlot);
         mv.visitInsn(ICONST_1);
         mv.visitInsn(IALOAD);
-        mv.visitVarInsn(ALOAD, 5);
+        mv.visitVarInsn(ALOAD, outBufSlot);
         mv.visitInsn(ICONST_2);
         mv.visitInsn(IALOAD);
         mv.visitMethodInsn(INVOKESPECIAL, CSIZE_OWNER, "<init>", CSIZE_CTOR_DESC, false);
@@ -249,7 +264,7 @@ final class DirectTextureUploadPatcher {
         mv.visitVarInsn(ALOAD, 1);
         mv.visitVarInsn(ALOAD, 2);
         mv.visitVarInsn(ILOAD, 3);
-        mv.visitVarInsn(ALOAD, 4);
+        mv.visitVarInsn(ALOAD, extraSlot);
         mv.visitMethodInsn(INVOKESPECIAL, ownerInternalName, NATIVE_MIPMAP_NAME, MIPMAP_METHOD_DESC, false);
         mv.visitInsn(ARETURN);
         mv.visitMaxs(0, 0);

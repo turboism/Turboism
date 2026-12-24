@@ -9,9 +9,13 @@
       "owner": "*",
       "method": "*",
       "descriptor": "*",
+      "hostSlots": {
+        "this": 0
+      },
       "scratchSlots": {
-        "budget": 0,
-        "safetyMargin": 0
+        "budget": 4,
+        "safetyMargin": 0,
+        "names": [ "components", "index", "size", "component" ]
       }
     }
   },

@@ -30,9 +30,6 @@ import org.objectweb.asm.Opcodes;
  * return values and failures remain outside the observer's exception guards.
  */
 public final class UniformLocationLifecycleTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "uniform-location-lifecycle";
-
     /** Reviewed target-class table that owns the per-generation owner names. */
     private static final String TARGET_TABLE_NAME = "uniform-location-lifecycle";
 
@@ -211,8 +208,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         this.role = Objects.requireNonNull(role, "role");
         for (var target : role.methods.entrySet()) {
-            List<String> shape = ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID, "default", reference, owner, target.getKey(), target.getValue());
+            List<String> shape = ReviewedMethodShape.read(reference, owner, target.getKey(), target.getValue());
             if (shape == null) throw new IllegalArgumentException("lifecycle method absent: " + target.getKey());
             shapes.put(target.getKey(), shape);
         }
@@ -420,8 +416,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
             }
             boolean composed = false;
             for (var target : role.methods.entrySet()) {
-                List<String> observed = ReviewedMethodShape.readObserved(
-                        CONTRACT_ID, "default", bytes, owner, target.getKey(), target.getValue());
+                List<String> observed = ReviewedMethodShape.read(bytes, owner, target.getKey(), target.getValue());
                 if (!shapes.get(target.getKey()).equals(observed)) {
                     if (!composedShapes.getOrDefault(target.getKey(), List.of()).equals(observed)) {
                         throw new IllegalArgumentException("lifecycle method shape mismatch: " + target.getKey());

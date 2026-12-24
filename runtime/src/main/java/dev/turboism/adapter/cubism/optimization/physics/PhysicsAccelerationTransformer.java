@@ -1,8 +1,10 @@
 package dev.turboism.adapter.cubism.optimization.physics;
 
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -64,21 +66,25 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
         evaluateShape = requireShape(
                 reference,
                 owner,
+                MethodKind.EVALUATE_SOURCE.contractKey,
                 PhysicsAccelerationTarget.TARGET_METHOD_NAME,
                 PhysicsAccelerationTarget.EVALUATE_SOURCE_DESCRIPTOR);
         stepShape = requireShape(
                 reference,
                 owner,
+                MethodKind.STEP_VERTICES.contractKey,
                 PhysicsAccelerationTarget.TARGET_METHOD_NAME,
                 PhysicsAccelerationTarget.STEP_VERTICES_DESCRIPTOR);
         resetShape = requireShape(
                 reference,
                 owner,
+                MethodKind.RESET_VERTICES.contractKey,
                 PhysicsAccelerationTarget.TARGET_METHOD_NAME,
                 PhysicsAccelerationTarget.RESET_VERTICES_DESCRIPTOR);
         findShape = requireShape(
                 reference,
                 owner,
+                MethodKind.FIND_PARAMETER.contractKey,
                 PhysicsAccelerationTarget.TARGET_METHOD_NAME,
                 PhysicsAccelerationTarget.FIND_PARAMETER_DESCRIPTOR);
     }
@@ -129,6 +135,7 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
             if (!matchesReviewedShapes(bytes)) {
                 return null;
             }
+            final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.load(CONTRACT_ID);
             final ClassReader reader = HostClassWriters.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] appliedSites = {0};
@@ -151,7 +158,12 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
                                 return delegate;
                             }
                             appliedSites[0]++;
-                            return new FastPathMethodVisitor(delegate, target, kind);
+                            final BytecodeContractTable.MethodContract methodContract =
+                                    contract.method(kind.contractKey);
+                            final int hostMaxLocals = DynamicLocalAllocator.scanMaxLocals(bytes, method, descriptor);
+                            final DynamicLocalAllocator allocator =
+                                    DynamicLocalAllocator.above(hostMaxLocals, methodContract.scratchSlots());
+                            return new FastPathMethodVisitor(delegate, target, kind, methodContract, allocator);
                         }
                     });
             reader.accept(visitor, ClassReader.EXPAND_FRAMES);
@@ -172,16 +184,40 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
 
     private boolean matchesReviewedShapes(final byte[] bytes) {
         final String owner = target.evaluatorOwner();
-        return matchesShape(bytes, owner, PhysicsAccelerationTarget.EVALUATE_SOURCE_DESCRIPTOR, evaluateShape)
-                && matchesShape(bytes, owner, PhysicsAccelerationTarget.STEP_VERTICES_DESCRIPTOR, stepShape)
-                && matchesShape(bytes, owner, PhysicsAccelerationTarget.RESET_VERTICES_DESCRIPTOR, resetShape)
-                && matchesShape(bytes, owner, PhysicsAccelerationTarget.FIND_PARAMETER_DESCRIPTOR, findShape);
+        return matchesShape(
+                        bytes,
+                        owner,
+                        MethodKind.EVALUATE_SOURCE.contractKey,
+                        PhysicsAccelerationTarget.EVALUATE_SOURCE_DESCRIPTOR,
+                        evaluateShape)
+                && matchesShape(
+                        bytes,
+                        owner,
+                        MethodKind.STEP_VERTICES.contractKey,
+                        PhysicsAccelerationTarget.STEP_VERTICES_DESCRIPTOR,
+                        stepShape)
+                && matchesShape(
+                        bytes,
+                        owner,
+                        MethodKind.RESET_VERTICES.contractKey,
+                        PhysicsAccelerationTarget.RESET_VERTICES_DESCRIPTOR,
+                        resetShape)
+                && matchesShape(
+                        bytes,
+                        owner,
+                        MethodKind.FIND_PARAMETER.contractKey,
+                        PhysicsAccelerationTarget.FIND_PARAMETER_DESCRIPTOR,
+                        findShape);
     }
 
     private boolean matchesShape(
-            final byte[] bytes, final String owner, final String descriptor, final List<String> expected) {
+            final byte[] bytes,
+            final String owner,
+            final String contractKey,
+            final String descriptor,
+            final List<String> expected) {
         final List<String> actual = ReviewedMethodShape.readObserved(
-                CONTRACT_ID, "default", bytes, owner, PhysicsAccelerationTarget.TARGET_METHOD_NAME, descriptor);
+                CONTRACT_ID, contractKey, bytes, owner, PhysicsAccelerationTarget.TARGET_METHOD_NAME, descriptor);
         if (actual == null) {
             failure = FAILURE_METHOD_ABSENT;
             return false;
@@ -194,9 +230,13 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
     }
 
     private static List<String> requireShape(
-            final byte[] bytes, final String owner, final String method, final String descriptor) {
+            final byte[] bytes,
+            final String owner,
+            final String contractKey,
+            final String method,
+            final String descriptor) {
         final List<String> shape =
-                ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, owner, method, descriptor);
+                ReviewedMethodShape.readObserved(CONTRACT_ID, contractKey, bytes, owner, method, descriptor);
         if (shape == null) {
             throw new IllegalArgumentException(FAILURE_METHOD_ABSENT + ": " + owner + "." + method + descriptor);
         }
@@ -204,14 +244,16 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
     }
 
     private enum MethodKind {
-        EVALUATE_SOURCE(PhysicsAccelerationTarget.EVALUATE_SOURCE_DESCRIPTOR),
-        STEP_VERTICES(PhysicsAccelerationTarget.STEP_VERTICES_DESCRIPTOR),
-        RESET_VERTICES(PhysicsAccelerationTarget.RESET_VERTICES_DESCRIPTOR),
-        FIND_PARAMETER(PhysicsAccelerationTarget.FIND_PARAMETER_DESCRIPTOR);
+        EVALUATE_SOURCE("evaluateSource", PhysicsAccelerationTarget.EVALUATE_SOURCE_DESCRIPTOR),
+        STEP_VERTICES("stepVertices", PhysicsAccelerationTarget.STEP_VERTICES_DESCRIPTOR),
+        RESET_VERTICES("resetVertices", PhysicsAccelerationTarget.RESET_VERTICES_DESCRIPTOR),
+        FIND_PARAMETER("findParameter", PhysicsAccelerationTarget.FIND_PARAMETER_DESCRIPTOR);
 
+        private final String contractKey;
         private final String descriptor;
 
-        MethodKind(final String descriptor) {
+        MethodKind(final String contractKey, final String descriptor) {
+            this.contractKey = contractKey;
             this.descriptor = descriptor;
         }
 
@@ -228,12 +270,20 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
     private static final class FastPathMethodVisitor extends MethodVisitor {
         private final PhysicsAccelerationTarget target;
         private final MethodKind kind;
+        private final BytecodeContractTable.MethodContract methodContract;
+        private final DynamicLocalAllocator allocator;
 
         private FastPathMethodVisitor(
-                final MethodVisitor delegate, final PhysicsAccelerationTarget target, final MethodKind kind) {
+                final MethodVisitor delegate,
+                final PhysicsAccelerationTarget target,
+                final MethodKind kind,
+                final BytecodeContractTable.MethodContract methodContract,
+                final DynamicLocalAllocator allocator) {
             super(Opcodes.ASM9, delegate);
             this.target = target;
             this.kind = kind;
+            this.methodContract = methodContract;
+            this.allocator = allocator;
         }
 
         @Override
@@ -242,9 +292,11 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
             final Label fallback = new Label();
             switch (kind) {
                 case FIND_PARAMETER -> PhysicsMethodEmitters.emitFindParameterFastPath(mv, fallback);
-                case RESET_VERTICES -> PhysicsMethodEmitters.emitResetVerticesFastPath(mv, fallback);
-                case STEP_VERTICES -> PhysicsMethodEmitters.emitStepVerticesFastPath(mv, target, fallback);
-                case EVALUATE_SOURCE -> PhysicsMethodEmitters.emitEvaluateSourceFastPath(mv, target, fallback);
+                case RESET_VERTICES -> PhysicsMethodEmitters.emitResetVerticesFastPath(mv, allocator, fallback);
+                case STEP_VERTICES ->
+                    PhysicsMethodEmitters.emitStepVerticesFastPath(mv, target, methodContract, allocator, fallback);
+                case EVALUATE_SOURCE ->
+                    PhysicsMethodEmitters.emitEvaluateSourceFastPath(mv, target, methodContract, allocator, fallback);
             }
             mv.visitLabel(fallback);
         }

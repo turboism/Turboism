@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -49,13 +50,16 @@ public final class DeformerTreeRendererMethodTransformer implements ClassFileTra
                 descriptor,
                 delegate -> {
                     transformed[0] = true;
+                    final int hasFocusSlot = BytecodeContractTable.load("deformer-tree-renderer")
+                            .method("render")
+                            .hostSlot("hasFocus");
                     return new MethodVisitor(Opcodes.ASM9, delegate) {
                         @Override
                         public void visitInsn(final int opcode) {
                             if (opcode == Opcodes.ARETURN) {
                                 visitVarInsn(Opcodes.ALOAD, 2);
                                 visitVarInsn(Opcodes.ILOAD, 3);
-                                visitVarInsn(Opcodes.ILOAD, 7);
+                                visitVarInsn(Opcodes.ILOAD, hasFocusSlot);
                                 visitMethodInsn(
                                         Opcodes.INVOKESTATIC,
                                         BRIDGE,
