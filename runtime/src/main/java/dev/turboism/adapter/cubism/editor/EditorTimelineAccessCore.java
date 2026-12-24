@@ -21,6 +21,8 @@ import java.util.Objects;
  */
 final class EditorTimelineAccessCore {
 
+    private static final String SET_VALUE_CURVE_FAST_PATH_ALIAS = "cubism.editor-model.attr-f.set-value-curve";
+
     final VerifiedMemberResolver resolver;
 
     private final EditorParameterCombinedAccess.ModelGuard modelGuard;
@@ -69,12 +71,7 @@ final class EditorTimelineAccessCore {
     void setFloatKeyframeWithCurveType(
             final Object attribute, final int frame, final double value, final Object curveConstant) {
         if (setValueCurveFastPathAuthorized()) {
-            resolver.invoke(
-                    EditorAnimationTimelineEditSelectorContract.SET_VALUE_CURVE_FAST_PATH_ALIAS,
-                    attribute,
-                    frame,
-                    value,
-                    curveConstant);
+            resolver.invoke(SET_VALUE_CURVE_FAST_PATH_ALIAS, attribute, frame, value, curveConstant);
             return;
         }
         final Object sequence = mutableSequence(attribute);
