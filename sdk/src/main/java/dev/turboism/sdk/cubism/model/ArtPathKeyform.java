@@ -9,7 +9,7 @@ import java.util.List;
  * Every operation checks the owning document/model generation and stored-form identity.
  * Replaced or deleted forms require a new lookup, even if their GUID is reused.
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public interface ArtPathKeyform {
 
     /**

@@ -5,6 +5,7 @@ import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.cal
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.declaredMethod;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.invoke;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
 
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -56,11 +57,16 @@ final class NativeAutoMeshWrite {
      * indices into the source, and then copies the mesh into the editable-mesh extension. The class
      * name is obfuscated per release, so each reviewed generation names its own owner.</p>
      */
-    private static final List<String> SOURCE_UPDATE_ACTIONS = List.of(
-            hostSymbol("sourceUpdateActions"),
-            hostSymbol("sourceUpdateActions2"),
-            hostSymbol("sourceUpdateActions3"),
-            hostSymbol("sourceUpdateActions4"));
+    private static final List<String> SOURCE_UPDATE_ACTIONS = collectHostSymbols(
+            "sourceUpdateActions", "sourceUpdateActions2", "sourceUpdateActions3", "sourceUpdateActions4");
+
+    private static List<String> collectHostSymbols(final String... ids) {
+        final java.util.LinkedHashSet<String> values = new java.util.LinkedHashSet<>();
+        for (String id : ids) {
+            values.addAll(hostSymbolValues(id));
+        }
+        return List.copyOf(values);
+    }
 
     /** Every host class this write loads by name; the reviewed-artifact contract test resolves each one. */
     static final java.util.List<String> HOST_CLASS_NAMES =

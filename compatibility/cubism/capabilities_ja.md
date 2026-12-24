@@ -64,10 +64,6 @@
 - `cubism.integration.edit-api-bridge.dispatch`: 検証済みレコードなし 5.0.00–5.1.01
 - `cubism.integration.external-app-settings.edit-toggle` (外部アプリ編集トグル): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 検証済みレコードなし 5.0.00–5.0.06
-- `cubism.editor-model.art-path-inspector.write`: 検証済みレコードなし 5.0.00–5.0.06
-- `cubism.editor-model.art-path.authoring.write`: 検証済みレコードなし 5.0.00–5.0.06
-- `cubism.editor-model.art-path.parameter-bindings.write`: 検証済みレコードなし 5.0.00–5.0.06
-- `cubism.editor-model.art-path.parameter-interpolation.write`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.bake`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.read`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.write`: 検証済みレコードなし 5.0.00–5.0.06
@@ -144,20 +140,7 @@
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Admitted()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Rejected()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.id.ArtPathId#ArtPathId()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPath` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPath#authoringSnapshot()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPath#ordinaryKeyform()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPath#setOrdinaryKeyformValues()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot#ArtPathAuthoringSnapshot()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathBrushPreset#ArtPathBrushPreset()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathGeometry#ArtPathGeometry()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathKeyform` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathKeyformValues#ArtPathKeyformValues()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathPoint#ArtPathPoint()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPaths` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPaths#brushes()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult#AutoCreateDeformersResult()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
@@ -167,8 +150,6 @@
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.BlendShapeOperations#artPath()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismModel#artPaths()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
@@ -182,7 +163,6 @@
 | `dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Deformers#autoCreate()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ModelObjectCreateRequest#ArtPath()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings#AudioParameter()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeOptions()` | method | 5.1.00–5.3.05 |
@@ -249,17 +229,12 @@
 | `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig#Spec()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.modeling.ModelingBrush` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.modeling.ModelingToolContext` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.modeling.ModelingToolRegistry` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasAutoLayoutOptions#TextureAtlasAutoLayoutOptions()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem#TextureAtlasEditorItem()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage#TextureAtlasEditorPage()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform#TextureAtlasItemTransform()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.ui.HostViewPanel` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.ui.HostViewPanelHandle` | type | 5.2.00–5.3.05 |
 
 ## 一部バージョンでのみ利用可能な Editor コマンド
 
@@ -349,6 +324,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPanel` | 5.0.00–5.1.03 | — | Texture atlas editor panel integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | 5.0.00–5.1.03 | — | Texture atlas editor session integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorUi` | 5.0.00–5.1.03 | — | Texture atlas editor UI integration requires editor UI selectors introduced in Cubism 5.2.00. |
+| `cubism.view.texture-atlas-editor` | 5.0.00–5.1.03 | — | HostViewAnchors.TEXTURE_ATLAS_EDITOR attaches panels to the native texture-atlas editor dialog, whose editor UI selectors were introduced in Cubism 5.2.00. |
 | `cubism.editor-ui.main-toolbar` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `ui.mesh-toolbar.contribute` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `cubism.editor-model.auto-yure.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/autoYure contains zero classes in every 5.0.x jar (59 classes in 5.1.00); the auto-sway document model was introduced in 5.1. |
@@ -408,6 +384,18 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | `cubism.editor-model.motion-sync.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
 | `cubism.editor-model.motion-sync.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
 | `cubism.editor-model.motion-sync.bake` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync processor and analysis classes were introduced in Cubism Editor 5.1.00. |
+| `cubism.editor-model.deformer.auto-create` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers (autoDeformerCreate) was introduced in Cubism Editor 5.1.00. |
+| `dev.turboism.sdk.cubism.model.AutoDeformerSlot` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers slot taxonomy was introduced in Cubism Editor 5.1.00. |
+| `dev.turboism.sdk.cubism.model.AutoCreateDeformersResult` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers was introduced in Cubism Editor 5.1.00. |
+| `dev.turboism.sdk.cubism.model.Deformers#autoCreate` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto-create deformers was introduced in Cubism Editor 5.1.00. |
+| `cubism.editor-model.deformer.original-shape.read` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CDeformerOriginalShapeExtension and original-shape storage were introduced in Cubism Editor 5.2.00. |
+| `cubism.editor-model.deformer.original-shape.write` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | CDeformerOriginalShapeExtension and original-shape operations were introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer#hasOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape storage was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape restore was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape update was introduced in Cubism Editor 5.2.00. |
+| `dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape deletion was introduced in Cubism Editor 5.2.00. |
+| `cubism.editor-model.deformer.smart-expand` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Smart warp deformer expansion was introduced in Cubism Editor 5.3.00. |
+| `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Smart warp deformer expansion was introduced in Cubism Editor 5.3.00. |
 
 ## ランタイム許可ピン
 

@@ -287,31 +287,33 @@ public record MeshMirrorHostProfile(
             hostSymbol("backportSelectedPointMoveDescriptor"));
 
     /** Mirror-linked deletion selectors for hosts that do not delete counterparts natively. */
-    private static final LinkedDeletion BACKPORT_LINKED_DELETION = new LinkedDeletion(
-            hostSymbol("backportPointActionOwner"),
-            hostSymbol("backportPointActionMethod"),
-            hostSymbol("backportPointActionDescriptor"),
-            "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
-            "delete_exe",
-            "(Ljava/util/List;Lcom/live2d/undo/GroupUndo;)V",
-            hostSymbol("backportEdgeActionOwner"),
-            hostSymbol("backportEdgeActionMethod"),
-            hostSymbol("backportEdgeActionDescriptor"),
-            hostSymbol("backportEdgeUndoOwner"),
-            hostSymbol("backportEdgeUndoMethod"),
-            "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
-            "com/live2d/graphics3d/editableMesh/GEditableMesh2",
-            "removeEdge",
-            "(Lcom/live2d/graphics3d/editableMesh/MEdge;)V",
-            hostSymbol("backportEraserActionOwner"),
-            hostSymbol("backportEraserActionMethod"),
-            hostSymbol("backportEraserActionDescriptor"),
-            "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
-            hostSymbol("backportEraserRemoveMethod"),
-            "(Ljava/util/List;)Lcom/live2d/undo/GroupUndo;",
-            "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
-            hostSymbol("backportEraserPointRemoveMethod"),
-            "(Ljava/util/List;Z)Lcom/live2d/undo/GroupUndo;");
+    private static LinkedDeletion linkedDeletion(final String version) {
+        return new LinkedDeletion(
+                hostSymbol(version, "backportPointActionOwner"),
+                hostSymbol("backportPointActionMethod"),
+                hostSymbol("backportPointActionDescriptor"),
+                "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
+                "delete_exe",
+                "(Ljava/util/List;Lcom/live2d/undo/GroupUndo;)V",
+                hostSymbol(version, "backportEdgeActionOwner"),
+                hostSymbol("backportEdgeActionMethod"),
+                hostSymbol("backportEdgeActionDescriptor"),
+                hostSymbol("backportEdgeUndoOwner"),
+                hostSymbol("backportEdgeUndoMethod"),
+                "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+                "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+                "removeEdge",
+                "(Lcom/live2d/graphics3d/editableMesh/MEdge;)V",
+                hostSymbol(version, "backportEraserActionOwner"),
+                hostSymbol("backportEraserActionMethod"),
+                hostSymbol("backportEraserActionDescriptor"),
+                "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
+                hostSymbol("backportEraserRemoveMethod"),
+                "(Ljava/util/List;)Lcom/live2d/undo/GroupUndo;",
+                "com/live2d/graphics3d/editableMesh/GEditableMeshHandler",
+                hostSymbol("backportEraserPointRemoveMethod"),
+                "(Ljava/util/List;Z)Lcom/live2d/undo/GroupUndo;");
+    }
 
     /**
      * Returns the profile one table generation declares.
@@ -344,7 +346,7 @@ public record MeshMirrorHostProfile(
                 legacyAxisDraw ? legacyAxisDraw(guideContextOwner) : null,
                 linkedDeletionBackport ? BACKPORT_TOOL_ELIGIBILITY : null,
                 linkedDeletionBackport ? BACKPORT_SELECTED_POINT_MOVE : null,
-                linkedDeletionBackport ? BACKPORT_LINKED_DELETION : null);
+                linkedDeletionBackport ? linkedDeletion(version) : null);
     }
 
     /** Returns every reviewed profile in table order, oldest generation first. */

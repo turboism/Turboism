@@ -500,18 +500,22 @@ class PhysicsEditorCoordinatorTest {
     }
 
     @Test
-    void parameterPanelClassesDeclareZeroSwingTimers() {
-        for (final Field field : NativePhysicsParameterPanelSurface.class.getDeclaredFields()) {
+    void parameterPanelClassesDeclareZeroSwingTimers() throws ClassNotFoundException {
+        assertNoSwingTimerFields(NativePhysicsParameterPanelSurface.class);
+        assertNoSwingTimerFields(NativePhysicsParameterOverview.class);
+        assertNoSwingTimerFields(
+                Class.forName("dev.turboism.adapter.cubism.editor.NativePhysicsParameterSurfaceSupport"));
+    }
+
+    private static void assertNoSwingTimerFields(final Class<?> type) {
+        for (final Field field : type.getDeclaredFields()) {
             assertNotEquals(
                     Timer.class,
                     field.getType(),
-                    "NativePhysicsParameterPanelSurface must not hold a javax.swing.Timer field");
+                    type.getName() + " must not hold a javax.swing.Timer field: " + field.getName());
         }
-        for (final Field field : NativePhysicsParameterOverview.class.getDeclaredFields()) {
-            assertNotEquals(
-                    Timer.class,
-                    field.getType(),
-                    "NativePhysicsParameterOverview must not hold a javax.swing.Timer field");
+        for (final Class<?> nested : type.getDeclaredClasses()) {
+            assertNoSwingTimerFields(nested);
         }
     }
 

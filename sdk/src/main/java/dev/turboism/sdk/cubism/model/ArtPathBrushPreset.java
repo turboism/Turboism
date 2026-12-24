@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Immutable metadata for one verified Cubism 5.1+ ArtPath brush preset in the model's brush
+ * Immutable metadata for one verified Cubism 5.0+ ArtPath brush preset in the model's brush
  * catalog ({@code CArtPathBrush}).
  *
  * @param guid non-blank native {@code CArtPathBrushGuid} string suitable for {@link ArtPath#setBrushGuid(Optional)}
@@ -14,7 +14,7 @@ import java.util.Optional;
  * @param drawingCurveType optional native {@code CArtPathDrawingCurveType} enum name
  * @param widthCoefficient non-negative stroke width coefficient
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ArtPathBrushPreset(
         String guid, String name, Optional<String> id, Optional<String> drawingCurveType, float widthCoefficient) {
 

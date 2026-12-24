@@ -10,7 +10,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Detached stored authoring values for one Cubism 5.1+ ArtPath, not an evaluated shape or a
+ * Detached stored authoring values for one Cubism 5.0+ ArtPath, not an evaluated shape or a
  * writable target handle. Collection order and shared form identities are preserved. A default
  * value need not be a declared key; consumers must not infer a default cell from the first key
  * or a nearest key.
@@ -25,7 +25,7 @@ import java.util.Optional;
  * @param forms stored {@code CArtPathForm} snapshots in host order
  * @param morphKeys stored BlendShape morph target keys referencing forms
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ArtPathAuthoringSnapshot(
         ArtPathId artPathId,
         String sourceGuid,
