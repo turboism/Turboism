@@ -15943,6 +15943,11 @@
             "SdkEnum"
           ],
           "fields": {
+            "APPLY_TEMPLATE_TRANSFORM": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 112
+            },
             "AUTO_GENERATE_DRAWABLE_MESH": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -16001,7 +16006,7 @@
             "CREATE_ART_PATH_BRUSH": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 116
+              "order": 121
             },
             "CREATE_DRAWABLE_MORPH_KEYFORM": {
               "annotation": "CubismOperation",
@@ -16041,7 +16046,7 @@
             "DELETE_ART_PATH_BRUSH": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 118
+              "order": 123
             },
             "DELETE_PARAMETER_BINDING_POINT": {
               "annotation": "CubismOperation",
@@ -16246,7 +16251,7 @@
             "SET_ART_PATH_COLOR_COMPOSITION": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 112
+              "order": 117
             },
             "SET_ART_PATH_CONTROL_POINTS": {
               "annotation": "CubismOperation",
@@ -16281,7 +16286,7 @@
             "SET_ART_PATH_MULTIPLY_COLOR": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 113
+              "order": 118
             },
             "SET_ART_PATH_NAME": {
               "annotation": "CubismOperation",
@@ -16296,12 +16301,12 @@
             "SET_ART_PATH_SCREEN_COLOR": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 114
+              "order": 119
             },
             "SET_ART_PATH_USER_DATA": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 115
+              "order": 120
             },
             "SET_ART_PATH_VISIBLE": {
               "annotation": "CubismOperation",
@@ -16471,7 +16476,7 @@
             "UPDATE_ART_PATH_BRUSH": {
               "annotation": "CubismOperation",
               "has_default": false,
-              "order": 117
+              "order": 122
             },
             "UPDATE_AUTO_YURE_BINDING": {
               "annotation": "CubismOperation",
@@ -16493,10 +16498,20 @@
               "has_default": false,
               "order": 96
             },
+            "UPDATE_DESIGN_LAYER": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 115
+            },
             "UPDATE_DRAWABLE_PROPERTIES": {
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 93
+            },
+            "UPDATE_EDITOR_UI_STATE": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 116
             },
             "UPDATE_GLUE_PROPERTIES": {
               "annotation": "CubismOperation",
@@ -16518,6 +16533,11 @@
               "has_default": false,
               "order": 84
             },
+            "UPDATE_MORPH_EDITOR": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 114
+            },
             "UPDATE_PARAMETER_DEFINITION": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -16537,6 +16557,11 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 67
+            },
+            "UPDATE_SCENE_BLENDING_SETTINGS": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 113
             }
           },
           "is_dataclass": false,
@@ -22115,6 +22140,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "HistorySnapshot"
+              }
+            ],
+            "sub_editor_snapshots": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[HistorySnapshot]"
               }
             ],
             "unavailable": [
