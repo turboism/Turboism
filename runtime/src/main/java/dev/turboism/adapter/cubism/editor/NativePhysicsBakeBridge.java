@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorPhysicsBakeSelectorContract;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -44,6 +45,7 @@ final class NativePhysicsBakeBridge {
     private static final int MAX_TRACK_DEPTH = 64;
     private static final float STEP_EPSILON = 1e-6f;
     private static final int BAKE_WORKER_QUEUE_CAPACITY = 16;
+    private static final Object[] EMPTY_ARGS = new Object[0];
 
     private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
     private static final String ALIAS_CURRENT_PROJECT = "cubism.editor-model.app-controller.current-project";
@@ -102,10 +104,19 @@ final class NativePhysicsBakeBridge {
             "cubism.editor-model.mutable-sequence.set-double-value-auto";
     private static final String ALIAS_SEQ_CURVE_TYPE = "cubism.editor-model.mutable-sequence.curve-type";
     private static final String ALIAS_SEQ_SET_CURVE_TYPE = "cubism.editor-model.mutable-sequence.set-curve-type";
+    private static final String ALIAS_SEQ_POINT = "cubism.editor-model.mutable-sequence.point";
     private static final String ALIAS_SEQ_POINTS = "cubism.editor-model.mutable-sequence.points";
     private static final String ALIAS_SEQ_FORCE_UPDATE = "cubism.editor-model.mutable-sequence.force-update";
     private static final String ALIAS_BEZIER_PT_POS = "cubism.editor-model.bezier-point.pos";
     private static final String ALIAS_BEZIER_PT_VALUE = "cubism.editor-model.bezier-point.value";
+    private static final String ALIAS_BEZIER_PT_PREV = "cubism.editor-model.bezier-point.prev";
+    private static final String ALIAS_BEZIER_PT_NEXT = "cubism.editor-model.bezier-point.next";
+    private static final String ALIAS_BEZIER_CTRL_POS = "cubism.editor-model.bezier-ctrl-point.pos";
+    private static final String ALIAS_BEZIER_CTRL_VALUE = "cubism.editor-model.bezier-ctrl-point.value";
+    private static final String ALIAS_BEZIER_CTRL_CORNER = "cubism.editor-model.bezier-ctrl-point.corner";
+    private static final String ALIAS_BEZIER_CTRL_SET_POS = "cubism.editor-model.bezier-ctrl-point.set-pos";
+    private static final String ALIAS_BEZIER_CTRL_SET_VALUE = "cubism.editor-model.bezier-ctrl-point.set-value";
+    private static final String ALIAS_BEZIER_CTRL_SET_CORNER = "cubism.editor-model.bezier-ctrl-point.set-corner";
     private static final String ALIAS_EDIT_BEGIN = "cubism.editor-model.edit-mode-base.begin";
     private static final String ALIAS_EDIT_END = "cubism.editor-model.edit-mode-base.end";
     private static final String ALIAS_SIMPLE_UNDO_CREATE = "cubism.editor-model.simple-undo.create";
@@ -200,6 +211,10 @@ final class NativePhysicsBakeBridge {
             final PhysicsSettings.PhysicsBakeRequest request,
             final Executor workerExecutor) {
         validateBakeArguments(resolver, modelGuard, identity, modelSource, model, request, workerExecutor);
+        if (EditorHostThread.isCurrent()) {
+            throw new IllegalStateException(
+                    "Synchronous bakePhysics cannot be invoked on the Swing EDT; use bakePhysicsAsync instead.");
+        }
 
         // Stage 1: brief EDT snapshot of model state, track metadata, playheads, and pre-sampled input curves.
         final BakeSnapshot snapshot = EditorHostThread.dispatch(
@@ -209,18 +224,8 @@ final class NativePhysicsBakeBridge {
 
         boolean finalized = false;
         try {
-            // Stage 2: run two-pass physics simulation completely off the Swing EDT.
-            final Map<ParameterId, double[]> simulated;
-            if (EditorHostThread.isCurrent()) {
-                try {
-                    simulated = CompletableFuture.supplyAsync(() -> simulateOffEdt(resolver, snapshot), workerExecutor)
-                            .join();
-                } catch (final CompletionException failure) {
-                    throw unwrapCompletionException(failure);
-                }
-            } else {
-                simulated = simulateOffEdt(resolver, snapshot);
-            }
+            // Stage 2: run two-pass physics simulation directly on the calling background thread.
+            final Map<ParameterId, double[]> simulated = simulateOffEdt(resolver, snapshot);
 
             // Stage 3: re-validate and commit in a single native Undo group on the Swing EDT.
             final PhysicsSettings.PhysicsBakeResult result = EditorHostThread.dispatch(
@@ -358,17 +363,6 @@ final class NativePhysicsBakeBridge {
         }
     }
 
-    private static RuntimeException unwrapCompletionException(final CompletionException failure) {
-        final Throwable cause = failure.getCause();
-        if (cause instanceof RuntimeException runtime) {
-            return runtime;
-        }
-        if (cause instanceof Error error) {
-            throw error;
-        }
-        return new IllegalStateException("Physics background simulation failed.", cause);
-    }
-
     private static BakeSnapshot captureBakeSnapshotOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorParameterCombinedAccess.ModelGuard modelGuard,
@@ -500,12 +494,15 @@ final class NativePhysicsBakeBridge {
                 inputs.add(new PreSampledInput(nativeParam, defaultVal, null));
                 continue;
             }
-            final FloatAttrBinding binding = trackAttrs.get(paramId);
+            final FloatAttrBinding binding =
+                    AnimationBakingBridge.resolveParameterTrack(trackAttrs, paramId, () -> trackAttrs.get(paramId));
             if (binding != null) {
+                final Object sequence =
+                        AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
                 final float[] samples = new float[frameCount];
                 for (int i = 0; i < frameCount; i++) {
                     final double evaluated = doubleValue(
-                            resolver.invoke(ALIAS_SEQ_DOUBLE_VALUE, binding.sequence, fromFrame + i), "param value");
+                            resolver.invoke(ALIAS_SEQ_DOUBLE_VALUE, sequence, fromFrame + i), "param value");
                     samples[i] = (float) evaluated;
                 }
                 inputs.add(new PreSampledInput(nativeParam, 0.0f, samples));
@@ -516,8 +513,10 @@ final class NativePhysicsBakeBridge {
 
     private static Map<ParameterId, double[]> simulateOffEdt(
             final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
-        try {
-            return runTwoLoopSimulation(resolver, snapshot);
+        try (VerifiedMethodCallSite stepSite = resolver.bind(ALIAS_PHYSICS_CTRL_STEP);
+                VerifiedMethodCallSite paramSetValueSite = resolver.bind(ALIAS_PARAM_SET_VALUE);
+                VerifiedMethodCallSite paramValueSite = resolver.bind(ALIAS_PARAM_VALUE)) {
+            return runTwoLoopSimulation(resolver, snapshot, stepSite, paramSetValueSite, paramValueSite);
         } finally {
             restoreModelParamsOnce(resolver, snapshot);
         }
@@ -591,19 +590,48 @@ final class NativePhysicsBakeBridge {
     }
 
     private static Map<ParameterId, double[]> runTwoLoopSimulation(
-            final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
+            final VerifiedMemberResolver resolver,
+            final BakeSnapshot snapshot,
+            final VerifiedMethodCallSite stepSite,
+            final VerifiedMethodCallSite paramSetValueSite,
+            final VerifiedMethodCallSite paramValueSite) {
         final Object engine = resolver.construct(ALIAS_PHYSICS_ENGINE_CREATE);
         final int fromFrame = snapshot.fromFrame();
         final int toFrame = snapshot.toFrame();
         final int frameCount = toFrame - fromFrame + 1;
+        final List<ParameterId> outputParams = snapshot.outputParams();
+        final int outputCount = outputParams.size();
+        final Object[] outputNativeParams = new Object[outputCount];
+        final double[][] outputBuffers = new double[outputCount][];
         final Map<ParameterId, double[]> recorded = new LinkedHashMap<>();
-        for (final ParameterId outputParam : snapshot.outputParams()) {
-            recorded.put(outputParam, new double[frameCount]);
+        for (int i = 0; i < outputCount; i++) {
+            final ParameterId outputParam = outputParams.get(i);
+            final double[] buffer = new double[frameCount];
+            recorded.put(outputParam, buffer);
+            outputBuffers[i] = buffer;
+            outputNativeParams[i] = snapshot.paramIndex().byId.get(outputParam);
         }
 
         final float dtScene = (float) (1.0 / snapshot.sceneFps());
         final float dtPhysics = (float) (1.0 / snapshot.effectivePhysicsFps());
         final HashMap<Object, Float> outputMap = new HashMap<>();
+        final Object physicsCompanion = snapshot.physicsCompanion();
+        final Object[] stepArgs = new Object[] {
+            engine,
+            snapshot.physicsSet(),
+            snapshot.paramSet(),
+            snapshot.gravity(),
+            snapshot.wind(),
+            dtPhysics,
+            snapshot.noopCallback(),
+            Boolean.FALSE,
+            outputMap,
+            null
+        };
+        final Object[] setValueArg = new Object[1];
+        final List<PreSampledInput> inputs = snapshot.preSampledInputs();
+        final float[] inputValues = new float[inputs.size()];
+        final boolean[] alwaysApply = buildAlwaysApplyMask(inputs, snapshot.outputParams(), snapshot.paramIndex());
 
         // Pass 1: settle pass (matches Cubism Editor native physics baker).
         final int settleEnd = snapshot.loopMotion() ? toFrame : toFrame + NON_LOOP_SETTLE_TAIL_FRAMES;
@@ -611,23 +639,18 @@ final class NativePhysicsBakeBridge {
         float tPhysics = 0.0f;
         for (int frame = fromFrame; frame <= settleEnd; frame++) {
             final int sampleOffset = (!snapshot.loopMotion() && frame > toFrame) ? 0 : frame - fromFrame;
-            applyPreSampledInputs(resolver, snapshot.preSampledInputs(), sampleOffset);
+            applyPreSampledInputs(
+                    paramSetValueSite,
+                    setValueArg,
+                    snapshot.simModel(),
+                    inputs,
+                    inputValues,
+                    alwaysApply,
+                    sampleOffset);
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
-                resolver.invoke(
-                        ALIAS_PHYSICS_CTRL_STEP,
-                        snapshot.physicsCompanion(),
-                        engine,
-                        snapshot.physicsSet(),
-                        snapshot.paramSet(),
-                        snapshot.gravity(),
-                        snapshot.wind(),
-                        dtPhysics,
-                        snapshot.noopCallback(),
-                        Boolean.FALSE,
-                        outputMap,
-                        null);
+                stepSite.invoke(physicsCompanion, stepArgs);
             }
         }
 
@@ -636,41 +659,87 @@ final class NativePhysicsBakeBridge {
         tPhysics = 0.0f;
         for (int frame = fromFrame; frame <= toFrame; frame++) {
             final int index = frame - fromFrame;
-            applyPreSampledInputs(resolver, snapshot.preSampledInputs(), index);
+            applyPreSampledInputs(
+                    paramSetValueSite, setValueArg, snapshot.simModel(), inputs, inputValues, alwaysApply, index);
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
-                resolver.invoke(
-                        ALIAS_PHYSICS_CTRL_STEP,
-                        snapshot.physicsCompanion(),
-                        engine,
-                        snapshot.physicsSet(),
-                        snapshot.paramSet(),
-                        snapshot.gravity(),
-                        snapshot.wind(),
-                        dtPhysics,
-                        snapshot.noopCallback(),
-                        Boolean.FALSE,
-                        outputMap,
-                        null);
+                stepSite.invoke(physicsCompanion, stepArgs);
             }
-            for (final ParameterId outputParam : snapshot.outputParams()) {
-                final Object nativeParam = snapshot.paramIndex().byId.get(outputParam);
+            for (int i = 0; i < outputCount; i++) {
+                final Object nativeParam = outputNativeParams[i];
                 final double value = nativeParam == null
                         ? 0.0
-                        : doubleValue(resolver.invoke(ALIAS_PARAM_VALUE, nativeParam), "physics output value");
-                recorded.get(outputParam)[index] = value;
+                        : doubleValue(paramValueSite.invoke(nativeParam, EMPTY_ARGS), "physics output value");
+                outputBuffers[i][index] = value;
             }
         }
         return recorded;
     }
 
-    private static void applyPreSampledInputs(
-            final VerifiedMemberResolver resolver, final List<PreSampledInput> inputs, final int frameOffset) {
-        for (final PreSampledInput input : inputs) {
-            final float value = input.samples() == null ? input.constantValue() : input.samples()[frameOffset];
-            resolver.invoke(ALIAS_PARAM_SET_VALUE, input.nativeParam(), value);
+    private static boolean[] buildAlwaysApplyMask(
+            final List<PreSampledInput> inputs, final List<ParameterId> outputParams, final ParamIndex paramIndex) {
+        final boolean[] mask = new boolean[inputs.size()];
+        if (inputs.isEmpty() || outputParams.isEmpty()) {
+            return mask;
         }
+        final java.util.Set<Object> outputNativeParams =
+                java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (final ParameterId outputParam : outputParams) {
+            final Object nativeParam = paramIndex.byId.get(outputParam);
+            if (nativeParam != null) {
+                outputNativeParams.add(nativeParam);
+            }
+        }
+        for (int i = 0; i < inputs.size(); i++) {
+            mask[i] = outputNativeParams.contains(inputs.get(i).nativeParam());
+        }
+        return mask;
+    }
+
+    private static void applyPreSampledInputs(
+            final VerifiedMethodCallSite paramSetValueSite,
+            final Object[] setValueArg,
+            final Object modelKey,
+            final List<PreSampledInput> inputs,
+            final float[] inputValues,
+            final boolean[] alwaysApply,
+            final int frameOffset) {
+        final int count = inputs.size();
+        if (count == 0) {
+            return;
+        }
+        for (int i = 0; i < count; i++) {
+            final PreSampledInput input = inputs.get(i);
+            inputValues[i] = input.samples() == null ? input.constantValue() : input.samples()[frameOffset];
+        }
+        final int[] dirty = AnimationBakingBridge.computeDirtyFloatParameters(modelKey, inputValues, 0L, false);
+        if (dirty == null) {
+            for (int i = 0; i < count; i++) {
+                setValueArg[0] = inputValues[i];
+                paramSetValueSite.invoke(inputs.get(i).nativeParam(), setValueArg);
+            }
+            return;
+        }
+        for (final int idx : dirty) {
+            setValueArg[0] = inputValues[idx];
+            paramSetValueSite.invoke(inputs.get(idx).nativeParam(), setValueArg);
+        }
+        for (int i = 0; i < count; i++) {
+            if (alwaysApply[i] && !containsIndex(dirty, i)) {
+                setValueArg[0] = inputValues[i];
+                paramSetValueSite.invoke(inputs.get(i).nativeParam(), setValueArg);
+            }
+        }
+    }
+
+    private static boolean containsIndex(final int[] indices, final int target) {
+        for (final int index : indices) {
+            if (index == target) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static PhysicsSettings.PhysicsBakeResult commitSingleUndo(
@@ -729,7 +798,8 @@ final class NativePhysicsBakeBridge {
 
             // Snapshot every mutated output attribute into the same GroupUndo before mutating.
             for (final ParameterId paramId : outputParams) {
-                final FloatAttrBinding binding = trackAttrs.get(paramId);
+                final FloatAttrBinding binding =
+                        AnimationBakingBridge.resolveParameterTrack(trackAttrs, paramId, () -> trackAttrs.get(paramId));
                 final Object attrUndo = resolver.construct(ALIAS_SIMPLE_UNDO_CREATE, UNDO_LABEL, binding.attr, null);
                 addUndoEntry(resolver, edit, attrUndo, completePack);
             }
@@ -739,7 +809,9 @@ final class NativePhysicsBakeBridge {
                     : null;
 
             for (final ParameterId paramId : outputParams) {
-                final FloatAttrBinding binding = trackAttrs.get(paramId);
+                final FloatAttrBinding binding =
+                        AnimationBakingBridge.resolveParameterTrack(trackAttrs, paramId, () -> trackAttrs.get(paramId));
+                AnimationBakingBridge.resolveCurveBuilder(trackAttrs, binding.attr, () -> binding.sequence);
                 final double[] values = simulated.get(paramId);
                 final int pointCount = writeParameterRange(
                         resolver, binding, values, fromFrame, toFrame, partialRange, request.curveMode(), seqCompanion);
@@ -780,21 +852,31 @@ final class NativePhysicsBakeBridge {
             final Object seqCompanion) {
         if (partialRange) {
             final int[] existingFrames = existingKeyframeFrames(resolver, binding.attr);
-            boolean hasOutOfRange = false;
+            boolean hasOutOfRangeBefore = false;
+            boolean hasOutOfRangeAfter = false;
             for (final int frame : existingFrames) {
-                if (frame < fromFrame || frame > toFrame) {
-                    hasOutOfRange = true;
-                    break;
+                if (frame < fromFrame) {
+                    hasOutOfRangeBefore = true;
+                } else if (frame > toFrame) {
+                    hasOutOfRangeAfter = true;
                 }
             }
-            if (hasOutOfRange) {
+            if (hasOutOfRangeBefore || hasOutOfRangeAfter) {
                 for (final int frame : existingFrames) {
                     if (frame >= fromFrame && frame <= toFrame) {
                         resolver.invoke(ALIAS_ATTR_REMOVE_VALUE_AUTO, binding.attr, frame);
                     }
                 }
                 if (curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
-                    return optimizeAndSplicePartialRange(resolver, binding, values, fromFrame, toFrame, seqCompanion);
+                    return optimizeAndSplicePartialRange(
+                            resolver,
+                            binding,
+                            values,
+                            fromFrame,
+                            toFrame,
+                            seqCompanion,
+                            hasOutOfRangeBefore,
+                            hasOutOfRangeAfter);
                 }
                 for (int i = 0; i < values.length; i++) {
                     resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, fromFrame + i, values[i]);
@@ -821,7 +903,9 @@ final class NativePhysicsBakeBridge {
             final double[] values,
             final int fromFrame,
             final int toFrame,
-            final Object seqCompanion) {
+            final Object seqCompanion,
+            final boolean hasOutOfRangeBefore,
+            final boolean hasOutOfRangeAfter) {
         final double baseValue = values.length > 0 ? values[0] : 0.0;
         final Object tempSequence = resolver.construct(ALIAS_SEQ_CREATE, binding.attr, baseValue);
         for (int i = 0; i < values.length; i++) {
@@ -831,6 +915,7 @@ final class NativePhysicsBakeBridge {
         final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, tempSequence);
         int splicedCount = 0;
         if (rawPoints instanceof Object[] optimizedPoints && optimizedPoints.length > 0) {
+            final List<SplicedBezierPoint> splicedPoints = new ArrayList<>(optimizedPoints.length);
             for (final Object point : optimizedPoints) {
                 if (point == null) {
                     continue;
@@ -848,7 +933,31 @@ final class NativePhysicsBakeBridge {
                         resolver.invoke(ALIAS_SEQ_SET_CURVE_TYPE, binding.sequence, frame, curveType);
                     }
                 }
+                splicedPoints.add(new SplicedBezierPoint(frame, point));
                 splicedCount++;
+            }
+            // Restore fitted Bezier handles in a second pass after all keys and curve types are inserted,
+            // so auto-tangent recalculation does not clobber adjacent handles. At range boundaries with
+            // out-of-range neighbors, copy only the inward-facing handle to preserve neighbor geometry.
+            for (final SplicedBezierPoint spliced : splicedPoints) {
+                final Object targetPoint = resolver.invoke(ALIAS_SEQ_POINT, binding.sequence, spliced.frame());
+                if (targetPoint == null) {
+                    continue;
+                }
+                final boolean copyPrev = !(spliced.frame() == fromFrame && hasOutOfRangeBefore);
+                final boolean copyNext = !(spliced.frame() == toFrame && hasOutOfRangeAfter);
+                if (copyPrev) {
+                    copyBezierHandle(
+                            resolver,
+                            resolver.invoke(ALIAS_BEZIER_PT_PREV, spliced.sourcePoint()),
+                            resolver.invoke(ALIAS_BEZIER_PT_PREV, targetPoint));
+                }
+                if (copyNext) {
+                    copyBezierHandle(
+                            resolver,
+                            resolver.invoke(ALIAS_BEZIER_PT_NEXT, spliced.sourcePoint()),
+                            resolver.invoke(ALIAS_BEZIER_PT_NEXT, targetPoint));
+                }
             }
         } else {
             for (int i = 0; i < values.length; i++) {
@@ -858,6 +967,20 @@ final class NativePhysicsBakeBridge {
         }
         resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
         return splicedCount;
+    }
+
+    private static void copyBezierHandle(
+            final VerifiedMemberResolver resolver, final Object sourceCtrlPoint, final Object targetCtrlPoint) {
+        if (sourceCtrlPoint == null || targetCtrlPoint == null) {
+            return;
+        }
+        final float pos = floatValue(resolver.invoke(ALIAS_BEZIER_CTRL_POS, sourceCtrlPoint), "bezier handle pos");
+        final double value =
+                doubleValue(resolver.invoke(ALIAS_BEZIER_CTRL_VALUE, sourceCtrlPoint), "bezier handle value");
+        final boolean corner = flag(resolver.invoke(ALIAS_BEZIER_CTRL_CORNER, sourceCtrlPoint), "bezier handle corner");
+        resolver.invoke(ALIAS_BEZIER_CTRL_SET_POS, targetCtrlPoint, pos);
+        resolver.invoke(ALIAS_BEZIER_CTRL_SET_VALUE, targetCtrlPoint, value);
+        resolver.invoke(ALIAS_BEZIER_CTRL_SET_CORNER, targetCtrlPoint, corner);
     }
 
     private static int[] existingKeyframeFrames(final VerifiedMemberResolver resolver, final Object attr) {
@@ -1167,6 +1290,13 @@ final class NativePhysicsBakeBridge {
         return number.intValue();
     }
 
+    private static float floatValue(final Object raw, final String label) {
+        if (!(raw instanceof Number number)) {
+            throw new IllegalStateException(label + " is unavailable.");
+        }
+        return number.floatValue();
+    }
+
     private static double doubleValue(final Object raw, final String label) {
         if (!(raw instanceof Number number)) {
             throw new IllegalStateException(label + " is unavailable.");
@@ -1193,6 +1323,8 @@ final class NativePhysicsBakeBridge {
             Map<ParameterId, Object> byId, Map<String, ParameterId> byGuid, Map<ParameterId, Float> defaultsById) {}
 
     private record PlayheadSnapshot(Object sceneTime, int frame) {}
+
+    private record SplicedBezierPoint(int frame, Object sourcePoint) {}
 
     private record PreSampledInput(Object nativeParam, float constantValue, float[] samples) {}
 

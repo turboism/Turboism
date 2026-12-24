@@ -1,6 +1,9 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.Collections;
@@ -15,6 +18,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -60,6 +64,34 @@ public final class AnimationBakingBridge {
 
     /** Slot key for recording form-animation or structural invalidation: {@code Consumer<Object>}. */
     public static final String SLOT_INVALIDATE_STRUCTURE = "turboism.animationBaking.slot.invalidateStructure";
+
+    /** Slot key for checking whether an animation baking session is active: {@code BooleanSupplier}. */
+    public static final String SLOT_IS_BAKING_ACTIVE = "turboism.animationBaking.slot.isBakingActive";
+
+    /** Slot key for double-precision dirty-parameter diffing: {@code MethodHandle (Object, double[], long, boolean)int[]}. */
+    public static final String SLOT_COMPUTE_DIRTY_PARAMETERS = "turboism.animationBaking.slot.computeDirtyParameters";
+
+    /** Slot key for float-precision dirty-parameter diffing: {@code MethodHandle (Object, float[], long, boolean)int[]}. */
+    public static final String SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS =
+            "turboism.animationBaking.slot.computeDirtyFloatParameters";
+
+    /** Slot key for bake-scoped parameter-track resolution: {@code MethodHandle (Object, Object, Supplier)Object}. */
+    public static final String SLOT_RESOLVE_PARAMETER_TRACK = "turboism.animationBaking.slot.resolveParameterTrack";
+
+    /** Slot key for bake-scoped curve-builder resolution: {@code MethodHandle (Object, Object, Supplier)Object}. */
+    public static final String SLOT_RESOLVE_CURVE_BUILDER = "turboism.animationBaking.slot.resolveCurveBuilder";
+
+    /** Slot key for zero-allocation parameter-track cache lookup: {@code MethodHandle (Object, Object, Object)Object}. */
+    public static final String SLOT_LOOKUP_PARAMETER_TRACK = "turboism.animationBaking.slot.lookupParameterTrack";
+
+    /** Slot key for storing a parameter-track cache entry: {@code MethodHandle (Object, Object, Object)void}. */
+    public static final String SLOT_CACHE_PARAMETER_TRACK = "turboism.animationBaking.slot.cacheParameterTrack";
+
+    /** Slot key for zero-allocation curve-builder cache lookup: {@code MethodHandle (Object, Object, Object)Object}. */
+    public static final String SLOT_LOOKUP_CURVE_BUILDER = "turboism.animationBaking.slot.lookupCurveBuilder";
+
+    /** Slot key for storing a curve-builder cache entry: {@code MethodHandle (Object, Object, Object)void}. */
+    public static final String SLOT_CACHE_CURVE_BUILDER = "turboism.animationBaking.slot.cacheCurveBuilder";
 
     /** Classification of an active animation baking session. */
     public enum BakeKind {
@@ -131,9 +163,36 @@ public final class AnimationBakingBridge {
     private static final Object MISSING_REPAINT_METHOD = new Object();
     private static final Map<Class<?>, Object> REPAINT_METHOD_CACHE = new ConcurrentHashMap<>();
 
+    private static final MethodHandle MH_COMPUTE_DIRTY_PARAMETERS = bindStatic(
+            "computeDirtyParameters",
+            MethodType.methodType(int[].class, Object.class, double[].class, long.class, boolean.class));
+    private static final MethodHandle MH_COMPUTE_DIRTY_FLOAT_PARAMETERS = bindStatic(
+            "computeDirtyFloatParameters",
+            MethodType.methodType(int[].class, Object.class, float[].class, long.class, boolean.class));
+    private static final MethodHandle MH_RESOLVE_PARAMETER_TRACK = bindStatic(
+            "resolveParameterTrack", MethodType.methodType(Object.class, Object.class, Object.class, Supplier.class));
+    private static final MethodHandle MH_RESOLVE_CURVE_BUILDER = bindStatic(
+            "resolveCurveBuilder", MethodType.methodType(Object.class, Object.class, Object.class, Supplier.class));
+    private static final MethodHandle MH_LOOKUP_PARAMETER_TRACK = bindStatic(
+            "lookupParameterTrack", MethodType.methodType(Object.class, Object.class, Object.class, Object.class));
+    private static final MethodHandle MH_CACHE_PARAMETER_TRACK = bindStatic(
+            "cacheParameterTrack", MethodType.methodType(void.class, Object.class, Object.class, Object.class));
+    private static final MethodHandle MH_LOOKUP_CURVE_BUILDER = bindStatic(
+            "lookupCurveBuilder", MethodType.methodType(Object.class, Object.class, Object.class, Object.class));
+    private static final MethodHandle MH_CACHE_CURVE_BUILDER = bindStatic(
+            "cacheCurveBuilder", MethodType.methodType(void.class, Object.class, Object.class, Object.class));
+
     private static volatile Predicate<Object> postBakeFlushHandler = AnimationBakingBridge::invokeRepaintSafely;
 
     private AnimationBakingBridge() {}
+
+    private static MethodHandle bindStatic(final String name, final MethodType type) {
+        try {
+            return MethodHandles.lookup().findStatic(AnimationBakingBridge.class, name, type);
+        } catch (final ReflectiveOperationException failure) {
+            throw new ExceptionInInitializerError(failure);
+        }
+    }
 
     /**
      * Publishes all loader-neutral bridge slots into {@link System#getProperties()}.
@@ -146,7 +205,16 @@ public final class AnimationBakingBridge {
         properties.put(SLOT_ENTER_SESSION, (Function<Object, Object>) AnimationBakingBridge::enterFromSlot);
         properties.put(SLOT_EXIT_SESSION, (Consumer<Object>) AnimationBakingBridge::exitBakeSession);
         properties.put(SLOT_SUPPRESS_REPAINT, (Predicate<Object>) AnimationBakingBridge::shouldSuppressRepaint);
-        properties.put(SLOT_INVALIDATE_STRUCTURE, (Consumer<Object>) AnimationBakingBridge::invalidateStructuralState);
+        properties.put(SLOT_INVALIDATE_STRUCTURE, (Consumer<Object>) AnimationBakingBridge::invalidateFromSlot);
+        properties.put(SLOT_IS_BAKING_ACTIVE, (BooleanSupplier) AnimationBakingBridge::isBakingActive);
+        properties.put(SLOT_COMPUTE_DIRTY_PARAMETERS, MH_COMPUTE_DIRTY_PARAMETERS);
+        properties.put(SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS, MH_COMPUTE_DIRTY_FLOAT_PARAMETERS);
+        properties.put(SLOT_RESOLVE_PARAMETER_TRACK, MH_RESOLVE_PARAMETER_TRACK);
+        properties.put(SLOT_RESOLVE_CURVE_BUILDER, MH_RESOLVE_CURVE_BUILDER);
+        properties.put(SLOT_LOOKUP_PARAMETER_TRACK, MH_LOOKUP_PARAMETER_TRACK);
+        properties.put(SLOT_CACHE_PARAMETER_TRACK, MH_CACHE_PARAMETER_TRACK);
+        properties.put(SLOT_LOOKUP_CURVE_BUILDER, MH_LOOKUP_CURVE_BUILDER);
+        properties.put(SLOT_CACHE_CURVE_BUILDER, MH_CACHE_CURVE_BUILDER);
         properties.put(ACTIVE_PROPERTY, Boolean.TRUE.toString());
         PUBLISHED.set(true);
     }
@@ -159,6 +227,15 @@ public final class AnimationBakingBridge {
         properties.remove(SLOT_EXIT_SESSION);
         properties.remove(SLOT_SUPPRESS_REPAINT);
         properties.remove(SLOT_INVALIDATE_STRUCTURE);
+        properties.remove(SLOT_IS_BAKING_ACTIVE);
+        properties.remove(SLOT_COMPUTE_DIRTY_PARAMETERS);
+        properties.remove(SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS);
+        properties.remove(SLOT_RESOLVE_PARAMETER_TRACK);
+        properties.remove(SLOT_RESOLVE_CURVE_BUILDER);
+        properties.remove(SLOT_LOOKUP_PARAMETER_TRACK);
+        properties.remove(SLOT_CACHE_PARAMETER_TRACK);
+        properties.remove(SLOT_LOOKUP_CURVE_BUILDER);
+        properties.remove(SLOT_CACHE_CURVE_BUILDER);
         properties.remove(ACTIVE_PROPERTY);
         resetSessionState(false);
     }
@@ -479,6 +556,67 @@ public final class AnimationBakingBridge {
     }
 
     /**
+     * Looks up a cached parameter-to-track mapping during an active bake session without allocating
+     * a {@link Supplier}.
+     *
+     * @param scopeKey scene or effect scope owning the lookup table
+     * @param parameterKey parameter identifier
+     * @param missSentinel unique sentinel returned on cache miss or outside an active bake session
+     * @return cached track/attribute (which may be {@code null}), or {@code missSentinel} on miss
+     */
+    public static Object lookupParameterTrack(
+            final Object scopeKey, final Object parameterKey, final Object missSentinel) {
+        if (!isBakingActive() || scopeKey == null || parameterKey == null) {
+            return missSentinel;
+        }
+        try {
+            synchronized (LOCK) {
+                final Map<Object, Object> scopeCache = TRACK_LOOKUP_CACHE.get(scopeKey);
+                if (scopeCache != null && scopeCache.containsKey(parameterKey)) {
+                    TRACK_CACHE_HITS.incrementAndGet();
+                    return scopeCache.get(parameterKey);
+                }
+            }
+            TRACK_CACHE_MISSES.incrementAndGet();
+            return missSentinel;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            BRIDGE_FAILURES.incrementAndGet();
+            return missSentinel;
+        }
+    }
+
+    /**
+     * Looks up a cached curve-builder mapping during an active bake session without allocating a
+     * {@link Supplier}.
+     *
+     * @param scopeKey scene or effect-manager scope owning the lookup table
+     * @param trackKey track or attribute key
+     * @param missSentinel unique sentinel returned on cache miss or outside an active bake session
+     * @return cached curve-builder/attribute (which may be {@code null}), or {@code missSentinel} on miss
+     */
+    public static Object lookupCurveBuilder(final Object scopeKey, final Object trackKey, final Object missSentinel) {
+        if (!isBakingActive() || scopeKey == null || trackKey == null) {
+            return missSentinel;
+        }
+        try {
+            synchronized (LOCK) {
+                final Map<Object, Object> scopeCache = CURVE_LOOKUP_CACHE.get(scopeKey);
+                if (scopeCache != null && scopeCache.containsKey(trackKey)) {
+                    CURVE_CACHE_HITS.incrementAndGet();
+                    return scopeCache.get(trackKey);
+                }
+            }
+            CURVE_CACHE_MISSES.incrementAndGet();
+            return missSentinel;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            BRIDGE_FAILURES.incrementAndGet();
+            return missSentinel;
+        }
+    }
+
+    /**
      * Stores a parameter-to-track mapping into the active bake-scoped cache.
      *
      * @param scopeKey scene or model-track scope
@@ -489,10 +627,17 @@ public final class AnimationBakingBridge {
         if (!isBakingActive() || scopeKey == null || parameterKey == null) {
             return;
         }
-        synchronized (LOCK) {
-            TRACK_LOOKUP_CACHE
-                    .computeIfAbsent(scopeKey, ignored -> new HashMap<>())
-                    .put(parameterKey, track);
+        try {
+            synchronized (LOCK) {
+                if (isBakingActive()) {
+                    TRACK_LOOKUP_CACHE
+                            .computeIfAbsent(scopeKey, ignored -> new HashMap<>())
+                            .put(parameterKey, track);
+                }
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            BRIDGE_FAILURES.incrementAndGet();
         }
     }
 
@@ -507,10 +652,17 @@ public final class AnimationBakingBridge {
         if (!isBakingActive() || scopeKey == null || trackKey == null) {
             return;
         }
-        synchronized (LOCK) {
-            CURVE_LOOKUP_CACHE
-                    .computeIfAbsent(scopeKey, ignored -> new HashMap<>())
-                    .put(trackKey, curveBuilder);
+        try {
+            synchronized (LOCK) {
+                if (isBakingActive()) {
+                    CURVE_LOOKUP_CACHE
+                            .computeIfAbsent(scopeKey, ignored -> new HashMap<>())
+                            .put(trackKey, curveBuilder);
+                }
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            BRIDGE_FAILURES.incrementAndGet();
         }
     }
 
@@ -565,6 +717,12 @@ public final class AnimationBakingBridge {
         BRIDGE_FAILURES.set(0L);
         postBakeFlushHandler = AnimationBakingBridge::invokeRepaintSafely;
         resetSessionState(false);
+    }
+
+    private static void invalidateFromSlot(final Object ignoredTrackKey) {
+        // Form-animation mutation on a track group invalidates all active bake frame states and
+        // lookup caches so parameter sets and lookup scopes fall back to full evaluation.
+        invalidateStructuralState(null);
     }
 
     private static Object enterFromSlot(final Object context) {

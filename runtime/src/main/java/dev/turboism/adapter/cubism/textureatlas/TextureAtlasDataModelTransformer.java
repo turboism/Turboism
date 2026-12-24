@@ -2,14 +2,15 @@ package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
+import java.util.Set;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Instruments one exact model-image-list initialization method to capture its data model. */
-public final class TextureAtlasDataModelTransformer implements ClassFileTransformer {
+public final class TextureAtlasDataModelTransformer implements TargetedClassFileTransformer {
 
     private final String ownerInternalName;
     private final String methodName;
@@ -34,6 +35,11 @@ public final class TextureAtlasDataModelTransformer implements ClassFileTransfor
         this.dataModelGetterName = Requirements.text(dataModelGetterName, "dataModelGetterName");
         this.dataModelGetterDescriptor = Requirements.text(dataModelGetterDescriptor, "dataModelGetterDescriptor");
         this.captureKey = Requirements.text(captureKey, "captureKey");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

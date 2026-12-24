@@ -478,7 +478,7 @@ final class NativeMirrorOperations {
                             }
                         })
                         .mutate(() -> {})
-                        .admissionVerified()
+                        .verifyApplied(() -> verifySyncNowApplied(outcome.get(), modelSource, definition, direction))
                         .refresh(EnumSet.of(
                                 EditorRefreshRequirement.MODEL_INSTANCES,
                                 EditorRefreshRequirement.PARAMETER_PALETTE,
@@ -523,6 +523,24 @@ final class NativeMirrorOperations {
             throw CubismMirrorHostHandles.rethrow("Failed to execute full mirror sync.", failure);
         } finally {
             suppressionExit.run();
+        }
+    }
+
+    private boolean verifySyncNowApplied(
+            final MirrorSyncResult result,
+            final Object modelSource,
+            final MirrorRelationDefinition definition,
+            final MirrorDirection direction) {
+        if (result == null || !result.succeeded()) {
+            return false;
+        }
+        final String dstGuid =
+                direction == MirrorDirection.LEFT_TO_RIGHT ? definition.rightGuid() : definition.leftGuid();
+        try {
+            return handles.findObjectByGuid(modelSource, dstGuid) != null;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
         }
     }
 

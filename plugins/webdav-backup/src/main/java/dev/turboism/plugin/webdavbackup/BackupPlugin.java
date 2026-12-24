@@ -1310,48 +1310,144 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
     }
 
     private void startDirectoryWatcher(final Path backupDir) {
-        final java.nio.file.WatchService watchService;
-        try {
-            watchService = backupDir.getFileSystem().newWatchService();
-            backupDir.register(
-                    watchService,
-                    java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
-                    java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY,
-                    java.nio.file.StandardWatchEventKinds.OVERFLOW);
-        } catch (IOException | RuntimeException failure) {
-            final PluginContext active = currentContext();
-            if (active != null) {
-                active.logger()
-                        .warn("WEBDAV_AUTO_WATCH_FAILED " + failure.getClass().getSimpleName());
-            }
+        final Path targetBackupDir = backupDir.toAbsolutePath().normalize();
+        final ActiveWatch initialWatch = registerNearestWatchDirectory(targetBackupDir, null);
+        if (initialWatch == null) {
             return;
         }
         final Thread watcher = new Thread(
-                () -> watchBackupDirectory(watchService),
+                () -> watchBackupDirectory(targetBackupDir, initialWatch.registration(), initialWatch.watchedDir()),
                 "turboism-webdav-autobackup-watch-" + workerSequence.incrementAndGet());
         watcher.setDaemon(true);
         synchronized (watchLock) {
-            backupWatchService = watchService;
+            backupWatchService = initialWatch.registration().watchService();
             backupWatchThread = watcher;
             watchedBackupDir = backupDir;
         }
         watcher.start();
     }
 
-    private void watchBackupDirectory(final java.nio.file.WatchService watchService) {
+    record WatchRegistration(java.nio.file.WatchService watchService, java.nio.file.WatchKey watchKey) {}
+
+    private record ActiveWatch(Path watchedDir, WatchRegistration registration) {}
+
+    private ActiveWatch registerNearestWatchDirectory(final Path targetBackupDir, final Path stopAtDir) {
+        Path candidate = targetBackupDir;
+        while (candidate != null && !candidate.equals(stopAtDir)) {
+            java.nio.file.WatchService watchService = null;
+            try {
+                watchService = candidate.getFileSystem().newWatchService();
+                final java.nio.file.WatchKey watchKey = candidate.register(
+                        watchService,
+                        java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
+                        java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY,
+                        java.nio.file.StandardWatchEventKinds.OVERFLOW);
+                return new ActiveWatch(candidate, new WatchRegistration(watchService, watchKey));
+            } catch (java.nio.file.NoSuchFileException | java.nio.file.NotDirectoryException missing) {
+                closeWatchServiceQuietly(watchService);
+                candidate = candidate.getParent();
+            } catch (IOException | RuntimeException failure) {
+                closeWatchServiceQuietly(watchService);
+                final PluginContext active = currentContext();
+                if (active != null) {
+                    active.logger()
+                            .warn("WEBDAV_AUTO_WATCH_FAILED "
+                                    + failure.getClass().getSimpleName());
+                }
+                return null;
+            }
+        }
+        if (stopAtDir == null) {
+            final PluginContext active = currentContext();
+            if (active != null) {
+                active.logger().warn("WEBDAV_AUTO_WATCH_FAILED NoExistingAncestor");
+            }
+        }
+        return null;
+    }
+
+    WatchRegistration registerWatchDirectory(final Path directory) {
+        java.nio.file.WatchService watchService = null;
+        try {
+            watchService = directory.getFileSystem().newWatchService();
+            final java.nio.file.WatchKey watchKey = directory.register(
+                    watchService,
+                    java.nio.file.StandardWatchEventKinds.ENTRY_CREATE,
+                    java.nio.file.StandardWatchEventKinds.ENTRY_MODIFY,
+                    java.nio.file.StandardWatchEventKinds.OVERFLOW);
+            return new WatchRegistration(watchService, watchKey);
+        } catch (IOException | RuntimeException failure) {
+            closeWatchServiceQuietly(watchService);
+            final PluginContext active = currentContext();
+            if (active != null) {
+                active.logger()
+                        .warn("WEBDAV_AUTO_WATCH_FAILED " + failure.getClass().getSimpleName());
+            }
+            return null;
+        }
+    }
+
+    private static void closeWatchServiceQuietly(final java.nio.file.WatchService watchService) {
+        if (watchService == null) {
+            return;
+        }
+        try {
+            watchService.close();
+        } catch (IOException ignored) {
+            // Already closed or closing.
+        }
+    }
+
+    private void watchBackupDirectory(
+            final Path targetBackupDir, final WatchRegistration initialRegistration, final Path initialWatchDir) {
+        java.nio.file.WatchService currentService = initialRegistration.watchService();
+        java.nio.file.WatchKey currentKey = initialRegistration.watchKey();
+        Path currentWatchDir = initialWatchDir;
         try {
             while (!Thread.currentThread().isInterrupted()) {
+                if (!currentWatchDir.equals(targetBackupDir)) {
+                    final ActiveWatch promotedWatch = registerNearestWatchDirectory(targetBackupDir, currentWatchDir);
+                    if (promotedWatch != null) {
+                        final WatchRegistration promoted = promotedWatch.registration();
+                        final boolean activeWatcher;
+                        synchronized (watchLock) {
+                            activeWatcher = backupWatchThread == Thread.currentThread();
+                            if (activeWatcher) {
+                                backupWatchService = promoted.watchService();
+                            }
+                        }
+                        if (!activeWatcher) {
+                            promoted.watchKey().cancel();
+                            closeWatchServiceQuietly(promoted.watchService());
+                            return;
+                        }
+                        currentKey.cancel();
+                        closeWatchServiceQuietly(currentService);
+                        currentService = promoted.watchService();
+                        currentKey = promoted.watchKey();
+                        currentWatchDir = promotedWatch.watchedDir();
+                        if (currentWatchDir.equals(targetBackupDir)
+                                && triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC) {
+                            submitAutoBackupScan();
+                        }
+                        continue;
+                    }
+                }
                 final java.nio.file.WatchKey key;
                 try {
-                    key = watchService.take();
+                    key = currentService.take();
                 } catch (InterruptedException | java.nio.file.ClosedWatchServiceException stopped) {
                     return;
                 }
                 boolean relevant = false;
+                final boolean watchingTarget = currentWatchDir.equals(targetBackupDir);
                 for (java.nio.file.WatchEvent<?> event : key.pollEvents()) {
                     final java.nio.file.WatchEvent.Kind<?> kind = event.kind();
                     if (kind == java.nio.file.StandardWatchEventKinds.OVERFLOW) {
                         relevant = true;
+                        continue;
+                    }
+                    if (!watchingTarget) {
                         continue;
                     }
                     final Object context = event.context();
@@ -1363,7 +1459,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                     }
                 }
                 final boolean valid = key.reset();
-                if (relevant && triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC) {
+                if (watchingTarget && relevant && triggerMode == WebDavConfig.RemoteTrigger.AUTO_BACKUP_SYNC) {
                     submitAutoBackupScan();
                 }
                 if (!valid) {
@@ -1379,11 +1475,8 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                         .warn("WEBDAV_AUTO_WATCH_FAILED " + failure.getClass().getSimpleName());
             }
         } finally {
-            try {
-                watchService.close();
-            } catch (IOException ignored) {
-                // Already closed or closing.
-            }
+            currentKey.cancel();
+            closeWatchServiceQuietly(currentService);
         }
     }
 

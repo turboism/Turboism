@@ -109,6 +109,18 @@ final class EditorParameterBindingAccess implements ParameterBindingOperations {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics interpolationDiagnostics(
+            final ParameterBindingTarget target) {
+        Objects.requireNonNull(target, "target");
+        return EditorHostThread.dispatch("Cubism parameter interpolation diagnostics read", () -> {
+            currentGuard.requireCurrent(identity, model);
+            final Object source = targetLookup.find(identity, modelSource, model, target);
+            return new EditorParameterInterpolationAccess(resolver, writer)
+                    .readDiagnostics(target, source, parameterGuid());
+        });
+    }
+
+    @Override
     public void setInterpolation(
             final ParameterBindingTarget target, final dev.turboism.sdk.cubism.model.ParameterInterpolation settings) {
         Objects.requireNonNull(target, "target");

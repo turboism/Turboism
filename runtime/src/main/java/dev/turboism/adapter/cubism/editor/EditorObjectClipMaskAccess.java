@@ -106,6 +106,7 @@ final class EditorObjectClipMaskAccess {
             plans.add(new ClipMaskPlan(
                     target,
                     actualMasks,
+                    replacement.replacementMaskArtMeshIds(),
                     actualInverted,
                     replacement.replacementInverted(),
                     originalClipGuidList,
@@ -121,32 +122,56 @@ final class EditorObjectClipMaskAccess {
         // Exact 5.2 and 5.3.02 evidence: handler Undo snapshots are target-scoped, so the
         // batch admits one snapshot per planned target in plan order inside the single edit
         // session; the host groups those snapshots into one Undo step.
-        writes.writeClipMaskBatch(modelSource, undoSources, "Replace ArtMesh clip masks", () -> {
-            final ArrayList<ClipMaskPlan> applied = new ArrayList<>(plans.size());
-            try {
-                for (ClipMaskPlan plan : plans) {
-                    applied.add(plan);
-                    resolver.invoke(
-                            "cubism.editor-model.art-mesh-source.set-clip-guid-list",
-                            plan.target().source(),
-                            plan.replacementClipGuidList());
-                    resolver.invoke(
-                            "cubism.editor-model.art-mesh-source.set-inverted-mask",
-                            plan.target().source(),
-                            Boolean.valueOf(plan.replacementInverted()));
-                }
-            } catch (RuntimeException failure) {
-                try {
-                    restoreClipMaskBatch(identity, modelSource, model, applied);
-                } catch (RuntimeException rollbackFailure) {
-                    final IllegalStateException combined = new IllegalStateException(
-                            "Clip-mask batch mutation failed and rollback did not complete.", failure);
-                    combined.addSuppressed(rollbackFailure);
-                    throw combined;
-                }
-                throw failure;
-            }
-        });
+        writes.writeClipMaskBatch(
+                modelSource,
+                undoSources,
+                "Replace ArtMesh clip masks",
+                () -> {
+                    final ArrayList<ClipMaskPlan> applied = new ArrayList<>(plans.size());
+                    try {
+                        for (ClipMaskPlan plan : plans) {
+                            applied.add(plan);
+                            resolver.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-clip-guid-list",
+                                    plan.target().source(),
+                                    plan.replacementClipGuidList());
+                            resolver.invoke(
+                                    "cubism.editor-model.art-mesh-source.set-inverted-mask",
+                                    plan.target().source(),
+                                    Boolean.valueOf(plan.replacementInverted()));
+                        }
+                    } catch (RuntimeException failure) {
+                        try {
+                            restoreClipMaskBatch(identity, modelSource, model, applied);
+                        } catch (RuntimeException rollbackFailure) {
+                            final IllegalStateException combined = new IllegalStateException(
+                                    "Clip-mask batch mutation failed and rollback did not complete.", failure);
+                            combined.addSuppressed(rollbackFailure);
+                            throw combined;
+                        }
+                        throw failure;
+                    }
+                },
+                () -> {
+                    for (ClipMaskPlan plan : plans) {
+                        if (!core.maskIds(
+                                        identity,
+                                        modelSource,
+                                        model,
+                                        plan.target().source())
+                                .equals(plan.replacementMasks())) {
+                            return false;
+                        }
+                        final boolean actualInverted = core.sourceFlag(
+                                "cubism.editor-model.art-mesh-source.inverted-mask",
+                                plan.target().source(),
+                                "ArtMesh inverted-mask state");
+                        if (actualInverted != plan.replacementInverted()) {
+                            return false;
+                        }
+                    }
+                    return true;
+                });
     }
 
     private Object newClipGuidList(final List<?> values) {
@@ -211,6 +236,7 @@ final class EditorObjectClipMaskAccess {
     private record ClipMaskPlan(
             ObjectRef target,
             List<ArtMeshId> originalMaskIds,
+            List<ArtMeshId> replacementMasks,
             boolean originalInverted,
             boolean replacementInverted,
             Object originalClipGuidList,

@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.edit.EditObjectKind;
 import dev.turboism.sdk.cubism.edit.EditObjectNode;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
 import dev.turboism.sdk.cubism.edit.EditUnavailableException;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -116,6 +117,7 @@ final class SessionDeformerOps implements DeformerOps {
                     request.mode(),
                     "Turboism: Add Rotation Deformer");
             ops.finishWrite(access);
+            ops.recordMutation(CubismOperation.MANAGE_DEFORMERS, ops.objectId(access, created), "AddRotationDeformer");
             return true;
         });
     }
@@ -174,6 +176,7 @@ final class SessionDeformerOps implements DeformerOps {
                     request.mode(),
                     "Turboism: Add Warp Deformer");
             ops.finishWrite(access);
+            ops.recordMutation(CubismOperation.MANAGE_DEFORMERS, ops.objectId(access, created), "AddWarpDeformer");
             return true;
         });
     }
@@ -235,6 +238,10 @@ final class SessionDeformerOps implements DeformerOps {
                             }
                         }
                         ops.finishWrite(access);
+                        ops.recordMutation(
+                                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                                request.id().value(),
+                                "EditRotationDeformer");
                         return true;
                     });
         });
@@ -297,6 +304,10 @@ final class SessionDeformerOps implements DeformerOps {
                                     true);
                         }
                         ops.finishWrite(access);
+                        ops.recordMutation(
+                                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                                request.id().value(),
+                                "EditWarpDeformer");
                         return true;
                     });
         });

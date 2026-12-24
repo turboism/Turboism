@@ -32,10 +32,11 @@ import java.util.Set;
  * performs — with a freshly constructed flags object
  * ({@code movie.track.F(boolean)} on 5.3.x, {@code movie.track.H(boolean)} on
  * 5.2.03; the owner differs per version while the alias stays fixed). The
- * evaluated parameter value is read through
- * {@code CMvTrack_Live2DModel_Instance#getParameterSet()} →
- * {@code CParameterSet#getParameters()} → {@code CParameter#getValue()}, then
- * written through the existing timeline write aliases.</p>
+ * evaluated parameter value is read through the universal two-step chain
+ * {@code CMvTrack_Live2DModel_Instance#getModelInstance()} →
+ * {@code CModel#getParameterSet()} → {@code CParameterSet#getParameters()} →
+ * {@code CParameter#getValue()}, then written through the existing timeline
+ * write aliases.</p>
  */
 public final class EditorAnimationSceneOperationSelectorContract {
 
@@ -94,7 +95,7 @@ public final class EditorAnimationSceneOperationSelectorContract {
         "cubism.editor-model.track-instance.update",
         "cubism.editor-model.track-instance.source",
         "cubism.editor-model.track-model-instance.class",
-        "cubism.editor-model.track-model-instance.parameter-set",
+        "cubism.editor-model.track-model-instance.model-instance",
         "cubism.editor-model.eval-flags.create",
         "cubism.editor-model.scene-document.view-contexts"
     );
@@ -131,6 +132,7 @@ public final class EditorAnimationSceneOperationSelectorContract {
         union(
             union(EVAL_RECORD_ALIASES, PLAYBACK_RECORD_ALIASES),
             Set.of(
+                "cubism.editor-model.model.parameter-set",
                 "cubism.editor-model.parameter-set.parameters",
                 "cubism.editor-model.parameter.id",
                 "cubism.editor-model.parameter.value",

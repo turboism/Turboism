@@ -16402,25 +16402,6 @@
       "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/H;)V"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.track_model_instance_parameter_set",
-      "kind": "method",
-      "owner": "editor-model-animation-eval",
-      "name": "cubism.editor-model.track-model-instance.parameter-set",
-      "runtime": "getParameterSet",
-      "profile": "cubism-${version}",
-      "status": "DRAFT",
-      "stability": "experimental",
-      "source": "exact-public-classfile-observation",
-      "verifiedBy": "none",
-      "verifiedAt": null,
-      "confidence": "high",
-      "x.verification": {
-        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance"
-      },
-      "intermediary": "",
-      "descriptor": "()Lcom/live2d/cubism/doc/model/param/CParameterSet;"
-    },
-    {
       "semanticName": "cubism.mapping.v5_2_03.editor_model.method.track_model_resource_ref",
       "kind": "method",
       "owner": "editor-model-read",
@@ -28615,6 +28596,1544 @@
       "descriptor": "()F"
     },
     {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.controller_extension_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.controller-extension.class",
+      "runtime": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.add_remove_extension_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.add-remove-extension.class",
+      "runtime": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemove_Extension",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemove_Extension"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_remove_extension_source",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.add-remove-extension.source",
+      "runtime": "getSource",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemove_Extension"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_remove_extension_item",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.add-remove-extension.item",
+      "runtime": "getItem",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemove_Extension"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/extension/ACExtension;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.add_morph_target_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.add-morph-target.class",
+      "runtime": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils$AddMorphTargetUndoRedo",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils$AddMorphTargetUndoRedo"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_morph_target_obj",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.add-morph-target.obj",
+      "runtime": "getObj",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils$AddMorphTargetUndoRedo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_morph_target_is_add",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.add-morph-target.is-add",
+      "runtime": "isAdd",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils$AddMorphTargetUndoRedo"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.change_morph_target_param_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.change-morph-target-param.class",
+      "runtime": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils$ChangeMorphTargetParameterUndoRedo",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils$ChangeMorphTargetParameterUndoRedo"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.change_morph_target_param_morph_target",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.change-morph-target-param.morph-target",
+      "runtime": "getMorphTarget",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils$ChangeMorphTargetParameterUndoRedo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.scene_basic_data_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.scene-basic-data.class",
+      "runtime": "com/live2d/cubism/doc/animation/SceneHandler$SceneSourceBasicData_forUndo",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/SceneHandler$SceneSourceBasicData_forUndo"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.scene_basic_data_original",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.scene-basic-data.original",
+      "runtime": "getOriginalData",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/SceneHandler$SceneSourceBasicData_forUndo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.track_basic_data_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.track-basic-data.class",
+      "runtime": "com/live2d/cubism/doc/animation/movie/track/TrackHandler$TrackBasicData_forundo",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/TrackHandler$TrackBasicData_forundo"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.track_basic_data_original",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.track-basic-data.original",
+      "runtime": "getOriginalData",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/TrackHandler$TrackBasicData_forundo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.add_remove_track_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.add-remove-track.class",
+      "runtime": "com/live2d/cubism/doc/animation/movie/track/UndoAddOrRemove_Track",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/UndoAddOrRemove_Track"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_remove_track_child",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.add-remove-track.child",
+      "runtime": "getChild",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/UndoAddOrRemove_Track"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.form_animation_undo_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.form-animation-undo.class",
+      "runtime": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndo",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndo"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.form_animation_undo_selected_objects",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.form-animation-undo.selected-objects",
+      "runtime": "getSelectedObjects",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndo"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.form_animation_undo_all_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.form-animation-undo-all.class",
+      "runtime": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndoAllFrames",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndoAllFrames"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.class.auto_yure_undoable_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.auto-yure-undoable.class",
+      "runtime": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureEditStatus$YureUndoable",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureEditStatus$YureUndoable"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.editor_history_semantic.method.auto_yure_undoable_target_extensions",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-history.semantic.auto-yure-undoable.target-extensions",
+      "runtime": "getTargetExtensions",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureEditStatus$YureUndoable"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_interpolation_morph_forms",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-interpolation.morph-forms",
+      "runtime": "getMorphTargetExtendedKeyforms",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_interpolation_morph_set",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-interpolation.morph-set",
+      "runtime": "getExtendedKeyformMorphTargetSet",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_bake",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-set.bake",
+      "runtime": "bake",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.extended_morph_set_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-set.class",
+      "runtime": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_contains_illegal",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-set.contains-illegal",
+      "runtime": "containsIllegal",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_enabled",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-set.enabled",
+      "runtime": "isExtendedInterpolationEnabled",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_extended_keys",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-set.extended-keys",
+      "runtime": "getExtendedKeys",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)Ljava/util/List;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_needs_setup",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-set.needs-setup",
+      "runtime": "isNeedSetupFormStructure",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_remove_setting",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-set.remove-setting",
+      "runtime": "removeSetting",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_set_setting",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-set.set-setting",
+      "runtime": "setSetting",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;Ljava/lang/Integer;Ljava/lang/Float;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_set_setting",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-set.setting",
+      "runtime": "getSetting",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.extended_morph_setting_class",
+      "kind": "class",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-setting.class",
+      "runtime": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting"
+      },
+      "intermediary": ""
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_setting_illegal",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-setting.illegal",
+      "runtime": "isIllegalExtendedInterpolation",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_setting_insert_count",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-setting.insert-count",
+      "runtime": "getInsertPointCount",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_setting_scale",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-setting.scale",
+      "runtime": "getExtendedInterpolationScale",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()F"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.extended_morph_setting_type",
+      "kind": "method",
+      "owner": "editor-model-read",
+      "name": "cubism.editor-model.extended-morph-setting.type",
+      "runtime": "getType",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedInterpolationSetting"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.track_model_instance_model_instance",
+      "kind": "method",
+      "owner": "editor-model-animation-eval",
+      "name": "cubism.editor-model.track-model-instance.model-instance",
+      "runtime": "getModelInstance",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/CModel;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.track_model_eye_blink",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.track-model.eye-blink",
+      "runtime": "getEyeBlink",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.track_model_lip_sync",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.track-model.lip-sync",
+      "runtime": "getLipSync",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_active",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect.active",
+      "runtime": "isActive",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/ICMvEffect"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_set_active",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.effect.set-active",
+      "runtime": "setActive",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/ICMvEffect"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.effect_eye_blink",
+      "kind": "class",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-eye-blink.class",
+      "runtime": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_eye_blink_name",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-eye-blink.name",
+      "runtime": "getName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_eye_blink_set_name",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.effect-eye-blink.set-name",
+      "runtime": "setName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_eye_blink_param_attr_ids",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-eye-blink.param-attr-ids",
+      "runtime": "getEffectParameterAttrIds",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_eye_blink_set_param_attr_ids",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.effect-eye-blink.set-param-attr-ids",
+      "runtime": "setEffectParameterAttrIds",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CArrayList;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.effect_eye_blink_invert",
+      "kind": "field",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-eye-blink.invert",
+      "runtime": "invert",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink"
+      },
+      "intermediary": "",
+      "descriptor": "Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.effect_eye_blink_relative",
+      "kind": "field",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-eye-blink.relative",
+      "runtime": "relative",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink"
+      },
+      "intermediary": "",
+      "descriptor": "Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.effect_lip_sync",
+      "kind": "class",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-lip-sync.class",
+      "runtime": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_lip_sync_name",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-lip-sync.name",
+      "runtime": "getName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_lip_sync_set_name",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.effect-lip-sync.set-name",
+      "runtime": "setName",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_lip_sync_param_attr_ids",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-lip-sync.param-attr-ids",
+      "runtime": "getEffectParameterAttrIds",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_lip_sync_set_param_attr_ids",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.effect-lip-sync.set-param-attr-ids",
+      "runtime": "setEffectParameterAttrIds",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CArrayList;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_lip_sync_invert",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-lip-sync.invert",
+      "runtime": "isInvert",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_lip_sync_set_invert",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.effect-lip-sync.set-invert",
+      "runtime": "setInvert",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_lip_sync_relative",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-lip-sync.relative",
+      "runtime": "isRelative",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      },
+      "intermediary": "",
+      "descriptor": "()Z"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.effect_lip_sync_set_relative",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.effect-lip-sync.set-relative",
+      "runtime": "setRelative",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      },
+      "intermediary": "",
+      "descriptor": "(Z)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.effect_lip_sync_sync_track_guid",
+      "kind": "field",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.effect-lip-sync.sync-track-guid",
+      "runtime": "syncTrackGuid",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/type/CTrackGuid;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.attr_id_create",
+      "kind": "constructor",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.attr-id.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/id/CAttrId"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.carray_list_create",
+      "kind": "constructor",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.carray-list.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/type/CArrayList"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.track_guid_from_uuid",
+      "kind": "constructor",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.track-guid.from-uuid",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/type/CTrackGuid"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/util/UUID;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.attr_get_option_param",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.attr.get-option-param",
+      "runtime": "getOptionParam",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;)Ljava/lang/Object;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.attr_set_option_param",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.attr.set-option-param",
+      "runtime": "setOptionParam",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr"
+      },
+      "intermediary": "",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/Object;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.attr_option_param",
+      "kind": "field",
+      "owner": "editor-model-animation-timeline-write",
+      "name": "cubism.editor-model.attr.option-param",
+      "runtime": "optionParam",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr"
+      },
+      "intermediary": "",
+      "descriptor": "Ljava/util/HashMap;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.attr_option_key_fade_in_msec",
+      "kind": "field",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.attr.option-key-fade-in-msec",
+      "runtime": "OPTION_KEY_FADE_IN_MSEC",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr"
+      },
+      "intermediary": "",
+      "descriptor": "Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.attr_option_key_fade_out_msec",
+      "kind": "field",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.attr.option-key-fade-out-msec",
+      "runtime": "OPTION_KEY_FADE_OUT_MSEC",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr"
+      },
+      "intermediary": "",
+      "descriptor": "Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.animation_template_data",
+      "kind": "class",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.animation-template-data.class",
+      "runtime": "com/live2d/cubism/doc/animation/io/AnimationTemplateData",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/AnimationTemplateData"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.animation_template_data_create",
+      "kind": "constructor",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.animation-template-data.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/AnimationTemplateData"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/type/CArrayList;II)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.animation_template_data_rows",
+      "kind": "field",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.animation-template-data.rows",
+      "runtime": "SelectedAttrRowInfos",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/AnimationTemplateData"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.animation_template_data_start",
+      "kind": "field",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.animation-template-data.start",
+      "runtime": "start",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/AnimationTemplateData"
+      },
+      "intermediary": "",
+      "descriptor": "I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.field.animation_template_data_end",
+      "kind": "field",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.animation-template-data.end",
+      "runtime": "end",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/AnimationTemplateData"
+      },
+      "intermediary": "",
+      "descriptor": "I"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.selected_attr_row_info",
+      "kind": "class",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.class",
+      "runtime": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      }
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.constructor.selected_attr_row_info_create",
+      "kind": "constructor",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CAttrId;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;Ljava/lang/Double;Ljava/lang/Double;Ljava/lang/Integer;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.selected_attr_row_info_attr_id",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.attr-id",
+      "runtime": "getAttrId",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/id/CAttrId;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.selected_attr_row_info_keyframes",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.keyframes",
+      "runtime": "getKeyframeList",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.selected_attr_row_info_values",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.values",
+      "runtime": "getValueList",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.selected_attr_row_info_points",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.points",
+      "runtime": "getPointList",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.selected_attr_row_info_types",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.types",
+      "runtime": "getTypeList",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.selected_attr_row_info_bezier_handles",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.bezier-handles",
+      "runtime": "getBezierHandles",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/type/CArrayList;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.selected_attr_row_info_range_min",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.range-min",
+      "runtime": "getRangeMin",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/Double;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.selected_attr_row_info_range_max",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.range-max",
+      "runtime": "getRangeMax",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/Double;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.selected_attr_row_info_order_number",
+      "kind": "method",
+      "owner": "editor-model-animation-timeline-read",
+      "name": "cubism.editor-model.selected-attr-row-info.order-number",
+      "runtime": "getOrderNumber",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/Utils/SelectedAttrRowInfo"
+      },
+      "intermediary": "",
+      "descriptor": "()Ljava/lang/Integer;"
+    },
+    {
       "semanticName": "cubism.mapping.v5_2_03.editor_history.class.selection_snapshot_class",
       "kind": "class",
       "owner": "editor-history-semantic-read",
@@ -28865,9 +30384,9 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1549
+      "entryUnionCount": 1630
     },
-    "selectorCount": 1549,
+    "selectorCount": 1630,
     "capabilityCount": 141,
     "capabilityIds": [
       "cubism.editor-history.move",

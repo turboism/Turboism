@@ -7,12 +7,14 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.BlendShapeOperations;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.Parameter;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
 import dev.turboism.sdk.cubism.model.ParameterInterpolation;
+import dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics;
 import dev.turboism.sdk.cubism.model.ParameterType;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import java.util.*;
@@ -68,7 +70,7 @@ final class McpParameterInterpolationDomain {
                                                 true,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
                                                 versions,
-                                                "Reads native extended interpolation settings on bound ordinary parameters across ArtMeshes, WarpDeformers, and RotationDeformers."))),
+                                                "Reads native extended interpolation settings and diagnostics on bound ordinary and BlendShape parameters across ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers."))),
                         execution,
                         this::read),
                 McpRegisteredTool.typed(
@@ -86,7 +88,7 @@ final class McpParameterInterpolationDomain {
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Batch writes single-axis and multi-axis extended interpolation settings (LINEAR, ELLIPSE, SNS_CURVE) across ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction."))),
+                                                "Batch writes or removes single-axis and multi-axis extended interpolation settings (LINEAR, ELLIPSE, SNS_CURVE) on ordinary and BlendShape parameters across ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers in one Undo transaction."))),
                         execution,
                         this::apply)));
     }
@@ -96,14 +98,13 @@ final class McpParameterInterpolationDomain {
             final var current = scope(args);
             final List<ParameterBindingTarget> targets = resolveReadTargets(args);
             final Optional<Set<String>> parameterFilter = resolveParameterFilter(args);
-            final List<Parameter> ordinaryParams = current.model().parameters().all().stream()
-                    .filter(p -> p.type() != ParameterType.BLEND_SHAPE)
+            final List<Parameter> matchingParams = current.model().parameters().all().stream()
                     .filter(p ->
                             parameterFilter.isEmpty() || parameterFilter.get().contains(p.id().value()))
                     .toList();
             final List<Map<String, Object>> objects = new ArrayList<>(targets.size());
             for (ParameterBindingTarget target : targets) {
-                objects.add(observeObject(current.model(), target, ordinaryParams));
+                objects.add(observeObject(current.model(), target, matchingParams));
             }
             final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
             result.put("ok", true);
@@ -170,32 +171,76 @@ final class McpParameterInterpolationDomain {
     }
 
     private static void applyOne(final CubismModel model, final ParsedOperation op) {
-        if (op.batchMode()) {
-            model.parameterBindingBatch().setInterpolations(op.target(), op.axes());
-            return;
+        final LinkedHashMap<ParameterId, ParameterInterpolation> ordinaryAxes = new LinkedHashMap<>();
+        final List<AxisMutation> blendMutations = new ArrayList<>();
+        for (AxisMutation axis : op.axes()) {
+            final Parameter parameter = model.parameters().find(axis.parameterId());
+            if (parameter.type() == ParameterType.BLEND_SHAPE) {
+                blendMutations.add(axis);
+            } else {
+                final ParameterInterpolation settings = axis.remove()
+                        ? new ParameterInterpolation(ParameterInterpolation.Method.LINEAR, 0, DEFAULT_ANGLE_SCALE)
+                        : axis.settings();
+                ordinaryAxes.put(axis.parameterId(), settings);
+            }
         }
-        final Map.Entry<ParameterId, ParameterInterpolation> single =
-                op.axes().entrySet().iterator().next();
-        model.parameterBindings(single.getKey()).setInterpolation(op.target(), single.getValue());
+        if (!ordinaryAxes.isEmpty()) {
+            if (op.batchMode() || ordinaryAxes.size() > 1) {
+                model.parameterBindingBatch().setInterpolations(op.target(), Map.copyOf(ordinaryAxes));
+            } else {
+                final var single = ordinaryAxes.entrySet().iterator().next();
+                model.parameterBindings(single.getKey()).setInterpolation(op.target(), single.getValue());
+            }
+        }
+        for (AxisMutation blendAxis : blendMutations) {
+            final BlendShapeOperations blend =
+                    model.parameterBindings(blendAxis.parameterId()).blendShapes(op.target());
+            if (blendAxis.remove()) {
+                blend.removeInterpolation();
+            } else {
+                blend.setInterpolation(blendAxis.settings());
+            }
+        }
     }
 
     private static Map<String, Object> observeObject(
-            final CubismModel model, final ParameterBindingTarget target, final List<Parameter> ordinaryParams) {
+            final CubismModel model, final ParameterBindingTarget target, final List<Parameter> params) {
+        final List<Parameter> blendParams = params.stream()
+                .filter(p -> p.type() == ParameterType.BLEND_SHAPE)
+                .toList();
+        final Map<String, Integer> blendKeyCountsByGuid = new LinkedHashMap<>();
+        if (!blendParams.isEmpty()) {
+            try {
+                final BlendShapeOperations.Snapshot shared = model.parameterBindings(
+                                blendParams.get(0).id())
+                        .blendShapes(target)
+                        .snapshot();
+                for (BlendShapeOperations.Key key : shared.keys()) {
+                    blendKeyCountsByGuid.merge(key.parameterGuid(), 1, Integer::sum);
+                }
+            } catch (RuntimeException ignored) {
+                // BlendShape snapshot may be unavailable on targets or mocks without morph support.
+            }
+        }
         final List<Map<String, Object>> rows = new ArrayList<>();
-        for (Parameter param : ordinaryParams) {
+        for (Parameter param : params) {
+            if (param.type() == ParameterType.BLEND_SHAPE) {
+                final int nonzeroKeys = blendKeyCountsByGuid.getOrDefault(param.guid(), 0);
+                if (nonzeroKeys == 0) {
+                    continue;
+                }
+                final BlendShapeOperations blend =
+                        model.parameterBindings(param.id()).blendShapes(target);
+                final ParameterInterpolationDiagnostics diagnostics = readBlendShapeDiagnostics(blend);
+                rows.add(toParameterRow(param, nonzeroKeys + 1, diagnostics));
+                continue;
+            }
             final Optional<ParameterBinding> binding = param.getParameterBindings().stream()
                     .filter(candidate -> candidate.target().equals(target))
                     .findFirst();
             if (binding.isEmpty()) continue;
-            final ParameterInterpolation interpolation =
-                    model.parameterBindings(param.id()).interpolation(target);
-            final LinkedHashMap<String, Object> row = new LinkedHashMap<>();
-            row.put("parameterId", param.id().value());
-            row.put("keyCount", binding.get().points().size());
-            row.put("method", interpolation.method().name());
-            row.put("insertPointCount", interpolation.insertPointCount());
-            row.put("angleScale", interpolation.angleScale());
-            rows.add(row);
+            final ParameterInterpolationDiagnostics diagnostics = readOrdinaryDiagnostics(model, param.id(), target);
+            rows.add(toParameterRow(param, binding.get().points().size(), diagnostics));
         }
         final LinkedHashMap<String, Object> objectRow = new LinkedHashMap<>();
         objectRow.put("kind", kindName(target.type()));
@@ -204,15 +249,58 @@ final class McpParameterInterpolationDomain {
         return objectRow;
     }
 
-    private record ParsedOperation(
-            ParameterBindingTarget target, boolean batchMode, Map<ParameterId, ParameterInterpolation> axes) {}
+    private static Map<String, Object> toParameterRow(
+            final Parameter param, final int keyCount, final ParameterInterpolationDiagnostics diagnostics) {
+        final ParameterInterpolation interpolation = diagnostics.settings();
+        final LinkedHashMap<String, Object> row = new LinkedHashMap<>();
+        row.put("parameterId", param.id().value());
+        row.put("parameterType", param.type().name());
+        row.put("keyCount", keyCount);
+        row.put("method", interpolation.method().name());
+        row.put("insertPointCount", interpolation.insertPointCount());
+        row.put("angleScale", interpolation.angleScale());
+        row.put("enabled", diagnostics.enabled());
+        row.put("illegal", diagnostics.illegal());
+        row.put("containsIllegal", diagnostics.containsIllegal());
+        row.put("extendedKeys", diagnostics.extendedKeys());
+        return row;
+    }
+
+    private static ParameterInterpolationDiagnostics readOrdinaryDiagnostics(
+            final CubismModel model, final ParameterId paramId, final ParameterBindingTarget target) {
+        final var ops = model.parameterBindings(paramId);
+        try {
+            return ops.interpolationDiagnostics(target);
+        } catch (UnsupportedOperationException fallback) {
+            final ParameterInterpolation settings = ops.interpolation(target);
+            final boolean enabled =
+                    settings.method() != ParameterInterpolation.Method.LINEAR && settings.insertPointCount() > 0;
+            return new ParameterInterpolationDiagnostics(settings, enabled, false, false, List.of());
+        }
+    }
+
+    private static ParameterInterpolationDiagnostics readBlendShapeDiagnostics(final BlendShapeOperations blend) {
+        try {
+            return blend.interpolationDiagnostics();
+        } catch (UnsupportedOperationException fallback) {
+            final ParameterInterpolation settings = blend.interpolation();
+            final boolean enabled =
+                    settings.method() != ParameterInterpolation.Method.LINEAR && settings.insertPointCount() > 0;
+            return new ParameterInterpolationDiagnostics(settings, enabled, false, false, List.of());
+        }
+    }
+
+    private record AxisMutation(ParameterId parameterId, boolean remove, ParameterInterpolation settings) {}
+
+    private record ParsedOperation(ParameterBindingTarget target, boolean batchMode, List<AxisMutation> axes) {}
 
     private static ParsedOperation parseOperation(final Map<?, ?> raw) {
         final ParameterBindingTarget target = targetOf(raw);
         final boolean hasAxes = raw.containsKey("axes");
-        final boolean hasSingle = raw.containsKey("parameterId") || raw.containsKey("method");
+        final boolean hasSingle =
+                raw.containsKey("parameterId") || raw.containsKey("method") || raw.containsKey("remove");
         if (hasAxes && hasSingle) {
-            throw new IllegalArgumentException("Specify either (parameterId + method) or axes, not both");
+            throw new IllegalArgumentException("Specify either (parameterId + method/remove) or axes, not both");
         }
         if (hasAxes) {
             if (!(raw.get("axes") instanceof List<?> rawAxes)
@@ -220,24 +308,42 @@ final class McpParameterInterpolationDomain {
                     || rawAxes.size() > MAX_AXES_PER_OPERATION) {
                 throw new IllegalArgumentException("axes must contain 1.." + MAX_AXES_PER_OPERATION + " entries");
             }
-            final LinkedHashMap<ParameterId, ParameterInterpolation> axes = new LinkedHashMap<>();
+            final List<AxisMutation> axes = new ArrayList<>(rawAxes.size());
+            final Set<ParameterId> seen = new HashSet<>();
             for (Object entry : rawAxes) {
                 if (!(entry instanceof Map<?, ?> axisMap)) {
                     throw new IllegalArgumentException("Each axis entry must be an object");
                 }
-                final ParameterId paramId =
-                        new ParameterId(McpDomainSupport.text(axisMap.get("parameterId"), ID_LIMIT));
-                if (axes.put(paramId, parseInterpolation(axisMap)) != null) {
-                    throw new IllegalArgumentException("Duplicate parameterId in axes: " + paramId.value());
+                final AxisMutation mutation = parseAxisMutation(axisMap);
+                if (!seen.add(mutation.parameterId())) {
+                    throw new IllegalArgumentException("Duplicate parameterId in axes: "
+                            + mutation.parameterId().value());
                 }
+                axes.add(mutation);
             }
-            return new ParsedOperation(target, true, Map.copyOf(axes));
+            return new ParsedOperation(target, true, List.copyOf(axes));
         }
-        if (!raw.containsKey("parameterId") || !raw.containsKey("method")) {
-            throw new IllegalArgumentException("Specify either (parameterId + method) or axes");
+        if (!raw.containsKey("parameterId")) {
+            throw new IllegalArgumentException("Specify either (parameterId + method/remove) or axes");
         }
-        final ParameterId paramId = new ParameterId(McpDomainSupport.text(raw.get("parameterId"), ID_LIMIT));
-        return new ParsedOperation(target, false, Map.of(paramId, parseInterpolation(raw)));
+        return new ParsedOperation(target, false, List.of(parseAxisMutation(raw)));
+    }
+
+    private static AxisMutation parseAxisMutation(final Map<?, ?> map) {
+        final ParameterId paramId = new ParameterId(McpDomainSupport.text(map.get("parameterId"), ID_LIMIT));
+        final boolean remove = Boolean.TRUE.equals(map.get("remove"));
+        if (remove) {
+            if (map.containsKey("method") || map.containsKey("insertPointCount") || map.containsKey("angleScale")) {
+                throw new IllegalArgumentException(
+                        "remove=true must not be combined with method, insertPointCount, or angleScale");
+            }
+            return new AxisMutation(paramId, true, null);
+        }
+        if (!map.containsKey("method")) {
+            throw new IllegalArgumentException(
+                    "Specify either method or remove=true for parameterId: " + paramId.value());
+        }
+        return new AxisMutation(paramId, false, parseInterpolation(map));
     }
 
     private static ParameterInterpolation parseInterpolation(final Map<?, ?> map) {

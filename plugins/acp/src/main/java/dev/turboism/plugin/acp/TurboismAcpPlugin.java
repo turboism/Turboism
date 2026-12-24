@@ -286,14 +286,22 @@ public final class TurboismAcpPlugin extends AbstractTurboismPlugin {
         }
     }
 
-    /** Refreshes the Agent window header when the active Cubism project changes. */
+    /**
+     * Refreshes the Agent window header when the active Cubism project changes.
+     *
+     * @param event Cubism activity change event
+     */
     @SubscribeEvent
     public void onCubismActivityChanged(final CubismActivityChangedEvent event) {
         if (event == null) return;
         scheduleActiveProjectRefresh();
     }
 
-    /** Refreshes the Agent window header after open, create, save, close, or tab switch settles. */
+    /**
+     * Refreshes the Agent window header after open, create, save, close, or tab switch settles.
+     *
+     * @param event project document lifecycle event
+     */
     @SubscribeEvent
     public void onProjectDocumentLifecycle(final ProjectDocumentLifecycleEvent event) {
         // Subscribe to the sealed parent so SelectionObservationPublisher detects demand for SWITCH_ACTIVE.

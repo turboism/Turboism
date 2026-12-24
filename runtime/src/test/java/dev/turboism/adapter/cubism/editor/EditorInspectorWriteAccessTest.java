@@ -1298,9 +1298,16 @@ class EditorInspectorWriteAccessTest {
             changeCount++;
             final DeformerSource source = Fixture.current.warp.source;
             final Object before = source.targetGuid;
+            final DeformerSource beforeTarget = source.targetDeformer;
             final Undo undo = new Undo();
-            undo.undoAction = () -> source.targetGuid = before;
+            undo.undoAction = () -> {
+                source.targetGuid = before;
+                source.targetDeformer = beforeTarget;
+            };
             source.targetGuid = guid;
+            source.targetDeformer = guid == DeformerGuid.ROOT
+                    ? null
+                    : (guid == Fixture.current.warp2.source.guid ? Fixture.current.warp2.source : null);
             return undo;
         }
     }

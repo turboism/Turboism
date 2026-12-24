@@ -24,6 +24,15 @@ final class ExtendedInterpolationSync {
     private static final String GET_HANDLER_METHOD = "getHandler";
     private static final String RECORD_UNDO_METHOD = OptimizationHostNames.EXTENDED_INTERPOLATION_HANDLER_RECORD_UNDO;
 
+    private static final String SETUP_FORMS_ALIAS = "cubism.editor-model.extended-interpolation.setup-forms";
+    private static final String UPDATE_FORMS_ALIAS = "cubism.editor-model.extended-interpolation.update-forms";
+    private static final String SIMPLE_UNDO_CREATE_ALIAS = "cubism.editor-model.simple-undo.create";
+    private static final String UNDO_ADD_ALIAS = "cubism.editor-model.undo.add";
+    private static final java.util.Set<String> VERIFIED_REBUILD_ALIASES =
+            java.util.Set.of(SETUP_FORMS_ALIAS, UPDATE_FORMS_ALIAS);
+    private static final java.util.Set<String> VERIFIED_UNDO_ALIASES =
+            java.util.Set.of(SIMPLE_UNDO_CREATE_ALIAS, UNDO_ADD_ALIAS);
+
     private ExtendedInterpolationSync() {}
 
     /**
@@ -44,12 +53,22 @@ final class ExtendedInterpolationSync {
 
     /**
      * Rebuilds the extended-interpolation form structure and interpolated forms for one
-     * controllable source, consulting verified selectors when standard reflective lookup
-     * does not expose {@code getExtensions()}.
+     * controllable source, consulting verified selectors when available.
      */
     static void rebuild(final VerifiedMemberResolver resolver, final Object controllableSource) {
         final Object extension = findExtension(resolver, controllableSource);
         if (extension == null) {
+            return;
+        }
+        if (resolver != null
+                && resolver.authorizesFeature(
+                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
+                                .ADAPTER_SLICE_ID,
+                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
+                                .CAPABILITY_ID,
+                        VERIFIED_REBUILD_ALIASES)) {
+            resolver.invoke(SETUP_FORMS_ALIAS, extension, Boolean.FALSE, Boolean.FALSE);
+            resolver.invoke(UPDATE_FORMS_ALIAS, extension, Boolean.TRUE);
             return;
         }
         rebuildExtension(extension);
@@ -65,7 +84,18 @@ final class ExtendedInterpolationSync {
             final Object groupUndo,
             final String label) {
         final Object extension = findExtension(resolver, controllableSource);
-        if (extension == null) {
+        if (extension == null || groupUndo == null) {
+            return;
+        }
+        if (resolver != null
+                && resolver.authorizesFeature(
+                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
+                                .ADAPTER_SLICE_ID,
+                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
+                                .CAPABILITY_ID,
+                        VERIFIED_UNDO_ALIASES)) {
+            final Object extUndo = resolver.construct(SIMPLE_UNDO_CREATE_ALIAS, label, extension, null);
+            resolver.invoke(UNDO_ADD_ALIAS, groupUndo, extUndo, Boolean.TRUE);
             return;
         }
         recordExtensionUndo(extension, groupUndo, label);

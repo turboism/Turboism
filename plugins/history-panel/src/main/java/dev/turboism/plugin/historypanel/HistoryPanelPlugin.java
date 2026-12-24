@@ -215,7 +215,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
             final String actionId = HistoryPanelService.moveActionId(entryId);
             moveActions.add(registerAction(
                     actionId,
-                    entry.label(),
+                    sourcePanel.entryActionLabel(entry),
                     ignored -> navigate(sourcePanel, history, snapshot, expectedSequence, entry.index())));
         }
     }

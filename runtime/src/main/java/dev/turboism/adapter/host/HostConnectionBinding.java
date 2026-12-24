@@ -136,6 +136,14 @@ final class HostConnectionBinding {
                                 presentation);
                 coordinators.physicsEditorCoordinator().notifyPhysicsStateChanged();
             });
+            editorAccess.bindEditSessionCommitPublisher((operation, subjectId, label) -> coordinators
+                    .editorObjectLifecycle()
+                    .semantic()
+                    .publishObserved(
+                            operation,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                            subjectId,
+                            label));
             dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.connectAuthoringRuntime(
                     editorAccess.physicsAuthoringRuntime());
             coordinators.mirrorRelations().bindAuthoringWriter(editorAccess.authoringWriter());

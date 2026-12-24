@@ -26,6 +26,7 @@ import dev.turboism.sdk.ui.resource.CubismIcon;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -608,7 +609,9 @@ class HistoryPanelServiceTest {
         assertEquals(List.of(CubismIcon.ART_MESH, CubismIcon.PART), icons(rows.get(4)));
         assertFalse(rows.get(4).label().contains("partial detail"), rows.get(4).label());
         assertEquals(List.of(CubismIcon.ART_MESH), icons(rows.get(5)));
-        assertTrue(rows.get(5).label().contains("unknown-relation"), rows.get(5).label());
+        assertTrue(rows.get(5).label().contains("Partial edit"), rows.get(5).label());
+        assertFalse(
+                rows.get(5).label().contains("unknown-relation"), rows.get(5).label());
         assertFalse(rows.get(5).label().contains("partial detail"), rows.get(5).label());
         assertFalse(rows.get(5).label().contains("joins"), rows.get(5).label());
     }
@@ -699,14 +702,21 @@ class HistoryPanelServiceTest {
         assertEquals(List.of(CubismIcon.ART_MESH), icons(rows.get(0)));
         assertEquals(List.of(), icons(rows.get(1)));
         assertTrue(
-                rows.get(1).label().startsWith("Mystery Unknown target"),
+                rows.get(1).label().startsWith("Mystery Partial edit"),
                 rows.get(1).label());
         assertEquals(List.of(CubismIcon.ART_MESH), icons(rows.get(2)));
         assertTrue(rows.get(3).inlineLabel() == null, "unknown source titles have no icon");
-        assertTrue(rows.get(0).label().contains("Unknown property"), rows.get(0).label());
-        assertTrue(rows.get(1).label().contains("Unknown target"), rows.get(1).label());
-        assertTrue(rows.get(2).label().contains("Unknown context"), rows.get(2).label());
-        assertTrue(rows.get(3).label().contains("Host label"), rows.get(3).label());
+        assertTrue(rows.get(0).label().contains("Partial edit"), rows.get(0).label());
+        assertFalse(
+                rows.get(0).label().contains("Unknown property"), rows.get(0).label());
+        assertTrue(rows.get(1).label().contains("Partial edit"), rows.get(1).label());
+        assertFalse(rows.get(1).label().contains("Unknown target"), rows.get(1).label());
+        assertTrue(rows.get(2).label().contains("Partial edit"), rows.get(2).label());
+        assertFalse(rows.get(2).label().contains("Unknown context"), rows.get(2).label());
+        assertTrue(rows.get(3).label().contains("Editor action"), rows.get(3).label());
+        assertFalse(rows.get(3).label().contains("Host label"), rows.get(3).label());
+        assertFalse(
+                rows.get(3).label().contains("Fallback summary"), rows.get(3).label());
     }
 
     @Test
@@ -740,8 +750,8 @@ class HistoryPanelServiceTest {
 
         assertEquals(1, toggles(view).size(), "a group remains one navigable history row");
         assertTrue(toggles(view).get(0).inlineLabel() == null, "group rows stay conservative");
-        assertTrue(toggles(view).get(0).label().startsWith("Edit model group"), text);
-        assertTrue(text.contains("Edit model group"), text);
+        assertTrue(toggles(view).get(0).label().startsWith("Grouped edit"), text);
+        assertFalse(text.contains("Edit model group"), text);
         assertFalse(text.contains("Add parameter"), "group children are not rendered");
         assertFalse(text.contains("Rename part"), "group children are not rendered");
         assertFalse(text.contains("grouped changes"), "group change affordance is removed");
@@ -827,10 +837,13 @@ class HistoryPanelServiceTest {
 
         final List<PanelView.Toggle> rows = toggles(render(snapshot));
 
-        assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(rows.get(0)));
+        assertTrue(
+                rows.get(0).inlineLabel() == null,
+                "unstructured host label must not match warp control edit by Japanese string");
+        assertEquals("Grouped edit · 0 affected", rows.get(0).label());
+        assertFalse(rows.get(0).label().contains(nativeLabel), rows.get(0).label());
         assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(rows.get(1)));
         assertEquals(List.of(CubismIcon.WARP_DEFORMER), icons(rows.get(2)));
-        assertEquals("Warp deformer icon Control point edit", rows.get(0).label());
         assertEquals(
                 "Warp deformer icon Body warp Control point edit", rows.get(1).label());
         assertEquals(
@@ -861,7 +874,8 @@ class HistoryPanelServiceTest {
         final HistorySnapshot snapshot = available(1, 1, 1, List.of(entry), true, false);
         final PanelView view = render(snapshot);
         final String label = toggles(view).get(0).label();
-        assertTrue(label.startsWith("Batch parameter adjustment"), label);
+        assertTrue(label.startsWith("Grouped edit"), label);
+        assertFalse(label.contains("Batch parameter adjustment"), label);
         assertFalse(label.contains("Raw group label"), label);
         assertFalse(label.contains("ParamAngleX"), label);
         assertFalse(label.contains("changed from"), label);
@@ -873,7 +887,7 @@ class HistoryPanelServiceTest {
     }
 
     @Test
-    void labelOnlyRowUsesHostLabelOnceRatherThanFallbackSummary() {
+    void labelOnlyRowUsesLocalizedFallbackInsteadOfRawHostLabelOrSummary() {
         final HistoryEntry entry = new HistoryEntry(
                 0,
                 "Host operation",
@@ -887,9 +901,9 @@ class HistoryPanelServiceTest {
                         .render(snapshot))
                 .get(0)
                 .label();
-        assertTrue(label.startsWith("Host operation ·"), label);
+        assertTrue(label.startsWith("Editor action ·"), label);
+        assertFalse(label.contains("Host operation"), label);
         assertFalse(label.contains("Fallback summary"), label);
-        assertEquals(label.indexOf("Host operation"), label.lastIndexOf("Host operation"));
     }
 
     @Test
@@ -930,7 +944,8 @@ class HistoryPanelServiceTest {
 
         final PanelView view = render(snapshot);
         final String text = flatten(view);
-        assertTrue(text.contains("Native Action"), text);
+        assertTrue(text.contains("Editor action"), text);
+        assertFalse(text.contains("Native Action"), text);
         assertTrue(text.contains("no structured detail"), text);
         final PanelView.Toggle toggle = toggles(view).get(0);
         assertTrue(toggle.grayed(), "missing stable ID disables navigation");
@@ -1335,6 +1350,145 @@ class HistoryPanelServiceTest {
         assertNotNull(rows.get(1).inlineLabel());
         assertEquals(
                 "Warp deformer icon Body warp Control point edit", rows.get(1).label());
+    }
+
+    @ParameterizedTest(name = "locale {0} never leaks Japanese host titles or summaries")
+    @ValueSource(strings = {"en", "ko", "zh_Hans", "zh_Hant"})
+    void japaneseHostLabelsAndSummariesNeverLeakInNonJapaneseLocales(final String localeId) {
+        final String japaneseLabel =
+                "\u30c7\u30d5\u30a9\u30fc\u30de\u30fb\u30b3\u30f3\u30c8\u30ed\u30fc\u30eb\u7de8\u96c6";
+        final String japaneseSummary = "\u30d1\u30e9\u30e1\u30fc\u30bf\u306e\u5909\u66f4";
+        final HistoryEntry labelOnlyEntry = new HistoryEntry(
+                0,
+                japaneseLabel,
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("jp-label-only")),
+                Optional.empty(),
+                HistoryEntryDetail.labelOnly(japaneseSummary));
+        final HistoryEntry partialGroupEntry = new HistoryEntry(
+                1,
+                japaneseLabel,
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("jp-group")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        japaneseSummary,
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(
+                                Optional.empty(), 1, List.of(HistoryEntryDetail.labelOnly(japaneseSummary)), false)),
+                        Optional.of("history.detail.group-partial")));
+        final HistorySnapshot snapshot = available(1, 2, 2, List.of(labelOnlyEntry, partialGroupEntry), true, false);
+        final HistoryPanelService localizedService =
+                service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization(localeId));
+
+        final PanelView view = localizedService.render(snapshot);
+        final String rendered = flatten(view);
+        final Pattern kana = Pattern.compile("[\\u3040-\\u30FF\\uFF65-\\uFF9F]");
+
+        assertFalse(kana.matcher(rendered).find(), "locale " + localeId + " leaked kana: " + rendered);
+        assertFalse(rendered.contains(japaneseLabel), rendered);
+        assertFalse(rendered.contains(japaneseSummary), rendered);
+        for (final HistoryEntry entry : snapshot.entries()) {
+            final String actionLabel = localizedService.entryActionLabel(entry);
+            assertFalse(
+                    kana.matcher(actionLabel).find(),
+                    "locale " + localeId + " action label leaked kana: " + actionLabel);
+            assertFalse(actionLabel.contains(japaneseLabel), actionLabel);
+            assertFalse(actionLabel.contains(japaneseSummary), actionLabel);
+        }
+    }
+
+    @Test
+    void rendersArtPathTargetAndNewPropertiesWithLocalizedLabels() {
+        final HistoryPanelService panelService =
+                service(new FakeHistory(HistorySnapshot.unavailable()), new RecordingUiHost());
+        assertEquals(
+                Optional.of("ArtPath(Path1)"),
+                panelService.target(new HistoryTarget("ART_PATH", Optional.of("Path1"), Optional.empty())));
+        assertEquals(Optional.of("brush"), panelService.property("brushGuid"));
+        assertEquals(Optional.of("curve type"), panelService.property("curveType"));
+        assertEquals(Optional.of("label color"), panelService.property("labelColor"));
+
+        final HistoryEntry entry = new HistoryEntry(
+                0,
+                "Raw ArtPath Brush",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("artpath-1")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Raw summary",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget("ART_PATH", Optional.of("Path1"), Optional.of("Contour"))),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("brushGuid"),
+                                Optional.of("brush-a"),
+                                Optional.of("brush-b"),
+                                context(HistoryEditContext.Kind.OBJECT))),
+                        Optional.empty(),
+                        Optional.empty()));
+        final HistorySnapshot snapshot = available(1, 1, 1, List.of(entry), true, false);
+        final String label = toggles(render(snapshot)).get(0).label();
+        assertEquals("Contour Set brush", label);
+        assertFalse(label.contains("Raw ArtPath Brush"), label);
+    }
+
+    @ParameterizedTest(name = "{0} -> {3}")
+    @CsvSource({
+        "history.detail.group-truncated, true, true, Large grouped edit",
+        "history.detail.group-partial, true, false, Grouped edit",
+        "history.detail.post-state-unavailable, false, false, Edit (state unavailable)",
+        "history.detail.node-or-depth-limit, false, false, Complex edit",
+        "history.detail.class-unsupported, false, false, Editor action",
+        "history.detail.partial, false, false, Partial edit"
+    })
+    void fallbackHeadlineMapsDegradationCodesToLocalizedCopy(
+            final String degradationCode,
+            final boolean grouped,
+            final boolean truncated,
+            final String expectedHeadline) {
+        final HistoryEntryDetail detail = grouped
+                ? new HistoryEntryDetail(
+                        "Raw host summary",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.of(new HistoryGroup(
+                                Optional.empty(),
+                                truncated ? 2 : 1,
+                                List.of(HistoryEntryDetail.labelOnly("Child")),
+                                truncated)),
+                        Optional.of(degradationCode))
+                : new HistoryEntryDetail(
+                        "Raw host summary",
+                        HistoryAction.DetailLevel.LABEL_ONLY,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(),
+                        List.of(),
+                        Optional.empty(),
+                        Optional.of(degradationCode));
+        final HistoryEntry entry = new HistoryEntry(
+                0,
+                "Raw host label",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("fallback-case")),
+                Optional.empty(),
+                detail);
+        final HistorySnapshot snapshot = available(1, 1, 1, List.of(entry), true, false);
+        final String label = toggles(render(snapshot)).get(0).label();
+        final String expected = "history.detail.partial".equals(degradationCode) ? "Editor action" : expectedHeadline;
+        assertTrue(label.startsWith(expected), "expected '" + expected + "' in: " + label);
+        assertFalse(label.contains("Raw host"), label);
     }
 
     private static boolean hasButton(final PanelView view, final String id) {

@@ -15,8 +15,11 @@ import dev.turboism.sdk.cubism.edit.ParameterKeyOps;
 import dev.turboism.sdk.cubism.edit.ParameterStructureOps;
 import dev.turboism.sdk.cubism.edit.PartObjectOps;
 import dev.turboism.sdk.cubism.edit.SelectionOps;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.DocumentId;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -47,6 +50,8 @@ final class RuntimeEditSession implements EditSession {
 
     private final AtomicReference<EditSessionState> state = new AtomicReference<>(EditSessionState.OPEN);
     private volatile CancelSource cancelSource;
+    private final Object bufferLock = new Object();
+    private final List<RecordedEditOperation> pendingOperations = new ArrayList<>();
 
     private final ParameterKeyOps parameterKeys;
     private final ParameterStructureOps parameterStructure;
@@ -221,5 +226,41 @@ final class RuntimeEditSession implements EditSession {
 
     void markClosed() {
         state.set(EditSessionState.CLOSED);
+    }
+
+    /**
+     * Records a mutating operation intent while the session is still open. Buffered intents are
+     * flushed only when {@link RuntimeEditSessionManager#close(RuntimeEditSession)} commits the
+     * native undo group.
+     */
+    void recordOperation(
+            final CubismOperation operation, final Optional<String> subjectId, final Optional<String> label) {
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(subjectId, "subjectId");
+        Objects.requireNonNull(label, "label");
+        synchronized (bufferLock) {
+            if (state.get() == EditSessionState.OPEN) {
+                pendingOperations.add(new RecordedEditOperation(operation, subjectId, label));
+            }
+        }
+    }
+
+    /** Snapshots and clears all buffered operations for post-commit flushing. */
+    List<RecordedEditOperation> drainRecordedOperations() {
+        synchronized (bufferLock) {
+            if (pendingOperations.isEmpty()) {
+                return List.of();
+            }
+            final List<RecordedEditOperation> snapshot = List.copyOf(pendingOperations);
+            pendingOperations.clear();
+            return snapshot;
+        }
+    }
+
+    /** Discards any buffered operations on cancel, displacement, or failed commit. */
+    void clearRecordedOperations() {
+        synchronized (bufferLock) {
+            pendingOperations.clear();
+        }
     }
 }

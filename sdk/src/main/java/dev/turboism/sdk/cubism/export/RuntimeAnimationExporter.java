@@ -424,16 +424,29 @@ public final class RuntimeAnimationExporter {
     public static String exportFadeJson(final AnimationScene scene, final RuntimeAnimationExportSettings settings) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(settings, "settings");
-        final Set<String> parameterIds = new LinkedHashSet<>();
+        final Map<String, AnimationAttribute> parameterAttributes = new LinkedHashMap<>();
         for (ExportableAttribute entry : collectAttributes(scene.tracks())) {
-            entry.attribute().parameterId().ifPresent(id -> parameterIds.add(id.value()));
+            entry.attribute()
+                    .parameterId()
+                    .ifPresent(id -> parameterAttributes.putIfAbsent(id.value(), entry.attribute()));
         }
-        final List<String> ids = List.copyOf(parameterIds);
+        final List<String> ids = List.copyOf(parameterAttributes.keySet());
         final List<Double> fadeIns = new ArrayList<>(ids.size());
         final List<Double> fadeOuts = new ArrayList<>(ids.size());
         for (String id : ids) {
-            fadeIns.add(settings.parameterFadeInTimes().getOrDefault(id, settings.fadeInTime()));
-            fadeOuts.add(settings.parameterFadeOutTimes().getOrDefault(id, settings.fadeOutTime()));
+            final AnimationAttribute attribute = parameterAttributes.get(id);
+            final double fadeIn = settings.parameterFadeInTimes().containsKey(id)
+                    ? settings.parameterFadeInTimes().get(id)
+                    : attribute.fadeInMillis().isPresent()
+                            ? attribute.fadeInMillis().getAsInt() / 1000.0
+                            : settings.fadeInTime();
+            final double fadeOut = settings.parameterFadeOutTimes().containsKey(id)
+                    ? settings.parameterFadeOutTimes().get(id)
+                    : attribute.fadeOutMillis().isPresent()
+                            ? attribute.fadeOutMillis().getAsInt() / 1000.0
+                            : settings.fadeOutTime();
+            fadeIns.add(fadeIn);
+            fadeOuts.add(fadeOut);
         }
         final Map<String, Object> root = new LinkedHashMap<>();
         root.put("Version", 0);
