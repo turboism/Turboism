@@ -828,6 +828,7 @@
     "dev.turboism.sdk.ui.resource.CubismIcon#TIMELINE": "0.70.11",
     "dev.turboism.sdk.ui.resource.CubismIcon#TREE": "0.70.11",
     "dev.turboism.sdk.ui.resource.UiResourceService#iconImage:(Ldev/turboism/sdk/ui/resource/UiIconRef;)Ljava/util/Optional;": "0.70.16",
+    "dev.turboism.sdk.ui.settings.SettingsActionHandle#onProgress:(Ljava/util/function/Consumer;)Ldev/turboism/sdk/plugin/Registration;": "0.70.19",
     "dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry#contributeStateButtons:(Ldev/turboism/sdk/ui/viewcontext/ViewContextMenuRegistry$StateButtonContribution;I)Ldev/turboism/sdk/plugin/Registration;": "0.70.0",
     "dev.turboism.sdk.ui.window.TurboismProgressDialog#flush:()V": "0.70.0",
     "dev.turboism.sdk.ui.window.TurboismProgressDialog#setIndeterminate:()V": "0.70.19",

@@ -145,10 +145,6 @@
       "category": "ui-debounce",
       "rationale": "Single-shot UI status feedback timer in framework updates dialog."
     },
-    "runtime/src/main/java/dev/turboism/shell/SettingsControlRenderer.java": {
-      "category": "ui-debounce",
-      "rationale": "Single-shot UI feedback/debounce timer for interactive settings controls."
-    },
     "runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java": {
       "category": "runtime-infrastructure",
       "rationale": "Runtime implementation of SDK plugin fixed-delay task scheduling."
