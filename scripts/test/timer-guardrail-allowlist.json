@@ -41,14 +41,6 @@
       "category": "ui-debounce",
       "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
     },
-    "plugins/external-psd-edit/src/main/java/dev/turboism/plugin/externalpsdedit/ExternalPsdEditSessionManager.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin external-file watch scheduler; tracked separately to avoid unrelated plugin version-bump churn."
-    },
-    "plugins/history-panel/src/main/java/dev/turboism/plugin/historypanel/service/HistoryPanelService.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin history sync scheduler; tracked separately to avoid unrelated plugin version-bump churn."
-    },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpConnectionWindow.java": {
       "category": "plugin-legacy",
       "rationale": "Existing plugin connection window refresh timer; tracked separately."
@@ -60,10 +52,6 @@
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/TurboismMcpBridge.java": {
       "category": "plugin-legacy",
       "rationale": "Existing plugin bridge retry backoff; tracked separately."
-    },
-    "plugins/palette-flyout/src/main/java/dev/turboism/plugin/paletteflyout/PaletteFlyoutPlugin.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin flyout sync scheduler; tracked separately."
     },
     "plugins/perf-stats/src/main/java/dev/turboism/plugin/perfstats/PerfStatsWindow.java": {
       "category": "plugin-legacy",
@@ -77,17 +65,9 @@
       "category": "ui-debounce",
       "rationale": "Scroll debounce and thumbnail repaint coalescing in PSD clip-mask import plugin."
     },
-    "plugins/recent-preview/src/main/java/dev/turboism/plugin/recentpreview/RecentPreviewPlugin.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin preview capture and cache replay timers; tracked separately."
-    },
     "plugins/recent-project-board/src/main/java/dev/turboism/plugin/recentprojectboard/RecentProjectBoardPlugin.java": {
       "category": "ui-debounce",
       "rationale": "One-shot deferred UI refresh timer in recent project board plugin."
-    },
-    "plugins/texture-atlas-stats/src/main/java/dev/turboism/plugin/textureatlasstats/TextureAtlasStatisticsPlugin.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin atlas statistics scheduler; tracked separately."
     },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java": {
       "category": "plugin-legacy",

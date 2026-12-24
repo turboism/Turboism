@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Projects the active document's native Undo history into a toolbar flyout with tr
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.8` |
+| Version | `0.68.9` |
 | Plugin ID | `dev.turboism.plugin.historypanel` |
 | Category | `workflow` |
 | Tags | history, navigation, floating-window |
@@ -124,7 +124,7 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 
 ## Changelog
 
-### 0.68.8
+### 0.68.9
 
 - Show object names first in history entries, remove history flyout chrome, and recognize warp translations (`#522`, `#523`).
 
