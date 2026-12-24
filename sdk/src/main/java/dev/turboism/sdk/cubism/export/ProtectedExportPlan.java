@@ -19,6 +19,12 @@ import java.util.regex.Pattern;
  *
  * <p>Target tokens are private strings, not host-issued identifiers: a drawable-ID token
  * is never an identifier the host handed out.</p>
+ *
+ * @param deformerOrderLeafToRoot the deformer order leaf to root
+ * @param artMeshTargets the art mesh targets
+ * @param physicsSettings the physics settings
+ * @param motionSyncSettings the motion sync settings
+ * @param passThroughGuids the pass through guids
  */
 @CubismEditor(from = "5.1.00")
 public record ProtectedExportPlan(
@@ -31,6 +37,15 @@ public record ProtectedExportPlan(
     private static final Pattern TOKEN_PATTERN = Pattern.compile("[0-9a-zA-Z_@]+");
     private static final int MAX_TOKEN_LENGTH = 63;
 
+    /**
+     * Creates a new {@code ProtectedExportPlan} instance.
+     *
+     * @param deformerOrderLeafToRoot the deformer order leaf to root
+     * @param artMeshTargets the art mesh targets
+     * @param physicsSettings the physics settings
+     * @param motionSyncSettings the motion sync settings
+     * @param passThroughGuids the pass through guids
+     */
     public ProtectedExportPlan {
         deformerOrderLeafToRoot =
                 List.copyOf(Objects.requireNonNull(deformerOrderLeafToRoot, "deformerOrderLeafToRoot"));
@@ -66,9 +81,20 @@ public record ProtectedExportPlan(
         }
     }
 
-    /** One censused identity's planned protected name and private ID token. */
+    /**
+     * One censused identity's planned protected name and private ID token.
+     *
+     * @param name the name
+     * @param idToken the ID token
+     */
     @CubismEditor(from = "5.1.00")
     public record Target(String name, String idToken) {
+        /**
+         * Creates a new {@code Target} instance.
+         *
+         * @param name the name
+         * @param idToken the ID token
+         */
         public Target {
             name = token(name, "name");
             idToken = token(idToken, "idToken");

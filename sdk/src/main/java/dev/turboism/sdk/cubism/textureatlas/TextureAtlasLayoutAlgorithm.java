@@ -19,6 +19,12 @@ import java.util.Objects;
  * extended packing controls (rotation granularity, lock preset, scale mode and
  * auto-scale tuning, kernel choice); the dialog enables those controls only for
  * algorithms declaring it and they are ignored for every other selection.</p>
+ *
+ * @param id the ID
+ * @param displayName the display name
+ * @param supportsParallel the supports parallel
+ * @param supportsPolygonOptions the supports polygon options
+ * @param planner the planner
  */
 @CubismEditor
 public record TextureAtlasLayoutAlgorithm(
@@ -30,6 +36,11 @@ public record TextureAtlasLayoutAlgorithm(
     /**
      * Compatibility constructor keeping the pre-polygon-options signature:
      * the algorithm declares no extended packing-option support.
+     *
+     * @param id the ID
+     * @param displayName the display name
+     * @param supportsParallel the supports parallel
+     * @param planner the planner
      */
     public TextureAtlasLayoutAlgorithm(
             final String id,
@@ -39,6 +50,15 @@ public record TextureAtlasLayoutAlgorithm(
         this(id, displayName, supportsParallel, false, planner);
     }
 
+    /**
+     * Creates a new {@code TextureAtlasLayoutAlgorithm} instance.
+     *
+     * @param id the ID
+     * @param displayName the display name
+     * @param supportsParallel the supports parallel
+     * @param supportsPolygonOptions the supports polygon options
+     * @param planner the planner
+     */
     public TextureAtlasLayoutAlgorithm {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(displayName, "displayName");
@@ -46,7 +66,11 @@ public record TextureAtlasLayoutAlgorithm(
         if (displayName.isBlank()) throw new IllegalArgumentException("displayName must not be blank");
     }
 
-    /** True for the pass-through (Cubism native) algorithm. */
+    /**
+     * True for the pass-through (Cubism native) algorithm.
+     *
+     * @return {@code true} if is native, otherwise {@code false}
+     */
     public boolean isNative() {
         return planner == null;
     }

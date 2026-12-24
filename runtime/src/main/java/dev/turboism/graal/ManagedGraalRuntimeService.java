@@ -42,6 +42,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -1233,6 +1234,7 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         private final AtomicBoolean cancelRequested = new AtomicBoolean(false);
         private final AtomicBoolean committing = new AtomicBoolean(false);
         private final CompletableFuture<Status> result = new CompletableFuture<>();
+        private final CopyOnWriteArrayList<Consumer<Status>> statusListeners = new CopyOnWriteArrayList<>();
         private volatile Status status;
         private volatile Thread thread;
 
@@ -1250,6 +1252,24 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         /** @return the latest immutable operation snapshot */
         public Status status() {
             return status;
+        }
+
+        /**
+         * Registers a listener notified when the operation status changes.
+         *
+         * @param listener status consumer notified on phase and terminal transitions
+         * @return a runnable that detaches {@code listener}
+         */
+        public Runnable onStatus(final Consumer<Status> listener) {
+            Objects.requireNonNull(listener, "listener");
+            if (result.isDone()) {
+                return () -> {};
+            }
+            statusListeners.add(listener);
+            if (result.isDone()) {
+                statusListeners.remove(listener);
+            }
+            return () -> statusListeners.remove(listener);
         }
 
         /** @return the terminal operation result */
@@ -1298,8 +1318,10 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
         }
 
         private void phase(final State state, final long completedBytes, final long totalBytes, final String message) {
-            status = new Status(
+            final Status next = new Status(
                     state, GRAAL_VERSION, JAVA_VERSION, Optional.empty(), completedBytes, totalBytes, "", message);
+            status = next;
+            notifyStatusListeners(next);
         }
 
         private void checkCancelled() throws Cancelled {
@@ -1328,7 +1350,19 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
 
         private void finish(final Status terminal) {
             status = terminal;
+            notifyStatusListeners(terminal);
+            statusListeners.clear();
             result.complete(terminal);
+        }
+
+        private void notifyStatusListeners(final Status next) {
+            for (final Consumer<Status> listener : statusListeners) {
+                try {
+                    listener.accept(next);
+                } catch (RuntimeException ignored) {
+                    // Listener failures must never disrupt installation progress or completion.
+                }
+            }
         }
     }
 

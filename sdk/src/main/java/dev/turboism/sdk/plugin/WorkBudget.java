@@ -9,8 +9,12 @@ package dev.turboism.sdk.plugin;
  * circuit breaker that is open.
  */
 public enum WorkBudget {
+    /** Lightweight option. */
     LIGHTWEIGHT,
+    /** Heavy option. */
     HEAVY,
+    /** Sidecar option. */
     SIDECAR,
+    /** Rejected option. */
     REJECTED
 }

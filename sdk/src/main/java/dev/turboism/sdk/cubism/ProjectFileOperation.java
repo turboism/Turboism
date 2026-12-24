@@ -4,7 +4,15 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Immutable request observed before a model or animation file-content operation. */
+/**
+ * Immutable request observed before a model or animation file-content operation.
+ *
+ * @param kind the kind
+ * @param operation the operation
+ * @param contentId the content ID
+ * @param displayName the display name
+ * @param fileName the file name
+ */
 @CubismEditor
 public record ProjectFileOperation(
         ProjectContentKind kind,
@@ -12,6 +20,15 @@ public record ProjectFileOperation(
         Optional<String> contentId,
         String displayName,
         Optional<String> fileName) {
+    /**
+     * Creates a new {@code ProjectFileOperation} instance.
+     *
+     * @param kind the kind
+     * @param operation the operation
+     * @param contentId the content ID
+     * @param displayName the display name
+     * @param fileName the file name
+     */
     public ProjectFileOperation {
         kind = Objects.requireNonNull(kind, "kind");
         if (kind != ProjectContentKind.MODEL && kind != ProjectContentKind.ANIMATION) {

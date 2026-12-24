@@ -8,5 +8,6 @@ package dev.turboism.sdk.hostread;
  * Only project/workspace snapshot reads are admitted today.
  */
 public enum AsyncHostReadIntent {
+    /** Project workspace snapshot option. */
     PROJECT_WORKSPACE_SNAPSHOT
 }

@@ -294,26 +294,29 @@ public final class RuntimeModelObjectService implements ModelObjectService {
     }
 
     private static List<ModelObjectDescriptor> list(final CubismModel model) {
-        final Map<DeformerId, ModelObjectKind> deformerKinds = deformerKinds(model);
-        final ArrayList<ModelObjectDescriptor> result = new ArrayList<>();
-        model.parts().all().forEach(part -> result.add(describe(part)));
-        model.drawables().all().forEach(drawable -> result.add(describe(deformerKinds, drawable)));
-        model.warpDeformers()
-                .all()
-                .forEach(deformer -> result.add(describe(deformerKinds, ModelObjectKind.WARP_DEFORMER, deformer)));
-        model.rotationDeformers()
-                .all()
-                .forEach(deformer -> result.add(describe(deformerKinds, ModelObjectKind.ROTATION_DEFORMER, deformer)));
-        model.glues().all().forEach(glue -> result.add(describe(glue)));
-        try {
-            model.artPaths().all().forEach(artPath -> result.add(describe(deformerKinds, artPath)));
-        } catch (UnsupportedOperationException ignored) {
-            // Core-only models and pre-5.1 Editor sessions do not expose ArtPaths.
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final Map<DeformerId, ModelObjectKind> deformerKinds = deformerKinds(model);
+            final ArrayList<ModelObjectDescriptor> result = new ArrayList<>();
+            model.parts().all().forEach(part -> result.add(describe(part)));
+            model.drawables().all().forEach(drawable -> result.add(describe(deformerKinds, drawable)));
+            model.warpDeformers()
+                    .all()
+                    .forEach(deformer -> result.add(describe(deformerKinds, ModelObjectKind.WARP_DEFORMER, deformer)));
+            model.rotationDeformers()
+                    .all()
+                    .forEach(deformer ->
+                            result.add(describe(deformerKinds, ModelObjectKind.ROTATION_DEFORMER, deformer)));
+            model.glues().all().forEach(glue -> result.add(describe(glue)));
+            try {
+                model.artPaths().all().forEach(artPath -> result.add(describe(deformerKinds, artPath)));
+            } catch (UnsupportedOperationException ignoredArtPaths) {
+                // Core-only models and pre-5.1 Editor sessions do not expose ArtPaths.
+            }
+            result.sort(Comparator.comparing((ModelObjectDescriptor value) ->
+                            value.reference().kind().ordinal())
+                    .thenComparing(value -> value.reference().id()));
+            return List.copyOf(result);
         }
-        result.sort(Comparator.comparing((ModelObjectDescriptor value) ->
-                        value.reference().kind().ordinal())
-                .thenComparing(value -> value.reference().id()));
-        return List.copyOf(result);
     }
 
     private ModelObjectDescriptor describe(final CubismModel model, final ModelObjectReference reference) {

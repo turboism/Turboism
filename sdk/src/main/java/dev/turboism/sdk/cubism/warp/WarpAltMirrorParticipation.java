@@ -25,6 +25,8 @@ public interface WarpAltMirrorParticipation {
      * Arms or disarms the mirror axis: 0 = off, 1 = vertical grid axis,
      * 2 = horizontal grid axis. While armed, every committed Warp control-point
      * drag is mirrored across the armed axis.
+     *
+     * @param axis the axis
      */
     default void setArmedAxis(final int axis) {}
 
@@ -76,6 +78,7 @@ public interface WarpAltMirrorParticipation {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements WarpAltMirrorParticipation {
+        /** Instance option. */
         INSTANCE;
 
         @Override

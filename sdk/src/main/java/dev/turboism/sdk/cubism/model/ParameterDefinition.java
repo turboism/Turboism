@@ -10,6 +10,14 @@ import java.util.Objects;
  * <p>This is a structural payload for {@link Parameter#updateDefinition} and {@link
  * Parameters#create}, not a value handle: write the current value through {@link
  * Parameter#setValue(float)}.
+ *
+ * @param id the ID
+ * @param name the name
+ * @param minimumValue the minimum value
+ * @param defaultValue the default value
+ * @param maximumValue the maximum value
+ * @param type the type
+ * @param repeat the repeat
  */
 @CubismEditor
 public record ParameterDefinition(
@@ -21,6 +29,17 @@ public record ParameterDefinition(
         ParameterType type,
         boolean repeat) {
 
+    /**
+     * Creates a new {@code ParameterDefinition} instance.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param minimumValue the minimum value
+     * @param defaultValue the default value
+     * @param maximumValue the maximum value
+     * @param type the type
+     * @param repeat the repeat
+     */
     public ParameterDefinition {
         id = Objects.requireNonNull(id, "id");
         name = requireName(name);

@@ -22,12 +22,25 @@ import java.util.Optional;
  * <p>{@link #lastModified()} and {@link #path()} are {@link Optional} because a menu
  * entry may reference a file that no longer exists on disk; in that case both are
  * {@link Optional#empty()} and the summary carries no fabricated data.</p>
+ *
+ * @param id the ID
+ * @param displayName the display name
+ * @param lastModified the last modified
+ * @param path the path
  */
 @CubismEditor
 public record RecentFileSummary(
         RecentFileId id, String displayName, Optional<Instant> lastModified, Optional<String> path) {
     private static final int MAX_DISPLAY_NAME_LENGTH = 512;
 
+    /**
+     * Creates a new {@code RecentFileSummary} instance.
+     *
+     * @param id the ID
+     * @param displayName the display name
+     * @param lastModified the last modified
+     * @param path the path
+     */
     public RecentFileSummary {
         id = Objects.requireNonNull(id, "id");
         displayName = Objects.requireNonNull(displayName, "displayName");
@@ -42,7 +55,12 @@ public record RecentFileSummary(
         path = Objects.requireNonNull(path, "path");
     }
 
-    /** Convenience constructor for entries whose file no longer exists on disk. */
+    /**
+     * Convenience constructor for entries whose file no longer exists on disk.
+     *
+     * @param id the ID
+     * @param displayName the display name
+     */
     public RecentFileSummary(final RecentFileId id, final String displayName) {
         this(id, displayName, Optional.empty(), Optional.empty());
     }

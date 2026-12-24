@@ -7,10 +7,21 @@ import dev.turboism.sdk.CubismEditor;
  *
  * <p>Endpoints are stored in ascending id order so that two references to the same edge
  * compare equal regardless of the direction they were discovered in.</p>
+ *
+ * @param startPointId the start point ID
+ * @param endPointId the end point ID
+ * @param kind the kind
  */
 @CubismEditor
 public record MeshEdgeRef(int startPointId, int endPointId, MeshEdgeKind kind) {
 
+    /**
+     * Creates a new {@code MeshEdgeRef} instance.
+     *
+     * @param startPointId the start point ID
+     * @param endPointId the end point ID
+     * @param kind the kind
+     */
     public MeshEdgeRef {
         if (startPointId < 0 || endPointId < 0) {
             throw new IllegalArgumentException("mesh edge endpoint ids must not be negative");

@@ -10,8 +10,14 @@ import java.util.Objects;
  */
 public final class ConfigSchemaValidationException extends RuntimeException {
 
+    /** Serialized configuration schema validation error. */
     private final ConfigSchemaValidationError error;
 
+    /**
+     * Creates a new {@code ConfigSchemaValidationException} instance.
+     *
+     * @param error the error
+     */
     public ConfigSchemaValidationException(final ConfigSchemaValidationError error) {
         super("typed config schema validation failed: "
                 + Objects.requireNonNull(error, "error").name());

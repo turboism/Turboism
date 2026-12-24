@@ -21,13 +21,25 @@ public interface ActionRegistry {
 
     /** An invocable action shown under its {@link #label()} and dispatched to {@link #handler()}. */
     interface Action {
-        /** Returns the framework-unique action id. */
+        /**
+         * Returns the framework-unique action id.
+         *
+         * @return the ID
+         */
         String id();
 
-        /** Returns the user-facing action label. */
+        /**
+         * Returns the user-facing action label.
+         *
+         * @return the label
+         */
         String label();
 
-        /** Returns the callback invoked with the invocation's {@link ActionContext}. */
+        /**
+         * Returns the callback invoked with the invocation's {@link ActionContext}.
+         *
+         * @return the handler
+         */
         Consumer<ActionContext> handler();
 
         /**
@@ -35,6 +47,8 @@ public interface ActionRegistry {
          * {@code "Ctrl+Shift+S"}-style text, or {@link Optional#empty()} when the action
          * ships unbound. The runtime keybinding service may bind or rebind it; the user
          * always wins over this declared default.
+         *
+         * @return an optional default shortcut
          */
         default Optional<String> defaultShortcut() {
             return Optional.empty();
@@ -46,6 +60,7 @@ public interface ActionRegistry {
          * @param id action identity matching the {@code register} id
          * @param label display text
          * @param handler invoked with the invocation context on trigger
+         * @return the resulting {@code Action}
          */
         static Action of(final String id, final String label, final Consumer<ActionContext> handler) {
             return new SimpleAction(id, label, handler);
@@ -60,6 +75,7 @@ public interface ActionRegistry {
          * @param defaultShortcut declared default shortcut text such as {@code "Ctrl+Alt+K"},
          *     or {@code null}/blank for none
          * @param handler invoked with the invocation context on trigger
+         * @return the resulting {@code Action}
          */
         static Action of(
                 final String id,
@@ -79,6 +95,13 @@ public interface ActionRegistry {
      * @param handler invoked with the invocation context on trigger
      */
     record SimpleAction(String id, String label, Consumer<ActionContext> handler) implements Action {
+        /**
+         * Creates a new {@code SimpleAction} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param handler the handler
+         */
         public SimpleAction {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(label, "label");
@@ -95,6 +118,14 @@ public interface ActionRegistry {
      * @param handler invoked with the invocation context on trigger
      */
     record ShortcutAction(String id, String label, String shortcut, Consumer<ActionContext> handler) implements Action {
+        /**
+         * Creates a new {@code ShortcutAction} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param shortcut the shortcut
+         * @param handler the handler
+         */
         public ShortcutAction {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(label, "label");
@@ -110,17 +141,29 @@ public interface ActionRegistry {
 
     /** Per-invocation context handed to an {@link Action} handler. */
     interface ActionContext {
-        /** UI control event for panel-originated actions, if this invocation has one. */
+        /**
+         * UI control event for panel-originated actions, if this invocation has one.
+         *
+         * @return an optional UI event
+         */
         default Optional<UiActionEvent> uiEvent() {
             return Optional.empty();
         }
 
-        /** Object selection for context-menu-originated actions, if this invocation has one. */
+        /**
+         * Object selection for context-menu-originated actions, if this invocation has one.
+         *
+         * @return an optional context menu selection
+         */
         default Optional<ContextMenuSelection> contextMenuSelection() {
             return Optional.empty();
         }
 
-        /** Panel-tab context for panel floating/docking actions, if present. */
+        /**
+         * Panel-tab context for panel floating/docking actions, if present.
+         *
+         * @return an optional panel tab selection
+         */
         default Optional<dev.turboism.sdk.ui.context.PanelTabSelection> panelTabSelection() {
             return Optional.empty();
         }

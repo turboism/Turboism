@@ -19,9 +19,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadFactory;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -49,10 +47,9 @@ public final class RuntimePsdExportService implements AutoCloseable {
     private final TemporaryFileFactory temporaryFileFactory;
     private final PsdEditRegistry registry = new PsdEditRegistry();
     private final PsdDefaultApplicationLauncher launcher;
-    private final PsdSaveWatcher.Scheduler saveScheduler;
+    private final PsdWatchHub watchHub;
     private final AtomicBoolean active = new AtomicBoolean(true);
     private final ExecutorService executor;
-    private final ScheduledExecutorService watchLane;
     private final List<RuntimePsdEditFile> handles = new ArrayList<>();
 
     /** Creates the service with the owning plugin task completion lane. */
@@ -78,22 +75,34 @@ public final class RuntimePsdExportService implements AutoCloseable {
             final Consumer<Runnable> continuationDispatcher,
             final TemporaryFileFactory temporaryFileFactory,
             final PsdDefaultApplicationLauncher launcher) {
+        this(
+                pluginId,
+                permissionChecker,
+                activeScope,
+                continuationDispatcher,
+                temporaryFileFactory,
+                launcher,
+                new PsdWatchHub(pluginId));
+    }
+
+    /** Test-only composition seam allowing deterministic WatchHub injection. */
+    RuntimePsdExportService(
+            final String pluginId,
+            final PermissionChecker permissionChecker,
+            final BooleanSupplier activeScope,
+            final Consumer<Runnable> continuationDispatcher,
+            final TemporaryFileFactory temporaryFileFactory,
+            final PsdDefaultApplicationLauncher launcher,
+            final PsdWatchHub watchHub) {
         this.pluginId = Requirements.text(pluginId, "pluginId");
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
         this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
         this.continuationDispatcher = Objects.requireNonNull(continuationDispatcher, "continuationDispatcher");
         this.temporaryFileFactory = Objects.requireNonNull(temporaryFileFactory, "temporaryFileFactory");
         this.launcher = Objects.requireNonNull(launcher, "launcher");
+        this.watchHub = Objects.requireNonNull(watchHub, "watchHub");
         this.executor =
                 RuntimeThreads.fixedLane(WORKER_COUNT, QUEUE_CAPACITY, new PsdExportThreadFactory(this.pluginId));
-        // One bounded lane per plugin serializes every handle's save observation, so two documents
-        // of one plugin can never interleave inside a watcher pass.
-        this.watchLane = RuntimeThreads.serialTimer(new PsdWatchThreadFactory(this.pluginId));
-        this.saveScheduler = (task, delayMillis) -> {
-            final java.util.concurrent.ScheduledFuture<?> future =
-                    watchLane.schedule(task, delayMillis, TimeUnit.MILLISECONDS);
-            return () -> future.cancel(false);
-        };
     }
 
     /**
@@ -156,7 +165,7 @@ public final class RuntimePsdExportService implements AutoCloseable {
             }
             registry.close();
             executor.shutdown();
-            watchLane.shutdown();
+            watchHub.close();
         }
     }
 
@@ -253,9 +262,9 @@ public final class RuntimePsdExportService implements AutoCloseable {
                     continuationDispatcher,
                     executor,
                     launcher,
-                    saveScheduler,
-                    System::nanoTime,
-                    baselineSnapshot.sha256());
+                    watchHub,
+                    baselineSnapshot.sha256(),
+                    baselineSnapshot.sourceMetadata());
             registry.register(binding, file, allocation);
             final PsdFileRevision baseline = registry.issueRevision(binding, file, baselineSnapshot);
             synchronized (handles) {
@@ -269,7 +278,12 @@ public final class RuntimePsdExportService implements AutoCloseable {
                     Optional.of(file),
                     Optional.of(baseline));
         } catch (IOException | RuntimeException handleFailure) {
-            if (file != null) registry.revoke(file);
+            if (file != null) {
+                file.revokeInternal();
+                synchronized (handles) {
+                    handles.remove(file);
+                }
+            }
             return failed(source, "EXPORTED_HANDLE_FAILED", integrityStatus, true, observation.structureMatches());
         }
     }
@@ -394,21 +408,6 @@ public final class RuntimePsdExportService implements AutoCloseable {
         private PsdExportThreadFactory(final String pluginId) {
             this.delegate = RuntimeThreads.daemonThreads(
                     "turboism.psd-export." + RuntimeThreads.sanitizeNameFragment(pluginId));
-        }
-
-        @Override
-        public Thread newThread(final Runnable task) {
-            return delegate.newThread(task);
-        }
-    }
-
-    /** Daemon lane for save observation; one per plugin so documents cannot interleave. */
-    private static final class PsdWatchThreadFactory implements ThreadFactory {
-        private final ThreadFactory delegate;
-
-        private PsdWatchThreadFactory(final String pluginId) {
-            this.delegate = RuntimeThreads.daemonThreadsWithFixedName(
-                    "turboism.psd-watch." + RuntimeThreads.sanitizeNameFragment(pluginId));
         }
 
         @Override

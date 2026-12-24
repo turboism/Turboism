@@ -3,12 +3,50 @@
   "schemaVersion": 1,
   "contractId": "mesh-interpolation",
   "status": "VERIFIED",
-  "cubismVersion": "5.3.02",
+  "cubismVersion": "5.0-5.3",
   "methods": {
-    "default": {
+    "updateInterpolatedFormsCommon": {
       "owner": "*",
-      "method": "*",
+      "method": "updateInterpolatedForms_common",
+      "descriptor": "(Ljava/util/List;Ljava/util/List;Ljava/util/List;Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/ExtendedInterpolationType;F)V",
+      "hostSlots": {
+        "this": 0,
+        "a": 1,
+        "b": 2,
+        "c": 3,
+        "type": 4,
+        "weight": 5
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "setupFormStructureNormal": {
+      "owner": "*",
+      "method": "setupFormStructure_Normal",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;Z)V",
+      "hostSlots": {
+        "this": 0,
+        "source": 1,
+        "flag": 2
+      },
+      "scratchSlots": {
+        "budget": 2,
+        "safetyMargin": 0,
+        "names": [ "scope", "failure" ]
+      }
+    },
+    "serializeExe": {
+      "owner": "com/live2d/serialize/UUSerialize",
+      "method": "serialize_exe",
       "descriptor": "*",
+      "hostSlots": {
+        "compressOption": 3,
+        "xmlWriter": 8,
+        "document": 9,
+        "xmlString": 10
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -16,7 +54,7 @@
     }
   },
   "metadata": {
-    "transformer": "MeshInterpolationTransformer",
-    "description": "Versioned bytecode method-shape contract for MeshInterpolationTransformer."
+    "transformer": "dev.turboism.adapter.cubism.optimization.interpolation.MeshInterpolationTransformer",
+    "description": "Host slot bindings and scratch budgets for MeshInterpolationTransformer, StructureLookupPatch, and DerivedCacheSerializationPatch."
   }
 }

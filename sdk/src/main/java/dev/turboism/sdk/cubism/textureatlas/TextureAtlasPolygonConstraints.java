@@ -12,6 +12,14 @@ import java.util.Objects;
  * largest scale whose plan still fits. Rotation freedom is bounded by
  * {@code rotationMode}; per-item {@code preserveAngle}/{@code preserveScale} flags
  * further restrict it.</p>
+ *
+ * @param pageWidth the page width
+ * @param pageHeight the page height
+ * @param margin the margin
+ * @param rotationMode the rotation mode
+ * @param requestedScale the requested scale
+ * @param backend the backend
+ * @param quality the quality
  */
 @CubismEditor
 public record TextureAtlasPolygonConstraints(
@@ -23,6 +31,17 @@ public record TextureAtlasPolygonConstraints(
         TextureAtlasLayoutBackend backend,
         TextureAtlasLayoutQuality quality) {
 
+    /**
+     * Creates a new {@code TextureAtlasPolygonConstraints} instance.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param margin the margin
+     * @param rotationMode the rotation mode
+     * @param requestedScale the requested scale
+     * @param backend the backend
+     * @param quality the quality
+     */
     public TextureAtlasPolygonConstraints {
         if (pageWidth <= 0 || pageHeight <= 0) {
             throw new IllegalArgumentException("pageWidth/pageHeight must be positive");
@@ -38,7 +57,11 @@ public record TextureAtlasPolygonConstraints(
         Objects.requireNonNull(quality, "quality");
     }
 
-    /** True when the caller asked for automatic scale ({@code requestedScale == 0}). */
+    /**
+     * True when the caller asked for automatic scale ({@code requestedScale == 0}).
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     public boolean automaticScale() {
         return requestedScale == 0;
     }

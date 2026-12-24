@@ -144,6 +144,12 @@
                     "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "cancel_handler"
+                  },
+                  {
+                    "annotation": "Callable[[dict[str, Any]], None] | None",
+                    "has_default": true,
+                    "kind": "pos_or_kw",
+                    "name": "hello_ack_handler"
                   }
                 ],
                 "return_annotation": "None"
@@ -872,6 +878,12 @@
         "MAX_FRAME_BYTES": {
           "annotation": null
         },
+        "MAX_PROTOCOL_VERSION": {
+          "annotation": null
+        },
+        "MIN_PROTOCOL_VERSION": {
+          "annotation": null
+        },
         "PROTOCOL_VERSION": {
           "annotation": null
         }
@@ -886,6 +898,8 @@
         "ENV_SANDBOX_MODE",
         "ENV_SANDBOX_PERMISSIONS",
         "MAX_FRAME_BYTES",
+        "MAX_PROTOCOL_VERSION",
+        "MIN_PROTOCOL_VERSION",
         "PROTOCOL_VERSION",
         "ScriptCancelledError",
         "SdkEnum",
@@ -68655,6 +68669,21 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "SdkFuture[SettingsActionResult]"
+              }
+            ],
+            "on_progress": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Callable[[SettingsActionProgress], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
               }
             ],
             "progress": [

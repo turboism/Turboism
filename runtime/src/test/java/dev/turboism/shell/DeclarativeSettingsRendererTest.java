@@ -17,7 +17,12 @@ import dev.turboism.config.optimization.OptimizationPreset;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.CubismJvmSettingsService;
 import dev.turboism.internal.core.OptimizationSettingsService;
+import dev.turboism.script.gateway.GeneratedSdkDispatcher;
+import dev.turboism.script.gateway.ObjectHandleRegistry;
+import dev.turboism.script.gateway.PythonSdkGatewaySession;
+import dev.turboism.script.msgpack.MessagePackCodec;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
@@ -368,6 +373,100 @@ class DeclarativeSettingsRendererTest {
         field.setText("");
         assertTrue(saver.getAsBoolean());
         assertEquals("", stored.get());
+    }
+
+    @Test
+    void pythonGatewayFilePathBrowseCallbackUpdatesFieldAndHandlesNoneOnSwingEdt() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket("exec:file-path-edt-test", scope);
+            final AtomicReference<String> stored = new AtomicReference<>("/initial/model.cmo3");
+            final AtomicReference<Object> nextBrowseResult = new AtomicReference<>("/picked/model.cmo3");
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    "exec:file-path-edt-test",
+                    FakePluginContext.builder().build(),
+                    java.util.Set.of(),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    new PythonSdkGatewaySession.CallbackSender() {
+                        @Override
+                        public void sendAsyncCallback(
+                                final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                            if (callbackId == 402 && !wireArgs.isEmpty()) {
+                                stored.set(String.valueOf(wireArgs.get(0)));
+                            }
+                        }
+
+                        @Override
+                        public Object sendSyncCallback(
+                                final int callbackId,
+                                final String methodName,
+                                final long rootContextHandleId,
+                                final List<Object> wireArgs,
+                                final java.time.Duration timeout)
+                                throws Exception {
+                            if (callbackId == 401) {
+                                return MessagePackCodec.decode(MessagePackCodec.encode(stored.get()));
+                            }
+                            if (callbackId == 403) {
+                                final Object val = nextBrowseResult.get();
+                                return val == null ? null : MessagePackCodec.decode(MessagePackCodec.encode(val));
+                            }
+                            return null;
+                        }
+                    },
+                    java.time.Duration.ofSeconds(3));
+
+            final Map<String, Object> rawFields = new LinkedHashMap<>();
+            rawFields.put("id", "py-model-path");
+            rawFields.put("label", "Python Model Path");
+            rawFields.put("columns", 32);
+            rawFields.put("binding", Map.of("$cbm", Map.of("read", 401, "write", 402)));
+            rawFields.put("browse_label", "Browse...");
+            rawFields.put("browse", Map.of("$cb", 403));
+
+            final Object decoded = GeneratedSdkDispatcher.INSTANCE.decodeValueType(
+                    SettingsControl.FilePath.class.getName(),
+                    MessagePackCodec.decode(MessagePackCodec.encode(rawFields)),
+                    session);
+            final SettingsControl.FilePath control = assertInstanceOf(SettingsControl.FilePath.class, decoded);
+
+            final TestSettingsWindows windows = new TestSettingsWindows(
+                    localization(),
+                    settings(),
+                    List::of,
+                    plugins(),
+                    RuntimeLogReader.unavailable(),
+                    dev.turboism.internal.core.KeybindingService.unavailable());
+            final AtomicReference<Throwable> edtFailure = new AtomicReference<>();
+            SwingUtilities.invokeAndWait(() -> {
+                try {
+                    final JPanel panel = new JPanel(new GridBagLayout());
+                    windows.renderControl(null, panel, 0, control);
+                    final JPanel input = (JPanel) panel.getComponent(1);
+                    final JTextField field = (JTextField) input.getComponent(0);
+                    final JButton browse = (JButton) input.getComponent(1);
+                    assertEquals("/initial/model.cmo3", field.getText());
+
+                    // Present string return from Python -> Optional.of("/picked/model.cmo3")
+                    browse.doClick();
+                    assertEquals("/picked/model.cmo3", field.getText());
+
+                    // None return from Python -> Optional.empty() without throwing on EDT
+                    nextBrowseResult.set(null);
+                    browse.doClick();
+                    assertEquals("/picked/model.cmo3", field.getText());
+                } catch (Throwable t) {
+                    edtFailure.set(t);
+                }
+            });
+            assertNull(edtFailure.get(), () -> "EDT browse action failed: " + edtFailure.get());
+        } finally {
+            scope.close();
+        }
     }
 
     @Test

@@ -2,9 +2,22 @@ package dev.turboism.sdk.ui.settings;
 
 import java.util.Objects;
 
-/** Immutable bounded progress snapshot for a settings action. */
+/**
+ * Immutable bounded progress snapshot for a settings action.
+ *
+ * @param completed the completed
+ * @param total the total
+ * @param message the detail message
+ */
 public record SettingsActionProgress(long completed, long total, String message) {
 
+    /**
+     * Creates a new {@code SettingsActionProgress} instance.
+     *
+     * @param completed the completed
+     * @param total the total
+     * @param message the detail message
+     */
     public SettingsActionProgress {
         message = Objects.requireNonNull(message, "message");
         if (completed < 0L || total < 0L || completed > total) {

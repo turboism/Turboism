@@ -18,6 +18,10 @@ public sealed interface EditObjectData
                 EditRotationDeformerData,
                 EditGlueData {
 
-    /** Returns the object type this payload describes. */
+    /**
+     * Returns the object type this payload describes.
+     *
+     * @return the kind
+     */
     EditObjectKind kind();
 }

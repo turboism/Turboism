@@ -11,6 +11,11 @@ import java.util.Objects;
  * @param value the host's workspace key, non-null and non-blank
  */
 public record WorkspaceId(String value) {
+    /**
+     * Creates a new {@code WorkspaceId} instance.
+     *
+     * @param value the value
+     */
     public WorkspaceId {
         Objects.requireNonNull(value, "value");
         if (value.isBlank()) {

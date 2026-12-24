@@ -12,7 +12,11 @@ import java.util.Objects;
 @CubismEditor(from = "5.1.00")
 public interface AutoYure {
 
-    /** Returns every evaluated auto-Yure binding in stable model order. */
+    /**
+     * Returns every evaluated auto-Yure binding in stable model order.
+     *
+     * @return the bindings
+     */
     List<AutoYureBinding> bindings();
 
     /**

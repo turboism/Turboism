@@ -396,8 +396,13 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ASTORE, locChild);
 
         if (forFa) {
+            final BytecodeContractTable.MethodContract groupContract =
+                    BytecodeContractTable.load("animation-acceleration").method("groupTrack");
+            final int faPredicateSlot = groupContract.hostSlot("faPredicate");
+            final int faEnabledPredicateSlot = groupContract.hostSlot("faEnabledPredicate");
+
             mv.visitVarInsn(Opcodes.ALOAD, locChild);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, faEnabledPredicateSlot);
             mv.visitVarInsn(Opcodes.ALOAD, locChild);
             mv.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, FUNCTION1_OWNER, "invoke", "(Ljava/lang/Object;)Ljava/lang/Object;", true);
@@ -405,7 +410,7 @@ final class AnimationMethodEmitters {
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, BOOLEAN_BOX_OWNER, BOOLEAN_VALUE_METHOD, "()Z", false);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, TRACK_INSTANCE_BASE_OWNER, "setEnabled", "(Z)V", false);
 
-            mv.visitVarInsn(Opcodes.ALOAD, 4);
+            mv.visitVarInsn(Opcodes.ALOAD, faPredicateSlot);
             mv.visitVarInsn(Opcodes.ALOAD, locChild);
             mv.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, FUNCTION1_OWNER, "invoke", "(Ljava/lang/Object;)Ljava/lang/Object;", true);
@@ -434,8 +439,8 @@ final class AnimationMethodEmitters {
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitVarInsn(Opcodes.ALOAD, 2);
             mv.visitVarInsn(Opcodes.ALOAD, 3);
-            mv.visitVarInsn(Opcodes.ALOAD, 4);
-            mv.visitVarInsn(Opcodes.ALOAD, 5);
+            mv.visitVarInsn(Opcodes.ALOAD, faPredicateSlot);
+            mv.visitVarInsn(Opcodes.ALOAD, faEnabledPredicateSlot);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,

@@ -28,6 +28,11 @@ public interface TextureAtlasPolygonPlanner {
      * Plans with the option of internal parallelism. The default delegates to
      * {@link #plan(List, TextureAtlasPolygonConstraints)}; parallel implementations
      * must preserve determinism.
+     *
+     * @param items the items
+     * @param constraints the constraints
+     * @param parallel the parallel
+     * @return the plan
      */
     default TextureAtlasPolygonPlan plan(
             List<TextureAtlasPolygonItem> items, TextureAtlasPolygonConstraints constraints, boolean parallel) {

@@ -12,20 +12,36 @@ import java.util.Optional;
 })
 public interface Part extends PartAppearanceAccess {
 
-    /** Returns this Part's stable identity within the model. */
+    /**
+     * Returns this Part's stable identity within the model.
+     *
+     * @return the ID
+     */
     PartId id();
 
-    /** Returns this Part's position within its parent's child list. */
+    /**
+     * Returns this Part's position within its parent's child list.
+     *
+     * @return the index
+     */
     default int index() {
         throw unavailable("Part index");
     }
 
-    /** Editor display name, or the ID text when no authoring name is available. */
+    /**
+     * Editor display name, or the ID text when no authoring name is available.
+     *
+     * @return the name
+     */
     default String name() {
         return id().value();
     }
 
-    /** Renames this Part through the Editor authoring path. */
+    /**
+     * Renames this Part through the Editor authoring path.
+     *
+     * @param name the name
+     */
     void setName(String name);
 
     /**
@@ -35,6 +51,7 @@ public interface Part extends PartAppearanceAccess {
      *
      * @throws IllegalArgumentException when the requested ID violates Cubism ID rules
      * @throws IllegalStateException    when the backend rejects the Undo entry
+     * @param id the ID
      */
     default void setId(final PartId id) {
         throw unavailable("Part ID editing");
@@ -47,27 +64,45 @@ public interface Part extends PartAppearanceAccess {
      * {@code internal_setParent}) and Undo/Redo.</p>
      *
      * @throws IllegalArgumentException when {@code parent} is this Part or one of its descendants
+     * @param parent the parent
+     * @param index the index
      */
     default void setParent(Part parent, int index) {
         throw unavailable("Part reparenting");
     }
 
-    /** Returns this Part's short display name, or empty when none is set. */
+    /**
+     * Returns this Part's short display name, or empty when none is set.
+     *
+     * @return an optional short name
+     */
     default Optional<String> shortName() {
         throw unavailable("Part short name");
     }
 
-    /** Writes this Part's short display name through the Editor authoring path. */
+    /**
+     * Writes this Part's short display name through the Editor authoring path.
+     *
+     * @param value the value
+     */
     default void setShortName(final Optional<String> value) {
         throw unavailable("Part short-name editing");
     }
 
-    /** Returns the parent Part identity, or empty when this Part is at the root. */
+    /**
+     * Returns the parent Part identity, or empty when this Part is at the root.
+     *
+     * @return an optional parent ID
+     */
     default Optional<PartId> parentId() {
         throw unavailable("Part parent");
     }
 
-    /** Returns the identities of this Part's direct child Parts, in order. */
+    /**
+     * Returns the identities of this Part's direct child Parts, in order.
+     *
+     * @return the child IDs
+     */
     default List<PartId> childIds() {
         throw unavailable("Part children");
     }
@@ -75,6 +110,8 @@ public interface Part extends PartAppearanceAccess {
     /**
      * Returns the IDs of all direct children (Parts, Deformers, ArtMeshes) in exact Parts palette
      * order, or empty when the host does not expose mixed palette children.
+     *
+     * @return the palette child IDs
      */
     default List<String> paletteChildIds() {
         return List.of();
@@ -83,6 +120,8 @@ public interface Part extends PartAppearanceAccess {
     /**
      * Returns the ArtMesh IDs this Part clips (Inspector {@code clippingMaskId}
      * entry), in stable host order.
+     *
+     * @return the mask IDs
      */
     @CubismEditor(from = "5.3.00")
     default List<ArtMeshId> maskIds() {
@@ -94,38 +133,63 @@ public interface Part extends PartAppearanceAccess {
      * entry) inside the native Undo envelope.
      *
      * @throws IllegalArgumentException when a referenced ArtMesh is absent from the model
+     * @param ids the IDs
      */
     @CubismEditor(from = "5.3.00")
     default void setMaskIds(final List<ArtMeshId> ids) {
         throw unavailable("Part clipping-mask editing");
     }
 
-    /** Returns this Part's own visibility flag. */
+    /**
+     * Returns this Part's own visibility flag.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean visible() {
         throw unavailable("Part visibility");
     }
 
-    /** Writes this Part's visibility flag through the Editor authoring path. */
+    /**
+     * Writes this Part's visibility flag through the Editor authoring path.
+     *
+     * @param value the value
+     */
     default void setVisible(final boolean value) {
         throw unavailable("Part visibility editing");
     }
 
-    /** Returns whether this Part is effectively visible, including ancestor state. */
+    /**
+     * Returns whether this Part is effectively visible, including ancestor state.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean visibleInHierarchy() {
         throw unavailable("Part effective visibility");
     }
 
-    /** Returns this Part's own lock flag. */
+    /**
+     * Returns this Part's own lock flag.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean locked() {
         throw unavailable("Part lock state");
     }
 
-    /** Writes this Part's lock flag through the Editor authoring path. */
+    /**
+     * Writes this Part's lock flag through the Editor authoring path.
+     *
+     * @param value the value
+     */
     default void setLocked(final boolean value) {
         throw unavailable("Part lock editing");
     }
 
-    /** Returns whether this Part is effectively locked, including ancestor state. */
+    /**
+     * Returns whether this Part is effectively locked, including ancestor state.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean lockedInHierarchy() {
         throw unavailable("Part effective lock state");
     }
@@ -134,27 +198,44 @@ public interface Part extends PartAppearanceAccess {
      * Returns this Part's keyform Morph Targets in stable host order.
      *
      * @throws UnsupportedOperationException when the backend does not expose them
+     * @return the morph targets
      */
     default MorphTargets morphTargets() {
         throw unavailable("Part Morph Targets");
     }
 
-    /** Returns this Part's palette edit color, or empty when none is assigned. */
+    /**
+     * Returns this Part's palette edit color, or empty when none is assigned.
+     *
+     * @return an optional edit color
+     */
     default Optional<Color> editColor() {
         throw unavailable("Part edit color");
     }
 
-    /** Writes this Part's palette edit color through the Editor authoring path. */
+    /**
+     * Writes this Part's palette edit color through the Editor authoring path.
+     *
+     * @param value the value
+     */
     default void setEditColor(final Optional<Color> value) {
         throw unavailable("Part edit-color editing");
     }
 
-    /** Returns whether this Part is in sketch (draft) display state. */
+    /**
+     * Returns whether this Part is in sketch (draft) display state.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean sketch() {
         throw unavailable("Part sketch state");
     }
 
-    /** Writes this Part's sketch (draft) display state through the Editor authoring path. */
+    /**
+     * Writes this Part's sketch (draft) display state through the Editor authoring path.
+     *
+     * @param value the value
+     */
     default void setSketch(final boolean value) {
         throw unavailable("Part sketch editing");
     }
@@ -162,6 +243,8 @@ public interface Part extends PartAppearanceAccess {
     /**
      * Returns this Part's alpha-composition mode (Inspector {@code alphaComposition}
      * entry), or {@link AlphaComposition#UNKNOWN} when the backend does not expose it.
+     *
+     * @return the alpha composition
      */
     @CubismEditor(from = "5.3.00")
     default AlphaComposition alphaComposition() {
@@ -171,33 +254,59 @@ public interface Part extends PartAppearanceAccess {
     /**
      * Writes this Part's alpha-composition mode (Inspector {@code alphaComposition}
      * entry) inside the native Undo envelope.
+     *
+     * @param composition the composition
      */
     @CubismEditor(from = "5.3.00")
     default void setAlphaComposition(final AlphaComposition composition) {
         throw unavailable("Part alpha-composition editing");
     }
 
-    /** Returns this Part's default draw order. */
+    /**
+     * Returns this Part's default draw order.
+     *
+     * @return the default order
+     */
     default int defaultOrder() {
         throw unavailable("Part default order");
     }
 
-    /** Writes this Part's default draw order through the Editor authoring path. */
+    /**
+     * Writes this Part's default draw order through the Editor authoring path.
+     *
+     * @param value the value
+     */
     default void setDefaultOrder(final int value) {
         throw unavailable("Part default-order editing");
     }
 
-    /** Returns this Part's opacity in {@code [0,1]}. */
+    /**
+     * Returns this Part's opacity in {@code [0,1]}.
+     *
+     * @return the opacity
+     */
     float getOpacity();
 
-    /** Returns the Core index of the parent Part, or a negative value when there is none. */
+    /**
+     * Returns the Core index of the parent Part, or a negative value when there is none.
+     *
+     * @return the parent index
+     */
     int parentIndex();
 
-    /** Writes this Part's opacity through the Editor authoring path. */
+    /**
+     * Writes this Part's opacity through the Editor authoring path.
+     *
+     * @param opacity the opacity
+     */
     @CubismEditor(from = "5.3.00")
     void setOpacity(float opacity);
 
-    /** Returns whether this Part renders through an offscreen buffer (Cubism 5.3+). */
+    /**
+     * Returns whether this Part renders through an offscreen buffer (Cubism 5.3+).
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     @CubismEditor(from = "5.3.00")
     default boolean useOffscreen() {
         throw unavailable("Part offscreen rendering");
@@ -213,7 +322,11 @@ public interface Part extends PartAppearanceAccess {
         throw unavailable("Part offscreen-rendering editing");
     }
 
-    /** Returns whether this Part's clipping mask is inverted (Cubism 5.3+). */
+    /**
+     * Returns whether this Part's clipping mask is inverted (Cubism 5.3+).
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     @CubismEditor(from = "5.3.00")
     default boolean invertClippingMask() {
         throw unavailable("Part inverted clipping mask");
@@ -229,7 +342,11 @@ public interface Part extends PartAppearanceAccess {
         throw unavailable("Part inverted-clipping-mask editing");
     }
 
-    /** Returns whether draw-order grouping is enabled for this Part. */
+    /**
+     * Returns whether draw-order grouping is enabled for this Part.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     @CubismEditor(from = "5.3.00")
     default boolean enableDrawOrderGroup() {
         throw unavailable("Part draw-order group");
@@ -245,25 +362,41 @@ public interface Part extends PartAppearanceAccess {
         throw unavailable("Part draw-order-group editing");
     }
 
-    /** Returns this Part's multiply (blend) color, channels in {@code [0,1]} (Cubism 5.3+). */
+    /**
+     * Returns this Part's multiply (blend) color, channels in {@code [0,1]} (Cubism 5.3+).
+     *
+     * @return the multiply color
+     */
     @CubismEditor(from = "5.3.00")
     default Color multiplyColor() {
         throw unavailable("Part multiply color");
     }
 
-    /** Writes this Part's multiply (blend) color inside the native Undo envelope (Cubism 5.3+). */
+    /**
+     * Writes this Part's multiply (blend) color inside the native Undo envelope (Cubism 5.3+).
+     *
+     * @param color the color
+     */
     @CubismEditor(from = "5.3.00")
     default void setMultiplyColor(final Color color) {
         throw unavailable("Part multiply-color editing");
     }
 
-    /** Returns this Part's screen (additive) color, channels in {@code [0,1]} (Cubism 5.3+). */
+    /**
+     * Returns this Part's screen (additive) color, channels in {@code [0,1]} (Cubism 5.3+).
+     *
+     * @return the screen color
+     */
     @CubismEditor(from = "5.3.00")
     default Color screenColor() {
         throw unavailable("Part screen color");
     }
 
-    /** Writes this Part's screen (additive) color inside the native Undo envelope (Cubism 5.3+). */
+    /**
+     * Writes this Part's screen (additive) color inside the native Undo envelope (Cubism 5.3+).
+     *
+     * @param color the color
+     */
     @CubismEditor(from = "5.3.00")
     default void setScreenColor(final Color color) {
         throw unavailable("Part screen-color editing");

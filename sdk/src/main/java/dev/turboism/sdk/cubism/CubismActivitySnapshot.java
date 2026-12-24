@@ -20,12 +20,24 @@ import java.util.Optional;
 @CubismEditor
 public record CubismActivitySnapshot(
         boolean editorForeground, Optional<ProjectSnapshot> activeProject, Instant observedAt) {
+    /**
+     * Creates a new {@code CubismActivitySnapshot} instance.
+     *
+     * @param editorForeground the editor foreground
+     * @param activeProject the active project
+     * @param observedAt the observed at
+     */
     public CubismActivitySnapshot {
         activeProject = Objects.requireNonNull(activeProject, "activeProject");
         observedAt = Objects.requireNonNull(observedAt, "observedAt");
     }
 
-    /** Returns the canonical inactive observation at {@code observedAt}. */
+    /**
+     * Returns the canonical inactive observation at {@code observedAt}.
+     *
+     * @param observedAt the observed at
+     * @return the inactive
+     */
     public static CubismActivitySnapshot inactive(final Instant observedAt) {
         return new CubismActivitySnapshot(false, Optional.empty(), observedAt);
     }

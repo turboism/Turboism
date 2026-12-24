@@ -126,18 +126,77 @@ final class EditorTexturePsdCoordinator {
             final String sourceFileName,
             final Runnable admission) {
         Objects.requireNonNull(admission, "admission");
+        // Phase 1: short EDT pre-check for admission, current model, target binding, and document.
+        final PsdReplaceHost.Replacement preCheckFailure = EditorHostThread.dispatch(
+                "Cubism PSD raw-image replace pre-check",
+                () -> preCheckReplaceOnHostThread(identity, source, model, target, admission));
+        if (preCheckFailure != null) {
+            return preCheckFailure;
+        }
+
+        // Phase 2: off-EDT CPsdDocument parse and CLayeredImage construction on the calling thread.
+        final Object incoming;
+        try {
+            incoming = psdAccess.parseStage(stage, sourceFileName);
+        } catch (IOException | RuntimeException parseFailure) {
+            return EditorRawImagePsdAccess.unreadableStage(parseFailure);
+        }
+
+        // Phase 3: short EDT re-verification, native replace, and post-replace observation.
         return EditorHostThread.dispatch(
                 "Cubism PSD raw-image replace",
-                () -> replaceOnHostThread(identity, source, model, target, stage, sourceFileName, admission));
+                () -> applyParsedReplaceOnHostThread(identity, source, model, target, stage, incoming, admission));
     }
 
-    private PsdReplaceHost.Replacement replaceOnHostThread(
+    private PsdReplaceHost.Replacement preCheckReplaceOnHostThread(
+            final String identity,
+            final Object source,
+            final Object model,
+            final RawImageId target,
+            final Runnable admission) {
+        admission.run();
+        modelGuard.requireCurrent(identity, model);
+
+        final EditorRawImagePsdSourceBinding.BindingResult binding =
+                psdSourceBinding.bindIdentityOnHostThread(source, target);
+        if (binding.status() != EditorRawImagePsdSourceBinding.BindingStatus.MATCHED) {
+            return new PsdReplaceHost.Replacement(
+                    "TARGET_NOT_FOUND",
+                    true,
+                    false,
+                    false,
+                    false,
+                    false,
+                    Optional.empty(),
+                    "The requested raw image is not exactly resolvable in the current model source.");
+        }
+
+        try {
+            final Object appController = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+            if (appController != null) {
+                resolver.invoke("cubism.editor-model.app-controller.current-document", appController);
+            }
+        } catch (RuntimeException resolutionFailure) {
+            return new PsdReplaceHost.Replacement(
+                    "DOCUMENT_UNAVAILABLE",
+                    true,
+                    false,
+                    false,
+                    false,
+                    false,
+                    Optional.empty(),
+                    "The current Cubism document could not be resolved for replacement.");
+        }
+        return null;
+    }
+
+    private PsdReplaceHost.Replacement applyParsedReplaceOnHostThread(
             final String identity,
             final Object source,
             final Object model,
             final RawImageId target,
             final Path stage,
-            final String sourceFileName,
+            final Object incoming,
             final Runnable admission) {
         admission.run();
         modelGuard.requireCurrent(identity, model);
@@ -174,13 +233,6 @@ final class EditorTexturePsdCoordinator {
                     false,
                     Optional.empty(),
                     "The current Cubism document could not be resolved for replacement.");
-        }
-
-        final Object incoming;
-        try {
-            incoming = psdAccess.parseStageOnHostThread(stage, sourceFileName);
-        } catch (IOException | RuntimeException parseFailure) {
-            return EditorRawImagePsdAccess.unreadableStage(parseFailure);
         }
 
         final RawImageId incomingRaw;

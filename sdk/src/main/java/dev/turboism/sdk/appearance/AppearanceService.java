@@ -65,6 +65,7 @@ public interface AppearanceService {
 
     /** Sentinel returned by {@link #unavailable()}: calls that report outcomes complete with the structured unavailability result; and queries report empty results. */
     enum Unavailable implements AppearanceService {
+        /** Instance option. */
         INSTANCE;
 
         private static final AppearanceStatus STATUS = new AppearanceStatus(

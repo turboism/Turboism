@@ -12,7 +12,11 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
                 RotationDeformerBaseAngleEvent.On,
                 RotationDeformerBaseAngleEvent.After {
 
-    /** Returns the detached Rotation Deformer projection participating in the operation. */
+    /**
+     * Returns the detached Rotation Deformer projection participating in the operation.
+     *
+     * @return the deformer
+     */
     RotationDeformer deformer();
 
     /** Synchronous state published before the host base-angle write. */
@@ -22,6 +26,13 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private float angle;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param deformer the deformer
+         * @param requestedAngle the requested angle
+         * @param angle the angle
+         */
         public Before(final RotationDeformer deformer, final float requestedAngle, final float angle) {
             this(deformer, requestedAngle, angle, null);
         }
@@ -37,7 +48,14 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted base-angle edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted base-angle edit.
+         *
+         * @param deformer the deformer
+         * @param requestedAngle the requested angle
+         * @param angle the angle
+         * @return the open callback
+         */
         public static Callback openCallback(
                 final RotationDeformer deformer, final float requestedAngle, final float angle) {
             return new Callback(deformer, requestedAngle, angle);
@@ -47,16 +65,28 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
         public RotationDeformer deformer() {
             return deformer;
         }
-        /** Returns the base-angle value, in degrees, originally requested by the write call. */
+        /**
+         * Returns the base-angle value, in degrees, originally requested by the write call.
+         *
+         * @return the requested angle
+         */
         public float requestedAngle() {
             return requestedAngle;
         }
-        /** Returns the candidate base-angle value that will be applied. */
+        /**
+         * Returns the candidate base-angle value that will be applied.
+         *
+         * @return the angle
+         */
         public float angle() {
             return angle;
         }
 
-        /** Replaces the candidate base-angle value for the current callback. */
+        /**
+         * Replaces the candidate base-angle value for the current callback.
+         *
+         * @param angle the angle
+         */
         public void setAngle(final float angle) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.angle = angle;
@@ -72,7 +102,11 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
                 event = new Before(deformer, requestedAngle, angle, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -106,15 +140,39 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful base-angle write that changed the value. */
+    /**
+     * State published after a successful base-angle write that changed the value.
+     *
+     * @param deformer the deformer
+     * @param oldAngle the old angle
+     * @param newAngle the new angle
+     */
     record On(RotationDeformer deformer, float oldAngle, float newAngle) implements RotationDeformerBaseAngleEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param deformer the deformer
+         * @param oldAngle the old angle
+         * @param newAngle the new angle
+         */
         public On {
             deformer = Objects.requireNonNull(deformer, "deformer");
         }
     }
 
-    /** State published after every successful base-angle write. */
+    /**
+     * State published after every successful base-angle write.
+     *
+     * @param deformer the deformer
+     * @param finalAngle the final angle
+     */
     record After(RotationDeformer deformer, float finalAngle) implements RotationDeformerBaseAngleEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param deformer the deformer
+         * @param finalAngle the final angle
+         */
         public After {
             deformer = Objects.requireNonNull(deformer, "deformer");
         }

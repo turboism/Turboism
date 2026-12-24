@@ -16,6 +16,16 @@ import dev.turboism.sdk.CubismEditor;
 public record TemporaryDeformPointerEvent(
         float canvasX, float canvasY, float hitRadius, boolean shiftDown, boolean controlDown, boolean altDown) {
 
+    /**
+     * Creates a new {@code TemporaryDeformPointerEvent} instance.
+     *
+     * @param canvasX the canvas x
+     * @param canvasY the canvas y
+     * @param hitRadius the hit radius
+     * @param shiftDown the shift down
+     * @param controlDown the control down
+     * @param altDown the alt down
+     */
     public TemporaryDeformPointerEvent {
         if (!Float.isFinite(canvasX) || !Float.isFinite(canvasY)) {
             throw new IllegalArgumentException("canvas coordinates must be finite");

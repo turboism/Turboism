@@ -8,6 +8,11 @@ package dev.turboism.sdk.ui;
  * (severity prefix and tooltip) or a compact resident metric label
  * ({@link Presentation#COMPACT_METRIC}) mounted beside the memory viewer and
  * showing only the raw message.</p>
+ *
+ * @param id the ID
+ * @param severity the severity
+ * @param message the detail message
+ * @param presentation the presentation
  */
 public record StatusNotification(String id, String severity, String message, Presentation presentation) {
 
@@ -15,11 +20,23 @@ public record StatusNotification(String id, String severity, String message, Pre
      * Backward-compatible constructor for ordinary status notifications; the
      * presentation defaults to {@link Presentation#NOTIFICATION} so existing
      * call sites and compiled binaries keep working unchanged.
+     *
+     * @param id the ID
+     * @param severity the severity
+     * @param message the detail message
      */
     public StatusNotification(final String id, final String severity, final String message) {
         this(id, severity, message, Presentation.NOTIFICATION);
     }
 
+    /**
+     * Creates a new {@code StatusNotification} instance.
+     *
+     * @param id the ID
+     * @param severity the severity
+     * @param message the detail message
+     * @param presentation the presentation
+     */
     public StatusNotification {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("id must not be null or blank");

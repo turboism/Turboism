@@ -46,6 +46,14 @@ public final class MeshRefiner {
      */
     public record Options(double areaFraction, double maxAspectRatio, double minSpacing, int maxAddedPoints) {
 
+        /**
+         * Creates a new {@code Options} instance.
+         *
+         * @param areaFraction the area fraction
+         * @param maxAspectRatio the max aspect ratio
+         * @param minSpacing the min spacing
+         * @param maxAddedPoints the max added points
+         */
         public Options {
             if (!(areaFraction > 0.0) || !(maxAspectRatio > 1.0)) {
                 throw new IllegalArgumentException("areaFraction and maxAspectRatio must be positive and > 1");
@@ -55,7 +63,11 @@ public final class MeshRefiner {
             }
         }
 
-        /** Returns balanced default thresholds for interactive mesh refinement. */
+        /**
+         * Returns balanced default thresholds for interactive mesh refinement.
+         *
+         * @return the defaults
+         */
         public static Options defaults() {
             return new Options(
                     DEFAULT_AREA_FRACTION, DEFAULT_MAX_ASPECT_RATIO, DEFAULT_MIN_SPACING, DEFAULT_MAX_ADDED_POINTS);
@@ -110,6 +122,17 @@ public final class MeshRefiner {
             int addedPoints,
             int addedTriangles) {
 
+        /**
+         * Creates a new {@code Result} instance.
+         *
+         * @param uvs the uvs
+         * @param positions the positions
+         * @param triangleIndices the triangle indices
+         * @param newVertexWeights the new vertex weights
+         * @param originalVertexCount the original vertex count
+         * @param addedPoints the added points
+         * @param addedTriangles the added triangles
+         */
         public Result {
             uvs = List.copyOf(Objects.requireNonNull(uvs, "uvs"));
             positions = List.copyOf(Objects.requireNonNull(positions, "positions"));

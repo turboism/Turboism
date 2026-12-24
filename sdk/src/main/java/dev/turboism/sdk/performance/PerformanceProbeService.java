@@ -22,6 +22,8 @@ public interface PerformanceProbeService {
      * Returns one current snapshot. CPU/FPS values are real measurements;
      * {@code diskReadBytes}/{@code diskWriteBytes} are unbound placeholders
      * (no disk I/O collection in this phase).
+     *
+     * @return the snapshot
      */
     PerformanceSnapshot snapshot();
 
@@ -34,6 +36,8 @@ public interface PerformanceProbeService {
      *
      * @param interval positive sampling interval (1 second is the runtime
      *                 chart cadence)
+     * @param consumer the consumer
+     * @return the sample
      */
     Registration sample(Duration interval, Consumer<PerformanceSnapshot> consumer);
 
@@ -51,6 +55,8 @@ public interface PerformanceProbeService {
      * Fail-closed default instance. {@link #snapshot()} and {@link #sample}
      * throw {@link UnsupportedOperationException} (SDK-level, never a host
      * exception); plugins that require statistics should degrade gracefully.
+     *
+     * @return the unavailable
      */
     static PerformanceProbeService unavailable() {
         return Unavailable.INSTANCE;
@@ -58,6 +64,7 @@ public interface PerformanceProbeService {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements PerformanceProbeService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

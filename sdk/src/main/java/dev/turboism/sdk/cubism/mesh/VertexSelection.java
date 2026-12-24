@@ -16,6 +16,11 @@ import java.util.TreeSet;
 @CubismEditor
 public record VertexSelection(List<Integer> indices) {
 
+    /**
+     * Creates a new {@code VertexSelection} instance.
+     *
+     * @param indices the indices
+     */
     public VertexSelection {
         Objects.requireNonNull(indices, "indices");
         final var canonical = new TreeSet<Integer>();

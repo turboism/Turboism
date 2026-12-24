@@ -32,6 +32,7 @@ public interface PartObjectOps {
      * Reads the parts-palette structure tree ({@code GetPartStructure}).
      *
      * @return the palette root; its children are the parts in palette order
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     EditObjectNode partStructure() throws EditSessionException;
 
@@ -41,6 +42,8 @@ public interface PartObjectOps {
      * @return the object snapshot; glue reads resolve by id through the glue enumeration
      *     regardless of the declared reference kind, ArtPath reads fail closed, and
      *     Part/ArtMesh reads fail closed on hosts lacking the extended readers (5.2.03)
+     * @param request the request
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     EditObjectSnapshot object(GetObject request) throws EditSessionException;
 
@@ -48,6 +51,8 @@ public interface PartObjectOps {
      * Deletes one object ({@code DeleteObject}).
      *
      * @return {@code true} when the object was deleted
+     * @param request the request
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     boolean deleteObject(DeleteObject request) throws EditSessionException;
 
@@ -55,28 +60,59 @@ public interface PartObjectOps {
      * Moves an object to a new palette position or parent ({@code MoveObjectOnPartsPalette}).
      *
      * @return {@code true} when the object was moved
+     * @param request the request
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
      */
     boolean moveObjectOnPartsPalette(MoveObjectOnPartsPalette request) throws EditSessionException;
 
-    /** Adds a part ({@code AddPart}); returns {@code true} on success. */
+    /**
+     * Adds a part ({@code AddPart}); returns {@code true} on success.
+     *
+     * @param request the request
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
+     */
     boolean addPart(AddPart request) throws EditSessionException;
 
-    /** Edits one part ({@code EditPart}); returns {@code true} on success. */
+    /**
+     * Edits one part ({@code EditPart}); returns {@code true} on success.
+     *
+     * @param request the request
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
+     */
     boolean editPart(EditPart request) throws EditSessionException;
 
-    /** Edits one art mesh ({@code EditArtMesh}); returns {@code true} on success. */
+    /**
+     * Edits one art mesh ({@code EditArtMesh}); returns {@code true} on success.
+     *
+     * @param request the request
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
+     */
     boolean editArtMesh(EditArtMesh request) throws EditSessionException;
 
-    /** Edits one glue object ({@code EditGlue}); returns {@code true} on success. */
+    /**
+     * Edits one glue object ({@code EditGlue}); returns {@code true} on success.
+     *
+     * @param request the request
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @throws EditSessionException if the operation fails with {@code EditSessionException}
+     */
     boolean editGlue(EditGlue request) throws EditSessionException;
 
-    /** Returns a fail-closed implementation in which every operation is unavailable. */
+    /**
+     * Returns a fail-closed implementation in which every operation is unavailable.
+     *
+     * @return the unavailable
+     */
     static PartObjectOps unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Singleton fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements PartObjectOps {
+        /** Instance option. */
         INSTANCE;
 
         @Override
@@ -131,16 +167,34 @@ public interface PartObjectOps {
      * {@code GetObject} request: reads {@code object} at the keyform state selected by
      * {@code parameters} (empty = default keyform). The official API does not support ArtPath
      * data reads.
+     *
+     * @param object the object
+     * @param parameters the parameters
      */
     record GetObject(ModelObjectReference object, List<EditParameterKeyCondition> parameters) {
+        /**
+         * Creates a new {@code GetObject} instance.
+         *
+         * @param object the object
+         * @param parameters the parameters
+         */
         public GetObject {
             Objects.requireNonNull(object, "object");
             parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));
         }
     }
 
-    /** {@code DeleteObject} request. */
+    /**
+     * {@code DeleteObject} request.
+     *
+     * @param object the object
+     */
     record DeleteObject(ModelObjectReference object) {
+        /**
+         * Creates a new {@code DeleteObject} instance.
+         *
+         * @param object the object
+         */
         public DeleteObject {
             Objects.requireNonNull(object, "object");
         }
@@ -149,6 +203,11 @@ public interface PartObjectOps {
     /**
      * {@code MoveObjectOnPartsPalette} request: moves {@code object} under {@code parent} (absent
      * = keep/root) at a position given by {@code insertBefore} or {@code insertIndex}.
+     *
+     * @param object the object
+     * @param parent the parent
+     * @param insertBefore the insert before
+     * @param insertIndex the insert index
      */
     record MoveObjectOnPartsPalette(
             ModelObjectReference object,
@@ -156,6 +215,14 @@ public interface PartObjectOps {
             Optional<ModelObjectId> insertBefore,
             Optional<Integer> insertIndex) {
 
+        /**
+         * Creates a new {@code MoveObjectOnPartsPalette} instance.
+         *
+         * @param object the object
+         * @param parent the parent
+         * @param insertBefore the insert before
+         * @param insertIndex the insert index
+         */
         public MoveObjectOnPartsPalette {
             Objects.requireNonNull(object, "object");
             Objects.requireNonNull(parent, "parent");
@@ -172,6 +239,12 @@ public interface PartObjectOps {
     /**
      * {@code AddPart} request: creates a part optionally containing {@code ids} as children.
      * {@code nested} requests a nested part layout when the editor supports it.
+     *
+     * @param name the name
+     * @param id the ID
+     * @param drawOrder the draw order
+     * @param ids the IDs
+     * @param nested the nested
      */
     record AddPart(
             Optional<String> name,
@@ -180,6 +253,15 @@ public interface PartObjectOps {
             List<ModelObjectId> ids,
             boolean nested) {
 
+        /**
+         * Creates a new {@code AddPart} instance.
+         *
+         * @param name the name
+         * @param id the ID
+         * @param drawOrder the draw order
+         * @param ids the IDs
+         * @param nested the nested
+         */
         public AddPart {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(id, "id");
@@ -187,7 +269,12 @@ public interface PartObjectOps {
             ids = List.copyOf(Objects.requireNonNull(ids, "ids"));
         }
 
-        /** Returns a request creating an empty part with editor defaults. */
+        /**
+         * Returns a request creating an empty part with editor defaults.
+         *
+         * @param name the name
+         * @param id the ID
+         */
         public AddPart(final Optional<String> name, final Optional<PartId> id) {
             this(name, id, Optional.empty(), List.of(), false);
         }
@@ -197,6 +284,25 @@ public interface PartObjectOps {
      * {@code EditPart} request: {@code id} selects the part; {@code parameters} selects the
      * keyform state the edit applies to (empty = default keyform); every remaining field is
      * applied only when present. {@code newId} renames the identifier.
+     *
+     * @param id the ID
+     * @param parameters the parameters
+     * @param exactMatch the exact match
+     * @param newId the new ID
+     * @param name the name
+     * @param parentId the parent ID
+     * @param grouped the grouped
+     * @param guidImage the guid image
+     * @param offscreen the offscreen
+     * @param clippingIds the clipping IDs
+     * @param reverseMask the reverse mask
+     * @param drawOrder the draw order
+     * @param opacity the opacity
+     * @param multiplyColor the multiply color
+     * @param screenColor the screen color
+     * @param colorBlend the color blend
+     * @param alphaBlend the alpha blend
+     * @param labelColor the label color
      */
     record EditPart(
             PartId id,
@@ -218,6 +324,28 @@ public interface PartObjectOps {
             Optional<EditAlphaBlend> alphaBlend,
             Optional<EditLabelColor> labelColor) {
 
+        /**
+         * Creates a new {@code EditPart} instance.
+         *
+         * @param id the ID
+         * @param parameters the parameters
+         * @param exactMatch the exact match
+         * @param newId the new ID
+         * @param name the name
+         * @param parentId the parent ID
+         * @param grouped the grouped
+         * @param guidImage the guid image
+         * @param offscreen the offscreen
+         * @param clippingIds the clipping IDs
+         * @param reverseMask the reverse mask
+         * @param drawOrder the draw order
+         * @param opacity the opacity
+         * @param multiplyColor the multiply color
+         * @param screenColor the screen color
+         * @param colorBlend the color blend
+         * @param alphaBlend the alpha blend
+         * @param labelColor the label color
+         */
         public EditPart {
             Objects.requireNonNull(id, "id");
             parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));
@@ -248,6 +376,24 @@ public interface PartObjectOps {
     /**
      * {@code EditArtMesh} request: {@code id} selects the art mesh; field semantics match
      * {@link EditPart}. {@code parentDeformerId} reparents under a deformer.
+     *
+     * @param id the ID
+     * @param parameters the parameters
+     * @param exactMatch the exact match
+     * @param newId the new ID
+     * @param name the name
+     * @param parentId the parent ID
+     * @param parentDeformerId the parent deformer ID
+     * @param clippingIds the clipping IDs
+     * @param reverseMask the reverse mask
+     * @param drawOrder the draw order
+     * @param opacity the opacity
+     * @param multiplyColor the multiply color
+     * @param screenColor the screen color
+     * @param colorBlend the color blend
+     * @param alphaBlend the alpha blend
+     * @param culling the culling
+     * @param labelColor the label color
      */
     record EditArtMesh(
             ArtMeshId id,
@@ -268,6 +414,27 @@ public interface PartObjectOps {
             Optional<Boolean> culling,
             Optional<EditLabelColor> labelColor) {
 
+        /**
+         * Creates a new {@code EditArtMesh} instance.
+         *
+         * @param id the ID
+         * @param parameters the parameters
+         * @param exactMatch the exact match
+         * @param newId the new ID
+         * @param name the name
+         * @param parentId the parent ID
+         * @param parentDeformerId the parent deformer ID
+         * @param clippingIds the clipping IDs
+         * @param reverseMask the reverse mask
+         * @param drawOrder the draw order
+         * @param opacity the opacity
+         * @param multiplyColor the multiply color
+         * @param screenColor the screen color
+         * @param colorBlend the color blend
+         * @param alphaBlend the alpha blend
+         * @param culling the culling
+         * @param labelColor the label color
+         */
         public EditArtMesh {
             Objects.requireNonNull(id, "id");
             parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));
@@ -297,6 +464,15 @@ public interface PartObjectOps {
     /**
      * {@code EditGlue} request: {@code id} selects the glue object; field semantics match
      * {@link EditPart}. {@code intensity} adjusts the glue weight.
+     *
+     * @param id the ID
+     * @param parameters the parameters
+     * @param exactMatch the exact match
+     * @param newId the new ID
+     * @param name the name
+     * @param parentId the parent ID
+     * @param intensity the intensity
+     * @param labelColor the label color
      */
     record EditGlue(
             GlueId id,
@@ -308,6 +484,18 @@ public interface PartObjectOps {
             Optional<Double> intensity,
             Optional<EditLabelColor> labelColor) {
 
+        /**
+         * Creates a new {@code EditGlue} instance.
+         *
+         * @param id the ID
+         * @param parameters the parameters
+         * @param exactMatch the exact match
+         * @param newId the new ID
+         * @param name the name
+         * @param parentId the parent ID
+         * @param intensity the intensity
+         * @param labelColor the label color
+         */
         public EditGlue {
             Objects.requireNonNull(id, "id");
             parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));

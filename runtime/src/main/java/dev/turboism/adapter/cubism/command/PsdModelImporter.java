@@ -129,9 +129,25 @@ final class PsdModelImporter {
         Objects.requireNonNull(modelSource, "modelSource");
         Objects.requireNonNull(groupUndo, "groupUndo");
         Objects.requireNonNull(psdFile, "psdFile");
+        final ParsedPsd parsed = parseLayeredImage(appCtrl, psdFile);
+        if (parsed == null) {
+            return false;
+        }
+        applyParsedLayeredImage(appCtrl, modelSource, groupUndo, parsed);
+        return true;
+    }
+
+    /**
+     * Parses {@code psdFile} into a native {@code CPsdDocument} and constructs its
+     * {@code CLayeredImage} on the calling worker thread (off the Swing EDT). Returns {@code null}
+     * when the host does not expose the non-interactive PSD import types.
+     */
+    static ParsedPsd parseLayeredImage(final Object appCtrl, final File psdFile) throws Exception {
+        Objects.requireNonNull(appCtrl, "appCtrl");
+        Objects.requireNonNull(psdFile, "psdFile");
         final ClassLoader loader = appCtrl.getClass().getClassLoader();
         if (loader == null) {
-            return false;
+            return null;
         }
         final Class<?> psdDocClass = loadOrNull(loader, PSD_DOCUMENT_CLASS);
         final Class<?> layeredImageClass = loadOrNull(loader, LAYERED_IMAGE_CLASS);
@@ -143,30 +159,52 @@ final class PsdModelImporter {
                 || modelSourceClass == null
                 || psdImportClass == null
                 || groupUndoClass == null) {
-            return false;
+            return null;
         }
 
         final Object psdDoc = loadPsdDocument(psdDocClass, psdFile);
         final Constructor<?> layeredCtor = layeredImageClass.getConstructor(psdDocClass, File.class, String.class);
         final Object layeredImage = layeredCtor.newInstance(psdDoc, psdFile, psdFile.getName());
-
-        final Object importer =
-                psdImportClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
-        invokePsdImport(
-                psdImportClass,
-                importer,
-                modelSourceClass,
-                modelSource,
-                psdFile,
-                layeredImageClass,
-                layeredImage,
-                groupUndoClass,
-                groupUndo,
-                loader);
-
-        refreshEditorPalettes(appCtrl);
-        return true;
+        return new ParsedPsd(
+                loader, modelSourceClass, layeredImageClass, psdImportClass, groupUndoClass, psdFile, layeredImage);
     }
+
+    /**
+     * Applies a pre-parsed {@link ParsedPsd} into an existing active {@code modelSource} inside the
+     * caller's undoable {@code groupUndo} boundary on the Swing EDT, then refreshes editor palettes.
+     */
+    static void applyParsedLayeredImage(
+            final Object appCtrl, final Object modelSource, final Object groupUndo, final ParsedPsd parsed)
+            throws Exception {
+        Objects.requireNonNull(appCtrl, "appCtrl");
+        Objects.requireNonNull(modelSource, "modelSource");
+        Objects.requireNonNull(groupUndo, "groupUndo");
+        Objects.requireNonNull(parsed, "parsed");
+        final Object importer = parsed.psdImportClass()
+                .getField(OBFUSCATED_STATIC_INSTANCE_FIELD)
+                .get(null);
+        invokePsdImport(
+                parsed.psdImportClass(),
+                importer,
+                parsed.modelSourceClass(),
+                modelSource,
+                parsed.psdFile(),
+                parsed.layeredImageClass(),
+                parsed.layeredImage(),
+                parsed.groupUndoClass(),
+                groupUndo,
+                parsed.loader());
+        refreshEditorPalettes(appCtrl);
+    }
+
+    record ParsedPsd(
+            ClassLoader loader,
+            Class<?> modelSourceClass,
+            Class<?> layeredImageClass,
+            Class<?> psdImportClass,
+            Class<?> groupUndoClass,
+            File psdFile,
+            Object layeredImage) {}
 
     private static Object loadPsdDocument(final Class<?> psdDocClass, final File psdFile) throws Exception {
         final Field companionField = psdDocClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD);

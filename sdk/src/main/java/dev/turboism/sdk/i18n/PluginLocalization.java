@@ -11,12 +11,19 @@ import java.util.Locale;
  */
 public interface PluginLocalization {
 
-    /** Returns the locale this catalog resolved to. */
+    /**
+     * Returns the locale this catalog resolved to.
+     *
+     * @return the locale
+     */
     Locale locale();
 
     /**
      * Returns the localized text for {@code key}, falling back according to the runtime's
      * catalog fallback rules.
+     *
+     * @param key the key
+     * @return the text
      */
     String text(String key);
 
@@ -40,10 +47,21 @@ public interface PluginLocalization {
         return value == null || value.isBlank() ? fallback : value;
     }
 
-    /** Returns the localized text for {@code key} with {@code arguments} applied. */
+    /**
+     * Returns the localized text for {@code key} with {@code arguments} applied.
+     *
+     * @param key the key
+     * @param arguments the arguments
+     * @return the format
+     */
     String format(String key, Object... arguments);
 
-    /** Returns whether {@code key} is present in this catalog. */
+    /**
+     * Returns whether {@code key} is present in this catalog.
+     *
+     * @param key the key
+     * @return {@code true} if contains, otherwise {@code false}
+     */
     boolean contains(String key);
 
     /**
@@ -66,6 +84,7 @@ public interface PluginLocalization {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements PluginLocalization {
+        /** Instance option. */
         INSTANCE;
 
         @Override

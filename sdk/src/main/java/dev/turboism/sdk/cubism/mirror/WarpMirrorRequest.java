@@ -19,6 +19,13 @@ import java.util.Objects;
  */
 @CubismEditor
 public record WarpMirrorRequest(DeformerId target, WarpMirrorDirection direction, boolean preserveDescendants) {
+    /**
+     * Creates a new {@code WarpMirrorRequest} instance.
+     *
+     * @param target the target
+     * @param direction the direction
+     * @param preserveDescendants the preserve descendants
+     */
     public WarpMirrorRequest {
         target = Objects.requireNonNull(target, "target");
         direction = Objects.requireNonNull(direction, "direction");

@@ -3,7 +3,15 @@ package dev.turboism.sdk.ui.appearance;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Five independent properties of one Cubism palette entry. */
+/**
+ * Five independent properties of one Cubism palette entry.
+ *
+ * @param fontSize the font size
+ * @param bold the bold
+ * @param italic the italic
+ * @param textColor the text color
+ * @param backgroundColor the background color
+ */
 public record PaletteEntryState(
         Optional<Float> fontSize,
         Optional<Boolean> bold,
@@ -11,6 +19,15 @@ public record PaletteEntryState(
         Optional<UiColor> textColor,
         Optional<UiColor> backgroundColor) {
 
+    /**
+     * Creates a new {@code PaletteEntryState} instance.
+     *
+     * @param fontSize the font size
+     * @param bold the bold
+     * @param italic the italic
+     * @param textColor the text color
+     * @param backgroundColor the background color
+     */
     public PaletteEntryState {
         fontSize = requireFontSize(fontSize);
         bold = Objects.requireNonNull(bold, "bold");

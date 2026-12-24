@@ -15,7 +15,11 @@ import java.util.Objects;
 public record GuideId(String value) {
 
     /** @throws NullPointerException when {@code value} is null */
-    /** @throws IllegalArgumentException when {@code value} is blank */
+    /**
+     * @throws IllegalArgumentException when {@code value} is blank
+     *
+     * @param value the value
+     */
     public GuideId {
         Objects.requireNonNull(value, "value");
         if (value.isBlank()) {

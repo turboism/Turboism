@@ -34,7 +34,17 @@ public record TextureAtlasLayoutPlan(
         List<TextureAtlasPageSize> pageSizes,
         List<TextureAtlasPolygonPlan> polygonPages) {
 
-    /** Retains the rectangle-plan constructor with independent page sizes. */
+    /**
+     * Retains the rectangle-plan constructor with independent page sizes.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param pageCount the page count
+     * @param pageNames the page names
+     * @param placements the placements
+     * @param scale the scale
+     * @param pageSizes the page sizes
+     */
     public TextureAtlasLayoutPlan(
             int pageWidth,
             int pageHeight,
@@ -46,7 +56,16 @@ public record TextureAtlasLayoutPlan(
         this(pageWidth, pageHeight, pageCount, pageNames, placements, scale, pageSizes, List.of());
     }
 
-    /** Retains the uniform-page constructor. */
+    /**
+     * Retains the uniform-page constructor.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param pageCount the page count
+     * @param pageNames the page names
+     * @param placements the placements
+     * @param scale the scale
+     */
     public TextureAtlasLayoutPlan(
             int pageWidth,
             int pageHeight,
@@ -57,13 +76,26 @@ public record TextureAtlasLayoutPlan(
         this(pageWidth, pageHeight, pageCount, pageNames, placements, scale, List.of());
     }
 
-    /** Returns the dimensions of a particular page. */
+    /**
+     * Returns the dimensions of a particular page.
+     *
+     * @param index the index
+     * @return the page size
+     */
     public TextureAtlasPageSize pageSize(int index) {
         if (index < 0 || index >= pageCount) throw new IndexOutOfBoundsException(index);
         return pageSizes.isEmpty() ? new TextureAtlasPageSize(pageWidth, pageHeight) : pageSizes.get(index);
     }
 
-    /** Retains the original complete-atlas constructor and its unit scale. */
+    /**
+     * Retains the original complete-atlas constructor and its unit scale.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param pageCount the page count
+     * @param pageNames the page names
+     * @param placements the placements
+     */
     public TextureAtlasLayoutPlan(
             int pageWidth,
             int pageHeight,
@@ -73,12 +105,28 @@ public record TextureAtlasLayoutPlan(
         this(pageWidth, pageHeight, pageCount, pageNames, placements, 1D);
     }
 
-    /** Creates a current-page result with its final uniform scale. */
+    /**
+     * Creates a current-page result with its final uniform scale.
+     *
+     * @param width the width
+     * @param height the height
+     * @param placements the placements
+     * @param scale the scale
+     * @return the current page
+     */
     public static TextureAtlasLayoutPlan currentPage(
             int width, int height, List<TextureAtlasPlacement> placements, double scale) {
         return new TextureAtlasLayoutPlan(width, height, 1, List.of(), placements, scale);
     }
 
+    /**
+     * Creates a new {@code TextureAtlasLayoutPlan} instance.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param pageCount the page count
+     * @param placements the placements
+     */
     public TextureAtlasLayoutPlan(
             final int pageWidth,
             final int pageHeight,
@@ -87,6 +135,18 @@ public record TextureAtlasLayoutPlan(
         this(pageWidth, pageHeight, pageCount, defaultPageNames(pageCount), placements);
     }
 
+    /**
+     * Creates a new {@code TextureAtlasLayoutPlan} instance.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param pageCount the page count
+     * @param pageNames the page names
+     * @param placements the placements
+     * @param scale the scale
+     * @param pageSizes the page sizes
+     * @param polygonPages the polygon pages
+     */
     public TextureAtlasLayoutPlan {
         if (!Double.isFinite(scale) || scale <= 0D || (scale != 1D && pageCount != 1)) {
             throw new IllegalArgumentException("Scale must be positive and finite; scaled plans have one page.");

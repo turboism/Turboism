@@ -15,6 +15,12 @@ import java.util.Objects;
  * @param <T> the value type of the key
  */
 public record RegisteredKey<T>(RegisteredSchema schema, ConfigKey<T> key) {
+    /**
+     * Creates a new {@code RegisteredKey} instance.
+     *
+     * @param schema the schema
+     * @param key the key
+     */
     public RegisteredKey {
         Objects.requireNonNull(schema, "schema");
         Objects.requireNonNull(key, "key");

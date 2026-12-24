@@ -41,6 +41,7 @@ public interface AsyncHostReadService {
 
     /** Sentinel returned by {@link #unavailable()}: queries report empty results. */
     enum Unavailable implements AsyncHostReadService {
+        /** Instance option. */
         INSTANCE;
 
         @Override
