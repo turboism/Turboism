@@ -13,10 +13,6 @@
       "category": "animation",
       "rationale": "Visual loading spinner repaint loop on the heavyweight AWT splash canvas (covered by StartupLoadingWindowTest)."
     },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatController.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin periodic scheduler; tracked separately to avoid unrelated plugin version-bump churn."
-    },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatWindow.java": {
       "category": "plugin-legacy",
       "rationale": "Existing plugin UI activity spinner and task status refresh timers; tracked separately."
