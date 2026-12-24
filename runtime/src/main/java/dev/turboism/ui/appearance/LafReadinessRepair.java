@@ -1,8 +1,13 @@
 package dev.turboism.ui.appearance;
 
+import java.beans.PropertyChangeListener;
 import java.util.Objects;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import javax.swing.UIDefaults;
+import javax.swing.UIManager;
 
 /**
  * One-shot L&F readiness repair for hosts that construct Swing windows before
@@ -23,7 +28,6 @@ import java.util.function.Consumer;
 public final class LafReadinessRepair {
 
     static final long DEFAULT_TIMEOUT_MILLIS = 30_000L;
-    private static final long POLL_MILLIS = 100L;
     private static final String PANEL_UI_KEY = "PanelUI";
     private static final String FLAT_LAF_CLASS = "com.formdev.flatlaf.FlatLaf";
 
@@ -88,28 +92,47 @@ public final class LafReadinessRepair {
     }
 
     boolean waitForFlatLaf(final long timeoutMillis) {
-        final long deadline = System.currentTimeMillis() + timeoutMillis;
-        while (System.currentTimeMillis() < deadline) {
-            try {
-                if (SwingFlatLafHostOperations.onEdt(() -> {
-                    final Object lookAndFeel = javax.swing.UIManager.getLookAndFeel();
-                    return lookAndFeel != null
-                            && FlatLafClasses.isFlatLaf(lookAndFeel.getClass().getName())
-                            && javax.swing.UIManager.get(PANEL_UI_KEY) != null;
-                })) {
-                    return true;
-                }
-            } catch (RuntimeException ignored) {
-                // UIManager may not be ready while the host boots.
-            }
-            try {
-                Thread.sleep(POLL_MILLIS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
+        if (isFlatLafReady()) {
+            return true;
         }
-        return false;
+        if (timeoutMillis <= 0L) {
+            return false;
+        }
+        final CountDownLatch ready = new CountDownLatch(1);
+        final PropertyChangeListener listener = event -> {
+            if (ready.getCount() > 0L && isFlatLafReady()) {
+                ready.countDown();
+            }
+        };
+        final UIDefaults defaults = UIManager.getDefaults();
+        UIManager.addPropertyChangeListener(listener);
+        defaults.addPropertyChangeListener(listener);
+        try {
+            if (isFlatLafReady()) {
+                return true;
+            }
+            return ready.await(timeoutMillis, TimeUnit.MILLISECONDS) || isFlatLafReady();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            UIManager.removePropertyChangeListener(listener);
+            defaults.removePropertyChangeListener(listener);
+        }
+    }
+
+    private static boolean isFlatLafReady() {
+        try {
+            return SwingFlatLafHostOperations.onEdt(() -> {
+                final Object lookAndFeel = UIManager.getLookAndFeel();
+                return lookAndFeel != null
+                        && FlatLafClasses.isFlatLaf(lookAndFeel.getClass().getName())
+                        && UIManager.get(PANEL_UI_KEY) != null;
+            });
+        } catch (RuntimeException ignored) {
+            // UIManager may not be ready while the host boots.
+            return false;
+        }
     }
 
     private void updateComponentUis() {

@@ -5,12 +5,17 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.AWTEvent;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.HeadlessException;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.event.AWTEventListener;
+import java.awt.event.HierarchyListener;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -22,7 +27,6 @@ import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
 import javax.swing.RootPaneContainer;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 
 /**
@@ -41,8 +45,6 @@ final class ViewportPanelInstaller {
 
     private static final String APP_INSTANCE = "cubism.ui-panel.app-controller.instance";
     private static final String OPENGL_VIEWPORT_CLASS = "com.jogamp.opengl.awt.GLJPanel";
-    private static final long REFRESH_MILLIS = 750L;
-    private static final int INITIAL_REFRESH_MILLIS = 250;
     private static final int BOARD_VERTICAL_INSET = 16;
     private static final int BOARD_HORIZONTAL_INSET = 16;
     private static final Color FALLBACK_BACKGROUND = new Color(0x2b2b2b);
@@ -141,8 +143,8 @@ final class ViewportPanelInstaller {
                 host.validate();
             }
         };
-        final Registration layoutBinding = OverlayLayoutBinding.attach(viewport.getParent(), refreshBounds);
-        final Timer timer = new Timer((int) REFRESH_MILLIS, ignored -> {
+        final AtomicBoolean syncQueued = new AtomicBoolean();
+        final Runnable syncVisibilityAndBounds = () -> {
             if (closed.get()) {
                 return;
             }
@@ -158,9 +160,35 @@ final class ViewportPanelInstaller {
                 host.setVisible(true);
                 layeredPane.setLayer(host, JLayeredPane.PALETTE_LAYER);
             }
+        };
+        final Runnable scheduleSync = () -> {
+            if (closed.get() || !syncQueued.compareAndSet(false, true)) {
+                return;
+            }
+            SwingUtilities.invokeLater(() -> {
+                syncQueued.set(false);
+                syncVisibilityAndBounds.run();
+            });
+        };
+        final Registration layoutBinding = OverlayLayoutBinding.attach(viewport.getParent(), () -> {
+            refreshBounds.run();
+            scheduleSync.run();
         });
-        timer.setInitialDelay(INITIAL_REFRESH_MILLIS);
-        timer.start();
+        final HierarchyListener hierarchyListener = event -> scheduleSync.run();
+        viewport.addHierarchyListener(hierarchyListener);
+        frame.addHierarchyListener(hierarchyListener);
+        layeredPane.addHierarchyListener(hierarchyListener);
+        final AWTEventListener awtListener = event -> scheduleSync.run();
+        boolean awtListenerRegistered = false;
+        try {
+            Toolkit.getDefaultToolkit()
+                    .addAWTEventListener(awtListener, AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK);
+            awtListenerRegistered = true;
+        } catch (HeadlessException ignored) {
+            // Headless unit tests without an AWT toolkit rely on HierarchyListener + OverlayLayoutBinding.
+        }
+        final boolean detachAwtListener = awtListenerRegistered;
+        scheduleSync.run();
 
         return new EmbeddedPanelHostOperations.PanelHandle() {
             private volatile boolean handleClosed;
@@ -183,6 +211,7 @@ final class ViewportPanelInstaller {
                     if (!handleClosed) {
                         currentDescriptor.set(updated);
                         refreshContent.run();
+                        scheduleSync.run();
                     }
                     return null;
                 });
@@ -195,7 +224,12 @@ final class ViewportPanelInstaller {
                 }
                 handleClosed = true;
                 VerifiedEmbeddedPanelHostOperations.runOnEdtLater(() -> {
-                    timer.stop();
+                    if (detachAwtListener) {
+                        Toolkit.getDefaultToolkit().removeAWTEventListener(awtListener);
+                    }
+                    viewport.removeHierarchyListener(hierarchyListener);
+                    frame.removeHierarchyListener(hierarchyListener);
+                    layeredPane.removeHierarchyListener(hierarchyListener);
                     layoutBinding.close();
                     layeredPane.remove(host);
                     layeredPane.revalidate();

@@ -1,9 +1,11 @@
 package dev.turboism.ui.panel;
 
+import dev.turboism.sdk.plugin.Registration;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Runtime chart-value registry. The performance sampling service publishes the
@@ -14,8 +16,45 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class ChartDataRegistry {
 
     private static final ConcurrentHashMap<String, ChartData> DATA = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, CopyOnWriteArrayList<Runnable>> LISTENERS =
+            new ConcurrentHashMap<>();
 
     private ChartDataRegistry() {}
+
+    /**
+     * Subscribes to publish and unpublish updates for a chart id.
+     *
+     * @param chartId canonical chart id to observe
+     * @param listener callback invoked whenever data for {@code chartId} changes
+     * @return registration that removes the listener when closed
+     * @throws NullPointerException if either argument is {@code null}
+     */
+    public static Registration subscribe(final String chartId, final Runnable listener) {
+        final String id = Objects.requireNonNull(chartId, "chartId");
+        final Runnable callback = Objects.requireNonNull(listener, "listener");
+        final CopyOnWriteArrayList<Runnable> list =
+                LISTENERS.computeIfAbsent(id, ignored -> new CopyOnWriteArrayList<>());
+        list.add(callback);
+        return () -> {
+            final CopyOnWriteArrayList<Runnable> current = LISTENERS.get(id);
+            if (current != null) {
+                current.remove(callback);
+                if (current.isEmpty()) {
+                    LISTENERS.remove(id, current);
+                }
+            }
+        };
+    }
+
+    private static void notifyListeners(final String chartId) {
+        final CopyOnWriteArrayList<Runnable> listeners = LISTENERS.get(chartId);
+        if (listeners == null) {
+            return;
+        }
+        for (Runnable listener : listeners) {
+            listener.run();
+        }
+    }
 
     /**
      * Replaces the values currently published for a chart id. Callable from any thread; the
@@ -27,7 +66,9 @@ public final class ChartDataRegistry {
      * @throws NullPointerException if either argument is {@code null}
      */
     public static void publish(final String chartId, final ChartData data) {
-        DATA.put(Objects.requireNonNull(chartId, "chartId"), Objects.requireNonNull(data, "data"));
+        final String id = Objects.requireNonNull(chartId, "chartId");
+        DATA.put(id, Objects.requireNonNull(data, "data"));
+        notifyListeners(id);
     }
 
     /**
@@ -37,7 +78,9 @@ public final class ChartDataRegistry {
      * @param chartId the chart id to clear
      */
     public static void unpublish(final String chartId) {
-        DATA.remove(chartId);
+        if (DATA.remove(chartId) != null) {
+            notifyListeners(chartId);
+        }
     }
 
     /**

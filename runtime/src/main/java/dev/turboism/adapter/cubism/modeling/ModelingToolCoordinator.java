@@ -12,16 +12,24 @@ import dev.turboism.sdk.cubism.modeling.ModelingToolContext;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
+import java.awt.AWTEvent;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
-import javax.swing.Timer;
+import javax.swing.SwingUtilities;
 
 /** Host-session owner of ordinary tools. All transitions and native operations serialize on the EDT. */
 public final class ModelingToolCoordinator implements AutoCloseable {
-    private static final int LIFETIME_POLL_INTERVAL_MILLIS = 120;
+    private static final long LIFETIME_EVENT_MASK = AWTEvent.MOUSE_EVENT_MASK
+            | AWTEvent.KEY_EVENT_MASK
+            | AWTEvent.WINDOW_EVENT_MASK
+            | AWTEvent.CONTAINER_EVENT_MASK
+            | AWTEvent.FOCUS_EVENT_MASK;
     private static final String LOG_CATEGORY = "modeling-tool";
     private static final String ACTIVATE_PERMISSION_REASON = "modelingTools.activate";
     private static final String CONNECT_EDT_LABEL = "modeling tool connect";
@@ -29,9 +37,10 @@ public final class ModelingToolCoordinator implements AutoCloseable {
 
     private final Map<Key, Entry> tools = new HashMap<>();
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private final AtomicBoolean lifetimeCheckQueued = new AtomicBoolean();
     private NativeModelingToolSessionResolver sessions;
     private Active active;
-    private Timer lifetime;
+    private AWTEventListener lifetimeListener;
     private java.util.List<Object> viewListeners;
     private Object viewCallback;
     private boolean eligible;
@@ -139,9 +148,8 @@ public final class ModelingToolCoordinator implements AutoCloseable {
             if (!disposed.compareAndSet(false, true)) return;
             edtEventually(() -> {
                 if (tools.remove(key, entry) && active != null && active.key.equals(key)) deactivateOnEdt();
-                if (tools.isEmpty() && lifetime != null) {
-                    lifetime.stop();
-                    lifetime = null;
+                if (tools.isEmpty()) {
+                    stopLifetime();
                 }
                 changed();
             });
@@ -257,7 +265,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
         return () -> listeners.remove(listener);
     }
 
-    /** Removes native subscriptions, lifetime polling and the current activation. */
+    /** Removes native subscriptions, lifetime listeners, and the current activation. */
     public void disconnect() {
         if (!everConnected) {
             // Nothing was ever bound, so no host EDT round trip is owed; a round trip here blocks
@@ -269,10 +277,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
 
     private void disconnectOnEdt() {
         deactivateOnEdt();
-        if (lifetime != null) {
-            lifetime.stop();
-            lifetime = null;
-        }
+        stopLifetime();
         if (viewListeners != null && viewCallback != null) viewListeners.removeIf(value -> value == viewCallback);
         viewListeners = null;
         viewCallback = null;
@@ -283,21 +288,52 @@ public final class ModelingToolCoordinator implements AutoCloseable {
 
     private void startLifetime() {
         if (sessions == null || tools.isEmpty()) return;
-        if (lifetime != null) lifetime.stop();
-        lifetime = new Timer(LIFETIME_POLL_INTERVAL_MILLIS, event -> {
+        if (lifetimeListener == null) {
+            final AWTEventListener listener = event -> scheduleLifetimeCheck();
             try {
-                if (active != null && !current(active)) deactivateOnEdt();
-                final boolean next = isEligible();
-                if (eligible != next) {
-                    eligible = next;
-                    changed();
-                }
-            } catch (Throwable failure) {
-                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
-                deactivateOnEdt();
+                Toolkit.getDefaultToolkit().addAWTEventListener(listener, LIFETIME_EVENT_MASK);
+                lifetimeListener = listener;
+            } catch (HeadlessException ignored) {
+                // Headless tests verify state transitions via direct calls and view/mode callbacks.
             }
-        });
-        lifetime.start();
+        }
+        scheduleLifetimeCheck();
+    }
+
+    private void stopLifetime() {
+        if (lifetimeListener != null) {
+            try {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(lifetimeListener);
+            } catch (HeadlessException ignored) {
+                // Toolkit unavailable in headless environments.
+            }
+            lifetimeListener = null;
+        }
+    }
+
+    private void scheduleLifetimeCheck() {
+        if (closed || !lifetimeCheckQueued.compareAndSet(false, true)) {
+            return;
+        }
+        SwingUtilities.invokeLater(this::verifyLifetimeOnEdt);
+    }
+
+    private void verifyLifetimeOnEdt() {
+        lifetimeCheckQueued.set(false);
+        if (closed || sessions == null || tools.isEmpty()) {
+            return;
+        }
+        try {
+            if (active != null && !current(active)) deactivateOnEdt();
+            final boolean next = isEligible();
+            if (eligible != next) {
+                eligible = next;
+                changed();
+            }
+        } catch (Throwable failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            deactivateOnEdt();
+        }
     }
 
     private boolean current(Active candidate) {

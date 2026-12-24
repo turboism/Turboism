@@ -116,6 +116,58 @@ final class PsdModelImporter {
         return true;
     }
 
+    /**
+     * Imports {@code psdFile} as a new layered image into an existing active {@code modelSource}
+     * inside the caller's undoable {@code groupUndo} boundary without opening a second modeling
+     * document, then refreshes editor palettes. Returns {@code false} when the host does not
+     * expose the non-interactive PSD import types.
+     */
+    static boolean importIntoExistingModel(
+            final Object appCtrl, final Object modelSource, final Object groupUndo, final File psdFile)
+            throws Exception {
+        Objects.requireNonNull(appCtrl, "appCtrl");
+        Objects.requireNonNull(modelSource, "modelSource");
+        Objects.requireNonNull(groupUndo, "groupUndo");
+        Objects.requireNonNull(psdFile, "psdFile");
+        final ClassLoader loader = appCtrl.getClass().getClassLoader();
+        if (loader == null) {
+            return false;
+        }
+        final Class<?> psdDocClass = loadOrNull(loader, PSD_DOCUMENT_CLASS);
+        final Class<?> layeredImageClass = loadOrNull(loader, LAYERED_IMAGE_CLASS);
+        final Class<?> modelSourceClass = loadOrNull(loader, MODEL_SOURCE_CLASS);
+        final Class<?> psdImportClass = loadOrNull(loader, PSD_IMPORT_CLASS);
+        final Class<?> groupUndoClass = loadOrNull(loader, GROUP_UNDO_CLASS);
+        if (psdDocClass == null
+                || layeredImageClass == null
+                || modelSourceClass == null
+                || psdImportClass == null
+                || groupUndoClass == null) {
+            return false;
+        }
+
+        final Object psdDoc = loadPsdDocument(psdDocClass, psdFile);
+        final Constructor<?> layeredCtor = layeredImageClass.getConstructor(psdDocClass, File.class, String.class);
+        final Object layeredImage = layeredCtor.newInstance(psdDoc, psdFile, psdFile.getName());
+
+        final Object importer =
+                psdImportClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
+        invokePsdImport(
+                psdImportClass,
+                importer,
+                modelSourceClass,
+                modelSource,
+                psdFile,
+                layeredImageClass,
+                layeredImage,
+                groupUndoClass,
+                groupUndo,
+                loader);
+
+        refreshEditorPalettes(appCtrl);
+        return true;
+    }
+
     private static Object loadPsdDocument(final Class<?> psdDocClass, final File psdFile) throws Exception {
         final Field companionField = psdDocClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD);
         final Object companion = companionField.get(null);
@@ -169,7 +221,7 @@ final class PsdModelImporter {
         fourArg.invoke(importer, modelSource, psdFile, layeredImage, groupUndo);
     }
 
-    private static void refreshEditorPalettes(final Object appCtrl) {
+    static void refreshEditorPalettes(final Object appCtrl) {
         try {
             final Object updateManager =
                     appCtrl.getClass().getMethod(GET_UPDATE_MANAGER_METHOD).invoke(appCtrl);

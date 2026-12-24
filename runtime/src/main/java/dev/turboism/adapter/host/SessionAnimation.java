@@ -253,6 +253,14 @@ final class SessionAnimationTrack implements dev.turboism.sdk.cubism.model.Anima
     public java.util.Optional<String> linkedSceneGuid() {
         return host.guarded(generation, delegate::linkedSceneGuid);
     }
+
+    @Override
+    public int setParameterKeyframes(
+            final java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, java.util.Map<Integer, Double>>
+                    parameterKeyframes,
+            final java.util.OptionalInt durationFrames) {
+        return host.guarded(generation, () -> delegate.setParameterKeyframes(parameterKeyframes, durationFrames));
+    }
 }
 
 final class SessionAnimationAttribute implements dev.turboism.sdk.cubism.model.AnimationAttribute {
@@ -321,6 +329,11 @@ final class SessionAnimationAttribute implements dev.turboism.sdk.cubism.model.A
     @Override
     public void setKeyframe(final int frame, final double value) {
         host.guardedVoid(generation, () -> delegate.setKeyframe(frame, value));
+    }
+
+    @Override
+    public int setKeyframes(final java.util.Map<Integer, Double> keyframesByFrame) {
+        return host.guarded(generation, () -> delegate.setKeyframes(keyframesByFrame));
     }
 
     @Override

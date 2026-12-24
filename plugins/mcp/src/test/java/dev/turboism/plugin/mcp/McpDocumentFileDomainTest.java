@@ -533,6 +533,7 @@ class McpDocumentFileDomainTest {
         for (String tool : List.of(
                 McpDocumentFileDomain.OPEN,
                 McpDocumentFileDomain.IMPORT_PSD,
+                McpDocumentFileDomain.REIMPORT_PSD,
                 McpDocumentFileDomain.SAVE_AS,
                 McpDocumentFileDomain.CSV_EXPORT_MODEL_IDS,
                 McpDocumentFileDomain.CSV_IMPORT_MODEL_IDS,
@@ -564,6 +565,140 @@ class McpDocumentFileDomainTest {
                         .registration(McpDocumentFileDomain.EXPORT_AS_TEMPLATE)
                         .versionSupport()
                         .supportedVersions());
+    }
+
+    @Test
+    void reimportPsdValidatesModeTargetsExpectedStateGrantsAndReplay() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.REIMPORT_PSD;
+        f.commandId = EditorFileCommand.REIMPORT_PSD.id();
+
+        // 1. REPLACE_RAW_IMAGES happy path + operationId replay + file_result
+        var replaceArgs = Map.<String, Object>of(
+                "operationId",
+                "reimport-replace-1",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("psd")),
+                "expectedState",
+                fstate(),
+                "mode",
+                "REPLACE_RAW_IMAGES",
+                "rawImageIds",
+                List.of("raw-1", "raw-2"));
+        var replaceOut = f.call(McpDocumentFileDomain.REIMPORT_PSD, replaceArgs);
+        assertEquals(true, replaceOut.get("ok"), replaceOut.toString());
+        assertEquals("EXECUTED", replaceOut.get("outcome"));
+        assertEquals(1, f.saves);
+        var replaceOpts = (EditorPsdReimportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorPsdReimportOptions.Mode.REPLACE_RAW_IMAGES, replaceOpts.mode());
+        assertEquals(
+                List.of(
+                        new dev.turboism.sdk.cubism.id.RawImageId("raw-1"),
+                        new dev.turboism.sdk.cubism.id.RawImageId("raw-2")),
+                replaceOpts.targetRawImageIds());
+
+        // Exact operationId replay returns retained result without re-running
+        var replayOut = f.call(McpDocumentFileDomain.REIMPORT_PSD, replaceArgs);
+        assertEquals("EXECUTED", replayOut.get("outcome"));
+        assertEquals(1, f.saves);
+
+        var resultOut = f.call(McpDocumentFileDomain.RESULT, Map.of("operationId", "reimport-replace-1"));
+        assertEquals("EXECUTED", resultOut.get("outcome"));
+
+        // 2. ADD_AS_NEW_LAYERED_IMAGE happy path without rawImageIds
+        var addArgs = Map.<String, Object>of(
+                "operationId",
+                "reimport-add-1",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("psd")),
+                "expectedState",
+                fstate(),
+                "mode",
+                "ADD_AS_NEW_LAYERED_IMAGE");
+        var addOut = f.call(McpDocumentFileDomain.REIMPORT_PSD, addArgs);
+        assertEquals("EXECUTED", addOut.get("outcome"), addOut.toString());
+        assertEquals(2, f.saves);
+        var addOpts = (EditorPsdReimportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorPsdReimportOptions.Mode.ADD_AS_NEW_LAYERED_IMAGE, addOpts.mode());
+        assertTrue(addOpts.targetRawImageIds().isEmpty());
+
+        // 3. Stale expectedState rejected without mutating
+        var staleState = new LinkedHashMap<>(fstate());
+        staleState.put("historyRevision", 999L);
+        var staleOut = f.call(
+                McpDocumentFileDomain.REIMPORT_PSD,
+                Map.of(
+                        "operationId",
+                        "reimport-stale",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("psd")),
+                        "expectedState",
+                        staleState,
+                        "mode",
+                        "ADD_AS_NEW_LAYERED_IMAGE"));
+        assertEquals("NOT_APPLIED", staleOut.get("outcome"));
+        assertEquals("STALE_STATE", staleOut.get("code"));
+        assertEquals(2, f.saves);
+
+        // 4. Non-PSD grant and non-READ grant rejected without mutating
+        var wrongExtOut = f.call(
+                McpDocumentFileDomain.REIMPORT_PSD,
+                Map.of(
+                        "operationId",
+                        "reimport-wrong-ext",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("cmo3")),
+                        "expectedState",
+                        fstate(),
+                        "mode",
+                        "ADD_AS_NEW_LAYERED_IMAGE"));
+        assertEquals("NOT_APPLIED", wrongExtOut.get("outcome"));
+        assertEquals(2, f.saves);
+
+        var wrongModeGrantOut = f.call(
+                McpDocumentFileDomain.REIMPORT_PSD,
+                Map.of(
+                        "operationId",
+                        "reimport-write-grant",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("psd")),
+                        "expectedState",
+                        fstate(),
+                        "mode",
+                        "ADD_AS_NEW_LAYERED_IMAGE"));
+        assertEquals("NOT_APPLIED", wrongModeGrantOut.get("outcome"));
+        assertEquals(2, f.saves);
+
+        // 5. Invalid target combinations rejected before mutation
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> f.call(
+                        McpDocumentFileDomain.REIMPORT_PSD,
+                        Map.of(
+                                "operationId",
+                                "reimport-missing-targets",
+                                "grantId",
+                                f.grant(UserFileMode.READ, List.of("psd")),
+                                "expectedState",
+                                fstate(),
+                                "mode",
+                                "REPLACE_RAW_IMAGES")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> f.call(
+                        McpDocumentFileDomain.REIMPORT_PSD,
+                        Map.of(
+                                "operationId",
+                                "reimport-add-with-targets",
+                                "grantId",
+                                f.grant(UserFileMode.READ, List.of("psd")),
+                                "expectedState",
+                                fstate(),
+                                "mode",
+                                "ADD_AS_NEW_LAYERED_IMAGE",
+                                "rawImageIds",
+                                List.of("raw-1"))));
+        assertEquals(2, f.saves);
     }
 
     static Map<String, Object> fstate() {

@@ -3,6 +3,7 @@ package dev.turboism.sdk.cubism.model;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -88,6 +89,32 @@ public interface AnimationAttribute {
     default void setKeyframe(final int frame, final double value) {
         if (!Double.isFinite(value)) {
             throw new IllegalArgumentException("keyframe value must be finite");
+        }
+        throw unavailable("Animation attribute keyframe writing");
+    }
+
+    /**
+     * Inserts or overwrites multiple scalar keyframes on a {@link AnimationAttributeKind#FLOAT}
+     * or {@link AnimationAttributeKind#INTEGER} attribute in one host undo step.
+     *
+     * <p>The existing curve type is kept when a key already exists on a float attribute.
+     * Implementations commit every entry inside a single native timeline transaction and return
+     * the number of keyframes written.</p>
+     *
+     * @param keyframesByFrame ordered map from timeline frame index to finite scalar value
+     * @return number of keyframes written
+     * @throws NullPointerException when {@code keyframesByFrame} or any key/value is {@code null}
+     * @throws IllegalArgumentException when any value is not finite or the attribute is not scalar
+     * @throws UnsupportedOperationException when timeline writes lack exact verified host evidence
+     */
+    default int setKeyframes(final Map<Integer, Double> keyframesByFrame) {
+        Objects.requireNonNull(keyframesByFrame, "keyframesByFrame");
+        for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
+            Objects.requireNonNull(entry.getKey(), "frame");
+            final Double value = Objects.requireNonNull(entry.getValue(), "value");
+            if (!Double.isFinite(value)) {
+                throw new IllegalArgumentException("keyframe value must be finite");
+            }
         }
         throw unavailable("Animation attribute keyframe writing");
     }

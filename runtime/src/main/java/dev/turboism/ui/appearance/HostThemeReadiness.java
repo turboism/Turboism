@@ -1,7 +1,11 @@
 package dev.turboism.ui.appearance;
 
 import java.awt.Color;
+import java.beans.PropertyChangeListener;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import javax.swing.LookAndFeel;
+import javax.swing.UIDefaults;
 import javax.swing.UIManager;
 
 /**
@@ -21,8 +25,6 @@ public final class HostThemeReadiness {
      */
     public static final String LOG_INFO_FOREGROUND_KEY = "CubismCommon.tintText";
 
-    static final long POLL_MILLIS = 100L;
-
     private HostThemeReadiness() {}
 
     /** Reports whether the host look-and-feel and its theme color keys are installed now. */
@@ -41,27 +43,39 @@ public final class HostThemeReadiness {
     }
 
     /**
-     * Polls {@link #areInstalled()} until the host theme arrives or the deadline passes.
+     * Awaits {@link #areInstalled()} via {@link UIManager} and {@link UIDefaults} property-change
+     * events until the host theme arrives or the deadline passes.
      *
      * @param timeoutMillis upper bound for the wait
      * @return {@code true} when the theme colors are installed
      */
     public static boolean awaitInstalled(final long timeoutMillis) {
-        final long deadline = System.currentTimeMillis() + Math.max(0L, timeoutMillis);
-        while (true) {
+        if (areInstalled()) {
+            return true;
+        }
+        if (timeoutMillis <= 0L) {
+            return false;
+        }
+        final CountDownLatch installed = new CountDownLatch(1);
+        final PropertyChangeListener listener = event -> {
+            if (installed.getCount() > 0L && areInstalled()) {
+                installed.countDown();
+            }
+        };
+        final UIDefaults defaults = UIManager.getDefaults();
+        UIManager.addPropertyChangeListener(listener);
+        defaults.addPropertyChangeListener(listener);
+        try {
             if (areInstalled()) {
                 return true;
             }
-            final long remainingMillis = deadline - System.currentTimeMillis();
-            if (remainingMillis <= 0L) {
-                return false;
-            }
-            try {
-                Thread.sleep(Math.min(POLL_MILLIS, remainingMillis));
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
+            return installed.await(timeoutMillis, TimeUnit.MILLISECONDS) || areInstalled();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } finally {
+            UIManager.removePropertyChangeListener(listener);
+            defaults.removePropertyChangeListener(listener);
         }
     }
 }

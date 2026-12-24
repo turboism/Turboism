@@ -242,6 +242,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.revoke_grant` | Withdraw a grant and discard any late native authorization. |
 | `turboism.documents.open` | Open a `.cmo3`, `.can3`, or `.psd` file with a one-use READ grant. |
 | `turboism.documents.import_psd` | Import a PSD into a new modeling document. |
+| `turboism.documents.reimport_psd` | Re-import an authorized PSD into the active modeling document (`REPLACE_RAW_IMAGES` or `ADD_AS_NEW_LAYERED_IMAGE`) under Undo. |
 | `turboism.documents.save` | Save the expected active model in place with CAS verification. |
 | `turboism.documents.save_as` | Save the expected active model to a user-authorized destination (`REJECT_EXISTING` or `REPLACE_EXISTING`). |
 | `turboism.documents.csv_import_model_ids` | Import model object IDs from CSV through an authorized READ grant. |

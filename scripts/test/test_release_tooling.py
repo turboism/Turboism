@@ -324,13 +324,20 @@ class RootReadmeTest(unittest.TestCase):
 
     PAGES = {
         "README.md": ["Disclaimer", "About", "Screenshots", "Current Features", "Platform Support",
-                      "Cubism Support", "Installation", "Development", "Documentation", "License"],
+                      "Cubism Support", "Installation", "Development", "Documentation", "Community", "License"],
         "README.zh-CN.md": ["免责声明", "项目简介", "截图", "当前功能", "平台支持",
-                            "Cubism 兼容支持", "安装", "开发", "文档", "开源协议"],
+                            "Cubism 兼容支持", "安装", "开发", "文档", "社区", "开源协议"],
         "README.ja.md": ["免責事項", "概要", "スクリーンショット", "現在の機能", "対応プラットフォーム",
-                         "Cubism 対応状況", "インストール", "開発", "ドキュメント", "ライセンス"],
+                         "Cubism 対応状況", "インストール", "開発", "ドキュメント", "コミュニティ", "ライセンス"],
         "README.ko.md": ["면책 조항", "소개", "스크린샷", "현재 기능", "플랫폼 지원",
-                         "Cubism 지원 현황", "설치", "개발", "문서", "라이선스"],
+                         "Cubism 지원 현황", "설치", "개발", "문서", "커뮤니티", "라이선스"],
+    }
+
+    PAGE_LOCALES = {
+        "README.md": "en",
+        "README.zh-CN.md": "zh",
+        "README.ja.md": "ja",
+        "README.ko.md": "ko",
     }
 
     def read_page(self, filename: str) -> str:
@@ -386,9 +393,13 @@ class RootReadmeTest(unittest.TestCase):
             # capability-matrix tokens match before the folder is normalized,
             # because `capabilities_zh.md` no longer equals its declared
             # per-language path once the folder is stripped.
+            locale = self.PAGE_LOCALES[filename]
+            locale_docs_prefix = f"https://turboism.dev/docs/{locale}/"
             normalized_links = [
                 "EULA" if link == "EULA.md"
                 else "CAPABILITIES" if link == f"../../{self.CAPABILITY_PATHS[filename]}"
+                else "https://turboism.dev/docs/<locale>/" + link[len(locale_docs_prefix):]
+                if link.startswith(locale_docs_prefix)
                 else re.sub(r"_(?:zh|ja|ko)\.md$", ".md", link)
                 for link in links]
             if english_links is None:
