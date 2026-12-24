@@ -2,16 +2,206 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "clip-mask-deduplication",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "maskPass": {
+      "owner": "com/live2d/graphics3d/rendering/e",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/component/AGRenderer;Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;)V",
+      "hostSlots": {
+        "this": 0,
+        "renderer": 1,
+        "renderContext": 2,
+        "rect": 3
+      },
+      "scratchSlots": {
+        "budget": 4,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.2.00": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.2.01": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.2.02": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.2.03": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        }
+      }
+    },
+    "endClipping": {
+      "owner": "com/live2d/graphics3d/rendering/e",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/component/AGRenderer;Lcom/live2d/graphics3d/a;)V",
+      "hostSlots": {
+        "this": 0,
+        "renderer": 1,
+        "renderContext": 2
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.2.00": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.2.01": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.2.02": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        },
+        "5.2.03": {
+          "owner": "com/live2d/graphics3d/rendering/d"
+        }
+      }
+    },
+    "frameBoundary": {
+      "owner": "com/live2d/graphics3d/rendering/e",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;ZZ)V",
+      "hostSlots": {
+        "this": 0,
+        "renderContext": 1,
+        "rect": 2
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.2.00": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.2.01": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.2.02": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        },
+        "5.2.03": {
+          "owner": "com/live2d/graphics3d/rendering/d",
+          "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Z)V"
+        }
       }
     }
   },

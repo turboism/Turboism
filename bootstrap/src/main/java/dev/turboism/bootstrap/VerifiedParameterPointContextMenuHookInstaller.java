@@ -1,7 +1,10 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.bytecode.ui.ParameterPointContextMenuNativeMethodTransformer;
+import dev.turboism.adapter.cubism.profile.ParameterPointContextMenuHostProfile;
+import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -13,10 +16,9 @@ final class VerifiedParameterPointContextMenuHookInstaller implements AutoClosea
 
     VerifiedParameterPointContextMenuHookInstaller(
             final Instrumentation instrumentation,
-            final String owner,
-            final String contextDescriptor,
+            final List<ParameterPointContextMenuHostProfile.Binding> bindings,
             final ClassLoader loader) {
-        this(instrumentation, owner, contextDescriptor, loader, null);
+        this(instrumentation, bindings, loader, null);
     }
 
     /**
@@ -25,22 +27,26 @@ final class VerifiedParameterPointContextMenuHookInstaller implements AutoClosea
      */
     VerifiedParameterPointContextMenuHookInstaller(
             final Instrumentation instrumentation,
-            final String owner,
-            final String contextDescriptor,
+            final List<ParameterPointContextMenuHostProfile.Binding> bindings,
             final ClassLoader loader,
             final LoadedClassIndex loadedClasses) {
         Objects.requireNonNull(instrumentation, "instrumentation");
-        Objects.requireNonNull(owner, "owner");
-        Objects.requireNonNull(contextDescriptor, "contextDescriptor");
+        final List<ParameterPointContextMenuHostProfile.Binding> verifiedBindings =
+                List.copyOf(Objects.requireNonNull(bindings, "bindings"));
         Objects.requireNonNull(loader, "loader");
-        this.session = HookInstallSession.builder(
-                        instrumentation, loader, Set.of(VerifiedHookInstallerSupport.toBinaryName(owner)))
+        if (verifiedBindings.isEmpty()) {
+            throw new IllegalArgumentException("parameter-point context-menu bindings must not be empty");
+        }
+        final Set<String> targetClassNames = new LinkedHashSet<>();
+        for (final ParameterPointContextMenuHostProfile.Binding binding : verifiedBindings) {
+            targetClassNames.add(VerifiedHookInstallerSupport.toBinaryName(binding.owner()));
+        }
+        this.session = HookInstallSession.builder(instrumentation, loader, targetClassNames)
                 .loadedClasses(loadedClasses)
-                .transformerFactory(() -> List.of(
-                        new ParameterPointContextMenuNativeMethodTransformer(
-                                owner, "a", "(" + contextDescriptor + "II)V", "i", loader),
-                        new ParameterPointContextMenuNativeMethodTransformer(
-                                owner, "b", "(" + contextDescriptor + "II)V", "h", loader)))
+                .transformerFactory(() -> verifiedBindings.stream()
+                        .<ClassFileTransformer>map(binding -> new ParameterPointContextMenuNativeMethodTransformer(
+                                binding.owner(), binding.method(), binding.descriptor(), binding.menuGetter(), loader))
+                        .toList())
                 .restorePolicy(HookInstallSession.RestorePolicy.ALWAYS)
                 .retransformUnavailableMessage("Parameter-point context-menu retransformation is unavailable")
                 .installFailureMessage("Verified parameter-point context-menu hook installation failed")

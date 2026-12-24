@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -48,6 +49,12 @@ import org.objectweb.asm.Type;
  * untransformed and fails closed.</p>
  */
 public final class IncrementalUpdateTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "incremental-update";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
+
     private final IncrementalUpdateTarget target;
     private final ClassLoader loader;
     private final Path artifact;
@@ -56,7 +63,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
     private volatile int matches;
     private final java.util.Set<String> touched = new java.util.HashSet<>();
 
-    private record Site(String owner, String method, String descriptor) {}
+    private record Site(String contractKey, String owner, String method, String descriptor) {}
 
     /** Binary names of every class this transformer touches, in reference order. */
     public List<String> classNames() {
@@ -71,22 +78,26 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
     private List<Site> sites() {
         final String up = target.updater();
         return List.of(
-                new Site(up, OptimizationHostNames.UP_METHOD_A, target.coreDescriptor()),
-                new Site(up, OptimizationHostNames.UP_METHOD_A2, target.deformerUpdateDescriptor()),
-                new Site(up, OptimizationHostNames.UP_METHOD_A3, target.artMeshUpdateDescriptor()),
+                new Site("updaterCore", up, OptimizationHostNames.UP_METHOD_A, target.coreDescriptor()),
+                new Site("updaterDeformer", up, OptimizationHostNames.UP_METHOD_A2, target.deformerUpdateDescriptor()),
+                new Site("updaterArtMesh", up, OptimizationHostNames.UP_METHOD_A3, target.artMeshUpdateDescriptor()),
                 new Site(
+                        "rotationFormInterpolate",
                         IncrementalUpdateTarget.ROTATION_FORM.replace('.', '/'),
                         "interpolate__testImpl",
                         target.deformerInterpolateDescriptor()),
                 new Site(
+                        "warpFormInterpolate",
                         IncrementalUpdateTarget.WARP_FORM.replace('.', '/'),
                         "interpolate__testImpl",
                         target.deformerInterpolateDescriptor()),
                 new Site(
+                        "meshFormInterpolate",
                         IncrementalUpdateTarget.MESH_FORM.replace('.', '/'),
                         "interpolate__testImpl",
                         target.meshInterpolateDescriptor()),
                 new Site(
+                        "reinitInstance",
                         IncrementalUpdateTarget.REINIT_SOURCE.replace('.', '/'),
                         "reinitInstance",
                         IncrementalUpdateTarget.REINIT_DESCRIPTOR));
@@ -117,8 +128,13 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             perClass.put(classes.get(i), references.get(i));
         }
         for (final Site site : sites()) {
-            final List<String> shape = ReviewedMethodShape.read(
-                    perClass.get(site.owner()), site.owner(), site.method(), site.descriptor());
+            final List<String> shape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    site.contractKey(),
+                    perClass.get(site.owner()),
+                    site.owner(),
+                    site.method(),
+                    site.descriptor());
             if (shape == null) {
                 throw new IllegalArgumentException("reviewed method absent: " + site.owner() + "." + site.method());
             }
@@ -178,9 +194,14 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                                 if (!site.owner().equals(name)
                                         || !site.method().equals(method)
                                         || !site.descriptor().equals(descriptor)) continue;
-                                if (!shapes.get(i)
-                                        .equals(ReviewedMethodShape.read(
-                                                bytes, site.owner(), site.method(), site.descriptor()))) {
+                                if (!ReviewedMethodShape.matches(
+                                        CONTRACT_ID,
+                                        site.contractKey(),
+                                        shapes.get(i),
+                                        bytes,
+                                        site.owner(),
+                                        site.method(),
+                                        site.descriptor())) {
                                     failure = "incremental-update method shape mismatch: " + site.method()
                                             + site.descriptor();
                                     throw new IllegalStateException(failure);

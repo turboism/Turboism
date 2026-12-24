@@ -4,7 +4,9 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
+import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
@@ -40,6 +42,9 @@ import org.objectweb.asm.Opcodes;
  * </ul>
  */
 public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "warp-alt-mirror-native-method";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_LEGACY_AXIS_DRAW_DESCRIPTOR = hostSymbol("legacyAxisDrawDescriptor");
 
@@ -198,6 +203,12 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
                                     && !actionClaimHere
                                     && !inputIngressHere) {
                                 return delegate;
+                            }
+                            if (profile.pointMoveOwner().startsWith("com/live2d/")
+                                    && CONTRACT.methods().values().stream()
+                                            .noneMatch(m -> m.matchVersioned(className, name, descriptor) != null)) {
+                                throw new IllegalArgumentException(
+                                        "uncontracted warp-alt-mirror method: " + className + "." + name + descriptor);
                             }
                             transformed[0] = true;
                             return new MethodVisitor(Opcodes.ASM9, delegate) {
@@ -410,7 +421,9 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
         if (transformed == null) {
             return null;
         }
-        return dev.turboism.adapter.cubism.optimization.ReviewedMethodShape.read(
+        return ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "inputIngress",
                 transformed,
                 profile.inputIngressOwner(),
                 profile.inputIngressMethod(),

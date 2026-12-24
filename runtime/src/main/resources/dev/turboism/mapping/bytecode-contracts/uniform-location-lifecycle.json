@@ -2,15 +2,185 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "uniform-location-lifecycle",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "frameRender3d": {
+      "owner": "com/live2d/cubism/view/gl/SGFramework/g",
+      "method": "render3d",
+      "descriptor": "(Lcom/live2d/graphics3d/a;)V",
+      "hostSlots": {
+        "this": 0,
+        "renderContext": 1
+      },
       "scratchSlots": {
-        "budget": 0,
+        "budget": 3,
+        "safetyMargin": 0
+      }
+    },
+    "errorQuery": {
+      "owner": "com/live2d/graphics3d/shader/A",
+      "method": "a",
+      "descriptor": "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I",
+      "hostSlots": {
+        "this": 0,
+        "gl": 1,
+        "context": 2,
+        "throwing": 3
+      },
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.2.00": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        },
+        "5.2.01": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        },
+        "5.2.02": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        },
+        "5.2.03": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        }
+      }
+    },
+    "gl4bcLinkProgram": {
+      "owner": "jogamp/opengl/gl4/GL4bcImpl",
+      "method": "glLinkProgram",
+      "descriptor": "(I)V",
+      "hostSlots": {
+        "this": 0,
+        "program": 1
+      },
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0
+      }
+    },
+    "gl4bcDeleteProgram": {
+      "owner": "jogamp/opengl/gl4/GL4bcImpl",
+      "method": "glDeleteProgram",
+      "descriptor": "(I)V",
+      "hostSlots": {
+        "this": 0,
+        "program": 1
+      },
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0
+      }
+    },
+    "gl4bcProgramBinary": {
+      "owner": "jogamp/opengl/gl4/GL4bcImpl",
+      "method": "glProgramBinary",
+      "descriptor": "(IILjava/nio/Buffer;I)V",
+      "hostSlots": {
+        "this": 0,
+        "program": 1
+      },
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0
+      }
+    },
+    "gl4bcLinkProgramARB": {
+      "owner": "jogamp/opengl/gl4/GL4bcImpl",
+      "method": "glLinkProgramARB",
+      "descriptor": "(J)V",
+      "hostSlots": {
+        "this": 0,
+        "program": 1
+      },
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0
+      }
+    },
+    "gl4bcDeleteObjectARB": {
+      "owner": "jogamp/opengl/gl4/GL4bcImpl",
+      "method": "glDeleteObjectARB",
+      "descriptor": "(J)V",
+      "hostSlots": {
+        "this": 0,
+        "object": 1
+      },
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0
+      }
+    },
+    "gles3LinkProgram": {
+      "owner": "jogamp/opengl/es3/GLES3Impl",
+      "method": "glLinkProgram",
+      "descriptor": "(I)V",
+      "hostSlots": {
+        "this": 0,
+        "program": 1
+      },
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0
+      }
+    },
+    "gles3DeleteProgram": {
+      "owner": "jogamp/opengl/es3/GLES3Impl",
+      "method": "glDeleteProgram",
+      "descriptor": "(I)V",
+      "hostSlots": {
+        "this": 0,
+        "program": 1
+      },
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0
+      }
+    },
+    "gles3ProgramBinary": {
+      "owner": "jogamp/opengl/es3/GLES3Impl",
+      "method": "glProgramBinary",
+      "descriptor": "(IILjava/nio/Buffer;I)V",
+      "hostSlots": {
+        "this": 0,
+        "program": 1
+      },
+      "scratchSlots": {
+        "budget": 3,
         "safetyMargin": 0
       }
     }

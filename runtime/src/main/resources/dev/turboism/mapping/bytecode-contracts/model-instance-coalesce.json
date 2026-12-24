@@ -2,13 +2,52 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "model-instance-coalesce",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "updateModelInstances": {
+      "owner": "com/live2d/cubism/doc/model/CModelSource",
+      "method": "updateModelInstances",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "updateLastModifiedTime": {
+      "owner": "com/live2d/cubism/doc/ACEditMode",
+      "method": "updateLastModifiedTime",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "undo": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "undo",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "redo": {
+      "owner": "com/live2d/undo/CUndoManager",
+      "method": "redo",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -17,6 +56,6 @@
   },
   "metadata": {
     "transformer": "ModelInstanceCoalesceTransformer",
-    "description": "Versioned bytecode method-shape contract for ModelInstanceCoalesceTransformer."
+    "description": "Verified bytecode method-shape and slot contract for ModelInstanceCoalesceTransformer."
   }
 }

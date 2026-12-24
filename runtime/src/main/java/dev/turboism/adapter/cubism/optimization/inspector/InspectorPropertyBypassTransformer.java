@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -32,6 +33,8 @@ import org.objectweb.asm.Opcodes;
  * thrown callback or shape mismatch leaves the native call in place.</p>
  */
 public final class InspectorPropertyBypassTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "inspector-property-bypass";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private final ClassLoader loader;
     private final Path artifact;
     private final Map<String, ClassSpec> specs;
@@ -60,14 +63,15 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
         final Map<String, ClassSpec> built = new LinkedHashMap<>();
         for (final InspectorPropertyBypassTarget.Seam seam : InspectorPropertyBypassTarget.SEAMS) {
             final byte[] reference = copied.get(seam.owner());
-            final List<String> shape =
-                    ReviewedMethodShape.read(reference, seam.owner(), seam.method(), seam.descriptor());
+            final String methodKey = contractMethodKey(seam);
+            final List<String> shape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT.method(methodKey), reference, seam.owner(), seam.method(), seam.descriptor());
             if (shape == null || updateCallCount(reference, seam) != 1) {
                 throw new IllegalArgumentException(
                         "reviewed inspector seam absent or not a single rebuild: " + seam.owner());
             }
             final int slot = freeLocalSlot(reference, seam.method(), seam.descriptor());
-            built.put(seam.owner(), new ClassSpec(seam, shape, slot));
+            built.put(seam.owner(), new ClassSpec(seam, methodKey, shape, slot));
         }
         specs = Map.copyOf(built);
     }
@@ -99,7 +103,9 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
                 return null;
             }
             final var seam = spec.seam();
-            if (!spec.shape().equals(ReviewedMethodShape.read(bytes, name, seam.method(), seam.descriptor()))) {
+            if (!spec.shape()
+                    .equals(ReviewedMethodShape.readObserved(
+                            CONTRACT_ID, spec.methodKey(), bytes, name, seam.method(), seam.descriptor()))) {
                 failure = "inspector seam shape mismatch: " + name + "." + seam.method();
                 return null;
             }
@@ -143,7 +149,17 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
         }
     }
 
-    private record ClassSpec(InspectorPropertyBypassTarget.Seam seam, List<String> shape, int slot) {}
+    private static String contractMethodKey(final InspectorPropertyBypassTarget.Seam seam) {
+        if (InspectorPropertyBypassTarget.ART_MESH_ALPHA_OWNER.equals(seam.owner())) return "artMeshAlpha";
+        if (InspectorPropertyBypassTarget.PARTS_ALPHA_OWNER.equals(seam.owner())) return "partsAlpha";
+        if (InspectorPropertyBypassTarget.ALIAS_ALPHA_OWNER.equals(seam.owner())) return "aliasAlpha";
+        if (InspectorPropertyBypassTarget.ART_MESH_COLOR_OWNER.equals(seam.owner())) return "artMeshColor";
+        if (InspectorPropertyBypassTarget.PARTS_COLOR_OWNER.equals(seam.owner())) return "partsColor";
+        if (InspectorPropertyBypassTarget.ALIAS_COLOR_OWNER.equals(seam.owner())) return "aliasColor";
+        throw new IllegalArgumentException("unmapped inspector bypass seam: " + seam.owner());
+    }
+
+    private record ClassSpec(InspectorPropertyBypassTarget.Seam seam, String methodKey, List<String> shape, int slot) {}
 
     /** Intercepts only the reviewed full-rebuild call inside its reviewed setter. */
     private static final class GuardVisitor extends MethodVisitor {

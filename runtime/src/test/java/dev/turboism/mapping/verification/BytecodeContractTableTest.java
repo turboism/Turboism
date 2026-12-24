@@ -123,6 +123,9 @@ class BytecodeContractTableTest {
     void allBundledBytecodeContractResourcesValidateAndLoad() throws Exception {
         final Path contractsDir = Paths.get("src/main/resources/dev/turboism/mapping/bytecode-contracts");
         assertTrue(Files.isDirectory(contractsDir), "Contracts resource directory must exist: " + contractsDir);
+        assertFalse(
+                Files.exists(contractsDir.resolve("reviewed-host-contract.json")),
+                "Retired unused placeholder contract reviewed-host-contract.json must not exist");
         final BytecodeContractValidator validator = new BytecodeContractValidator();
         final List<Path> files;
         try (Stream<Path> stream = Files.list(contractsDir)) {
@@ -136,23 +139,20 @@ class BytecodeContractTableTest {
             final List<SchemaValidationError> errors = validator.validate(root, file.toString());
             assertTrue(errors.isEmpty(), "Schema validation failed for " + fileName + ": " + errors);
             final String declaredStatus = root.path("status").asText("");
-            if (BytecodeContractTable.VERIFIED_STATUS.equals(declaredStatus)) {
-                final BytecodeContractTable.BytecodeContract loaded = BytecodeContractTable.load(contractId);
-                assertEquals(contractId, loaded.contractId());
-                assertEquals(BytecodeContractTable.VERIFIED_STATUS, loaded.status());
-                assertFalse(loaded.methods().isEmpty());
-                final boolean hasConcreteOrConstrained =
-                        loaded.methods().values().stream().anyMatch(m -> !BytecodeContractTable.isVacuous(m));
-                assertTrue(
-                        hasConcreteOrConstrained,
-                        "VERIFIED contract " + fileName
-                                + " must declare at least one concrete target signature or explicit slot constraint");
-            } else {
-                assertThrows(
-                        IllegalStateException.class,
-                        () -> BytecodeContractTable.load(contractId),
-                        "Non-VERIFIED contract " + fileName + " must fail closed when loaded");
-            }
+            assertEquals(
+                    BytecodeContractTable.VERIFIED_STATUS,
+                    declaredStatus,
+                    "Bundled contract " + fileName + " must be VERIFIED (found status=" + declaredStatus + ")");
+            final BytecodeContractTable.BytecodeContract loaded = BytecodeContractTable.load(contractId);
+            assertEquals(contractId, loaded.contractId());
+            assertEquals(BytecodeContractTable.VERIFIED_STATUS, loaded.status());
+            assertFalse(loaded.methods().isEmpty());
+            final boolean hasConcreteOrConstrained =
+                    loaded.methods().values().stream().anyMatch(m -> !BytecodeContractTable.isVacuous(m));
+            assertTrue(
+                    hasConcreteOrConstrained,
+                    "VERIFIED contract " + fileName
+                            + " must declare at least one concrete target signature or explicit slot constraint");
         }
     }
 }

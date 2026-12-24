@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -41,6 +42,8 @@ import org.objectweb.asm.Opcodes;
  * leave native behaviour unchanged.</p>
  */
 public final class ModelInstanceCoalesceTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "model-instance-coalesce";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private final ClassLoader loader;
     private final Path artifact;
     private final Map<String, ClassSpec> specs;
@@ -115,8 +118,8 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             if (byMethod.put(key, injection) != null) {
                 throw new IllegalArgumentException("duplicate injection " + key);
             }
-            final List<String> shape =
-                    ReviewedMethodShape.read(reference, owner, injection.method(), injection.descriptor());
+            final List<String> shape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT.method(injection.method()), reference, owner, injection.method(), injection.descriptor());
             if (shape == null) {
                 throw new IllegalArgumentException(
                         "reviewed coalescer seam absent: " + owner + "." + injection.method());
@@ -160,8 +163,13 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             for (final Map.Entry<String, List<String>> expected : spec.shapes().entrySet()) {
                 final Injection injection = spec.byMethod().get(expected.getKey());
                 if (!expected.getValue()
-                        .equals(ReviewedMethodShape.read(
-                                bytes, spec.owner(), injection.method(), injection.descriptor()))) {
+                        .equals(ReviewedMethodShape.readObserved(
+                                CONTRACT_ID,
+                                injection.method(),
+                                bytes,
+                                spec.owner(),
+                                injection.method(),
+                                injection.descriptor()))) {
                     failure = "coalescer seam shape mismatch: " + name + "." + injection.method();
                     return null;
                 }

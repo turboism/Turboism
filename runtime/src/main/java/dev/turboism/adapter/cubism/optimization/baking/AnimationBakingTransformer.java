@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;
@@ -46,6 +47,12 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         SHAPE_REJECTED,
         /** A target class came from an unreviewed loader or code source and was left untouched. */
         SOURCE_REJECTED
+    }
+
+    private static final String CONTRACT_ID = "animation-baking";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
     }
 
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
@@ -260,10 +267,11 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             return false;
         }
         for (final Map.Entry<String, String> entry : targetMethods.entrySet()) {
-            final List<String> expectedShape =
-                    ReviewedMethodShape.read(referenceBytes, owner, entry.getKey(), entry.getValue());
-            final List<String> actualShape =
-                    ReviewedMethodShape.read(candidateBytes, owner, entry.getKey(), entry.getValue());
+            final String methodKey = contractMethodKey(owner, entry.getKey());
+            final List<String> expectedShape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID, methodKey, referenceBytes, owner, entry.getKey(), entry.getValue());
+            final List<String> actualShape = ReviewedMethodShape.readObserved(
+                    CONTRACT_ID, methodKey, candidateBytes, owner, entry.getKey(), entry.getValue());
             if (expectedShape == null || actualShape == null) {
                 return false;
             }
@@ -277,6 +285,25 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             }
         }
         return true;
+    }
+
+    private String contractMethodKey(final String owner, final String methodName) {
+        if (AnimationBakingTarget.APP_CTRL_COMMANDS_OWNER.equals(owner)) {
+            return bakePhysicsMethods.contains(methodName) ? "bakePhysics" : "bakeMotionSync";
+        }
+        if (AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER.equals(owner)) {
+            return "viewportDisplay";
+        }
+        if (owner.endsWith("/CMvTrack_Group_Instance")) {
+            return "trackGroupUpdateForFormAnimation";
+        }
+        if (owner.endsWith("/HeaderRowEditPanel")) {
+            return "headerRowPaint";
+        }
+        if (owner.endsWith("/GraphEditor")) {
+            return "graphEditorPaint";
+        }
+        return "default";
     }
 
     private static boolean hasInstanceField(

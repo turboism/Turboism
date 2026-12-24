@@ -2,21 +2,90 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "inspector-property-bypass",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "artMeshAlpha": {
+      "owner": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",
+      "method": "setContent",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/AlphaComposition;)V",
+      "hostSlots": {
+        "this": 0
+      },
       "scratchSlots": {
-        "budget": 0,
-        "safetyMargin": 0
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "source" ]
+      }
+    },
+    "partsAlpha": {
+      "owner": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector$alphaComposition$1",
+      "method": "setContent",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/AlphaComposition;)V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "source" ]
+      }
+    },
+    "aliasAlpha": {
+      "owner": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting$alphaComposition$1",
+      "method": "setContent",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/AlphaComposition;)V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "source" ]
+      }
+    },
+    "artMeshColor": {
+      "owner": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector",
+      "method": "setColorComposition",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/ColorComposition;)V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "source" ]
+      }
+    },
+    "partsColor": {
+      "owner": "com/live2d/cubism/view/palette/inspector/editPalette/Parts_wrapperForInspector",
+      "method": "setColorComposition",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/ColorComposition;)V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "source" ]
+      }
+    },
+    "aliasColor": {
+      "owner": "com/live2d/cubism/view/palette/inspector/editPalette/Alias_wrapperForInspector$DrawingSetting",
+      "method": "setColorComposition",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/ColorComposition;)V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "source" ]
       }
     }
   },
   "metadata": {
     "transformer": "InspectorPropertyBypassTransformer",
-    "description": "Versioned bytecode method-shape contract for InspectorPropertyBypassTransformer."
+    "description": "Verified bytecode method-shape and scratch-slot contract for InspectorPropertyBypassTransformer."
   }
 }

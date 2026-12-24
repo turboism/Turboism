@@ -2,15 +2,45 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "render-matrix",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "meshSortingZ": {
+      "owner": "com/live2d/graphics3d/component/GMeshRenderer",
+      "method": "getSortingZOrder__testImpl",
+      "descriptor": "(Lcom/live2d/graphics3d/GCamera;)F",
+      "hostSlots": {
+        "this": 0,
+        "camera": 1
+      },
       "scratchSlots": {
-        "budget": 0,
+        "budget": 2,
+        "safetyMargin": 0
+      }
+    },
+    "meshRender": {
+      "owner": "com/live2d/graphics3d/component/GMeshRenderer",
+      "method": "render",
+      "descriptor": "(Lcom/live2d/graphics3d/a;)V",
+      "hostSlots": {
+        "this": 0,
+        "renderContext": 1
+      },
+      "scratchSlots": {
+        "budget": 2,
+        "safetyMargin": 0
+      }
+    },
+    "lineRender": {
+      "owner": "com/live2d/graphics3d/component/GLineRenderer",
+      "method": "render",
+      "descriptor": "(Lcom/live2d/graphics3d/a;)V",
+      "hostSlots": {
+        "this": 0,
+        "renderContext": 1
+      },
+      "scratchSlots": {
+        "budget": 2,
         "safetyMargin": 0
       }
     }

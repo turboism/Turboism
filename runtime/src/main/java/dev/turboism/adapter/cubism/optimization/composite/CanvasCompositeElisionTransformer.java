@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -43,6 +44,9 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
     /** Opt-in system property; the experiment is off by default. */
     public static final String ENABLE_PROPERTY = "turboism.validation.canvasCompositeElision";
 
+    private static final String CONTRACT_ID = "canvas-composite-elision";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+
     private static final String PREDICATE = "java/util/function/Predicate";
     private static final String BIPREDICATE = "java/util/function/BiPredicate";
 
@@ -66,12 +70,14 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
         this.loader = Objects.requireNonNull(loader, "loader");
         this.flatlaf =
                 Objects.requireNonNull(flatlaf, "flatlaf").toAbsolutePath().normalize();
-        paintShape = ReviewedMethodShape.read(
+        paintShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT.method("paint"),
                 paintReference,
                 CanvasCompositeElisionTarget.PAINT_OWNER,
                 CanvasCompositeElisionTarget.PAINT_METHOD,
                 CanvasCompositeElisionTarget.PAINT_DESCRIPTOR);
-        fillShape = ReviewedMethodShape.read(
+        fillShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT.method("fill"),
                 fillReference,
                 CanvasCompositeElisionTarget.FILL_OWNER,
                 CanvasCompositeElisionTarget.FILL_METHOD,
@@ -128,7 +134,8 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
             final String descriptor = paint
                     ? CanvasCompositeElisionTarget.PAINT_DESCRIPTOR
                     : CanvasCompositeElisionTarget.FILL_DESCRIPTOR;
-            if (!expected.equals(ReviewedMethodShape.read(bytes, name, method, descriptor))) {
+            if (!expected.equals(ReviewedMethodShape.readObserved(
+                    CONTRACT_ID, paint ? "paint" : "fill", bytes, name, method, descriptor))) {
                 failure = "canvas composite method shape changed: " + name;
                 return null;
             }

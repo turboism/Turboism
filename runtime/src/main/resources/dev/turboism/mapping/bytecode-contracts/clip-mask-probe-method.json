@@ -2,21 +2,94 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "clip-mask-probe-method",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "frame": {
+      "owner": "com/live2d/cubism/view/context/CEViewContext",
+      "method": "renderScene_exe",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;Lcom/live2d/type/CRect;)V",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      }
+    },
+    "maskDispatch": {
+      "owner": "com/live2d/graphics3d/rendering/e",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/component/AGRenderer;Lcom/live2d/graphics3d/a;Lcom/live2d/type/CRect;)V",
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0,
+        "names": [ "tokenLo", "tokenHi", "caught" ]
+      },
+      "overrides": {
+        "5.0.00": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.0.01": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.0.02": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.0.03": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.0.04": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.0.05": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.0.06": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.1.00": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.1.01": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.1.02": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.1.03": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.2.00": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.2.01": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.2.02": { "owner": "com/live2d/graphics3d/rendering/d" },
+        "5.2.03": { "owner": "com/live2d/graphics3d/rendering/d" }
+      }
+    },
+    "maskSet": {
+      "owner": "com/live2d/graphics3d/component/GClipping",
+      "method": "getClippingVaildMasks",
+      "descriptor": "()Ljava/util/List;",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "removableMaskSet": {
+      "owner": "com/live2d/graphics3d/component/GRemovableClipping",
+      "method": "getClippingVaildMasks",
+      "descriptor": "()Ljava/util/List;",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "bind": {
+      "owner": "com/live2d/graphics3d/texture/GRenderTexture",
+      "method": "bind",
+      "descriptor": "(Lcom/live2d/graphics3d/a;)V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "groupRender": {
+      "owner": "com/live2d/graphics3d/component/GGroupRenderer",
+      "method": "render",
+      "descriptor": "(Lcom/live2d/graphics3d/a;)V",
+      "scratchSlots": {
+        "budget": 3,
+        "safetyMargin": 0,
+        "names": [ "tokenLo", "tokenHi", "caught" ]
       }
     }
   },
   "metadata": {
     "transformer": "ClipMaskProbeMethodTransformer",
-    "description": "Versioned bytecode method-shape contract for ClipMaskProbeMethodTransformer."
+    "description": "Verified bytecode method-shape and scratch-slot contract for ClipMaskProbeMethodTransformer."
   }
 }

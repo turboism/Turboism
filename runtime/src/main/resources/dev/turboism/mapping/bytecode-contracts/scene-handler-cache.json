@@ -2,13 +2,113 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "scene-handler-cache",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "inputEvent": {
+      "owner": "com/live2d/cubism/view/context/CEViewContext",
+      "method": "onInputEvent_exe",
+      "descriptor": "(Lcom/live2d/ui/event/h;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 2,
+        "safetyMargin": 0,
+        "names": [
+          "scratchScene",
+          "scratchList"
+        ]
+      }
+    },
+    "entitiesAdd": {
+      "owner": "com/live2d/graphics3d/entity/Entities",
+      "method": "add",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;I)V",
+      "hostSlots": {
+        "this": 0,
+        "entity": 1,
+        "index": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "entitiesRemove": {
+      "owner": "com/live2d/graphics3d/entity/Entities",
+      "method": "remove",
+      "descriptor": "(Lcom/live2d/graphics3d/entity/GEntity;)V",
+      "hostSlots": {
+        "this": 0,
+        "entity": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "entitiesRemoveAll": {
+      "owner": "com/live2d/graphics3d/entity/Entities",
+      "method": "removeAll",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "entitiesRemoveAt": {
+      "owner": "com/live2d/graphics3d/entity/Entities",
+      "method": "removeAt",
+      "descriptor": "(I)V",
+      "hostSlots": {
+        "this": 0,
+        "index": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "entitiesRemoveIf": {
+      "owner": "com/live2d/graphics3d/entity/Entities",
+      "method": "removeIf",
+      "descriptor": "(Lkotlin/jvm/functions/Function1;)V",
+      "hostSlots": {
+        "this": 0,
+        "predicate": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "componentsAdd": {
+      "owner": "com/live2d/graphics3d/entity/Components",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/component/IGComponent;I)V",
+      "hostSlots": {
+        "this": 0,
+        "component": 1,
+        "index": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "componentsRemove": {
+      "owner": "com/live2d/graphics3d/entity/Components",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/component/IGComponent;)V",
+      "hostSlots": {
+        "this": 0,
+        "component": 1
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

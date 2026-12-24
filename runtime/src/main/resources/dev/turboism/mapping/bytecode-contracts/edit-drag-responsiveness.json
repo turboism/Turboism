@@ -2,13 +2,136 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "edit-drag-responsiveness",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "mousePressed": {
+      "owner": "com/live2d/ui/m$b",
+      "method": "mousePressed",
+      "descriptor": "(Ljava/awt/event/MouseEvent;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "mouseDragged": {
+      "owner": "com/live2d/ui/m$b",
+      "method": "mouseDragged",
+      "descriptor": "(Ljava/awt/event/MouseEvent;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "mouseReleased": {
+      "owner": "com/live2d/ui/m$b",
+      "method": "mouseReleased",
+      "descriptor": "(Ljava/awt/event/MouseEvent;)V",
+      "hostSlots": {
+        "this": 0,
+        "event": 1
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [
+          "finallyThrowable"
+        ]
+      }
+    },
+    "widgetSetCursor": {
+      "owner": "com/live2d/ui/CWidget",
+      "method": "setCursor",
+      "descriptor": "(Lcom/live2d/type/CCursor;)V",
+      "hostSlots": {
+        "this": 0,
+        "cursor": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "widgetRepaint": {
+      "owner": "com/live2d/ui/CWidget",
+      "method": "repaint",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "inspectorCtrlUpdate": {
+      "owner": "com/live2d/cubism/view/palette/inspector/CEPaletteCtrl_Inspector$ViewCtrlInspector",
+      "method": "update",
+      "descriptor": "(I)V",
+      "hostSlots": {
+        "this": 0,
+        "delay": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "inspectorInternalApply": {
+      "owner": "com/live2d/cubism/view/palette/inspector/d",
+      "method": "a",
+      "descriptor": "(Ljava/util/List;)V",
+      "hostSlots": {
+        "this": 0,
+        "items": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "deformerSelectorUpdateWidget": {
+      "owner": "com/live2d/cubism/view/palette/inspector/editPalette/ParameterControllable_wrapperForInspector$DeformerSelectorUiFactory",
+      "method": "updateWidget",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "deformerCtrlUpdate": {
+      "owner": "com/live2d/cubism/view/palette/deformer/CEPaletteCtrl_Deformer$ViewCtrlDeformer",
+      "method": "update",
+      "descriptor": "(ZZ)V",
+      "hostSlots": {
+        "this": 0,
+        "sync": 1,
+        "skipExpand": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "canvasDisplay": {
+      "owner": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c",
+      "method": "display",
+      "descriptor": "(Lcom/jogamp/opengl/GLAutoDrawable;)V",
+      "hostSlots": {
+        "this": 0,
+        "drawable": 1
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

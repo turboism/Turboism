@@ -9,7 +9,12 @@
   "values": {
     "default": {
       "owner": "com/live2d/cubism/view/palette/parameter/ui/ac",
-      "contextSuffix": "$b"
+      "contextSuffix": "$b",
+      "primaryMethod": "a",
+      "primaryMenuGetter": "i",
+      "secondaryMethod": "b",
+      "secondaryMenuGetter": "h",
+      "methodDescriptorSuffix": "II)V"
     },
     "overrides": {
       "5.0.00..5.2.03": {
