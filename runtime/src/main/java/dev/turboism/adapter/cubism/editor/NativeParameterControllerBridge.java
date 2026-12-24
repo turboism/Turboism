@@ -401,6 +401,8 @@ final class NativeParameterControllerBridge {
             if (companion == null) {
                 throw new IllegalStateException("Editor parameter controller JSON importer companion is unavailable.");
             }
+            final List<String> beforeMarkerSignatures = markerSignatures(resolver, groupSet);
+            final boolean[] undoReturned = new boolean[1];
             final String subjectId = identity + ":parameter-controller:import";
             authoringRuntime
                     .authoringWriter()
@@ -409,16 +411,63 @@ final class NativeParameterControllerBridge {
                             .refusalLabel(IMPORT_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> {
                                 final Object importUndo = invokeHeadlessImport(resolver, companion, groupSet, json);
+                                undoReturned[0] = importUndo != null;
                                 admitUndoIfPresent(resolver, edit, importUndo, transactionLabel);
                             })
                             .mutate(() -> {})
-                            .verifyApplied(() -> true)
+                            .verifyApplied(() -> verifyImportApplied(
+                                    resolver, groupSet, beforeMarkerSignatures, json, undoReturned[0]))
                             .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
                             .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, IMPORT_ACTION_NAME))
                             .build());
             modelGuard.requireCurrent(identity, model);
             return null;
         });
+    }
+
+    private static List<String> markerSignatures(final VerifiedMemberResolver resolver, final Object groupSet) {
+        final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_SET_MARKERS, groupSet);
+        if (!(rawMarkers instanceof List<?> markers)) {
+            return List.of();
+        }
+        final List<String> signatures = new ArrayList<>(markers.size());
+        for (final Object marker : markers) {
+            if (marker == null || !resolver.isInstance(ALIAS_PC_MARKER_CLASS, marker)) continue;
+            final String guid = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
+            final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, marker));
+            signatures.add((guid == null ? "" : guid) + ":" + name);
+        }
+        return List.copyOf(signatures);
+    }
+
+    private static boolean verifyImportApplied(
+            final VerifiedMemberResolver resolver,
+            final Object groupSet,
+            final List<String> beforeMarkerSignatures,
+            final String json,
+            final boolean undoReturned) {
+        final Object rawMarkers = resolver.invoke(ALIAS_PC_GROUP_SET_MARKERS, groupSet);
+        if (!(rawMarkers instanceof List<?>)) {
+            return false;
+        }
+        final List<String> afterMarkerSignatures = markerSignatures(resolver, groupSet);
+        if (!afterMarkerSignatures.equals(beforeMarkerSignatures)) {
+            return true;
+        }
+        if (!undoReturned) {
+            return false;
+        }
+        // Re-importing an identical non-empty payload may keep the same GUID/name set while still
+        // returning a valid native Undo; confirm at least one existing marker appears in the payload.
+        for (final String signature : afterMarkerSignatures) {
+            final int sep = signature.indexOf(':');
+            final String guid = sep >= 0 ? signature.substring(0, sep) : signature;
+            final String name = sep >= 0 ? signature.substring(sep + 1) : "";
+            if ((!guid.isEmpty() && json.contains(guid)) || (!name.isEmpty() && json.contains(name))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static String convertToLineController(
