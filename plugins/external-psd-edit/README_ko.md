@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.external-psd-edit
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: psd, texture, external-edit
-turboismApi: "[0.67.2,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -19,7 +19,7 @@ ArtMesh を右クリックして完全な原画 PSD を設定したエディタ�
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.5` |
+| 버전 | `0.68.6` |
 | 플러그인 ID | `dev.turboism.plugin.external-psd-edit` |
 | 카테고리 | `modeling` |
 | 태그 | psd, texture, external-edit |
@@ -39,7 +39,7 @@ ArtMesh を右クリックして完全な原画 PSD を設定したエディタ�
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.67.2,)`。
+- **SDK API 範囲:** `[0.70.4,)`。
 - **Cubism:** 必須。書き出しと置換には Cubism ネイティブのレイヤー画像書き出しおよび原画置換機能（Cubism 5.2.00 以降）を使用します。
 - **インターフェースモード:** `embedded`。
 - **プラグイン依存関係:** なし。

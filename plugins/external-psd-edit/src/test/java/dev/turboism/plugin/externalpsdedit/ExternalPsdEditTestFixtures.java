@@ -5,6 +5,8 @@ import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
@@ -212,6 +214,14 @@ final class ExternalPsdEditTestFixtures {
                 Optional.of(after),
                 Optional.of(new TestRevision(revision)),
                 Optional.empty());
+    }
+
+    static HistoryLifecycleEvent.After historyAfter(final HistoryLifecycleEvent.Kind kind) {
+        return new HistoryLifecycleEvent.After(kind, true, 1, 1);
+    }
+
+    static TextureAtlasLifecycleEvent.After atlasAfter(final TextureAtlasLifecycleEvent.Operation operation) {
+        return new TextureAtlasLifecycleEvent.After(operation, true, Optional.empty());
     }
 
     static RawImageId imageToRaw(final ModelImageId id) {
@@ -712,12 +722,44 @@ final class ExternalPsdEditTestFixtures {
             return submitted.size();
         }
 
+        int refreshSubmitCount() {
+            return (int) submitted.stream()
+                    .filter(request -> request.id().value().startsWith("external-psd-edit.refresh."))
+                    .count();
+        }
+
         int scheduleCount() {
             return scheduleCalls;
         }
 
         RecordingTaskHandle lastSubmitHandle() {
             return submitHandles.get(submitHandles.size() - 1);
+        }
+
+        RecordingTaskHandle submitHandle(final int index) {
+            return submitHandles.get(index);
+        }
+
+        void runSubmitted(final int index) {
+            final PluginTaskRequest request = submitted.get(index);
+            final RecordingTaskHandle handle = submitHandles.get(index);
+            try {
+                request.action().run(neverCanceled());
+                if (completeAutoRun) {
+                    handle.complete(outcome(request.id(), TaskOutcomeStatus.SUCCEEDED));
+                }
+            } catch (Exception failure) {
+                handle.complete(failedOutcome(request.id(), failure));
+            }
+        }
+
+        void runSubmittedActionOnly(final int index) {
+            final PluginTaskRequest request = submitted.get(index);
+            try {
+                request.action().run(neverCanceled());
+            } catch (Exception failure) {
+                throw new AssertionError("submitted action failed", failure);
+            }
         }
 
         boolean refreshClosed() {

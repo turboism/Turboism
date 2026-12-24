@@ -37,10 +37,6 @@
       "category": "ui-debounce",
       "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
     },
-    "plugins/external-psd-edit/src/main/java/dev/turboism/plugin/externalpsdedit/ExternalPsdEditSessionManager.java": {
-      "category": "plugin-legacy",
-      "rationale": "Existing plugin external-file watch scheduler; tracked separately to avoid unrelated plugin version-bump churn."
-    },
     "plugins/history-panel/src/main/java/dev/turboism/plugin/historypanel/service/HistoryPanelService.java": {
       "category": "plugin-legacy",
       "rationale": "Existing plugin history sync scheduler; tracked separately to avoid unrelated plugin version-bump churn."
