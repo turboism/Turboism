@@ -261,7 +261,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.inspect` | Asynchronously observe byte count and SHA-256 through a one-use READ grant. |
 | `turboism.files.inspect_result` | Read the retained bounded file observation without waiting for I/O. |
 | `turboism.capabilities.read` | Reads operation effects, version support, transaction eligibility, and SDK coverage. |
-| `turboism.editor_commands.execute` | Executes discoverable direct and typed non-file Editor commands (`canvas_settings`, `external_app_settings`, `grid_settings`, `modeling_statistics`, `resize_model`, `modeling_reflection`, `new_animation`; listed dynamically in `turboism://host/editor-commands`). |
+| `turboism.editor_commands.execute` | Executes discoverable direct and verified typed non-file Editor commands (`canvas_settings`, `external_app_settings`, `grid_settings`, `resize_model`, `modeling_reflection`, `new_animation`, plus verified Wave 1/2 modeling and animation commands; listed dynamically in `turboism://host/editor-commands`). |
 | `turboism.physics.presets` | Lists, edits, applies, and resets physics presets, and imports or exports preset XML. |
 | `turboism.physics.simulate` | Simulates physics sweeps, calibrates output scale, and exchanges `.physics3.json`. |
 | `turboism.physics.window` | Controls the Physics Simulator window, cursor tracking, playlists, and scene groups. |

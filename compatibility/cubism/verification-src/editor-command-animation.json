@@ -201,6 +201,486 @@
           "id": "cubism.mapping.editor_command_animation.06"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.scene-doc.edit-mode",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberName": "getSceneEditMode",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneEditMode;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.07"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.scene-doc.scene-source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberName": "getSceneSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.08"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.scene-doc.movie-info",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberName": "getMovieInfo",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/core/CMvMovieInfo;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.09"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.scene-source.movie-info",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberName": "getMovieInfo",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/core/CMvMovieInfo;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.10"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.scene-source.all-tracks",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberName": "getAllTracks",
+        "descriptor": "()Ljava/util/List;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.11"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.scene-edit-mode.is-editing",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/ACEditMode",
+        "memberName": "isEditing",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.12"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.scene-edit-mode.begin-edit",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/ACEditMode",
+        "memberName": "beginEdit",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.13"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.scene-edit-mode.end-edit",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/ACEditMode",
+        "memberName": "endEdit",
+        "descriptor": "(ZLkotlin/jvm/functions/Function1;)Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.14"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.movie-info.get-fade-in",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+        "memberName": "getFadeInMSec",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.15"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.movie-info.set-fade-in",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+        "memberName": "setFadeInMSec",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.16"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.movie-info.get-fade-out",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+        "memberName": "getFadeOutMSec",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.17"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.movie-info.set-fade-out",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+        "memberName": "setFadeOutMSec",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.18"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.model-track.get-lipsync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source",
+        "memberName": "getLipSyncEffect",
+        "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.19"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.model-track.set-lipsync",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source",
+        "memberName": "setLipSyncEffect",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.20"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.lipsync.set-invert",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync",
+        "memberName": "setInvert",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.21"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.lipsync.set-relative",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync",
+        "memberName": "setRelative",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.22"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -212,7 +692,23 @@
         2,
         3,
         4,
-        5
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21
       ]
     }
   ],

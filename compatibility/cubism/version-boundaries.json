@@ -1047,6 +1047,114 @@
       }
     },
     {
+      "id": "command:HIDE_PALETTE",
+      "absentOn": [
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02",
+        "5.3.03",
+        "5.3.04",
+        "5.3.05"
+      ],
+      "reason": "Command present in Cubism 5.0.00\u20135.0.02; replaced by CMD_HIDE_OR_RESTORE_PALETTE in 5.0.03.",
+      "source": "official-feature-timeline + bytecode verification",
+      "officialSource": {
+        "version": "5.0.03",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/"
+      }
+    },
+    {
+      "id": "command:CHANGE_SYNC_PARAMETER_TO_SAME_MODEL",
+      "absentOn": [
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02",
+        "5.3.03",
+        "5.3.04",
+        "5.3.05"
+      ],
+      "reason": "Command present in Cubism 5.0.00\u20135.0.04; replaced by CMD_SYNC_PARAMETERS_ACROSS_TABS in 5.0.05.",
+      "source": "official-feature-timeline + bytecode verification",
+      "officialSource": {
+        "version": "5.0.05",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/"
+      }
+    },
+    {
+      "id": "command:CHANGE_VISIBLE_GUIDE_IMAGE",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Command added in Cubism 5.2.00.",
+      "source": "official-feature-timeline + bytecode verification",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "command:TOOL_MODE_MESH_EDIT_DEFORM_BRUSH",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03",
+        "5.3.00",
+        "5.3.01",
+        "5.3.02",
+        "5.3.03"
+      ],
+      "reason": "Command added in Cubism 5.3.04.",
+      "source": "official-feature-timeline + bytecode verification",
+      "officialSource": {
+        "version": "5.3.04",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
       "id": "command:IMPORT_SCENE_FROM_ANIMATION",
       "absentOn": [
         "5.0.00",

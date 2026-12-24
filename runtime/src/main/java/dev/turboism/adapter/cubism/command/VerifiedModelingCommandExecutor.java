@@ -238,13 +238,24 @@ final class VerifiedModelingCommandExecutor implements VerifiedParameterizedComm
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
+    private static final Set<String> MODELING_REFLECTION_ALIASES = Set.of(
+            Aliases.MODELING_EDIT_MODE,
+            Aliases.MODELING_SELECTOR,
+            Aliases.MODELING_SELECTED_OBJECTS,
+            Aliases.MODELING_REFLECT,
+            Aliases.MODELING_REFLECT_AXIS_HORIZONTAL,
+            Aliases.MODELING_REFLECT_AXIS_VERTICAL,
+            Aliases.MODELING_REFLECT_AXIS_BOTH,
+            Aliases.MODELING_UPDATE_MANAGER,
+            Aliases.MODELING_UPDATE_INSPECTOR);
+
     private EditorCommandResult modelingReflection(final EditorModelingReflectionRequest request) {
         final VerifiedMemberResolver modeling = modelingCommandResolver;
         if (modeling == null
                 || !modeling.authorizesFeature(
                         EditorCommandModelingVerificationManifest.ADAPTER_SLICE_ID,
                         EditorCommandModelingVerificationManifest.CAPABILITY_ID,
-                        EditorCommandModelingVerificationManifest.REQUIRED_ALIASES)) {
+                        MODELING_REFLECTION_ALIASES)) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
         VerifiedCommandSupport.requireResolvable(

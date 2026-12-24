@@ -14,7 +14,23 @@ public sealed interface EditorParameterizedRequest
                 EditorModelingReflectionRequest,
                 EditorNewAnimationRequest,
                 EditorExportModelAsPngRequest,
-                EditorExportModelAsPsdRequest {
+                EditorExportModelAsPsdRequest,
+                EditorResizeArtMeshWithScaleRequest,
+                EditorGenerateMeshInModelingModeRequest,
+                EditorGenerateMeshInMeshEditorModeRequest,
+                EditorAutoBlend4CornerRequest,
+                EditorEditExtensionInterpolationRequest,
+                EditorInversionOfMovementRequest,
+                EditorEditReverseAllKeysRequest,
+                EditorEditMultiKeyRequest,
+                EditorEditMultiKeyForArtPathRequest,
+                EditorAutoCreateDeformersRequest,
+                EditorChangeMeshDrawOrderRequest,
+                EditorChangeAllMeshDrawOrderRequest,
+                EditorFadeSettingRequest,
+                EditorReflectFadeRequest,
+                EditorLipSyncRequest,
+                EditorAddParameterForRotationDeformerRequest {
 
     /**
      * Returns the parameterized command this request targets.
