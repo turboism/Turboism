@@ -65,6 +65,7 @@ member devCheck checkRepositoryHygiene
 member devCheck checkEditorModelAliases
 member devCheck checkMaterializedRecords
 member devCheck checkReviewedReleases
+member devCheck checkCubismVersionCoverage
 member devCheck checkSdkCubismEditorAnnotations
 member devCheck validatePluginMeta
 member devCheck checkToolbarIconScaleVariants
@@ -165,6 +166,7 @@ member checkReleasePackaging checkAsmSupplyChainAdmission
 member checkReleasePackaging checkMappingReviewWrapperArgs
 member checkReleasePackaging checkInstallerLocalization
 member checkReleasePackaging checkWindowsInstaller
+member checkReleasePackaging checkCubismVersionCoverage
 
 # --- checkRelease: the formal candidate gate ---------------------------------------------------
 aggregate checkRelease group="verification" owner=".github/workflows/release.yml:240" description="Runs completed-commit verification plus supply-chain and historical release audits." harm="a release candidate ships with a supply-chain, SDK API or installer regression that the completed-commit gate alone does not cover" release-flags require-xvfb
