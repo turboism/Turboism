@@ -340,6 +340,7 @@ class PermissionCheckedSemanticCoverageTest {
             model.replaceEffectParameterGroups(graph.effectSpec);
             model.replaceMotionSyncSettings(graph.motionSyncSpec);
             model.bakeMotionSync(graph.bakeRequest);
+            model.bakeMotionSyncAsync(graph.bakeRequest).toCompletableFuture().join();
             model.bakePhysics(graph.physicsBakeRequest);
             model.bakePhysicsAsync(graph.physicsBakeRequest)
                     .toCompletableFuture()
@@ -960,6 +961,7 @@ class PermissionCheckedSemanticCoverageTest {
                 case "replaceEffectParameterGroups" -> effectResult;
                 case "replaceMotionSyncSettings" -> motionSyncResult;
                 case "bakeMotionSync" -> bakeResult;
+                case "bakeMotionSyncAsync" -> java.util.concurrent.CompletableFuture.completedFuture(bakeResult);
                 case "bakePhysics" -> physicsBakeResult;
                 case "bakePhysicsAsync" -> java.util.concurrent.CompletableFuture.completedFuture(physicsBakeResult);
                 default -> defaultReturn(m.getReturnType());

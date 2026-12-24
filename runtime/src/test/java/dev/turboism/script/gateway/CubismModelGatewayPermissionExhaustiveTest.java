@@ -93,6 +93,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationTrack.class.getName() + "#setParameterKeyframes",
             ArtPaths.class.getName() + "#create",
             CubismModel.class.getName() + "#bakeMotionSync",
+            CubismModel.class.getName() + "#bakeMotionSyncAsync",
             CubismModel.class.getName() + "#bakePhysics",
             CubismModel.class.getName() + "#bakePhysicsAsync",
             CubismModel.class.getName() + "#replaceEffectParameterGroups",
