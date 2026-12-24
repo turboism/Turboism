@@ -921,7 +921,9 @@ def method_requires_ui_thread(owner_internal: str, method_name: str, is_static: 
 
 
 _MUTATING_VERBS = (
+    "activate",
     "add",
+    "adjust",
     "append",
     "apply",
     "assign",
@@ -937,6 +939,7 @@ _MUTATING_VERBS = (
     "clear",
     "close",
     "commit",
+    "configure",
     "connect",
     "contribute",
     "copy",
@@ -968,6 +971,7 @@ _MUTATING_VERBS = (
     "link",
     "load",
     "lock",
+    "manage",
     "mark",
     "merge",
     "mirror",
@@ -977,6 +981,7 @@ _MUTATING_VERBS = (
     "notify",
     "offset",
     "open",
+    "override",
     "paint",
     "participate",
     "paste",
@@ -1035,6 +1040,7 @@ _MUTATING_VERBS = (
     "unregister",
     "unsubscribe",
     "update",
+    "upsert",
     "write",
 )
 
@@ -1079,6 +1085,9 @@ _READ_ONLY_OVERRIDES = frozenset({
 
 _MUTATING_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
+    ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
+    ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
+    ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),
 })
 
 # Nested class names that were previously unique in a Python module and therefore
@@ -1118,6 +1127,12 @@ def method_is_read_only(
         return True
     if is_static and method_name in _PURE_STATIC_FACTORIES:
         return True
+    if (
+        return_type.array_dims == 0
+        and return_type.base_kind == "L"
+        and return_type.internal_name == "dev/turboism/sdk/plugin/Registration"
+    ):
+        return False
     return not any(_starts_with_camel_verb(method_name, verb) for verb in _MUTATING_VERBS)
 
 
