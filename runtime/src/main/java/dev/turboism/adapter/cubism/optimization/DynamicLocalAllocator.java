@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;
@@ -135,7 +136,7 @@ public final class DynamicLocalAllocator {
         Objects.requireNonNull(methodName, "methodName");
         Objects.requireNonNull(descriptor, "descriptor");
         final int[] result = {-1};
-        new ClassReader(classBytes)
+        AdapterBytecode.newClassReader(classBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

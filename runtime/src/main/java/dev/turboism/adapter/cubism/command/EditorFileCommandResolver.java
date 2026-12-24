@@ -18,6 +18,16 @@ public interface EditorFileCommandResolver {
     ResolvedEditorFileCommand resolve(EditorFileCommandRequest request);
 
     /**
+     * Resolves a single active READ {@link UserFileHandle} grant into its validated host path.
+     *
+     * @param handle opaque SDK user-file handle
+     * @return validated host path, or {@code null} when the grant cannot be admitted
+     */
+    default Path resolveReadFile(final UserFileHandle handle) {
+        return null;
+    }
+
+    /**
      * Resolves a write-mode {@link UserFileHandle} grant for file-backed parameterized export commands.
      *
      * @param file the opaque user-file grant

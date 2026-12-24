@@ -17,6 +17,7 @@ import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutProvider;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.diagnostics.CubismFacadeAuditEvent;
 import dev.turboism.kernel.context.CorePluginContext;
+import dev.turboism.kernel.context.PluginContextEnvironment;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.ArtMeshSnapshot;
@@ -83,7 +84,7 @@ class HostSessionPluginContextIntegrationTest {
         RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         CorePluginContext context = new CorePluginContext(
                 dependencies(tempDir, scheduler, descriptor(List.of("turboism.ui.panel.contribute")), ignored -> {}),
-                session);
+                PluginContextEnvironment.builder(session).build());
 
         try {
             Registration panel = context.services()
@@ -113,7 +114,8 @@ class HostSessionPluginContextIntegrationTest {
         RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         CorePluginContext.Dependencies dependencies =
                 dependencies(tempDir, scheduler, descriptor(List.of("turboism.action.register")), ignored -> {});
-        CorePluginContext context = new CorePluginContext(dependencies, session);
+        CorePluginContext context = new CorePluginContext(
+                dependencies, PluginContextEnvironment.builder(session).build());
         AtomicInteger invocations = new AtomicInteger();
         CountDownLatch invoked = new CountDownLatch(1);
 
@@ -168,7 +170,7 @@ class HostSessionPluginContextIntegrationTest {
                         scheduler,
                         descriptor(List.of("turboism.cubism.project.read", "turboism.cubism.model.read")),
                         ignored -> {}),
-                session);
+                PluginContextEnvironment.builder(session).build());
 
         try {
             assertTrue(context.cubism().activeProject().isEmpty());
@@ -233,7 +235,7 @@ class HostSessionPluginContextIntegrationTest {
         RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         CorePluginContext context = new CorePluginContext(
                 dependencies(tempDir, scheduler, descriptor(List.of("turboism.cubism.model.read")), ignored -> {}),
-                session);
+                PluginContextEnvironment.builder(session).build());
 
         try {
             assertThrows(
@@ -285,8 +287,10 @@ class HostSessionPluginContextIntegrationTest {
                 secondScheduler,
                 descriptor(List.of("turboism.cubism.model.read")),
                 ignored -> {});
-        final CorePluginContext first = new CorePluginContext(firstDependencies, session);
-        final CorePluginContext second = new CorePluginContext(secondDependencies, session);
+        final CorePluginContext first = new CorePluginContext(
+                firstDependencies, PluginContextEnvironment.builder(session).build());
+        final CorePluginContext second = new CorePluginContext(
+                secondDependencies, PluginContextEnvironment.builder(session).build());
 
         try {
             current.set(dualDescriptor("model-scope", "reviewed-scope"));
@@ -321,7 +325,7 @@ class HostSessionPluginContextIntegrationTest {
         RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         CorePluginContext context = new CorePluginContext(
                 dependencies(tempDir, scheduler, descriptor(List.of("turboism.cubism.project.read")), auditEvents::add),
-                session);
+                PluginContextEnvironment.builder(session).build());
 
         try {
             assertEquals(HostSession.State.ACTIVE, session.refresh());
@@ -357,7 +361,7 @@ class HostSessionPluginContextIntegrationTest {
                         scheduler,
                         descriptor(List.of("turboism.cubism.project.read", "turboism.cubism.model.read")),
                         ignored -> {}),
-                session);
+                PluginContextEnvironment.builder(session).build());
 
         try {
             assertEquals(HostSession.State.ACTIVE, session.refresh());
@@ -441,7 +445,7 @@ class HostSessionPluginContextIntegrationTest {
                         scheduler,
                         descriptor(List.of("turboism.cubism.model.read", "turboism.cubism.model.write")),
                         ignored -> {}),
-                session);
+                PluginContextEnvironment.builder(session).build());
 
         try {
             assertThrows(
@@ -503,7 +507,7 @@ class HostSessionPluginContextIntegrationTest {
         RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         CorePluginContext context = new CorePluginContext(
                 dependencies(tempDir, scheduler, descriptor(List.of("turboism.cubism.model.read")), ignored -> {}),
-                session);
+                PluginContextEnvironment.builder(session).build());
 
         try {
             current.set(compatibilityDescriptor("compat-session"));
@@ -597,7 +601,7 @@ class HostSessionPluginContextIntegrationTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 4);
         final CorePluginContext context = new CorePluginContext(
                 dependencies(tempDir, scheduler, descriptor(List.of("turboism.cubism.model.read")), ignored -> {}),
-                session);
+                PluginContextEnvironment.builder(session).build());
         try {
             current.set(compatibilityDescriptor("runtime-dependency"));
             assertEquals(HostSession.State.ACTIVE, session.refresh());
@@ -905,17 +909,18 @@ class HostSessionPluginContextIntegrationTest {
             final RuntimeScheduler scheduler,
             final PluginDescriptor descriptor,
             final java.util.function.Consumer<CubismFacadeAuditEvent> auditSink) {
-        return new CorePluginContext.Dependencies(
-                descriptor,
-                logger(),
-                paths(dataDir),
-                uiScheduler(),
-                scheduler,
-                diagnostics(),
-                new DisposableScope(),
-                emptyHostSnapshotSource(),
-                auditSink,
-                CLOCK);
+        return CorePluginContext.Dependencies.builder(
+                        descriptor,
+                        logger(),
+                        paths(dataDir),
+                        uiScheduler(),
+                        scheduler,
+                        diagnostics(),
+                        new DisposableScope())
+                .hostSnapshotSource(emptyHostSnapshotSource())
+                .cubismAuditSink(auditSink)
+                .clock(CLOCK)
+                .build();
     }
 
     private static PluginDescriptor descriptor(final List<String> permissionIds) {

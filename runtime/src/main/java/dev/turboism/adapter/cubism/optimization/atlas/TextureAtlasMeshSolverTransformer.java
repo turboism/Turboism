@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.security.ProtectionDomain;
@@ -67,14 +68,14 @@ public final class TextureAtlasMeshSolverTransformer implements ModuleClassFileT
         if (bytes == null) return null;
         final String progress = progressType(bytes);
         if (progress == null) return null;
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!MESH_OPS.equals(reader.getClassName())) return null;
         final ShapeScan scan = new ShapeScan(progress);
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         final MeshOpsVisitor visitor = new MeshOpsVisitor(writer, progress);
         reader.accept(visitor, ClassReader.EXPAND_FRAMES);
         return visitor.patched() ? writer.toByteArray() : null;
@@ -85,7 +86,7 @@ public final class TextureAtlasMeshSolverTransformer implements ModuleClassFileT
         final String[] detected = new String[1];
         final int[] matches = new int[1];
         try {
-            final var reader = new ClassReader(bytes);
+            final var reader = AdapterBytecode.newClassReader(bytes);
             if (!MESH_OPS.equals(reader.getClassName())) return null;
             reader.accept(
                     new ClassVisitor(ASM9) {

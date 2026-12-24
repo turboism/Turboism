@@ -1,12 +1,12 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/view/context/temporaryHandler/f", "T" ],
+  "default": [ "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager", "af" ],
   "overrides": {
-    "5.0.00..5.1.03": [ "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager", "af" ],
     "5.2.00..5.2.03": [ "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager", "X" ],
     "5.3.00..5.3.01": [ "com/live2d/cubism/view/context/temporaryHandler/g", "X" ],
-    "5.3.02": [ "com/live2d/cubism/view/context/temporaryHandler/f", "Y" ]
+    "5.3.02": [ "com/live2d/cubism/view/context/temporaryHandler/f", "Y" ],
+    "5.3.03..5.3.05": [ "com/live2d/cubism/view/context/temporaryHandler/f", "T" ]
   },
   "values": {
     "default": {

@@ -54,7 +54,6 @@ import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.swing.BorderFactory;
@@ -84,9 +83,11 @@ final class ExternalPsdEditSessionManager {
     private final Map<SessionKey, Session> sessions = new LinkedHashMap<>();
     private final AtomicLong taskSequence = new AtomicLong();
     private final AtomicInteger pendingExportOperations = new AtomicInteger();
-    private final AtomicBoolean refreshRunning = new AtomicBoolean();
-    private final AtomicBoolean refreshPending = new AtomicBoolean();
     private long lifecycleEpoch;
+    private boolean refreshInFlight;
+    private boolean refreshPending;
+    private long refreshHandleEpoch = -1L;
+    private TaskHandle refreshHandle;
     private volatile boolean stopped;
     private volatile JDialog exportProgressDialog;
 
@@ -388,8 +389,17 @@ final class ExternalPsdEditSessionManager {
         }
     }
 
+    /** Validates every live session binding after a model-open lifecycle event. */
+    void onModelOpened() {
+        validateActiveModelBinding("model opened");
+    }
+
     /** Validates every live session binding after a model-close lifecycle event. */
     void onModelClosed() {
+        validateActiveModelBinding("model closed");
+    }
+
+    private void validateActiveModelBinding(final String reason) {
         final List<Session> snapshot;
         synchronized (sessions) {
             snapshot = new ArrayList<>(sessions.values());
@@ -416,7 +426,7 @@ final class ExternalPsdEditSessionManager {
             if (currentBinding == null
                     || currentModel == null
                     || !session.matchesContext(currentBinding, currentModel, currentGeneration)) {
-                invalidate(session, "model closed");
+                invalidate(session, reason);
             }
         }
     }
@@ -424,13 +434,19 @@ final class ExternalPsdEditSessionManager {
     /** Stops every session: unsubscribes saves and stops each file without deleting it. */
     void stopAll(final String reason) {
         final List<Session> snapshot;
+        final TaskHandle refreshToClose;
         synchronized (sessions) {
             stopped = true;
             lifecycleEpoch++;
-            refreshPending.set(false);
+            refreshInFlight = false;
+            refreshPending = false;
+            refreshHandleEpoch = -1L;
+            refreshToClose = refreshHandle;
+            refreshHandle = null;
             snapshot = new ArrayList<>(sessions.values());
             sessions.clear();
         }
+        closeTaskHandle(refreshToClose);
         for (final Session session : snapshot) {
             session.stop();
         }
@@ -482,30 +498,151 @@ final class ExternalPsdEditSessionManager {
     }
 
     /**
-     * Re-evaluates live session model-image relations in response to a document, operation,
-     * history, or texture-atlas lifecycle event. Concurrent triggers coalesce so only one
-     * read-only relation scan runs at a time.
+     * Triggers one coalesced, single-shot relation refresh when live refresh-candidate sessions
+     * exist. Overlapping lifecycle events set a pending flag so at most one refresh runs at a time
+     * and one trailing refresh observes the latest state.
      */
     void requestRelationRefresh() {
-        refreshPending.set(true);
-        while (!stopped && refreshPending.get() && refreshRunning.compareAndSet(false, true)) {
-            try {
-                refreshPending.set(false);
-                final long epoch;
-                synchronized (sessions) {
-                    if (stopped || !hasRefreshCandidatesLocked()) {
-                        return;
-                    }
-                    epoch = lifecycleEpoch;
+        final long epoch;
+        synchronized (sessions) {
+            if (stopped || !hasRefreshCandidatesLocked()) {
+                return;
+            }
+            if (refreshInFlight) {
+                refreshPending = true;
+                return;
+            }
+            refreshInFlight = true;
+            refreshPending = false;
+            epoch = lifecycleEpoch;
+        }
+        submitRelationRefresh(epoch);
+    }
+
+    private void submitRelationRefresh(final long epoch) {
+        final TaskSubmission submission;
+        try {
+            submission = context.tasks()
+                    .submit(new PluginTaskRequest(
+                            new TaskId("external-psd-edit.refresh." + taskSequence.incrementAndGet()),
+                            PluginTaskKind.COMPUTE,
+                            PluginTaskPriority.NORMAL,
+                            cancellation -> refreshRelations(epoch, cancellation)));
+        } catch (RuntimeException failure) {
+            clearPendingRefreshSubmission(epoch);
+            reportRefreshUnavailable(
+                    epoch, "scheduler threw " + failure.getClass().getSimpleName());
+            return;
+        }
+        if (submission == null || !submission.accepted()) {
+            clearPendingRefreshSubmission(epoch);
+            if (submission != null) {
+                closeTaskHandle(submission.handle());
+            }
+            final String reason = submission == null
+                    ? "scheduler returned no submission"
+                    : "scheduler rejected " + submission.rejectionReason().orElse(null);
+            reportRefreshUnavailable(epoch, reason);
+            return;
+        }
+
+        final TaskHandle handle = submission.handle();
+        boolean retained;
+        synchronized (sessions) {
+            retained = !stopped && lifecycleEpoch == epoch && refreshInFlight && refreshHandle == null;
+            if (retained) {
+                refreshHandle = handle;
+                refreshHandleEpoch = epoch;
+            }
+        }
+        if (!retained) {
+            closeTaskHandle(handle);
+            return;
+        }
+        try {
+            handle.completion().whenComplete((outcome, failure) -> onRefreshTerminal(epoch, handle, outcome, failure));
+        } catch (RuntimeException completionUnavailable) {
+            synchronized (sessions) {
+                if (refreshHandle == handle && refreshHandleEpoch == epoch) {
+                    refreshHandle = null;
+                    refreshHandleEpoch = -1L;
+                    refreshInFlight = false;
+                    refreshPending = false;
                 }
-                refreshRelations(epoch);
-            } finally {
-                refreshRunning.set(false);
+            }
+            closeTaskHandle(handle);
+            reportRefreshUnavailable(epoch, "completion unavailable");
+        }
+    }
+
+    private void clearPendingRefreshSubmission(final long epoch) {
+        synchronized (sessions) {
+            if (lifecycleEpoch == epoch && refreshHandle == null) {
+                refreshInFlight = false;
+                refreshPending = false;
             }
         }
     }
 
-    private void refreshRelations(final long epoch) {
+    private void onRefreshTerminal(
+            final long epoch, final TaskHandle handle, final TaskOutcome outcome, final Throwable failure) {
+        final boolean succeeded = failure == null && outcome != null && outcome.status() == TaskOutcomeStatus.SUCCEEDED;
+        final boolean current;
+        boolean dispatchTrailing = false;
+        synchronized (sessions) {
+            current = refreshHandle == handle && refreshHandleEpoch == epoch;
+            if (current) {
+                refreshHandle = null;
+                refreshHandleEpoch = -1L;
+                if (succeeded
+                        && !stopped
+                        && lifecycleEpoch == epoch
+                        && refreshPending
+                        && hasRefreshCandidatesLocked()) {
+                    refreshPending = false;
+                    dispatchTrailing = true;
+                } else {
+                    refreshInFlight = false;
+                    refreshPending = false;
+                }
+            }
+        }
+        if (!current) {
+            return;
+        }
+        closeTaskHandle(handle);
+        if (stopped || lifecycleEpoch != epoch) {
+            return;
+        }
+        if (dispatchTrailing) {
+            submitRelationRefresh(epoch);
+            return;
+        }
+        if (!succeeded) {
+            reportRefreshUnavailable(
+                    epoch,
+                    failure == null && outcome != null
+                            ? "refresh task ended " + outcome.status()
+                            : "refresh task ended unexpectedly");
+        }
+    }
+
+    private void reportRefreshUnavailable(final long epoch, final String reason) {
+        synchronized (sessions) {
+            if (stopped || lifecycleEpoch != epoch || !hasLiveSessionsLocked()) {
+                return;
+            }
+        }
+        notifyStatus(
+                "external-psd-edit.error.refresh-unavailable",
+                "ERROR",
+                format("external-psd-edit.error.refresh-unavailable", reason));
+    }
+
+    private void refreshRelations(final long epoch, final CancellationToken cancellation) {
+        if (cancellation.isCancellationRequested()) {
+            return;
+        }
         final List<Session> snapshot;
         final Map<Session, Long> sampledVersions = new LinkedHashMap<>();
         synchronized (sessions) {
@@ -520,6 +657,7 @@ final class ExternalPsdEditSessionManager {
             }
         }
         if (snapshot.isEmpty()) {
+            stopRefreshIfNoLiveSessions();
             return;
         }
 
@@ -601,6 +739,26 @@ final class ExternalPsdEditSessionManager {
             final Session session = stable.get(0);
             session.recordObservedRaw(entry.getKey(), relations.revision(), sampledVersions.get(session));
         }
+    }
+
+    private void stopRefreshIfNoLiveSessions() {
+        final TaskHandle handle;
+        synchronized (sessions) {
+            if (stopped || hasRefreshCandidatesLocked()) {
+                return;
+            }
+            lifecycleEpoch++;
+            refreshInFlight = false;
+            refreshPending = false;
+            refreshHandleEpoch = -1L;
+            handle = refreshHandle;
+            refreshHandle = null;
+        }
+        closeTaskHandle(handle);
+    }
+
+    private boolean hasLiveSessionsLocked() {
+        return sessions.values().stream().anyMatch(Session::isLive);
     }
 
     private boolean hasRefreshCandidatesLocked() {
@@ -1158,6 +1316,7 @@ final class ExternalPsdEditSessionManager {
                             "external-psd-edit.warn.session-invalidated",
                             session.rawImageId().value()));
         }
+        stopRefreshIfNoLiveSessions();
     }
 
     private void invalidateIfAtTransition(final Session session, final long expectedVersion, final String reason) {
@@ -1177,6 +1336,7 @@ final class ExternalPsdEditSessionManager {
         session.stop();
         notifyStatus("external-psd-edit.error.session-failed", "ERROR", message);
         showErrorDialog("external-psd-edit.error.session-failed", message);
+        stopRefreshIfNoLiveSessions();
     }
 
     private void logOperationFailure(

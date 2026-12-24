@@ -1,5 +1,6 @@
 package dev.turboism.userfile;
 
+import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
 import dev.turboism.adapter.cubism.command.EditorFileCommandResolver;
 import dev.turboism.adapter.cubism.command.ResolvedEditorFileCommand;
 import dev.turboism.cleanup.CleanupEvidenceCollector;
@@ -51,6 +52,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Opaque, plugin/session-bound user-file grant service. */
 public final class RuntimeUserFileAccessService
         implements UserFileAccessService, EditorFileCommandResolver, AutoCloseable {
+
+    static {
+        EditorTrackAssetGrantBridge.registerReadFileResolver(UserFileGrantResolver::resolveReadFile);
+    }
 
     private static final int MAX_OPERATION_BYTES = 8 * 1024 * 1024;
     private static final int MAX_BINARY_READ_BYTES = 16 * 1024 * 1024;
@@ -313,6 +318,15 @@ public final class RuntimeUserFileAccessService
     }
 
     @Override
+    public Path resolveReadFile(final UserFileHandle handle) {
+        final UserFileHandle validated = Objects.requireNonNull(handle, "handle");
+        final Authorization authorization = authorize(validated, UserFileMode.READ, PermissionIds.TURBOISM_FILE_READ);
+        if (authorization.error != null) return null;
+        if (!currentPathStillValid(authorization.target, UserFileMode.READ)) return null;
+        return authorization.target;
+    }
+
+    @Override
     public Path resolveWriteTarget(final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
         final UserFileHandle validatedFile = Objects.requireNonNull(file, "file");
         final EditorOverwritePolicy validatedPolicy = Objects.requireNonNull(overwritePolicy, "overwritePolicy");
@@ -462,7 +476,7 @@ public final class RuntimeUserFileAccessService
             throw new IOException("selected user file has no leaf name");
         }
         return new RuntimeUserFileHandle(
-                ownerToken, fileName.toString(), request.mode(), request.lifetime(), target, bundleGrant);
+                ownerToken, pluginId, fileName.toString(), request.mode(), request.lifetime(), target, bundleGrant);
     }
 
     private static Path validateSelection(final UserFileRequest request, final Path selected) throws IOException {

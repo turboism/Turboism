@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -7,11 +8,19 @@ import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
+import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
+import dev.turboism.sdk.cubism.model.AnimationFormPoint;
+import dev.turboism.sdk.cubism.model.AnimationFormScope;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.PartId;
+import java.io.File;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -22,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalInt;
+import java.util.UUID;
 
 /**
  * Read/write projections over one Editor animation timeline: the scene and track snapshot views
@@ -437,6 +447,37 @@ final class EditorTimelineProjections {
         }
 
         @Override
+        public AnimationTrack addTrack(
+                final AnimationTrackKind kind, final String trackName, final AnimationTrackAssetBinding binding) {
+            if (kind == null || kind == AnimationTrackKind.OTHER) {
+                throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
+            }
+            if (trackName == null || trackName.isBlank()) {
+                throw new IllegalArgumentException("track name must be non-blank");
+            }
+            Objects.requireNonNull(binding, "binding");
+            validateTrackAssetBinding(kind, binding);
+            final File resolvedFile = resolveBindingFile(binding);
+            return EditorHostThread.dispatch("Cubism animation track creation", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object rootTrack = rootTrack();
+                final Object created = createTrack(core, sceneSource, kind, trackName);
+                final int insertIndex = core.list(
+                                core.resolver.invoke("cubism.editor-model.track-group.children", rootTrack),
+                                "Editor animation root track children")
+                        .size();
+                core.write(sceneDocument, rootTrack, "Turboism: Add Bound Animation Track", () -> {
+                    applyTrackAssetBinding(core, created, kind, binding, resolvedFile);
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-group.add-child", rootTrack, created, insertIndex, Boolean.TRUE);
+                });
+                return projector.track(created, sceneSource, fileContent, 1);
+            });
+        }
+
+        @Override
         public void removeTrack(final String trackGuid) {
             if (trackGuid == null || trackGuid.isBlank()) {
                 throw new IllegalArgumentException("trackGuid must be non-blank");
@@ -579,6 +620,7 @@ final class EditorTimelineProjections {
         private final List<AnimationAttribute> attributes;
         private final Optional<String> linkedModelGuid;
         private final Optional<String> linkedSceneGuid;
+        private final Optional<String> textContent;
         private final Map<Integer, String> userDataEvents;
 
         ProjectedTrack(
@@ -601,6 +643,7 @@ final class EditorTimelineProjections {
                 final List<AnimationAttribute> attributes,
                 final Optional<String> linkedModelGuid,
                 final Optional<String> linkedSceneGuid,
+                final Optional<String> textContent,
                 final Map<Integer, String> userDataEvents) {
             this.core = core;
             this.projector = projector;
@@ -621,6 +664,7 @@ final class EditorTimelineProjections {
             this.attributes = attributes;
             this.linkedModelGuid = linkedModelGuid;
             this.linkedSceneGuid = linkedSceneGuid;
+            this.textContent = textContent;
             this.userDataEvents = userDataEvents;
         }
 
@@ -692,6 +736,26 @@ final class EditorTimelineProjections {
         @Override
         public Optional<String> linkedSceneGuid() {
             return linkedSceneGuid;
+        }
+
+        @Override
+        public Optional<String> textContent() {
+            return textContent;
+        }
+
+        @Override
+        public Optional<AnimationFormAnimation> formAnimation() {
+            if (kind != AnimationTrackKind.LIVE2D_MODEL
+                    || !core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource)) {
+                return Optional.empty();
+            }
+            final Object formAnimationSet =
+                    core.resolver.invoke("cubism.editor-model.track-model.form-animation-set", trackSource);
+            if (formAnimationSet == null) {
+                return Optional.empty();
+            }
+            return Optional.of(
+                    new ProjectedFormAnimation(core, trackSource, formAnimationSet, sceneSource, fileContent));
         }
 
         @Override
@@ -816,6 +880,51 @@ final class EditorTimelineProjections {
                                 Boolean.TRUE));
                 return projector.track(created, sceneSource, fileContent, 1);
             });
+        }
+
+        @Override
+        public AnimationTrack addChildTrack(
+                final AnimationTrackKind childKind, final String childName, final AnimationTrackAssetBinding binding) {
+            if (childKind == null || childKind == AnimationTrackKind.OTHER) {
+                throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
+            }
+            if (childName == null || childName.isBlank()) {
+                throw new IllegalArgumentException("track name must be non-blank");
+            }
+            Objects.requireNonNull(binding, "binding");
+            validateTrackAssetBinding(childKind, binding);
+            final File resolvedFile = resolveBindingFile(binding);
+            return EditorHostThread.dispatch("Cubism animation child track creation", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                requireGroupTrack();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object created = createTrack(core, sceneSource, childKind, childName);
+                final int insertIndex = core.list(
+                                core.resolver.invoke("cubism.editor-model.track-group.children", trackSource),
+                                "Editor animation group track children")
+                        .size();
+                core.write(sceneDocument, trackSource, "Turboism: Add Bound Child Animation Track", () -> {
+                    applyTrackAssetBinding(core, created, childKind, binding, resolvedFile);
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-group.add-child",
+                            trackSource,
+                            created,
+                            insertIndex,
+                            Boolean.TRUE);
+                });
+                return projector.track(created, sceneSource, fileContent, 1);
+            });
+        }
+
+        @Override
+        public void bindAsset(final AnimationTrackAssetBinding binding) {
+            Objects.requireNonNull(binding, "binding");
+            validateTrackAssetBinding(kind, binding);
+            final File resolvedFile = resolveBindingFile(binding);
+            editTrack(
+                    "Turboism: Bind Track Asset",
+                    () -> applyTrackAssetBinding(core, trackSource, kind, binding, resolvedFile));
         }
 
         @Override
@@ -985,6 +1094,368 @@ final class EditorTimelineProjections {
                     || !core.resolver.isInstance("cubism.editor-model.track-group.class", trackSource)) {
                 throw new IllegalStateException("Track is not a group track: " + guid);
             }
+        }
+    }
+
+    static final class ProjectedFormAnimation implements AnimationFormAnimation {
+
+        private final EditorTimelineAccessCore core;
+        private final Object trackSource;
+        private final Object formAnimationSet;
+        private final Object sceneSource;
+        private final Object fileContent;
+
+        ProjectedFormAnimation(
+                final EditorTimelineAccessCore core,
+                final Object trackSource,
+                final Object formAnimationSet,
+                final Object sceneSource,
+                final Object fileContent) {
+            this.core = core;
+            this.trackSource = trackSource;
+            this.formAnimationSet = formAnimationSet;
+            this.sceneSource = sceneSource;
+            this.fileContent = fileContent;
+        }
+
+        @Override
+        public List<AnimationFormObjectTrack> tracks() {
+            core.requireCurrent();
+            final List<AnimationFormObjectTrack> result = new ArrayList<>();
+            collectScopeTracks(AnimationFormScope.GLOBAL, result);
+            collectScopeTracks(AnimationFormScope.LOCAL, result);
+            return List.copyOf(result);
+        }
+
+        private void collectScopeTracks(final AnimationFormScope scope, final List<AnimationFormObjectTrack> output) {
+            final boolean isLocal = scope == AnimationFormScope.LOCAL;
+            final Object rawMap =
+                    core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+            if (!(rawMap instanceof Map<?, ?> map)) {
+                return;
+            }
+            for (Object keyForms : map.values()) {
+                if (keyForms == null) {
+                    continue;
+                }
+                final String objectGuid = core.guidValue(
+                        core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
+                        "Form animation object guid");
+                final Object rawName = core.resolver.invoke("cubism.editor-model.form-key-forms.name", keyForms);
+                final String objectName = rawName instanceof String text ? text : "";
+                final List<?> frameEntries = core.list(
+                        core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
+                        "Form animation keyframes");
+                final List<AnimationFormKeyframe> keyframes = new ArrayList<>(frameEntries.size());
+                for (Object entry : frameEntries) {
+                    if (entry == null) {
+                        continue;
+                    }
+                    final int frame = core.intValue(
+                            core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
+                            "Form animation keyframe pos");
+                    final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
+                    final List<AnimationFormPoint> points = readFormPoints(targetForm);
+                    keyframes.add(new AnimationFormKeyframe(frame, points));
+                }
+                keyframes.sort(Comparator.comparingInt(AnimationFormKeyframe::frame));
+                output.add(new AnimationFormObjectTrack(objectGuid, objectName, scope, keyframes));
+            }
+        }
+
+        private List<AnimationFormPoint> readFormPoints(final Object targetForm) {
+            if (targetForm == null) {
+                return List.of();
+            }
+            final List<?> pointRefs = core.list(
+                    core.resolver.invoke("cubism.editor-model.form.all-point-ref", targetForm),
+                    "Form animation point references");
+            final List<AnimationFormPoint> points = new ArrayList<>(pointRefs.size());
+            for (Object pointRef : pointRefs) {
+                final Object pos = core.resolver.invoke("cubism.editor-model.point-ref.pos", pointRef);
+                core.requireInstance(
+                        "cubism.editor-model.vector2.class", pos, "Form animation point position is invalid.");
+                final float x = core.floatValue(
+                        core.resolver.invoke("cubism.editor-model.vector2.x", pos), "Form animation point X");
+                final float y = core.floatValue(
+                        core.resolver.invoke("cubism.editor-model.vector2.y", pos), "Form animation point Y");
+                points.add(new AnimationFormPoint(x, y));
+            }
+            return List.copyOf(points);
+        }
+
+        @Override
+        public AnimationFormKeyframe createKeyframe(
+                final String objectGuid,
+                final AnimationFormScope scope,
+                final int frame,
+                final boolean copyPreviousForm) {
+            final UUID uuid = parseObjectGuid(objectGuid);
+            Objects.requireNonNull(scope, "scope");
+            return EditorHostThread.dispatch("Cubism form animation keyframe creation", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object paramGuid =
+                        core.resolver.construct("cubism.editor-model.param-controllable-guid.create", uuid);
+                final boolean isLocal = scope == AnimationFormScope.LOCAL;
+                final Object[] createdForm = new Object[1];
+                core.write(
+                        sceneDocument,
+                        "Turboism: Create Form Animation Keyframe",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                        () -> {
+                            final Object form = core.resolver.invoke(
+                                    "cubism.editor-model.form-animation-set.create-keyframe",
+                                    formAnimationSet,
+                                    paramGuid,
+                                    frame,
+                                    copyPreviousForm,
+                                    isLocal,
+                                    Boolean.TRUE,
+                                    Boolean.FALSE);
+                            if (form == null) {
+                                throw new IllegalStateException(
+                                        "Cubism did not create a Form Animation keyframe for object: " + objectGuid);
+                            }
+                            createdForm[0] = form;
+                            core.resolver.invoke(
+                                    "cubism.editor-model.form-animation-set.update-track-instance",
+                                    formAnimationSet,
+                                    frame,
+                                    Boolean.TRUE);
+                            AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                        });
+                return new AnimationFormKeyframe(frame, readFormPoints(createdForm[0]));
+            });
+        }
+
+        @Override
+        public void updateKeyframePoints(
+                final String objectGuid,
+                final AnimationFormScope scope,
+                final int frame,
+                final List<AnimationFormPoint> points) {
+            if (objectGuid == null || objectGuid.isBlank()) {
+                throw new IllegalArgumentException("objectGuid must be non-blank");
+            }
+            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(points, "points");
+            if (points.isEmpty()) {
+                throw new IllegalArgumentException("points must not be empty");
+            }
+            final List<AnimationFormPoint> immutablePoints = List.copyOf(points);
+            EditorHostThread.dispatch("Cubism form animation keyframe update", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object targetForm = findTargetForm(objectGuid, scope, frame);
+                final List<?> pointRefs = core.list(
+                        core.resolver.invoke("cubism.editor-model.form.all-point-ref", targetForm),
+                        "Form animation point references");
+                if (pointRefs.size() != immutablePoints.size()) {
+                    throw new IllegalArgumentException("Expected " + pointRefs.size() + " points for keyframe at frame "
+                            + frame + " but received " + immutablePoints.size());
+                }
+                core.write(
+                        sceneDocument,
+                        "Turboism: Update Form Animation Keyframe",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                        () -> {
+                            for (int i = 0; i < immutablePoints.size(); i++) {
+                                final AnimationFormPoint pt = immutablePoints.get(i);
+                                final Object vector = core.resolver.construct(
+                                        "cubism.editor-model.vector2.create", (float) pt.x(), (float) pt.y());
+                                core.resolver.invoke(
+                                        "cubism.editor-model.point-ref.move-to-local", pointRefs.get(i), vector, 1.0f);
+                            }
+                            core.resolver.invoke("cubism.editor-model.form.set-updated", targetForm);
+                            core.resolver.invoke(
+                                    "cubism.editor-model.form-animation-set.update-track-instance",
+                                    formAnimationSet,
+                                    frame,
+                                    Boolean.TRUE);
+                            AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                        });
+                return null;
+            });
+        }
+
+        @Override
+        public void removeKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
+            final UUID uuid = parseObjectGuid(objectGuid);
+            Objects.requireNonNull(scope, "scope");
+            EditorHostThread.dispatch("Cubism form animation keyframe removal", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                final Object paramGuid =
+                        core.resolver.construct("cubism.editor-model.param-controllable-guid.create", uuid);
+                final boolean isLocal = scope == AnimationFormScope.LOCAL;
+                core.write(
+                        sceneDocument,
+                        "Turboism: Remove Form Animation Keyframe",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                        () -> {
+                            core.resolver.invoke(
+                                    "cubism.editor-model.form-animation-set.remove-keyframe",
+                                    formAnimationSet,
+                                    paramGuid,
+                                    frame,
+                                    isLocal);
+                            core.resolver.invoke(
+                                    "cubism.editor-model.form-animation-set.update-track-instance",
+                                    formAnimationSet,
+                                    frame,
+                                    Boolean.TRUE);
+                            AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
+                        });
+                return null;
+            });
+        }
+
+        private Object findTargetForm(final String objectGuid, final AnimationFormScope scope, final int frame) {
+            final boolean isLocal = scope == AnimationFormScope.LOCAL;
+            final Object rawMap =
+                    core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+            if (!(rawMap instanceof Map<?, ?> map)) {
+                throw new IllegalArgumentException(
+                        "Form animation keyframe not found for object " + objectGuid + " at frame " + frame);
+            }
+            for (Object keyForms : map.values()) {
+                if (keyForms == null) {
+                    continue;
+                }
+                final String candidateGuid = core.guidValue(
+                        core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
+                        "Form animation object guid");
+                if (!objectGuid.equals(candidateGuid)) {
+                    continue;
+                }
+                for (Object entry : core.list(
+                        core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
+                        "Form animation keyframes")) {
+                    if (entry == null) {
+                        continue;
+                    }
+                    final int entryFrame = core.intValue(
+                            core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
+                            "Form animation keyframe pos");
+                    if (entryFrame == frame) {
+                        final Object targetForm =
+                                core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
+                        if (targetForm == null) {
+                            throw core.unavailable("Form animation target form is unavailable.");
+                        }
+                        return targetForm;
+                    }
+                }
+            }
+            throw new IllegalArgumentException(
+                    "Form animation keyframe not found for object " + objectGuid + " at frame " + frame);
+        }
+
+        private static UUID parseObjectGuid(final String objectGuid) {
+            if (objectGuid == null || objectGuid.isBlank()) {
+                throw new IllegalArgumentException("objectGuid must be non-blank");
+            }
+            try {
+                return UUID.fromString(objectGuid);
+            } catch (final IllegalArgumentException failure) {
+                throw new IllegalArgumentException("objectGuid must be a valid UUID: " + objectGuid, failure);
+            }
+        }
+    }
+
+    private static void validateTrackAssetBinding(
+            final AnimationTrackKind kind, final AnimationTrackAssetBinding binding) {
+        switch (kind) {
+            case SOUND, IMAGE, GUIDE_IMAGE, LIVE2D_MODEL, MOC3 -> {
+                if (!(binding instanceof AnimationTrackAssetBinding.FileAsset)) {
+                    throw new IllegalArgumentException("Track kind " + kind + " requires a FileAsset binding.");
+                }
+            }
+            case TEXT -> {
+                if (!(binding instanceof AnimationTrackAssetBinding.TextAsset)) {
+                    throw new IllegalArgumentException("Track kind TEXT requires a TextAsset binding.");
+                }
+            }
+            case SCENE -> {
+                if (!(binding instanceof AnimationTrackAssetBinding.SceneReference)) {
+                    throw new IllegalArgumentException("Track kind SCENE requires a SceneReference binding.");
+                }
+            }
+            case GROUP, OTHER ->
+                throw new IllegalArgumentException("Track kind " + kind + " does not support asset binding.");
+        }
+    }
+
+    private static File resolveBindingFile(final AnimationTrackAssetBinding binding) {
+        if (binding instanceof AnimationTrackAssetBinding.FileAsset fileAsset) {
+            final Path path = EditorTrackAssetGrantBridge.resolveReadFile(fileAsset.file());
+            if (path == null) {
+                throw new IllegalArgumentException(
+                        "File grant is invalid, revoked, wrong mode, or not a readable regular file.");
+            }
+            return path.toFile();
+        }
+        return null;
+    }
+
+    private static void applyTrackAssetBinding(
+            final EditorTimelineAccessCore core,
+            final Object trackSource,
+            final AnimationTrackKind kind,
+            final AnimationTrackAssetBinding binding,
+            final File resolvedFile) {
+        switch (kind) {
+            case SOUND -> {
+                final Object resource =
+                        core.resolver.construct("cubism.editor-model.resource-linked-sound.create", resolvedFile);
+                core.resolver.invoke("cubism.editor-model.track-sound.replace-resource", trackSource, resource);
+            }
+            case IMAGE -> {
+                final Object resource =
+                        core.resolver.construct("cubism.editor-model.resource-linked-image.create", resolvedFile);
+                core.resolver.invoke("cubism.editor-model.track-image.replace-resource", trackSource, resource);
+            }
+            case GUIDE_IMAGE -> {
+                final Object resource = core.resolver.construct(
+                        "cubism.editor-model.resource-linked-guide-images.create", resolvedFile);
+                core.resolver.invoke("cubism.editor-model.track-guide-image.replace-resource", trackSource, resource);
+            }
+            case LIVE2D_MODEL -> {
+                final Object resource =
+                        core.resolver.construct("cubism.editor-model.resource-linked-model.create", resolvedFile);
+                core.resolver.invoke("cubism.editor-model.track-model.set-model", trackSource, resource);
+            }
+            case MOC3 -> {
+                final Object resource =
+                        core.resolver.construct("cubism.editor-model.resource-linked-moc3.create", resolvedFile);
+                core.resolver.invoke("cubism.editor-model.track-moc3.set-moc3", trackSource, resource);
+            }
+            case TEXT -> {
+                final String text = ((AnimationTrackAssetBinding.TextAsset) binding).text();
+                Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+                if (textLayer == null) {
+                    textLayer = core.resolver.invokeStatic("cubism.editor-model.text-layer.create-sample", text);
+                    core.resolver.invoke("cubism.editor-model.track-text.set-text-layer", trackSource, textLayer);
+                } else {
+                    core.resolver.invoke("cubism.editor-model.text-layer.set-text", textLayer, text);
+                }
+            }
+            case SCENE -> {
+                final String targetSceneGuid = ((AnimationTrackAssetBinding.SceneReference) binding).sceneGuid();
+                final Object sceneGuid =
+                        core.resolver.construct("cubism.editor-model.scene-guid.from-string", targetSceneGuid);
+                core.resolver.invoke(
+                        "cubism.editor-model.track-scene.replace-scene", trackSource, sceneGuid, Boolean.TRUE);
+            }
+            case GROUP, OTHER ->
+                throw new IllegalArgumentException("Track kind " + kind + " does not support asset binding.");
         }
     }
 

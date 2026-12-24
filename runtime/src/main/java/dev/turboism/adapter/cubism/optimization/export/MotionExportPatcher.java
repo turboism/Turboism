@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -91,7 +92,7 @@ final class MotionExportPatcher {
         if (!isSupportedTarget(internalName) || classBytes == null) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         final String owner = reader.getClassName();
         if (!internalName.equals(owner)) {
             return null;
@@ -102,7 +103,7 @@ final class MotionExportPatcher {
             return null;
         }
 
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(new PatchClassVisitor(writer, scan), ClassReader.EXPAND_FRAMES);
         return writer.toByteArray();
     }

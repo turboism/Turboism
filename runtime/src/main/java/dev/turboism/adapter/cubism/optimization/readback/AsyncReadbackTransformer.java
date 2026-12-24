@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.readback;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import java.lang.instrument.ClassFileTransformer;
@@ -100,8 +101,8 @@ public final class AsyncReadbackTransformer implements ClassFileTransformer {
     }
 
     private static byte[] rewrite(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
-        final ClassWriter writer = new ClassWriter(reader, 0);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        final ClassWriter writer = AdapterBytecode.newRawWriter(reader);
         final int[] sites = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
@@ -153,7 +154,7 @@ public final class AsyncReadbackTransformer implements ClassFileTransformer {
 
     private static int countClientReadSites(final byte[] bytes) {
         final int[] count = {0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
