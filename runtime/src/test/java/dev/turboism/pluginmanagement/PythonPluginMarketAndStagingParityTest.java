@@ -51,7 +51,7 @@ final class PythonPluginMarketAndStagingParityTest {
         assertEquals("v1-payload", Files.readString(installedDir.resolve("payload.txt")));
 
         final Path v2ZipFile = Files.write(home.resolve("v2.zip"), zipV2);
-        final PreparedPluginJar preparedV2 = PythonPluginZipInstaller.prepareZip(v2ZipFile, home.resolve("prep"))
+        final PreparedPluginJar preparedV2 = PythonPluginZipInstaller.prepareZip(v2ZipFile, home.resolve("prep"), home)
                 .prepared();
         assertTrue(preparedV2.isPythonZip());
 
@@ -107,7 +107,7 @@ final class PythonPluginMarketAndStagingParityTest {
 
         final byte[] validZip = pythonPluginZip(pluginId, "2.0.0", "bad-candidate");
         final Path validZipFile = Files.write(home.resolve("candidate.zip"), validZip);
-        final PreparedPluginJar prepared = PythonPluginZipInstaller.prepareZip(validZipFile, home.resolve("prep"))
+        final PreparedPluginJar prepared = PythonPluginZipInstaller.prepareZip(validZipFile, home.resolve("prep"), home)
                 .prepared();
 
         // 1. descriptorSha256 mismatch
@@ -179,8 +179,8 @@ final class PythonPluginMarketAndStagingParityTest {
 
         final Path v2Zip = Files.write(home.resolve("v2.zip"), pythonPluginZip(pluginId, "2.0.0", "broken-v2"));
         final Path stagingPackages = home.resolve("state/runtime/plugin-management/packages");
-        final PreparedPluginJar preparedV2 =
-                PythonPluginZipInstaller.prepareZip(v2Zip, stagingPackages).prepared();
+        final PreparedPluginJar preparedV2 = PythonPluginZipInstaller.prepareZip(v2Zip, stagingPackages, home)
+                .prepared();
 
         final AtomicBoolean failOnApply = new AtomicBoolean(true);
         final PendingPluginOperations pending = new PendingPluginOperations(home, (src, dst, parent) -> {
