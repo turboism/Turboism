@@ -6,17 +6,21 @@ import java.io.ByteArrayOutputStream;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.ref.SoftReference;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.RandomAccess;
 
 /**
  * Replaces quadratic list scans and repeated ArtMesh filtering during MOC3 assembly.
  *
  * <p>Uses object-identity weak keys instead of {@code List.hashCode}/{@code equals} so mutating
- * append-only collections never invalidates the cache or incurs O(N) key hashing per lookup.</p>
+ * append-only collections never invalidates the cache or incurs O(N) key hashing per lookup.
+ * All per-thread lookup caches are gated on an active export cache scope and fail closed outside
+ * a scope so worker and UI threads retain zero cached state.</p>
  */
 public final class MocExportIndexAccelerator {
 
@@ -25,6 +29,8 @@ public final class MocExportIndexAccelerator {
     private static final int INITIAL_INDEX_CAPACITY = 64;
     private static final int DEFAULT_MOC_BUFFER_BYTES = 4 * 1024 * 1024;
     private static final int NOT_FOUND = -1;
+    private static final long FINGERPRINT_SEED = 0x9E3779B97F4A7C15L;
+    private static final long FINGERPRINT_MULTIPLIER = 0xBF58476D1CE4E5B9L;
     private static final String METHOD_GET_ALL_ART_MESHES = "getAllArtMeshes";
     private static final String METHOD_GET_DRAWABLE_SOURCE_SET = "getDrawableSourceSet";
     private static final String METHOD_GET_SOURCES = "getSources";
@@ -38,16 +44,7 @@ public final class MocExportIndexAccelerator {
             new ZeroArgHandleCache(METHOD_GET_SOURCES, List.class);
     private static final ClassValue<MethodHandle> GET_GUID_HANDLE = new ZeroArgObjectHandleCache(METHOD_GET_GUID);
 
-    private static final ThreadLocal<WeakIdentityMap<List<?>, IndexedList>> LIST_INDEX_CACHE =
-            ThreadLocal.withInitial(WeakIdentityMap::new);
-    private static final ThreadLocal<WeakIdentityMap<Collection<?>, InternedCollection>> INTERN_CACHE =
-            ThreadLocal.withInitial(WeakIdentityMap::new);
-    private static final ThreadLocal<WeakIdentityMap<Object, CachedArtMeshes>> ART_MESH_CACHE =
-            ThreadLocal.withInitial(WeakIdentityMap::new);
-    private static final ThreadLocal<WeakIdentityMap<List<?>, IndexedGuidList>> GUID_INDEX_CACHE =
-            ThreadLocal.withInitial(WeakIdentityMap::new);
-    private static final ThreadLocal<Integer> BUFFER_CAPACITY_DEPTH = ThreadLocal.withInitial(() -> 0);
-    private static final ThreadLocal<Integer> CACHE_SCOPE_DEPTH = ThreadLocal.withInitial(() -> 0);
+    private static final ThreadLocal<ExportCacheScopeState> CACHE_SCOPE = new ThreadLocal<>();
 
     private MocExportIndexAccelerator() {}
 
@@ -55,48 +52,65 @@ public final class MocExportIndexAccelerator {
      * Marks entry into a scoped export or cloner lookup section so per-thread caches clear on exit.
      */
     public static void enterExportCacheScope() {
-        CACHE_SCOPE_DEPTH.set(CACHE_SCOPE_DEPTH.get() + 1);
+        enterScopeState();
     }
 
     /**
      * Releases the active export cache scope and clears per-thread lookup caches when depth reaches zero.
      */
     public static void exitExportCacheScope() {
-        final int next = Math.max(0, CACHE_SCOPE_DEPTH.get() - 1);
-        if (next == 0) {
-            CACHE_SCOPE_DEPTH.remove();
-            clearLookupCaches();
-        } else {
-            CACHE_SCOPE_DEPTH.set(next);
+        final ExportCacheScopeState state = CACHE_SCOPE.get();
+        if (state == null) {
+            CACHE_SCOPE.remove();
+            return;
         }
+        exitScopeState(state);
     }
 
     /**
      * Marks entry into a MOC3 serialization section so {@code util.c.b} pre-sizes its stream.
      */
     public static void enterMocBufferScope() {
-        BUFFER_CAPACITY_DEPTH.set(BUFFER_CAPACITY_DEPTH.get() + 1);
-        enterExportCacheScope();
+        final ExportCacheScopeState state = enterScopeState();
+        state.bufferCapacityDepth++;
     }
 
     /**
      * Releases the active MOC3 buffer sizing scope and clears per-thread export lookup caches.
      */
     public static void exitMocBufferScope() {
-        final int next = Math.max(0, BUFFER_CAPACITY_DEPTH.get() - 1);
-        if (next == 0) {
-            BUFFER_CAPACITY_DEPTH.remove();
-        } else {
-            BUFFER_CAPACITY_DEPTH.set(next);
+        final ExportCacheScopeState state = CACHE_SCOPE.get();
+        if (state == null) {
+            CACHE_SCOPE.remove();
+            return;
         }
-        exitExportCacheScope();
+        if (state.bufferCapacityDepth > 0) {
+            state.bufferCapacityDepth--;
+        }
+        exitScopeState(state);
     }
 
-    private static void clearLookupCaches() {
-        LIST_INDEX_CACHE.remove();
-        INTERN_CACHE.remove();
-        ART_MESH_CACHE.remove();
-        GUID_INDEX_CACHE.remove();
+    static boolean hasActiveExportCacheScope() {
+        return CACHE_SCOPE.get() != null;
+    }
+
+    private static ExportCacheScopeState enterScopeState() {
+        ExportCacheScopeState state = CACHE_SCOPE.get();
+        if (state == null) {
+            state = new ExportCacheScopeState();
+            CACHE_SCOPE.set(state);
+        }
+        state.scopeDepth++;
+        return state;
+    }
+
+    private static void exitScopeState(final ExportCacheScopeState state) {
+        final int next = Math.max(0, state.scopeDepth - 1);
+        if (next == 0) {
+            CACHE_SCOPE.remove();
+        } else {
+            state.scopeDepth = next;
+        }
     }
 
     /**
@@ -105,7 +119,8 @@ public final class MocExportIndexAccelerator {
      * @return pre-sized capacity when building MOC3 payloads, zero for default sizing outside MOC3
      */
     public static int currentBufferInitialCapacity() {
-        return BUFFER_CAPACITY_DEPTH.get() > 0 ? DEFAULT_MOC_BUFFER_BYTES : 0;
+        final ExportCacheScopeState state = CACHE_SCOPE.get();
+        return state != null && state.bufferCapacityDepth > 0 ? DEFAULT_MOC_BUFFER_BYTES : 0;
     }
 
     /**
@@ -121,7 +136,8 @@ public final class MocExportIndexAccelerator {
      * Returns cached ArtMeshes for {@code modelSource} while its drawable source list stays intact.
      *
      * <p>Invalidates automatically whenever {@code drawableSourceSet.getSources()} changes
-     * reference, size, or endpoint elements during export pre-passes.</p>
+     * reference, size, endpoint elements, or element identity fingerprint during export pre-passes.
+     * Executes uncached when no export cache scope is active on the current thread.</p>
      *
      * @param modelSource Cubism {@code CModelSource} instance
      * @return ArtMesh list matching {@code CModelSource.getAllArtMeshes()}
@@ -131,6 +147,10 @@ public final class MocExportIndexAccelerator {
         if (modelSource == null) {
             throw new NullPointerException("modelSource");
         }
+        final ExportCacheScopeState scope = CACHE_SCOPE.get();
+        if (scope == null) {
+            return invokeGetAllArtMeshes(modelSource);
+        }
         final List<?> sources = readDrawableSources(modelSource);
         if (sources == null) {
             return invokeGetAllArtMeshes(modelSource);
@@ -138,18 +158,39 @@ public final class MocExportIndexAccelerator {
         final int sourcesSize = sources.size();
         final Object first = sourcesSize > 0 ? sources.get(0) : null;
         final Object last = sourcesSize > 0 ? sources.get(sourcesSize - 1) : null;
-        final WeakIdentityMap<Object, CachedArtMeshes> cache = ART_MESH_CACHE.get();
-        final CachedArtMeshes cached = cache.get(modelSource);
+        final long fingerprint = computeIdentityFingerprint(sources, sourcesSize);
+        final WeakIdentityMap<Object, SoftReference<CachedArtMeshes>> cache = scope.artMeshCache();
+        final SoftReference<CachedArtMeshes> cachedRef = cache.get(modelSource);
+        final CachedArtMeshes cached = cachedRef != null ? cachedRef.get() : null;
         if (cached != null
                 && cached.sources == sources
                 && cached.sourcesSize == sourcesSize
                 && cached.first == first
-                && cached.last == last) {
+                && cached.last == last
+                && cached.sourcesFingerprint == fingerprint) {
             return cached.artMeshes;
         }
         final List<?> fresh = invokeGetAllArtMeshes(modelSource);
-        cache.put(modelSource, new CachedArtMeshes(sources, sourcesSize, first, last, fresh));
+        cache.put(
+                modelSource,
+                new SoftReference<>(new CachedArtMeshes(sources, sourcesSize, first, last, fingerprint, fresh)));
         return fresh;
+    }
+
+    private static long computeIdentityFingerprint(final List<?> sources, final int size) {
+        long hash = FINGERPRINT_SEED ^ size;
+        if (sources instanceof RandomAccess) {
+            for (int i = 0; i < size; i++) {
+                final int id = System.identityHashCode(sources.get(i));
+                hash = Long.rotateLeft(hash, 13) * FINGERPRINT_MULTIPLIER ^ (id & 0xFFFFFFFFL);
+            }
+        } else {
+            for (final Object element : sources) {
+                final int id = System.identityHashCode(element);
+                hash = Long.rotateLeft(hash, 13) * FINGERPRINT_MULTIPLIER ^ (id & 0xFFFFFFFFL);
+            }
+        }
+        return hash;
     }
 
     /**
@@ -182,7 +223,8 @@ public final class MocExportIndexAccelerator {
         if (size == 0) {
             return NOT_FOUND;
         }
-        if (size < MIN_GUID_INDEXED_SIZE) {
+        final ExportCacheScopeState scope = CACHE_SCOPE.get();
+        if (scope == null || size < MIN_GUID_INDEXED_SIZE || !(list instanceof RandomAccess)) {
             for (int i = 0; i < size; i++) {
                 if (Objects.equals(invokeGetGuid(list.get(i)), targetGuid)) {
                     return i;
@@ -191,18 +233,27 @@ public final class MocExportIndexAccelerator {
             return NOT_FOUND;
         }
         final Object first = list.get(0);
+        final Object quarter = list.get(size >>> 2);
+        final Object middle = list.get(size >>> 1);
+        final Object threeQuarter = list.get((size * 3) >>> 2);
         final Object last = list.get(size - 1);
-        final WeakIdentityMap<List<?>, IndexedGuidList> cache = GUID_INDEX_CACHE.get();
+        final WeakIdentityMap<List<?>, IndexedGuidList> cache = scope.guidIndexCache();
         IndexedGuidList indexed = cache.get(list);
-        if (indexed == null || indexed.size != size || indexed.first != first || indexed.last != last) {
-            indexed = rebuildIndexedGuidList(list, size, first, last, cache);
+        if (indexed == null
+                || indexed.size != size
+                || indexed.first != first
+                || indexed.quarter != quarter
+                || indexed.middle != middle
+                || indexed.threeQuarter != threeQuarter
+                || indexed.last != last) {
+            indexed = rebuildIndexedGuidList(list, size, first, quarter, middle, threeQuarter, last, cache);
         }
         Integer found = indexed.map.get(targetGuid);
         if (found != null) {
             if (found < size && Objects.equals(invokeGetGuid(list.get(found)), targetGuid)) {
                 return found;
             }
-            indexed = rebuildIndexedGuidList(list, size, first, last, cache);
+            indexed = rebuildIndexedGuidList(list, size, first, quarter, middle, threeQuarter, last, cache);
             found = indexed.map.get(targetGuid);
         }
         return found != null ? found : NOT_FOUND;
@@ -212,9 +263,12 @@ public final class MocExportIndexAccelerator {
             final List<?> list,
             final int size,
             final Object first,
+            final Object quarter,
+            final Object middle,
+            final Object threeQuarter,
             final Object last,
             final WeakIdentityMap<List<?>, IndexedGuidList> cache) {
-        final IndexedGuidList indexed = new IndexedGuidList(size, first, last);
+        final IndexedGuidList indexed = new IndexedGuidList(size, first, quarter, middle, threeQuarter, last);
         for (int i = 0; i < size; i++) {
             indexed.map.putIfAbsent(invokeGetGuid(list.get(i)), i);
         }
@@ -296,26 +350,23 @@ public final class MocExportIndexAccelerator {
      */
     public static int indexOf(final List<?> list, final Object target) {
         if (list == null) {
-            return -1;
+            return NOT_FOUND;
         }
         final int size = list.size();
-        if (size < MIN_INDEXED_SIZE) {
+        final ExportCacheScopeState scope = CACHE_SCOPE.get();
+        if (scope == null || size < MIN_INDEXED_SIZE || !(list instanceof RandomAccess)) {
             return list.indexOf(target);
         }
         final Object first = list.get(0);
-        final WeakIdentityMap<List<?>, IndexedList> cache = LIST_INDEX_CACHE.get();
+        final WeakIdentityMap<List<?>, IndexedList> cache = scope.listIndexCache();
         IndexedList indexed = cache.get(list);
-        if (indexed == null
-                || indexed.indexedCount > size
-                || indexed.first != first
-                || indexed.last != list.get(indexed.indexedCount - 1)) {
+        if (indexed == null || indexed.indexedCount > size || !indexed.matchesProbes(list, first)) {
             indexed = rebuildIndexedList(list, size, first, cache);
         } else if (indexed.indexedCount < size) {
             for (int i = indexed.indexedCount; i < size; i++) {
                 indexed.map.putIfAbsent(list.get(i), i);
             }
-            indexed.indexedCount = size;
-            indexed.last = list.get(size - 1);
+            indexed.updateProbes(list, size, first);
         }
         Integer found = indexed.map.get(target);
         if (found != null) {
@@ -325,7 +376,7 @@ public final class MocExportIndexAccelerator {
             indexed = rebuildIndexedList(list, size, first, cache);
             found = indexed.map.get(target);
         }
-        return found != null ? found : -1;
+        return found != null ? found : NOT_FOUND;
     }
 
     private static IndexedList rebuildIndexedList(
@@ -334,9 +385,7 @@ public final class MocExportIndexAccelerator {
         for (int i = 0; i < size; i++) {
             indexed.map.putIfAbsent(list.get(i), i);
         }
-        indexed.indexedCount = size;
-        indexed.first = first;
-        indexed.last = list.get(size - 1);
+        indexed.updateProbes(list, size, first);
         cache.put(list, indexed);
         return indexed;
     }
@@ -355,7 +404,17 @@ public final class MocExportIndexAccelerator {
             throw new NullPointerException("collection");
         }
         final int size = collection.size();
-        if (size < MIN_INDEXED_SIZE && !(collection instanceof List<?>)) {
+        final ExportCacheScopeState scope = CACHE_SCOPE.get();
+        if (scope == null || size < MIN_INDEXED_SIZE) {
+            if (collection instanceof List<?>) {
+                final List<T> asList = (List<T>) collection;
+                final int idx = asList.indexOf(candidate);
+                if (idx >= 0) {
+                    return asList.get(idx);
+                }
+                collection.add(candidate);
+                return candidate;
+            }
             for (final T existing : collection) {
                 if (existing == null ? candidate == null : existing.equals(candidate)) {
                     return existing;
@@ -364,31 +423,20 @@ public final class MocExportIndexAccelerator {
             collection.add(candidate);
             return candidate;
         }
-        if (size < MIN_INDEXED_SIZE) {
-            final List<T> asList = (List<T>) collection;
-            final int idx = asList.indexOf(candidate);
-            if (idx >= 0) {
-                return asList.get(idx);
-            }
-            collection.add(candidate);
-            return candidate;
-        }
-        final WeakIdentityMap<Collection<?>, InternedCollection> cache = INTERN_CACHE.get();
+        final WeakIdentityMap<Collection<?>, InternedCollection> cache = scope.internCache();
         InternedCollection interned = cache.get(collection);
-        if (collection instanceof List<?> asList) {
+        if (collection instanceof List<?> asList && collection instanceof RandomAccess) {
             final Object first = asList.get(0);
             if (interned == null
                     || interned.indices == null
                     || interned.indexedCount > size
-                    || interned.first != first
-                    || interned.last != asList.get(interned.indexedCount - 1)) {
+                    || !interned.matchesProbes(asList, first)) {
                 interned = rebuildInternedList(asList, size, first, cache);
             } else if (interned.indexedCount < size) {
                 for (int i = interned.indexedCount; i < size; i++) {
                     interned.indices.putIfAbsent(asList.get(i), i);
                 }
-                interned.indexedCount = size;
-                interned.last = asList.get(size - 1);
+                interned.updateProbes(asList, size, first);
             }
             Integer found = interned.indices.get(candidate);
             if (found != null) {
@@ -408,8 +456,7 @@ public final class MocExportIndexAccelerator {
             final int newSize = asList.size();
             if (newSize > size) {
                 interned.indices.putIfAbsent(candidate, newSize - 1);
-                interned.indexedCount = newSize;
-                interned.last = asList.get(newSize - 1);
+                interned.updateProbes(asList, newSize, asList.get(0));
             }
             return candidate;
         }
@@ -444,21 +491,82 @@ public final class MocExportIndexAccelerator {
         for (int i = 0; i < size; i++) {
             interned.indices.putIfAbsent(list.get(i), i);
         }
-        interned.indexedCount = size;
-        interned.first = first;
-        interned.last = list.get(size - 1);
+        interned.updateProbes(list, size, first);
         cache.put(list, interned);
         return interned;
+    }
+
+    private static final class ExportCacheScopeState {
+        private int scopeDepth;
+        private int bufferCapacityDepth;
+        private WeakIdentityMap<List<?>, IndexedList> listIndexCache;
+        private WeakIdentityMap<Collection<?>, InternedCollection> internCache;
+        private WeakIdentityMap<Object, SoftReference<CachedArtMeshes>> artMeshCache;
+        private WeakIdentityMap<List<?>, IndexedGuidList> guidIndexCache;
+
+        private WeakIdentityMap<List<?>, IndexedList> listIndexCache() {
+            if (listIndexCache == null) {
+                listIndexCache = new WeakIdentityMap<>();
+            }
+            return listIndexCache;
+        }
+
+        private WeakIdentityMap<Collection<?>, InternedCollection> internCache() {
+            if (internCache == null) {
+                internCache = new WeakIdentityMap<>();
+            }
+            return internCache;
+        }
+
+        private WeakIdentityMap<Object, SoftReference<CachedArtMeshes>> artMeshCache() {
+            if (artMeshCache == null) {
+                artMeshCache = new WeakIdentityMap<>();
+            }
+            return artMeshCache;
+        }
+
+        private WeakIdentityMap<List<?>, IndexedGuidList> guidIndexCache() {
+            if (guidIndexCache == null) {
+                guidIndexCache = new WeakIdentityMap<>();
+            }
+            return guidIndexCache;
+        }
     }
 
     private static final class IndexedList {
         private final Map<Object, Integer> map;
         private int indexedCount;
         private Object first;
+        private int quarterIndex;
+        private Object quarter;
+        private int middleIndex;
+        private Object middle;
+        private int threeQuarterIndex;
+        private Object threeQuarter;
         private Object last;
 
         IndexedList(final int expectedSize) {
             this.map = new HashMap<>(expectedSize * 4 / 3 + 1);
+        }
+
+        private boolean matchesProbes(final List<?> list, final Object currentFirst) {
+            return first == currentFirst
+                    && last == list.get(indexedCount - 1)
+                    && quarter == list.get(quarterIndex)
+                    && middle == list.get(middleIndex)
+                    && threeQuarter == list.get(threeQuarterIndex);
+        }
+
+        private void updateProbes(final List<?> list, final int size, final Object currentFirst) {
+            indexedCount = size;
+            first = currentFirst;
+            quarterIndex = size >>> 2;
+            quarter = list.get(quarterIndex);
+            middleIndex = size >>> 1;
+            middle = list.get(middleIndex);
+            threeQuarterIndex = (size * 3) >>> 2;
+            threeQuarter = list.get(threeQuarterIndex);
+            last = list.get(size - 1);
         }
     }
 
@@ -467,6 +575,12 @@ public final class MocExportIndexAccelerator {
         private final Map<Object, Integer> indices;
         private int indexedCount;
         private Object first;
+        private int quarterIndex;
+        private Object quarter;
+        private int middleIndex;
+        private Object middle;
+        private int threeQuarterIndex;
+        private Object threeQuarter;
         private Object last;
 
         private InternedCollection(final Map<Object, Object> map, final Map<Object, Integer> indices) {
@@ -481,6 +595,26 @@ public final class MocExportIndexAccelerator {
         static InternedCollection forList(final int expectedSize) {
             return new InternedCollection(null, new HashMap<>(expectedSize * 4 / 3 + 1));
         }
+
+        private boolean matchesProbes(final List<?> list, final Object currentFirst) {
+            return first == currentFirst
+                    && last == list.get(indexedCount - 1)
+                    && quarter == list.get(quarterIndex)
+                    && middle == list.get(middleIndex)
+                    && threeQuarter == list.get(threeQuarterIndex);
+        }
+
+        private void updateProbes(final List<?> list, final int size, final Object currentFirst) {
+            indexedCount = size;
+            first = currentFirst;
+            quarterIndex = size >>> 2;
+            quarter = list.get(quarterIndex);
+            middleIndex = size >>> 1;
+            middle = list.get(middleIndex);
+            threeQuarterIndex = (size * 3) >>> 2;
+            threeQuarter = list.get(threeQuarterIndex);
+            last = list.get(size - 1);
+        }
     }
 
     private static final class CachedArtMeshes {
@@ -488,6 +622,7 @@ public final class MocExportIndexAccelerator {
         private final int sourcesSize;
         private final Object first;
         private final Object last;
+        private final long sourcesFingerprint;
         private final List<?> artMeshes;
 
         CachedArtMeshes(
@@ -495,11 +630,13 @@ public final class MocExportIndexAccelerator {
                 final int sourcesSize,
                 final Object first,
                 final Object last,
+                final long sourcesFingerprint,
                 final List<?> artMeshes) {
             this.sources = sources;
             this.sourcesSize = sourcesSize;
             this.first = first;
             this.last = last;
+            this.sourcesFingerprint = sourcesFingerprint;
             this.artMeshes = artMeshes;
         }
     }
@@ -508,12 +645,24 @@ public final class MocExportIndexAccelerator {
         private final Map<Object, Integer> map;
         private final int size;
         private final Object first;
+        private final Object quarter;
+        private final Object middle;
+        private final Object threeQuarter;
         private final Object last;
 
-        IndexedGuidList(final int size, final Object first, final Object last) {
+        IndexedGuidList(
+                final int size,
+                final Object first,
+                final Object quarter,
+                final Object middle,
+                final Object threeQuarter,
+                final Object last) {
             this.map = new HashMap<>(Math.max(INITIAL_INDEX_CAPACITY, size) * 4 / 3 + 1);
             this.size = size;
             this.first = first;
+            this.quarter = quarter;
+            this.middle = middle;
+            this.threeQuarter = threeQuarter;
             this.last = last;
         }
     }
