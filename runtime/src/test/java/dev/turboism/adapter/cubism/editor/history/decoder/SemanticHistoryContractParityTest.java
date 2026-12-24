@@ -44,7 +44,19 @@ class SemanticHistoryContractParityTest {
             "WARP_DEFORMER.screenColor",
             "ROTATION_DEFORMER.name",
             "ROTATION_DEFORMER.multiplyColor",
-            "ROTATION_DEFORMER.screenColor");
+            "ROTATION_DEFORMER.screenColor",
+            "WARP_DEFORMER.autoYureConfig",
+            "WARP_DEFORMER.originalShape",
+            "ROTATION_DEFORMER.originalShape",
+            "DEFORMER.originalShape",
+            "MORPH_TARGET.keyValue",
+            "MORPH_TARGET.baseParameterMap",
+            "FORM_ANIMATION.frame",
+            "FORM_ANIMATION.frames",
+            "TEXTURE_ATLAS.atlasLayout",
+            "AUTO_FACE_DEFORMER.sliderValue",
+            "AUTO_YURE.config",
+            "DOCUMENT.genericUndo");
 
     @Test
     void everyCatalogedScalarPropertyIsAllowlistedInPropertyUndoDecoderAndBoundedCollectionsStayExcluded() {
