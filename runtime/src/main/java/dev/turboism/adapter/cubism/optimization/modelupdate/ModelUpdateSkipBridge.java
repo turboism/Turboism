@@ -59,6 +59,13 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      */
     public static final String SKIPPED_FRAME_PROPERTY = "turboism.model-update-skip.frame-skipped";
     /**
+     * Slot for a monotonic {@link AtomicLong} incremented immediately before
+     * {@link #SKIPPED_FRAME_PROPERTY} becomes {@code true} on each real skipped
+     * frame. Render-time hooks use it to cache per-frame validation across meshes
+     * in the same render pass.
+     */
+    public static final String SKIPPED_FRAME_EPOCH_PROPERTY = "turboism.model-update-skip.frame-skipped-epoch";
+    /**
      * Slot for an {@link java.util.concurrent.atomic.AtomicLong} incremented by host live-preview
      * hooks (such as {@code CColorChooser}) that mutate model forms without updating the document
      * modification timestamp.
@@ -196,6 +203,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private volatile byte[] pendingDigest;
     private volatile boolean pendingProbe;
     private final AtomicBoolean skippedFrame = new AtomicBoolean();
+    private final AtomicLong skippedFrameEpoch = new AtomicLong();
     private volatile java.util.concurrent.atomic.AtomicLong mutationVersion;
     private boolean mutationVersionAcquired;
     private Properties installedProperties;
@@ -399,19 +407,22 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             if (properties.containsKey(CALLBACK_PROPERTY)
                     || properties.containsKey(AFTER_PROPERTY)
                     || properties.containsKey(STATS_PROPERTY)
-                    || properties.containsKey(SKIPPED_FRAME_PROPERTY)) {
+                    || properties.containsKey(SKIPPED_FRAME_PROPERTY)
+                    || properties.containsKey(SKIPPED_FRAME_EPOCH_PROPERTY)) {
                 throw new IllegalStateException("model-update skip slots occupied");
             }
             boolean installed = false;
             try {
                 refreshFlags();
                 skippedFrame.set(false);
+                skippedFrameEpoch.set(0L);
                 mutationVersion = ExternalMutationVersion.acquire(properties);
                 mutationVersionAcquired = true;
                 properties.put(CALLBACK_PROPERTY, callback);
                 properties.put(AFTER_PROPERTY, afterUpdate);
                 properties.put(STATS_PROPERTY, statistics);
                 properties.put(SKIPPED_FRAME_PROPERTY, skippedFrame);
+                properties.put(SKIPPED_FRAME_EPOCH_PROPERTY, skippedFrameEpoch);
                 installedProperties = properties;
                 registerCloseListenerLocked();
                 active.set(true);
@@ -423,6 +434,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                     properties.remove(AFTER_PROPERTY, afterUpdate);
                     properties.remove(STATS_PROPERTY, statistics);
                     properties.remove(SKIPPED_FRAME_PROPERTY, skippedFrame);
+                    properties.remove(SKIPPED_FRAME_EPOCH_PROPERTY, skippedFrameEpoch);
                     installedProperties = null;
                     if (mutationVersionAcquired) {
                         mutationVersionAcquired = false;
@@ -627,6 +639,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 pendingFrame = null;
                 pendingSource = null;
                 pendingParameters = null;
+                skippedFrameEpoch.incrementAndGet();
             } else {
                 lastFrame = null;
             }
@@ -972,6 +985,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         unregisterCloseListenerLocked();
         observedThread = null;
         skippedFrame.set(false);
+        skippedFrameEpoch.set(0L);
         configuredDefault = false;
         refreshFlags();
         invalidationEpoch.incrementAndGet();
@@ -986,6 +1000,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 properties.remove(AFTER_PROPERTY, afterUpdate);
                 properties.remove(STATS_PROPERTY, statistics);
                 properties.remove(SKIPPED_FRAME_PROPERTY, skippedFrame);
+                properties.remove(SKIPPED_FRAME_EPOCH_PROPERTY, skippedFrameEpoch);
                 if (mutationVersionAcquired) {
                     mutationVersionAcquired = false;
                     mutationVersion = null;
