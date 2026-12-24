@@ -139,6 +139,7 @@ public final class KeyStrokeCodec {
      * Reduces any modifier mask flavor to the canonical {@code *_DOWN_MASK} bits, dropping
      * mouse-button and alt-graph bits so strokes compare across JDK internals.
      */
+    @SuppressWarnings("deprecation") // Normalizes legacy InputEvent.*_MASK bits into canonical *_DOWN_MASK bits
     public static int downMasks(final int modifiers) {
         int out = 0;
         if ((modifiers & (InputEvent.CTRL_DOWN_MASK | InputEvent.CTRL_MASK)) != 0) out |= InputEvent.CTRL_DOWN_MASK;

@@ -76,6 +76,7 @@ public final class CoreShell implements ShellHandle {
     }
 
     /** Wires the shell's services, then contributes every built-in surface. */
+    @Override
     public void start(final PluginContext context) {
         this.context = context;
         this.logger = context.logger();

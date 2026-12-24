@@ -481,6 +481,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     }
 
     /** @return the snapshot source used only by model-appearance projections. */
+    @Override
     public HostSnapshotSource modelAppearanceSource() {
         return modelAppearanceSource;
     }
@@ -652,6 +653,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     }
 
     /** @return the texture-atlas editor UI this access was composed with. */
+    @Override
     public dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi textureAtlasEditorUi() {
         return textureAtlasEditorUi;
     }
@@ -667,11 +669,13 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     }
 
     /** @return the texture-atlas editor session this access was composed with. */
+    @Override
     public dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession textureAtlasEditorSession() {
         return textureAtlasEditorSession;
     }
 
     /** @return the registry of texture-atlas layout algorithms available to plugins. */
+    @Override
     public dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
             textureAtlasAlgorithms() {
         return textureAtlasAlgorithms;

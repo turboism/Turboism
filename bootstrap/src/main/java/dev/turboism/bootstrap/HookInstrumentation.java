@@ -629,12 +629,12 @@ final class HookInstrumentation {
         }
 
         @Override
-        public Class[] getAllLoadedClasses() {
+        public Class<?>[] getAllLoadedClasses() {
             return delegate.getAllLoadedClasses();
         }
 
         @Override
-        public Class[] getInitiatedClasses(final ClassLoader loader) {
+        public Class<?>[] getInitiatedClasses(final ClassLoader loader) {
             return delegate.getInitiatedClasses(loader);
         }
 

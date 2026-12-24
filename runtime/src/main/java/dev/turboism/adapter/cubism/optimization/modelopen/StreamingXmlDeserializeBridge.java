@@ -1569,8 +1569,7 @@ public final class StreamingXmlDeserializeBridge {
         private static boolean hasDeclaredDeserialize(
                 final Class<?> clazz, final Class<?> elemType, final Class<?> readerType) {
             try {
-                clazz.getDeclaredMethod(METHOD_DESERIALIZE, elemType, readerType);
-                return true;
+                return clazz.getDeclaredMethod(METHOD_DESERIALIZE, elemType, readerType) != null;
             } catch (final NoSuchMethodException ignored) {
                 return false;
             }

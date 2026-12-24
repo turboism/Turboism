@@ -456,8 +456,7 @@ public final class RegionPlacementPlanner {
                 final double triangleIou) {
             final List<Point2> vertices = new ArrayList<>(rasterVertices.size());
             for (final Point2 vertex : rasterVertices) {
-                vertices.add(
-                        new Point2((float) (vertex.x() + raster.originX()), (float) (vertex.y() + raster.originY())));
+                vertices.add(new Point2(vertex.x() + raster.originX(), vertex.y() + raster.originY()));
             }
             return new RegionPlacementPlan(
                     vertices,

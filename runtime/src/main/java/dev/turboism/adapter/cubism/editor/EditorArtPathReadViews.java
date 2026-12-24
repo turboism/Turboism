@@ -6,17 +6,24 @@ import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.number;
 import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.unavailable;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathKeyform;
+import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
+import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.ParameterBindingFamily;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
@@ -26,6 +33,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * Exact-version read and lifecycle views for the Editor's Cubism 5.1+ ArtPath family.
@@ -38,23 +46,32 @@ final class EditorArtPathReadViews {
     private final VerifiedMemberResolver resolver;
     private final EditorObjectReadAccess.CurrentGuard currentGuard;
     private final EditorObjectReadCore core;
+    private final EditorObjectWriteAccess writes;
     private final EditorObjectBindingReadAccess bindingReads;
     private final EditorObjectInspectorAccess inspector;
     private final EditorObjectHierarchyEditAccess hierarchyEditAccess;
+    private final EditorAuthoringTransactionCoordinator authoringCoordinator;
+    private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
 
     EditorArtPathReadViews(
             final VerifiedMemberResolver resolver,
             final EditorObjectReadAccess.CurrentGuard currentGuard,
             final EditorObjectReadCore core,
+            final EditorObjectWriteAccess writes,
             final EditorObjectBindingReadAccess bindingReads,
             final EditorObjectInspectorAccess inspector,
-            final EditorObjectHierarchyEditAccess hierarchyEditAccess) {
+            final EditorObjectHierarchyEditAccess hierarchyEditAccess,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
         this.core = Objects.requireNonNull(core, "core");
+        this.writes = Objects.requireNonNull(writes, "writes");
         this.bindingReads = Objects.requireNonNull(bindingReads, "bindingReads");
         this.inspector = Objects.requireNonNull(inspector, "inspector");
         this.hierarchyEditAccess = hierarchyEditAccess;
+        this.authoringCoordinator = authoringCoordinator;
+        this.authoringBinding = authoringBinding;
     }
 
     ArtPaths artPaths(final String identity, final Object source, final Object model) {
@@ -313,6 +330,86 @@ final class EditorArtPathReadViews {
                     identity, modelSource, model, value.source(), parentSource, true, index, "ArtPath");
             current();
         }
+
+        @Override
+        public OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+            return EditorOrdinaryKeyformWriteSupport.readArtPath(resolver, authoringCoordinator != null);
+        }
+
+        @Override
+        public ArtPathAuthoringSnapshot authoringSnapshot() {
+            return EditorHostThread.dispatch(
+                    "ArtPath stored authoring snapshot",
+                    () -> new EditorArtPathAuthoringReadAccess(resolver)
+                            .read(new ArtPathId(ref.id()), current().source()));
+        }
+
+        @Override
+        public ArtPathKeyform ordinaryKeyform(final List<ArtPathAuthoringSnapshot.Coordinate> coordinates) {
+            return EditorArtPathKeyformAccess.open(
+                    resolver,
+                    new ArtPathId(ref.id()),
+                    () -> current().source(),
+                    coordinates,
+                    this::requireAuthoringTransaction,
+                    keyformWriter());
+        }
+
+        @Override
+        public void setOrdinaryKeyformValues(
+                final ArtPathAuthoringSnapshot expected, final List<ArtPathKeyformValues> edits) {
+            EditorArtPathKeyformAccess.writeValues(
+                    resolver,
+                    new ArtPathId(ref.id()),
+                    () -> current().source(),
+                    expected,
+                    edits,
+                    this::requireAuthoringTransaction,
+                    keyformWriter());
+        }
+
+        private void requireAuthoringTransaction() {
+            if (authoringCoordinator == null
+                    || !resolver.authorizesFeature(
+                            "adapter.editor-model.readwrite",
+                            "cubism.editor-history.read",
+                            EditorHistoryReadSelectorContract.REQUIRED_ALIASES)) {
+                throw new UnsupportedOperationException(
+                        "Stored ArtPath keyform writes require the authoring transaction coordinator.");
+            }
+        }
+
+        private EditorArtPathKeyformAccess.Writer keyformWriter() {
+            return new EditorArtPathKeyformAccess.Writer() {
+                @Override
+                public void write(
+                        final Object form,
+                        final String property,
+                        final String label,
+                        final Runnable mutation,
+                        final java.util.function.BooleanSupplier applied,
+                        final Runnable compensation,
+                        final java.util.function.BooleanSupplier restored) {
+                    writes.writeArtPathProperty(
+                            EditorObjectWriteAccess.UndoKind.KEYFORM_EDIT,
+                            modelSource,
+                            current().source(),
+                            property,
+                            label,
+                            mutation,
+                            applied,
+                            compensation,
+                            restored);
+                }
+
+                @Override
+                public boolean ownsParentRecovery() {
+                    return authoringCoordinator != null
+                            && authoringBinding != null
+                            && authoringCoordinator.isCreatedTargetRestored(authoringBinding.get(), ref.source());
+                }
+            };
+        }
     }
 
     private final class EditorArtPaths implements ArtPaths {
@@ -420,6 +517,14 @@ final class EditorArtPathReadViews {
                 requireHierarchyEditAccess();
                 hierarchyEditAccess.remove(identity, source, model, target.source(), "ArtPath");
                 return null;
+            });
+        }
+
+        @Override
+        public List<ArtPathBrushPreset> brushes() {
+            return EditorHostThread.dispatch("Cubism ArtPath brush catalog read", () -> {
+                currentGuard.requireCurrent(identity, model);
+                return core.artPathBrushes(source);
             });
         }
 

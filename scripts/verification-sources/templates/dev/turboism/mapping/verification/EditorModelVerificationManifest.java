@@ -7,6 +7,7 @@ import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSel
 import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
@@ -562,7 +563,10 @@ public final class EditorModelVerificationManifest {
             EditorGlueInspectorSelectorContract.REQUIRED_ALIASES,
             union(
                 EditorArtPathSelectorContract.REQUIRED_ALIASES,
-                EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES
+                union(
+                    EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES,
+                    EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES
+                )
             )
         )
     );
@@ -2759,6 +2763,14 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.art-path-form.positions",
             "cubism.editor-model.art-path-form.set-positions",
             "cubism.editor-model.art-path-brush-guid.create",
+            "cubism.editor-model.art-path-brush-setting.brushes",
+            "cubism.editor-model.art-path-brush-setting.class",
+            "cubism.editor-model.art-path-brush.class",
+            "cubism.editor-model.art-path-brush.drawing-curve-type",
+            "cubism.editor-model.art-path-brush.guid",
+            "cubism.editor-model.art-path-brush.id",
+            "cubism.editor-model.art-path-brush.name",
+            "cubism.editor-model.art-path-brush.width-coefficient",
             "cubism.editor-model.art-path-line-algorithm.value-of",
             "cubism.editor-model.art-path-point.class",
             "cubism.editor-model.art-path-point.color",
@@ -2785,6 +2797,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.art-path.class",
             "cubism.editor-model.art-path.current-keyform",
             "cubism.editor-model.model-source.all-art-paths",
+            "cubism.editor-model.model-source.art-path-brushes-setting",
             "cubism.editor-model.spline-curve-point.point",
             "cubism.editor-model.spline-curve-point.set-point",
             "cubism.editor-model.auto-yure-config-extension.add-config",
@@ -2974,17 +2987,36 @@ public final class EditorModelVerificationManifest {
         return union(cubism5_1_02Aliases(), Set.of(
             "cubism.editor-model.app-controller.view-change-listeners",
             "cubism.editor-model.attr-f.set-value-curve",
+            "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
+            "cubism.editor-model.param-ctrl-bake-utils.instance",
+            "cubism.editor-model.param-ctrl-bake-utils.preview-bake",
+            "cubism.editor-model.param-ctrl-calc-group-info.enabled",
+            "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
+            "cubism.editor-model.param-ctrl-calc-group-info.set-enabled",
+            "cubism.editor-model.param-ctrl-calc-group-info.track-guid",
+            "cubism.editor-model.param-ctrl-calc-order-set.list",
+            "cubism.editor-model.param-ctrl-calc-order-set.refresh",
+            "cubism.editor-model.param-ctrl-calc-order-set.set-list",
+            "cubism.editor-model.param-ctrl-calc-order-set.undo",
             "cubism.editor-model.param-ctrl-direction-assessor.create",
+            "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs",
+            "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs",
             "cubism.editor-model.param-ctrl-group-set.add-marker",
             "cubism.editor-model.param-ctrl-group-set.class",
             "cubism.editor-model.param-ctrl-group-set.markers",
+            "cubism.editor-model.param-ctrl-group-set.point",
             "cubism.editor-model.param-ctrl-group-set.remove-marker",
+            "cubism.editor-model.param-ctrl-group.head-guid",
+            "cubism.editor-model.param-ctrl-group.markers",
             "cubism.editor-model.param-ctrl-json-serializer.companion",
             "cubism.editor-model.param-ctrl-json-serializer.create",
             "cubism.editor-model.param-ctrl-json-serializer.export",
             "cubism.editor-model.param-ctrl-json-serializer.import",
             "cubism.editor-model.param-ctrl-line-marker.class",
             "cubism.editor-model.param-ctrl-line-marker.create",
+            "cubism.editor-model.param-ctrl-line-marker.create-with-points",
+            "cubism.editor-model.param-ctrl-line-marker.end-point-guid",
+            "cubism.editor-model.param-ctrl-line-marker.start-point-guid",
             "cubism.editor-model.param-ctrl-marker.add-or-remove-control-param",
             "cubism.editor-model.param-ctrl-marker.class",
             "cubism.editor-model.param-ctrl-marker.control-param-ids",
@@ -2996,14 +3028,18 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.param-ctrl-marker.set-target-assessor",
             "cubism.editor-model.param-ctrl-marker.stand-alone",
             "cubism.editor-model.param-ctrl-marker.target-assessor",
+            "cubism.editor-model.param-ctrl-marker.track-guid",
             "cubism.editor-model.param-ctrl-single-assessor.create",
             "cubism.editor-model.param-ctrl-single-marker.class",
             "cubism.editor-model.param-ctrl-single-marker.create",
+            "cubism.editor-model.param-ctrl-single-marker.create-with-point",
+            "cubism.editor-model.param-ctrl-single-marker.point-guid",
             "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
             "cubism.editor-model.param-ctrl-track-source.class",
             "cubism.editor-model.param-ctrl-track-source.group-effect",
             "cubism.editor-model.param-ctrl-track-source.group-set",
             "cubism.editor-model.param-ctrl-track-source.or-add-group-effect",
+            "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
             "cubism.editor-model.track-model-instance.parameter-set",
             "cubism.texture-atlas.statistics.data-model.current-page",
             "cubism.texture-atlas.statistics.page-state.atlas"

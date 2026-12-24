@@ -1,0 +1,24 @@
+id: core-no-class-suppress-warnings
+language: Java
+severity: error
+message: Core production types must not carry class-level @SuppressWarnings; narrow to method or local scope with an inline rationale.
+files:
+  - sdk/src/main/java/**/*.java
+  - core/*/src/main/java/**/*.java
+  - bootstrap/src/main/java/**/*.java
+  - runtime/src/main/java/**/*.java
+rule:
+  any:
+    - pattern: '@SuppressWarnings($$$)'
+    - pattern: '@java.lang.SuppressWarnings($$$)'
+  inside:
+    kind: modifiers
+    stopBy: neighbor
+    inside:
+      stopBy: neighbor
+      any:
+        - kind: class_declaration
+        - kind: interface_declaration
+        - kind: enum_declaration
+        - kind: record_declaration
+        - kind: annotation_type_declaration

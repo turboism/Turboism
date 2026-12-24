@@ -188,6 +188,23 @@ final class McpKeyformWriteSchemas {
         var profileSchema = new LinkedHashMap<>(object(profileProps));
         profileSchema.put("required", List.of());
 
+        var colorProps = new LinkedHashMap<String, Object>();
+        colorProps.put("r", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        colorProps.put("g", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        colorProps.put("b", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        colorProps.put("a", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        var artPathPointProps = new LinkedHashMap<String, Object>();
+        artPathPointProps.put("pointId", text(4096));
+        artPathPointProps.put("x", Map.of("type", "number"));
+        artPathPointProps.put("y", Map.of("type", "number"));
+        artPathPointProps.put("width", Map.of("type", "number", "minimum", 0));
+        artPathPointProps.put("opacity", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        artPathPointProps.put("color", object(colorProps));
+        artPathPointProps.put("corner", Map.of("type", "boolean"));
+        var artPathPointObj = new LinkedHashMap<>(object(artPathPointProps));
+        artPathPointObj.put("required", List.of("x", "y"));
+        var controlPointItem = Collections.unmodifiableMap(artPathPointObj);
+
         var opProps = new LinkedHashMap<String, Object>();
         opProps.put(
                 "action",
@@ -199,11 +216,13 @@ final class McpKeyformWriteSchemas {
                                 "delete_points",
                                 "adjust_warp",
                                 "adjust_mesh",
+                                "adjust_art_path",
                                 "adjust_rotation",
                                 "subdivide_warp",
                                 "project_head_volume",
                                 "project_head_3d")));
-        opProps.put("objectKind", Map.of("enum", List.of("art_mesh", "warp_deformer", "rotation_deformer")));
+        opProps.put(
+                "objectKind", Map.of("enum", List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer")));
         opProps.put("objectId", text(4096));
         opProps.put(
                 "rows",
@@ -275,7 +294,7 @@ final class McpKeyformWriteSchemas {
                         2,
                         "description",
                         "Projection strength multiplier for project_head_3d (default 1.0; set 0 to reset head-axis keyforms back to default and prevent parent double-transforms)."));
-        opProps.put("controlPoints", nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS));
+        opProps.put("controlPoints", nonEmptyBoundedArray(controlPointItem, McpKeyformWritePlan.MAX_POINTS));
         opProps.put("controlPointOverrides", nonEmptyBoundedArray(pointOverride, McpKeyformWritePlan.MAX_POINTS));
         opProps.put("controlPointDeltas", nonEmptyBoundedArray(pointDelta, McpKeyformWritePlan.MAX_POINTS));
         opProps.put("positions", nonEmptyBoundedArray(point, McpKeyformWritePlan.MAX_POINTS));
@@ -312,7 +331,7 @@ final class McpKeyformWriteSchemas {
                 "title",
                 "Batch create, sculpt, transform, mirror, or project keyforms",
                 "description",
-                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_rotation, subdivide_warp, project_head_volume, and project_head_3d. Use subdivide_warp (rows/columns 12..24, quadTransform: true) to losslessly upsample coarse 3x3/4x4 WarpDeformers (preserving all stored keyforms and BlendShape morphs) before high-precision 3D curves. PREFERRED for 9-axis head rigging: project_head_3d aligns a 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) onto canvas landmarks ({centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}) and computes occluding-silhouette + depth-layered 9-axis keyforms per anatomical layer (face, features, nose, ears, hair_front, hair_side, hair_back, neck, head_rotation) in exact canvas coordinates—compensating active ancestor WarpDeformers automatically and auto-mapping ParamAngleX/Y/Z when axes is omitted. Use strength=0 on any unused parent Head_Warp. Coordinates accept {paramId: value} maps or [{parameterId|parameterGuid, value}] lists. adjust_warp/adjust_mesh accept transform (units: 'local'|'relative', perspective:{x,y}, sculpt:[{u,v,radius,dx,dy}], wave:{axis,anchor,stage,amplitude,flare?}, taper:{top,bottom,left,right} as 1.0-centered multipliers, translate, scale, rotateDeg, shear, bend), mirrorXFrom, or explicit points/deltas/overrides.",
+                "High-velocity batch keyform authoring (up to 256 operations in one Undo transaction, auto-grouped per object). Supports create_points, move_point, delete_points, adjust_warp, adjust_mesh, adjust_art_path (Cubism 5.1+ ArtPaths with per-point width/opacity/color/corner, drawOrder, and opacity), adjust_rotation, subdivide_warp, project_head_volume, and project_head_3d. Use subdivide_warp (rows/columns 12..24, quadTransform: true) to losslessly upsample coarse 3x3/4x4 WarpDeformers (preserving all stored keyforms and BlendShape morphs) before high-precision 3D curves. PREFERRED for 9-axis head rigging: project_head_3d aligns a 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) onto canvas landmarks ({centerX, faceHalfWidth, eyeY, chinY, neckBaseY?}) and computes occluding-silhouette + depth-layered 9-axis keyforms per anatomical layer (face, features, nose, ears, hair_front, hair_side, hair_back, neck, head_rotation) in exact canvas coordinates—compensating active ancestor WarpDeformers automatically and auto-mapping ParamAngleX/Y/Z when axes is omitted. Use strength=0 on any unused parent Head_Warp. Coordinates accept {paramId: value} maps or [{parameterId|parameterGuid, value}] lists. adjust_warp/adjust_mesh/adjust_art_path accept transform (units: 'local'|'relative', perspective:{x,y}, sculpt:[{u,v,radius,dx,dy}], wave:{axis,anchor,stage,amplitude,flare?}, taper:{top,bottom,left,right} as 1.0-centered multipliers, translate, scale, rotateDeg, shear, bend), mirrorXFrom, or explicit points/deltas/overrides.",
                 "inputSchema",
                 input,
                 "outputSchema",

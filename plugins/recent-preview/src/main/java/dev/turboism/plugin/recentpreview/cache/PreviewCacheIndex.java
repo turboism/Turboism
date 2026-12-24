@@ -163,6 +163,7 @@ public final class PreviewCacheIndex implements PreviewCache {
      * <p>Both deletions are attempted even when the first fails, so a partial entry cannot
      * survive a retry. A missing entry reports {@code false} rather than failing.</p>
      */
+    @Override
     public CompletionStage<Boolean> delete(final RecentFileId id) {
         Objects.requireNonNull(id, "id");
         final String key = key(id.value());
@@ -181,6 +182,7 @@ public final class PreviewCacheIndex implements PreviewCache {
      * Loads the cached PNG bytes for the given recent files, in input order.
      * Corrupt, unbounded, or missing entries are silently skipped.
      */
+    @Override
     public CompletionStage<Map<RecentFileId, byte[]>> loadPng(final List<RecentFileSummary> files) {
         Objects.requireNonNull(files, "files");
         CompletionStage<Map<RecentFileId, byte[]>> stage = CompletableFuture.completedStage(new LinkedHashMap<>());

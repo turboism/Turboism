@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshEvaluationSnapshot;
+import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot;
@@ -55,6 +56,7 @@ final class McpAuthoringSnapshotStore {
             int encodedBytes,
             String retainedSnapshotId) {
         if (!(nativeSnapshot instanceof ArtMeshAuthoringSnapshot
+                || nativeSnapshot instanceof ArtPathAuthoringSnapshot
                 || nativeSnapshot instanceof WarpAuthoringSnapshot
                 || nativeSnapshot instanceof RotationAuthoringSnapshot
                 || nativeSnapshot instanceof ArtMeshEvaluationSnapshot
