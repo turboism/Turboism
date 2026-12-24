@@ -146,7 +146,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private final LongAdder failures = new LongAdder();
 
     private final ReferenceQueue<Object> collectedExtensions = new ReferenceQueue<>();
-    private final ConcurrentHashMap<ExtensionKey, AncestorFingerprint> ancestorBaselines = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<BaselineKey, AncestorFingerprint> ancestorBaselines = new ConcurrentHashMap<>();
     private final ThreadLocal<ExtensionLookupKey> baselineLookupProbe =
             ThreadLocal.withInitial(ExtensionLookupKey::new);
     private final ThreadLocal<SetupScope> currentScope = new ThreadLocal<>();
@@ -533,7 +533,6 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         Reference.reachabilityFence(extension);
     }
 
-    @SuppressWarnings("CollectionIncompatibleType") // Transient probe shares identity equals/hash with ExtensionKey.
     private void removeAncestorBaseline(final Object extension) {
         expungeCollectedBaselines();
         final ExtensionLookupKey probe = bindProbe(extension);
@@ -545,7 +544,6 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         Reference.reachabilityFence(extension);
     }
 
-    @SuppressWarnings("CollectionIncompatibleType") // Transient probe shares identity equals/hash with ExtensionKey.
     private boolean matchesAndUpdateBaseline(final Object extension, final AncestorFingerprint current) {
         final ExtensionLookupKey probe = bindProbe(extension);
         final AncestorFingerprint existing;
@@ -882,17 +880,13 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private record PendingAncestor(Object deformerGuid, Object parentGuid, int[] keyformEditVersions) {}
 
     private record AncestorFingerprint(long invalidationEpoch, Object ownerParentGuid, AncestorChainNode chain) {
-        @SuppressWarnings("ReferenceEquality") // Intentional O(1) reference-equality fast path before structural walk.
         private boolean matches(final AncestorFingerprint other) {
-            if (this == other) {
-                return true;
-            }
             if (other == null
                     || invalidationEpoch != other.invalidationEpoch
                     || !Objects.equals(ownerParentGuid, other.ownerParentGuid)) {
                 return false;
             }
-            return chain == other.chain || (chain != null && chain.equals(other.chain));
+            return Objects.equals(chain, other.chain);
         }
     }
 
@@ -953,7 +947,9 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         }
     }
 
-    private static final class ExtensionLookupKey {
+    private sealed interface BaselineKey permits ExtensionKey, ExtensionLookupKey {}
+
+    private static final class ExtensionLookupKey implements BaselineKey {
         private int hash;
         private Object extension;
 
@@ -973,7 +969,6 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         }
 
         @Override
-        @SuppressWarnings("ReferenceEquality") // Identity equality matches the weak baseline key contract.
         public boolean equals(final Object other) {
             if (this == other) {
                 return true;
@@ -985,7 +980,7 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         }
     }
 
-    private static final class ExtensionKey extends WeakReference<Object> {
+    private static final class ExtensionKey extends WeakReference<Object> implements BaselineKey {
         private final int hash;
 
         private ExtensionKey(final Object extension, final ReferenceQueue<Object> queue) {
@@ -999,7 +994,6 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
         }
 
         @Override
-        @SuppressWarnings("ReferenceEquality") // Identity equality matches the weak baseline key contract.
         public boolean equals(final Object other) {
             if (this == other) {
                 return true;
