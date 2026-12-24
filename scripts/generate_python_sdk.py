@@ -1602,7 +1602,7 @@ def render_java_dispatcher(
                     )
                 else:
                     arg_exprs.append(
-                        f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], {p_type.java_class_literal})"
+                        f"bridge.fromWire(args[{p_idx}], {p_type.java_class_literal})"
                     )
             joined_args = ", ".join(arg_exprs)
             if m.is_field_getter:
@@ -1928,7 +1928,7 @@ def render_java_dispatcher(
                     )
                 else:
                     ctor_args.append(
-                        f"({t.java_source_name}) bridge.fromWire({raw_expr}, {t.java_class_literal})"
+                        f"bridge.fromWire({raw_expr}, {t.java_class_literal})"
                     )
             lines.append(f"                return new {jname}({', '.join(ctor_args)});")
             lines.append("            }")

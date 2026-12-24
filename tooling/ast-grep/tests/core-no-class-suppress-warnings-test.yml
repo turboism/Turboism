@@ -1,0 +1,14 @@
+id: core-no-class-suppress-warnings
+valid:
+  - 'class Core { @SuppressWarnings("unchecked") void run() {} }'
+  - 'class Core { void run() { @SuppressWarnings("unchecked") Object x = null; } }'
+  - 'class Core { @SuppressWarnings("deprecation") private Object field; }'
+  - 'record Core(@SuppressWarnings("deprecation") Object value) {}'
+invalid:
+  - '@SuppressWarnings("unchecked") class Core {}'
+  - '@SuppressWarnings({"rawtypes", "unchecked"}) public final class Core {}'
+  - '@SuppressWarnings("deprecation") record Core(Object value) {}'
+  - '@SuppressWarnings("deprecation") interface Core {}'
+  - '@SuppressWarnings("deprecation") enum Core { A }'
+  - '@java.lang.SuppressWarnings("unchecked") class Core {}'
+  - 'class Outer { @SuppressWarnings("unchecked") static class Inner {} }'

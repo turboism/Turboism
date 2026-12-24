@@ -270,6 +270,7 @@ final class BorrowedCoreModelSource implements ActiveCoreModelSource {
      *     monitor; it is incremented on every replacement and on close, so a lease holder can
      *     detect that the model it borrowed is no longer the active one
      */
+    @Override
     public long currentGeneration() {
         synchronized (monitor) {
             return generation;

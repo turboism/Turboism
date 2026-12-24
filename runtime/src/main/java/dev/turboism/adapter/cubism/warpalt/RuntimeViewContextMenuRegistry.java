@@ -755,6 +755,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
      * Updates the button's visual state by REBUILDING it on every currently open
      * strip so concurrent document views stay visually synchronized.
      */
+    @Override
     public void updateButtonState(final String contributionId, final int axis) {
         synchronized (lock) {
             final ContributionSpec spec = contributions.get(contributionId);

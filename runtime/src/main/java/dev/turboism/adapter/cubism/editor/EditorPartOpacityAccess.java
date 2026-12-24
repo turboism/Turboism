@@ -1041,11 +1041,9 @@ final class EditorPartOpacityAccess {
 
     private void requirePartSourceCurrent(final Object source, final Object model, final Object partSource) {
         if (partSource == null) return;
-        bindings(source, model).stream()
-                .filter(value -> value.source() == partSource)
-                .findFirst()
-                .orElseThrow(() -> new IllegalStateException(
-                        "Cubism Part reference is stale for the active Editor model generation."));
+        if (bindings(source, model).stream().noneMatch(value -> value.source() == partSource)) {
+            throw new IllegalStateException("Cubism Part reference is stale for the active Editor model generation.");
+        }
     }
 
     private void requireProjectionAuthorization() {

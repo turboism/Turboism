@@ -49,7 +49,6 @@ import java.util.concurrent.ConcurrentHashMap;
  *       on each other, and only registration, discard and invalidation mutate the registry.</li>
  * </ul>
  */
-@SuppressWarnings({"rawtypes", "unchecked"}) // the woven descriptors ARE raw
 public final class TriangulationEdgeIndex {
 
     private TriangulationEdgeIndex() {}
@@ -124,7 +123,7 @@ public final class TriangulationEdgeIndex {
     }
 
     /** Weak identity registration on the target's final {@code b} field instance. */
-    private static final ReferenceQueue<LinkedHashSet> COLLECTED = new ReferenceQueue<>();
+    private static final ReferenceQueue<LinkedHashSet<?>> COLLECTED = new ReferenceQueue<>();
 
     /**
      * Process-wide registry of index states, keyed by weak identity of the owning set.
@@ -146,9 +145,9 @@ public final class TriangulationEdgeIndex {
      */
     private static final class LookupKey {
         private int hash;
-        private LinkedHashSet set;
+        private LinkedHashSet<?> set;
 
-        void bind(final LinkedHashSet set) {
+        void bind(final LinkedHashSet<?> set) {
             this.set = java.util.Objects.requireNonNull(set);
             hash = System.identityHashCode(set);
         }
@@ -181,7 +180,7 @@ public final class TriangulationEdgeIndex {
      */
     private static final ThreadLocal<LookupKey> PROBE = ThreadLocal.withInitial(() -> new LookupKey());
 
-    private static LookupKey bind(final LinkedHashSet set) {
+    private static LookupKey bind(final LinkedHashSet<?> set) {
         final LookupKey probe = PROBE.get();
         probe.bind(set);
         return probe;
@@ -191,10 +190,10 @@ public final class TriangulationEdgeIndex {
         probe.clear();
     }
 
-    static final class SetKey extends WeakReference<LinkedHashSet> {
+    static final class SetKey extends WeakReference<LinkedHashSet<?>> {
         private final int hash;
 
-        SetKey(final LinkedHashSet set, final ReferenceQueue<LinkedHashSet> queue) {
+        SetKey(final LinkedHashSet<?> set, final ReferenceQueue<LinkedHashSet<?>> queue) {
             super(java.util.Objects.requireNonNull(set), queue);
             hash = System.identityHashCode(set);
         }
@@ -210,14 +209,14 @@ public final class TriangulationEdgeIndex {
             if (this == other) return true; // allows removal after the reference is cleared
             if (other instanceof LookupKey probe) return probe.set == get();
             if (!(other instanceof SetKey key)) return false;
-            final LinkedHashSet set = get();
+            final LinkedHashSet<?> set = get();
             return set != null && set == key.get();
         }
     }
 
     /** Drains collected keys; an empty queue costs one unsynchronized read. */
     private static void expungeCollected() {
-        Reference<? extends LinkedHashSet> key;
+        Reference<? extends LinkedHashSet<?>> key;
         while ((key = COLLECTED.poll()) != null) STATES.remove(key);
     }
 
@@ -229,8 +228,8 @@ public final class TriangulationEdgeIndex {
      * create or mutate an entry.</p>
      */
     @SuppressWarnings("CollectionIncompatibleType") // Probe and stored weak key share identity equals/hash.
-    static St st(final LinkedHashSet s) {
-        final LinkedHashSet owner = java.util.Objects.requireNonNull(s);
+    static St st(final LinkedHashSet<?> s) {
+        final LinkedHashSet<?> owner = java.util.Objects.requireNonNull(s);
         final LookupKey probe = bind(owner);
         final St existing;
         try {
@@ -245,7 +244,7 @@ public final class TriangulationEdgeIndex {
         return register(owner);
     }
 
-    private static St register(final LinkedHashSet s) {
+    private static St register(final LinkedHashSet<?> s) {
         expungeCollected();
         final St created = new St();
         final St existing = STATES.putIfAbsent(new SetKey(s, COLLECTED), created);
@@ -254,7 +253,7 @@ public final class TriangulationEdgeIndex {
     }
 
     @SuppressWarnings("CollectionIncompatibleType") // ConcurrentHashMap.remove accepts the transient equal-key probe.
-    private static void discard(final LinkedHashSet s) {
+    private static void discard(final LinkedHashSet<?> s) {
         expungeCollected();
         final LookupKey probe = bind(s);
         final St removed;
@@ -275,7 +274,7 @@ public final class TriangulationEdgeIndex {
     }
 
     @SuppressWarnings("CollectionIncompatibleType") // Never store the strong lookup probe.
-    private static void invalidate(final LinkedHashSet s) {
+    private static void invalidate(final LinkedHashSet<?> s) {
         expungeCollected();
         final LookupKey probe = bind(s);
         final St existing;
@@ -295,8 +294,10 @@ public final class TriangulationEdgeIndex {
      * Replaces {@code LinkedHashSet.add}. Runs the real add first (its return value is the
      * official one), then bookkeeping that can only degrade — never alter — set semantics.
      */
-    public static boolean add(final LinkedHashSet s, final Object tri, final int ia, final int ib, final int ic) {
-        final boolean changed = s.add(tri);
+    public static boolean add(final LinkedHashSet<?> s, final Object tri, final int ia, final int ib, final int ic) {
+        @SuppressWarnings("unchecked") // Woven bytecode passes raw host LinkedHashSet<Triangle>
+        final LinkedHashSet<Object> mutableSet = (LinkedHashSet<Object>) s;
+        final boolean changed = mutableSet.add(tri);
         try {
             final St t = st(s);
             if (changed && !t.dead) {
@@ -324,7 +325,7 @@ public final class TriangulationEdgeIndex {
      * Preserves the exact native removal (including its victim in a treeified hash bucket).
      * Bookkeeping defers a bounded batch of identities, never invokes element equality again.
      */
-    public static boolean remove(final LinkedHashSet s, final Object tri) {
+    public static boolean remove(final LinkedHashSet<?> s, final Object tri) {
         final Object victim;
         final boolean hasExactVictim;
         if (s instanceof TextureAtlasTriangleSet atlasSet) {
@@ -395,7 +396,7 @@ public final class TriangulationEdgeIndex {
 
     /** Resolve known native removals once before any indexed result becomes visible. */
     @SuppressWarnings("ReferenceEquality") // Prove physical absence without repeating host equals.
-    private static boolean settle(final St t, final LinkedHashSet s) {
+    private static boolean settle(final St t, final LinkedHashSet<?> s) {
         if (t.dirty || t.sz != s.size() || t.keys.size() != s.size() + t.pendingSize) {
             markDirty(t);
             return false;
@@ -453,7 +454,7 @@ public final class TriangulationEdgeIndex {
      * answer from the index. Cardinality and cleanliness use the same mutation protocol
      * as removal: all additions/clears are woven, iterator removal only shrinks the set.
      */
-    public static boolean contains(final LinkedHashSet s, final Object tri) {
+    public static boolean contains(final LinkedHashSet<?> s, final Object tri) {
         try {
             final St t = st(s);
             if (!t.dead && t.pendingSize > 0) settle(t, s);
@@ -467,7 +468,7 @@ public final class TriangulationEdgeIndex {
     }
 
     /** Replaces {@code LinkedHashSet.clear}. */
-    public static void clear(final LinkedHashSet s) {
+    public static void clear(final LinkedHashSet<?> s) {
         s.clear();
         try {
             discard(s);
@@ -483,7 +484,7 @@ public final class TriangulationEdgeIndex {
      * @return the insertion-ordered hit list snapshot, or {@code null} meaning "run the
      *     original scan"
      */
-    public static List tryQuery(final LinkedHashSet s, final int ja, final int jb) {
+    public static List<Object> tryQuery(final LinkedHashSet<?> s, final int ja, final int jb) {
         final St t;
         try {
             t = st(s);
@@ -568,7 +569,7 @@ public final class TriangulationEdgeIndex {
      * @return false when any element lacks recorded keys (an unwoven-add element); the caller
      *     marks the index dead
      */
-    static boolean rebuild(final St t, final LinkedHashSet s) {
+    static boolean rebuild(final St t, final LinkedHashSet<?> s) {
         clearPending(t);
         final HashMap<EdgeKey, ArrayList<Object>> map = new HashMap<>();
         final EdgeLookup lookup = new EdgeLookup();

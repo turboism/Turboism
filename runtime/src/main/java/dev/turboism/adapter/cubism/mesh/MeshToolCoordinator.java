@@ -114,6 +114,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
      * <p>Tool activation requires an open session, and the activation failure travels through the
      * host action ingress, which otherwise cannot tell “no mesh session” apart from “stale lease”.
      */
+    @Override
     public boolean hasActiveSession() {
         synchronized (monitor) {
             return session != null;
@@ -163,6 +164,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
     }
 
     /** Advances host generation and revokes state bound to the previous host. */
+    @Override
     public void replaceHostGeneration(final long generation) {
         if (generation < 0) throw new IllegalArgumentException("generation must not be negative");
         runTransition(() -> {
@@ -182,6 +184,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
     }
 
     /** Activates the tool identified by plugin, generation, and tool id. */
+    @Override
     public void activate(final String pluginId, final long pluginGeneration, final String toolId) {
         final Key key = new Key(
                 Requirements.text(pluginId, "pluginId"),
@@ -191,6 +194,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
     }
 
     /** Deactivates the tool only when the full identity is current. */
+    @Override
     public void deactivate(final String pluginId, final long pluginGeneration, final String toolId) {
         final Key key = new Key(
                 Requirements.text(pluginId, "pluginId"),
@@ -207,6 +211,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
     }
 
     /** Revokes a custom activation before a native toolbar action proceeds. */
+    @Override
     public void nativeToolActivated() {
         runTransition(() -> {
             final PendingDeactivate pending;
@@ -247,6 +252,7 @@ public final class MeshToolCoordinator implements MeshToolToolbarCoordinator, Au
     }
 
     /** Registers a listener for serialized coordinator state changes. */
+    @Override
     public Registration onStateChanged(final Runnable listener) {
         final Runnable value = Objects.requireNonNull(listener, "listener");
         synchronized (monitor) {

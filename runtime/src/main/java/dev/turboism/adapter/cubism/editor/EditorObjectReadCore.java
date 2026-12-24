@@ -1259,18 +1259,16 @@ final class EditorObjectReadCore {
     void requireCurrentDeformerSource(
             final String identity, final Object modelSource, final Object model, final Object deformerSource) {
         if (deformerSource == null) return;
-        deformerRefs(identity, modelSource, model).stream()
-                .filter(value -> value.source() == deformerSource)
-                .findFirst()
-                .orElseThrow(() -> stale("Deformer", objectId(deformerSource)));
+        if (deformerRefs(identity, modelSource, model).stream().noneMatch(value -> value.source() == deformerSource)) {
+            throw stale("Deformer", objectId(deformerSource));
+        }
     }
 
     void requireCurrentArtMeshSource(
             final String identity, final Object modelSource, final Object model, final Object artMeshSource) {
-        artMeshes(identity, modelSource, model).stream()
-                .filter(value -> value.source() == artMeshSource)
-                .findFirst()
-                .orElseThrow(() -> stale("ArtMesh", objectId(artMeshSource)));
+        if (artMeshes(identity, modelSource, model).stream().noneMatch(value -> value.source() == artMeshSource)) {
+            throw stale("ArtMesh", objectId(artMeshSource));
+        }
     }
 
     static List<?> list(final Object value, final String label) {

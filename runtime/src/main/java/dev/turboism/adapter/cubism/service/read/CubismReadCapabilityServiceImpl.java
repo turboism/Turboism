@@ -107,11 +107,13 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     }
 
     @Override
+    @SuppressWarnings("deprecation") // Implements deprecated CubismReadCapabilityService compatibility accessor
     public Optional<ProjectSnapshot> activeProject() {
         return facade.activeProject();
     }
 
     @Override
+    @SuppressWarnings("deprecation") // Implements deprecated CubismReadCapabilityService compatibility accessor
     public Optional<DocumentSnapshot> activeDocument() {
         return facade.activeDocument();
     }
@@ -122,6 +124,7 @@ public final class CubismReadCapabilityServiceImpl implements CubismReadCapabili
     }
 
     @Override
+    @SuppressWarnings("deprecation") // Implements deprecated CubismReadCapabilityService compatibility accessor
     public Optional<ModelSnapshot> activeModel() {
         return facade.activeModel();
     }
