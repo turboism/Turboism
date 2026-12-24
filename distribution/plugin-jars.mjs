@@ -1,6 +1,7 @@
 import {parseRange} from './files.mjs';
 
 export const PLUGIN_INDEX_KEY = 'plugins/index-v1.json';
+export const MAX_ARTIFACT_BYTES = 32 * 1024 * 1024;
 export const PLUGIN_API_RE = /^\/v1\/plugins\/artifacts\/([a-f0-9]{64})\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:jar|zip))$/;
 export const PLUGIN_CDN_RE = /^\/plugins\/([a-f0-9]{64})\/([A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:jar|zip))$/;
 const MAX_INDEX_BYTES=1024*1024;
@@ -36,9 +37,13 @@ export async function lookupPluginJar(bucket,sha,filename){
  for(const item of index.artifacts){
   if(!item||!SHA.test(item.sha256??'')||!NAME.test(item.fileName??'')||
      !PLUGIN_ID.test(item.pluginId??'')||!VERSION.test(item.version??'')||
-     !Number.isSafeInteger(item.size)||item.size<1||item.size>16*1024*1024||
+     !Number.isSafeInteger(item.size)||item.size<1||
      (item.mediaType!==undefined&&item.mediaType!==expectedMediaType(item.fileName))){
    throw new Error('Invalid plugin artifact entry');
+  }
+  if(item.size>MAX_ARTIFACT_BYTES){
+   console.warn(`skipping oversized plugin index entry ${item.pluginId} ${item.version} (${item.fileName}): ${item.size} bytes exceeds ${MAX_ARTIFACT_BYTES} bytes`);
+   continue;
   }
   if(item.sha256===sha&&item.fileName===filename){
    const normalizedMediaType=item.mediaType??expectedMediaType(item.fileName);

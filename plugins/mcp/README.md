@@ -286,7 +286,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |
 | `turboism.export.animation.cancel` | Requests cooperative cancellation before file-write admission. |
 | `turboism.export.media.plan` | Plans an authorized scene media export (`VIDEO`, `ANIMATED_GIF`, or `PNG_SEQUENCE`) without writing files. |
-| `turboism.export.media.execute` | Executes a planned scene media export asynchronously (`PNG_SEQUENCE` requires `bundleScoped: true` WRITE grant; `VIDEO` encodes off-EDT via `ffmpeg`, `includeAudio: true` fails closed). |
+| `turboism.export.media.execute` | Executes a planned scene media export asynchronously (`PNG_SEQUENCE` requires `bundleScoped: true` WRITE grant; `VIDEO` encodes off-EDT via `ffmpeg`, mixing active unmuted audio tracks when `includeAudio: true`). |
 | `turboism.export.media.result` | Reads retained scene media export outcomes without host reads. |
 | `turboism.export.media.cancel` | Requests cooperative cancellation of a scene media export before write admission. |
 

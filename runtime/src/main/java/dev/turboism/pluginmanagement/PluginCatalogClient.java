@@ -332,7 +332,7 @@ public final class PluginCatalogClient {
      * catalog artifact should use the artifact overload to enable the official API/CDN route.
      *
      * @param artifactUrl initial HTTPS GitHub Release artifact URL
-     * @param expectedSize exact expected JAR size in bytes (`1..16 MiB`)
+     * @param expectedSize exact expected JAR/ZIP size in bytes (`1..32 MiB`)
      * @param expectedSha256 expected lowercase 64-hex SHA-256 digest
      * @param destination target file path to write
      * @throws IOException when host admission, redirect bounds, size, or SHA-256 verification fails
@@ -432,7 +432,7 @@ public final class PluginCatalogClient {
         Objects.requireNonNull(progress, "progress");
         Objects.requireNonNull(acceptMediaType, "acceptMediaType");
         if (expectedSize <= 0L || expectedSize > PluginCatalogVerifier.MAX_ARTIFACT_BYTES) {
-            throw new IOException("expected artifact size is outside the 1..16 MiB bound: " + expectedSize);
+            throw new IOException("expected artifact size is outside the 1..32 MiB bound: " + expectedSize);
         }
         if (!SHA256_PATTERN.matcher(expectedSha256).matches()) {
             throw new IOException("expectedSha256 must be lowercase 64-hex");

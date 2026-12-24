@@ -78,6 +78,7 @@
 | API | 种类 | 版本 |
 |---|---|---|
 | `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest#EditorParamControllerDisplaySettingsRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.00–5.3.05 |
@@ -127,6 +128,8 @@
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#parameterControllers()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings()` | method | 5.1.00–5.3.05 |
@@ -159,22 +162,31 @@
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings.UseCaseType` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerKind` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerMarker` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerPoint#ParameterControllerPoint()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerPointKind` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking#ParameterControllerTargetTracking()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint#ParameterControllerTrianglePoint()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#CalculationOrderEntry()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#CalculationOrderUpdate()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#ControllerSpec()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#PointPosition()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#PointSpec()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#PreviewBakeResult()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#calculationOrder()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#convertToLineController()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#exportJson()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#importJson()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#movePoint()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#points()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#previewBake()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#removeController()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#removePoint()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#reverseLineControllerDirection()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#setCalculationOrder()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#splitLineController()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllers#upsertController()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllers#upsertPoint()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#alphaComposition()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#enableDrawOrderGroup()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Part#invertClippingMask()` | method | 5.3.00–5.3.05 |
@@ -344,6 +356,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | `dev.turboism.sdk.cubism.model.CubismModel#motionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync settings were introduced in Cubism Editor 5.1.00. |
 | `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync settings were introduced in Cubism Editor 5.1.00. |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync analysis and baking were introduced in Cubism Editor 5.1.00. |
+| `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync analysis and baking were introduced in Cubism Editor 5.1.00. |
 | `cubism.editor-model.motion-sync.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
 | `cubism.editor-model.motion-sync.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | CMotionSyncSettingSourceSet and MotionSync classes were introduced in Cubism Editor 5.1.00. |
 | `cubism.editor-model.motion-sync.bake` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | MotionSync processor and analysis classes were introduced in Cubism Editor 5.1.00. |
@@ -359,6 +372,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | `dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Deformer original-shape deletion was introduced in Cubism Editor 5.2.00. |
 | `cubism.editor-model.deformer.smart-expand` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Smart warp deformer expansion was introduced in Cubism Editor 5.3.00. |
 | `dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Smart warp deformer expansion was introduced in Cubism Editor 5.3.00. |
+| `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Parameter Controller and its canvas display settings dialog were introduced in Cubism Editor 5.2.00. |
 
 ## 运行时准入 pin
 
@@ -398,6 +412,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`optimization-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`ow-expression-pose.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`palette-host.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`parameter-point-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`parameter-row-repaint.json` | `TargetClassTable` | 5.0.00–5.3.05 |

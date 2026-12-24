@@ -88,7 +88,11 @@ public final class ExtendedInterpolationSetupTarget {
 
                                     @Override
                                     public void visitLdcInsn(final Object value) {
-                                        if (referencesSlot(value, ExtendedInterpolationSetupBridge.CONSULT_PROPERTY)) {
+                                        if (referencesSlot(value, ExtendedInterpolationSetupBridge.CONSULT_PROPERTY)
+                                                || referencesSlot(
+                                                        value, ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY)
+                                                || referencesSlot(
+                                                        value, ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY)) {
                                             wovenSlots[0]++;
                                         }
                                     }

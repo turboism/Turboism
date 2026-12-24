@@ -180,6 +180,38 @@ final class EffectParameterGroupsAndMotionSyncTest {
                         "Default", activeRead, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), null));
     }
 
+    @Test
+    void defaultCubismModelBakeMotionSyncFailsClosed() {
+        final CubismModel stub = (CubismModel) java.lang.reflect.Proxy.newProxyInstance(
+                CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
+                    if (method.isDefault()) {
+                        return java.lang.reflect.InvocationHandler.invokeDefault(proxy, method, args);
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        final var bakeRequest = new MotionSyncSettings.BakeRequest(
+                "Default", Path.of("speech.wav"), 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty());
+        final var userFileRequest = new MotionSyncSettings.UserFileBakeRequest(
+                "Default",
+                new StubUserFileHandle(UserFileMode.READ, UserFileHandleState.ACTIVE),
+                30.0,
+                0,
+                MotionSyncSettings.BakeOptions.defaults(),
+                Optional.empty());
+
+        assertThrows(UnsupportedOperationException.class, () -> stub.bakeMotionSync(bakeRequest));
+        assertThrows(UnsupportedOperationException.class, () -> stub.bakeMotionSyncAsync(bakeRequest));
+        assertThrows(UnsupportedOperationException.class, () -> stub.bakeMotionSync(userFileRequest));
+        assertThrows(UnsupportedOperationException.class, () -> stub.bakeMotionSyncAsync(userFileRequest));
+        assertThrows(NullPointerException.class, () -> stub.bakeMotionSync((MotionSyncSettings.BakeRequest) null));
+        assertThrows(NullPointerException.class, () -> stub.bakeMotionSyncAsync((MotionSyncSettings.BakeRequest) null));
+        assertThrows(
+                NullPointerException.class, () -> stub.bakeMotionSync((MotionSyncSettings.UserFileBakeRequest) null));
+        assertThrows(
+                NullPointerException.class,
+                () -> stub.bakeMotionSyncAsync((MotionSyncSettings.UserFileBakeRequest) null));
+    }
+
     private record StubUserFileHandle(UserFileMode mode, UserFileHandleState state) implements UserFileHandle {
         @Override
         public String id() {

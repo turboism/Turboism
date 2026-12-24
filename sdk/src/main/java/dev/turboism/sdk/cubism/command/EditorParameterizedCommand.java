@@ -196,6 +196,7 @@ public enum EditorParameterizedCommand {
                     MODEL_SETTING,
                     MODELING_REFLECTION,
                     NEW_ANIMATION,
+                    PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG,
                     REFLECT_FADE,
                     RESIZE_ARTMESH_WITH_SCALE,
                     RESIZE_MODEL_DOCUMENT -> Availability.TYPED_CONTRACT_VERIFIED;

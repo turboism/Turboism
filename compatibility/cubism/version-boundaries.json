@@ -1772,6 +1772,24 @@
       }
     },
     {
+      "id": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSyncAsync",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06"
+      ],
+      "reason": "MotionSync analysis and baking were introduced in Cubism Editor 5.1.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.1.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
       "id": "cubism.editor-model.motion-sync.read",
       "absentOn": [
         "5.0.00",
@@ -2079,6 +2097,28 @@
       "officialSource": {
         "version": "5.3.00",
         "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Parameter Controller and its canvas display settings dialog were introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
       }
     }
   ],

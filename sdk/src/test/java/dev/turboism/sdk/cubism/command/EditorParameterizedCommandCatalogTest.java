@@ -41,6 +41,7 @@ class EditorParameterizedCommandCatalogTest {
                 EditorParameterizedCommand.MODELING_REFLECTION,
                 EditorParameterizedCommand.MODEL_SETTING,
                 EditorParameterizedCommand.NEW_ANIMATION,
+                EditorParameterizedCommand.PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG,
                 EditorParameterizedCommand.REFLECT_FADE,
                 EditorParameterizedCommand.RESIZE_ARTMESH_WITH_SCALE,
                 EditorParameterizedCommand.RESIZE_MODEL_DOCUMENT);

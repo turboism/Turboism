@@ -5,8 +5,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -14,6 +16,11 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -38,7 +45,7 @@ class SemanticHistoryContractParityTest {
         final Set<String> allowlisted = PropertyUndoDecoder.allowlistedProperties();
 
         for (final SemanticHistoryOperationCatalog.Descriptor descriptor :
-                SemanticHistoryOperationCatalog.descriptors()) {
+                SemanticHistoryOperationCatalog.coreDescriptors()) {
             final String property = descriptor.property();
             if (descriptor.valueKind() == SemanticHistoryOperationCatalog.ValueKind.BOUNDED_COLLECTION) {
                 assertFalse(
@@ -55,6 +62,123 @@ class SemanticHistoryContractParityTest {
                                 + "."
                                 + property);
             }
+        }
+    }
+
+    @Test
+    void semanticCatalogAggregatesCoreAndDomainJsonAndMatchesSharedHistoryVocabulary() {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+
+        final Set<String> catalogTargets = SemanticHistoryOperationCatalog.targetTypes();
+        final Set<String> catalogProperties = SemanticHistoryOperationCatalog.properties();
+        assertTrue(
+                catalogTargets.contains("PHYSICS_SETTINGS"),
+                "SemanticHistoryOperationCatalog.targetTypes() must aggregate editor-history-domains.json");
+        assertTrue(
+                catalogProperties.contains("rotate3d"),
+                "SemanticHistoryOperationCatalog.properties() must aggregate editor-history-domains.json");
+
+        for (final String targetType : catalogTargets) {
+            assertTrue(
+                    vocabulary.target(targetType).isPresent(),
+                    "Catalog target type missing from HistoryVocabulary: " + targetType);
+        }
+        for (final String property : catalogProperties) {
+            assertTrue(
+                    vocabulary.property(property).isPresent(),
+                    "Catalog property missing from HistoryVocabulary: " + property);
+        }
+        for (final NativeHistoryDomainCatalog.TargetRule rule :
+                NativeHistoryDomainCatalog.instance().targets()) {
+            assertTrue(
+                    vocabulary.target(rule.targetType()).isPresent(),
+                    "editor-history-domains.json target missing from HistoryVocabulary: " + rule.targetType());
+            assertTrue(
+                    vocabulary.property(rule.defaultProperty()).isPresent(),
+                    "editor-history-domains.json defaultProperty missing from HistoryVocabulary: "
+                            + rule.defaultProperty());
+        }
+        for (final NativeHistoryDomainCatalog.PropertyRule rule :
+                NativeHistoryDomainCatalog.instance().properties()) {
+            assertTrue(
+                    vocabulary.target(rule.targetType()).isPresent(),
+                    "editor-history-domains.json property target missing from HistoryVocabulary: " + rule.targetType());
+            assertTrue(
+                    vocabulary.property(rule.property()).isPresent(),
+                    "editor-history-domains.json property missing from HistoryVocabulary: " + rule.property());
+        }
+    }
+
+    @Test
+    void addRemoveAndGenericDecodersMatchSharedHistoryVocabulary() {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+
+        final Set<String> addRemoveTargets = new LinkedHashSet<>();
+        addRemoveTargets.addAll(AddOrRemoveDecoder.declaredTargetTypes());
+        addRemoveTargets.addAll(BrushAndExtensionUndoDecoder.declaredTargetTypes());
+        addRemoveTargets.addAll(ParamCtrlElementUndoDecoder.declaredTargetTypes());
+        for (final String targetType : addRemoveTargets) {
+            assertTrue(
+                    vocabulary.target(targetType).isPresent(),
+                    "Add/Remove decoder target missing from HistoryVocabulary: " + targetType);
+        }
+
+        final Set<String> diagnosticCodes = new LinkedHashSet<>();
+        diagnosticCodes.addAll(AddOrRemoveDecoder.declaredDiagnosticCodes());
+        diagnosticCodes.addAll(BrushAndExtensionUndoDecoder.declaredDiagnosticCodes());
+        diagnosticCodes.addAll(ParamCtrlElementUndoDecoder.declaredDiagnosticCodes());
+        diagnosticCodes.addAll(GenericUndoableDecoder.declaredDiagnosticCodes());
+        diagnosticCodes.add("history.detail.morph-target-shape-invalid");
+        for (final String code : diagnosticCodes) {
+            assertTrue(
+                    vocabulary.degradation(code).isPresent(),
+                    "Decoder diagnostic code missing from HistoryVocabulary: " + code);
+        }
+    }
+
+    @Test
+    void swingDecodersAndEditorSwingHistoryDomainsMatchSharedHistoryVocabulary() throws IOException {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+
+        for (final String targetType : SwingUndoDecoderRegistry.declaredTier2TargetTypes()) {
+            assertTrue(
+                    vocabulary.target(targetType).isPresent(),
+                    "Swing Tier-2 target missing from HistoryVocabulary: " + targetType);
+        }
+        for (final String property : SwingUndoDecoderRegistry.declaredTier2Properties()) {
+            assertTrue(
+                    vocabulary.property(property).isPresent(),
+                    "Swing Tier-2 property missing from HistoryVocabulary: " + property);
+        }
+        for (final String code : SwingUndoDecoderRegistry.declaredDiagnosticCodes()) {
+            assertTrue(
+                    vocabulary.degradation(code).isPresent(),
+                    "Swing diagnostic code missing from HistoryVocabulary: " + code);
+        }
+
+        final Set<String> swingDomains = new LinkedHashSet<>();
+        swingDomains.add(SwingUndoDomainClassifier.UNKNOWN_DOMAIN);
+        swingDomains.add(SwingUndoDomainClassifier.COMPOUND_DOMAIN);
+        swingDomains.add(SwingUndoDomainClassifier.BRIDGE_DOMAIN);
+
+        final Path swingJson = Path.of("../compatibility/cubism/verification-src/editor-swing-history.json");
+        assertTrue(
+                Files.isRegularFile(swingJson), "Missing editor-swing-history.json at " + swingJson.toAbsolutePath());
+        final JsonNode root = RuntimeJson.strict().readTree(Files.readString(swingJson));
+        for (final JsonNode selector : root.path("selectors")) {
+            final String alias = selector.path("base").path("alias").asText("");
+            if (!alias.isEmpty()) {
+                final String domain = SwingUndoDomainClassifier.domainForAlias(alias);
+                if (domain != null) {
+                    swingDomains.add(domain);
+                }
+            }
+        }
+        assertEquals(15, swingDomains.size(), "Expected all 15 SWING.* domains from editor-swing-history.json");
+        for (final String domain : swingDomains) {
+            assertTrue(
+                    vocabulary.target(domain).isPresent(),
+                    "SWING Tier-1 domain target missing from HistoryVocabulary: " + domain);
         }
     }
 
