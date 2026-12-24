@@ -30,13 +30,13 @@ class StaticGateTest(unittest.TestCase):
                               self.manifest, environment or {})
 
     def test_admission_refusal_without_verified_static_write_evidence(self):
-        anim_task = self.manifest.tasks["animation-timeline"]
-        req = scheduler.Request(anim_task, "5002", "assisted", "test-run")
+        ext_task = self.manifest.tasks["cubism5-modeling-extensions"]
+        req = scheduler.Request(ext_task, "5002", "assisted", "test-run")
         with self.assertRaises(gates.StaticGateRefusal) as caught:
             gates.evaluate(req, scheduler.Request, self.manifest, {})
         self.assertEqual("SKIP_STATIC", caught.exception.skip)
         self.assertEqual("admission", caught.exception.reason)
-        self.assertIn("cubism.editor-model.animation-timeline.write", caught.exception.detail)
+        self.assertIn("cubism.editor-model.parameter-controller.read", caught.exception.detail)
 
         with mock.patch.object(gates, "load_verified_capabilities", return_value=(set(), "synthetic")):
             with self.assertRaises(gates.StaticGateRefusal) as caught_pbt:
@@ -46,14 +46,14 @@ class StaticGateTest(unittest.TestCase):
         self.assertIn("cubism.editor-model.write", caught_pbt.exception.detail)
 
     def test_admission_boundary_matches_records(self):
-        anim_task = self.manifest.tasks["animation-timeline"]
+        ext_task = self.manifest.tasks["cubism5-modeling-extensions"]
         for version in ("5002", "5103"):
             with self.subTest(version=version):
                 request, _ = self.evaluate(f"parameter-batch-transfer:{version}@assisted")
                 self.assertIn("assisted", request.variant)
                 with self.assertRaises(gates.StaticGateRefusal):
                     gates.evaluate(
-                        scheduler.Request(anim_task, version, "assisted", "test-run"),
+                        scheduler.Request(ext_task, version, "assisted", "test-run"),
                         scheduler.Request,
                         self.manifest,
                         {},
@@ -62,8 +62,8 @@ class StaticGateTest(unittest.TestCase):
             with self.subTest(version=version):
                 request, _ = self.evaluate(f"parameter-batch-transfer:{version}@assisted")
                 self.assertIn("assisted", request.variant)
-                anim_req, _ = self.evaluate(f"animation-timeline:{version}@assisted")
-                self.assertIn("assisted", anim_req.variant)
+                ext_req, _ = self.evaluate(f"cubism5-modeling-extensions:{version}@assisted")
+                self.assertIn("assisted", ext_req.variant)
 
     def test_cubism5_domain_tasks_enforce_static_capability_boundaries(self):
         # cubism5-art-path is supported from 5.0.00 onward (admits 5000, 5006, and 5100).
@@ -113,10 +113,10 @@ class StaticGateTest(unittest.TestCase):
         # still loads — license must not refuse.
         request, _ = self.evaluate("parameter-batch-transfer:5100@assisted")
         self.assertEqual("assisted", request.variant)
-        anim_task = self.manifest.tasks["animation-timeline"]
+        ext_task = self.manifest.tasks["cubism5-modeling-extensions"]
         with self.assertRaises(gates.StaticGateRefusal) as caught:
             gates.evaluate(
-                scheduler.Request(anim_task, "5100", "assisted", "test-run"),
+                scheduler.Request(ext_task, "5100", "assisted", "test-run"),
                 scheduler.Request,
                 self.manifest,
                 {},
@@ -125,11 +125,11 @@ class StaticGateTest(unittest.TestCase):
 
     def test_unknown_license_falls_through_to_other_gates(self):
         # 5101 is not in the observed-FREE table, so the license gate stays
-        # silent; an unverified write slice still fails on the admission wall.
-        anim_task = self.manifest.tasks["animation-timeline"]
+        # silent; an unverified slice still fails on the admission wall.
+        ext_task = self.manifest.tasks["cubism5-modeling-extensions"]
         with self.assertRaises(gates.StaticGateRefusal) as caught:
             gates.evaluate(
-                scheduler.Request(anim_task, "5101", "assisted", "test-run"),
+                scheduler.Request(ext_task, "5101", "assisted", "test-run"),
                 scheduler.Request,
                 self.manifest,
                 {},

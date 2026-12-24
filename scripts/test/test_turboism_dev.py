@@ -258,7 +258,7 @@ class TestTurboismDevClassPins(unittest.TestCase):
         import generate_host_table_bindings as bindings
 
         paths = bindings.validate_all_tables(REPO_ROOT)
-        self.assertEqual(57, len(paths))
+        self.assertEqual(59, len(paths))
         rendered = bindings.render_optimization_host_names(REPO_ROOT)
         for method in (
             "classEdgeHelper",
