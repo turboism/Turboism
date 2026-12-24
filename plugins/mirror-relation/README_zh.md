@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: modeling
 tags: mirror, symmetry, deformer, artmesh, parts-tree
-turboismApi: "[0.70.7,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---

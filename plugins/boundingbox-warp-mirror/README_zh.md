@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, warp, editing, symmetry, boundingbox
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.4` |
+| 版本 | `0.68.5` |
 | 插件 ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | 分类 | `modeling` |
 | 标签 | deformer, warp, editing, symmetry, boundingbox |
@@ -38,7 +38,7 @@ interface: none
 
 ## 要求与兼容性
 
-- **SDK API 范围：**`[0.70.0,)`。
+- **SDK API 范围：**`[0.70.19,)`。
 - 需要由 Turboism 运行时驱动的 Cubism Editor 会话。
 - 需要经精确验证的 Editor 模型适配切片；在不受支持的宿主版本上服务返回 `UNAVAILABLE`。
 - 方向标签描述实际镜像方向，已修正旧版对话框左右方向反转的问题。
