@@ -95,6 +95,19 @@ class PerfStatsPluginLifecycleTest {
     }
 
     @Test
+    void chartStoreAppendNotifiesListenersAndUnsubscribesCleanly() throws Exception {
+        final ChartStore store = new ChartStore(4);
+        final java.util.concurrent.atomic.AtomicInteger notifications = new java.util.concurrent.atomic.AtomicInteger();
+        try (AutoCloseable listener = store.addListener(notifications::incrementAndGet)) {
+            store.append(new PerformanceSnapshot(1, 1, 1L, 1L, 1, 1, 0L, 0L, 1, 1));
+            store.append(new PerformanceSnapshot(2, 2, 1L, 1L, 2, 2, 0L, 0L, 2, 2));
+            assertEquals(2, notifications.get());
+        }
+        store.append(new PerformanceSnapshot(3, 3, 1L, 1L, 3, 3, 0L, 0L, 3, 3));
+        assertEquals(2, notifications.get(), "closed listener must not receive further append notifications");
+    }
+
+    @Test
     void embeddedPanelDeclaresCpuAndMergedMemoryWithoutFpsOrGc() throws Exception {
         final Fixture fixture = new Fixture();
         fixture.plugin.init(fixture.context());

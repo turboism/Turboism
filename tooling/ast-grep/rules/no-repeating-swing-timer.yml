@@ -1,0 +1,55 @@
+id: no-repeating-swing-timer
+language: Java
+severity: error
+message: >-
+  Repeating javax.swing.Timer polling loops are disallowed in production code.
+  Use event-driven listeners, or call setRepeats(false) for one-shot UI debouncers.
+files:
+  - bootstrap/src/main/java/**/*.java
+  - runtime/src/main/java/**/*.java
+  - plugins/**/src/main/java/**/*.java
+  - sdk/src/main/java/**/*.java
+# Pre-existing UI animation/attention timers (not state-polling loops).
+ignores:
+  - bootstrap/src/main/java/dev/turboism/bootstrap/StartupLoadingWindow.java
+  - runtime/src/main/java/dev/turboism/shell/FrameworkUpdatesWindow.java
+  - runtime/src/main/java/dev/turboism/ui/host/TaskbarAttention.java
+  - runtime/src/main/java/dev/turboism/ui/table/SceneTableDragSupport.java
+  - runtime/src/main/java/dev/turboism/ui/toolbar/RightDockPanel.java
+  - plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatWindow.java
+  - plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpMotion.java
+  - plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpStatusDotLabel.java
+  - plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpTextFadeTracker.java
+  - plugins/acp/src/main/java/dev/turboism/plugin/acp/TaskbarAttention.java
+rule:
+  any:
+    - pattern: new Timer($DELAY, $LISTENER)
+    - pattern: new javax.swing.Timer($DELAY, $LISTENER)
+  not:
+    any:
+      - inside:
+          kind: variable_declarator
+          all:
+            - has:
+                field: name
+                pattern: $TIMER
+            - inside:
+                kind: class_body
+                has:
+                  any:
+                    - pattern: $TIMER.setRepeats(false)
+                    - pattern: this.$TIMER.setRepeats(false)
+                  stopBy: end
+                stopBy: end
+      - inside:
+          kind: assignment_expression
+          all:
+            - has:
+                field: left
+                pattern: $TIMER
+            - inside:
+                kind: class_body
+                has:
+                  pattern: $TIMER.setRepeats(false)
+                  stopBy: end
+                stopBy: end

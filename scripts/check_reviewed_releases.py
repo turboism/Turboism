@@ -1187,6 +1187,12 @@ r4_TASK_EXPLICIT_CAPABILITIES: dict[str, tuple[str, ...]] = {
         "cubism.editor-model.warp-mirror",
         "cubism.editor-ui.bounding-box-overlay-button",
     ),
+    "cubism5-art-path": (
+        "cubism.editor-model.art-path-inspector.write",
+        "cubism.editor-model.art-path.authoring.write",
+        "cubism.editor-model.art-path.parameter-bindings.write",
+        "cubism.editor-model.art-path.parameter-interpolation.write",
+    ),
     "dialog-automation": ("cubism.editor-model.read",),
     "edit-protocol": (
         "cubism.integration.edit-api-bridge.dispatch",

@@ -1,0 +1,47 @@
+id: no-repeating-swing-timer
+valid:
+  - |
+    class OneShotLocal {
+      void schedule() {
+        Timer debounce = new Timer(120, e -> run());
+        debounce.setRepeats(false);
+        debounce.start();
+      }
+    }
+  - |
+    class OneShotField {
+      private final javax.swing.Timer delay = new javax.swing.Timer(120, e -> next());
+      OneShotField() {
+        delay.setRepeats(false);
+      }
+    }
+  - |
+    class TwoOneShotFields {
+      private final javax.swing.Timer delay = new javax.swing.Timer(120, e -> next());
+      private final javax.swing.Timer refresh = new javax.swing.Timer(80, e -> repaint());
+      TwoOneShotFields() {
+        delay.setRepeats(false);
+        refresh.setRepeats(false);
+      }
+    }
+invalid:
+  - |
+    class RepeatingLocal {
+      void start() {
+        Timer poll = new Timer(1000, e -> refresh());
+        poll.start();
+      }
+    }
+  - |
+    class RepeatingQualified {
+      private final javax.swing.Timer poll = new javax.swing.Timer(1000, e -> refresh());
+      void start() {
+        poll.start();
+      }
+    }
+  - |
+    class AnonymousRepeating {
+      void start() {
+        new javax.swing.Timer(500, e -> refresh()).start();
+      }
+    }

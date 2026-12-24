@@ -15,7 +15,7 @@ import java.util.Objects;
  * @param labelKey the label key
  * @param callback the callback
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ExportSettingsContribution(String optionId, String labelKey, ExportSettingsDecisionCallback callback) {
     /**
      * Creates a new {@code ExportSettingsContribution} instance.

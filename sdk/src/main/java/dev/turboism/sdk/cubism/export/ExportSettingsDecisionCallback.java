@@ -10,7 +10,7 @@ import dev.turboism.sdk.cubism.id.ModelId;
  * selected. It receives the selected state plus the Turboism-owned document and model
  * identities of the export target. It never receives host objects, paths, or handles.</p>
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 @FunctionalInterface
 public interface ExportSettingsDecisionCallback {
 

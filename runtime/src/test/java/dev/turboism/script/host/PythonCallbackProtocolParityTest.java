@@ -606,7 +606,7 @@ final class PythonCallbackProtocolParityTest {
                 null,
                 sender,
                 Duration.ofSeconds(3),
-                Duration.ofMillis(250));
+                Duration.ofSeconds(3));
 
         try {
             @SuppressWarnings("unchecked")

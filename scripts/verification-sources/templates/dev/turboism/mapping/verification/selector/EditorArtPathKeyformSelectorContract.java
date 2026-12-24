@@ -4,7 +4,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 /**
- * Exact-version Cubism 5.1+ primitives for non-default stored ArtPath keyform control-point,
+ * Exact-version Cubism 5.0+ primitives for non-default stored ArtPath keyform control-point,
  * draw-order, and opacity edits.
  */
 public final class EditorArtPathKeyformSelectorContract {

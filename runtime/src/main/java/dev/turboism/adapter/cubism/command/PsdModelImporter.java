@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.command;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
 import java.io.File;
 import java.lang.reflect.Constructor;
@@ -19,7 +21,6 @@ final class PsdModelImporter {
     private static final String LAYERED_IMAGE_CLASS = "com.live2d.cubism.doc.resources.CLayeredImage";
     private static final String MODEL_SOURCE_CLASS = "com.live2d.cubism.doc.model.CModelSource";
     private static final String PSD_IMPORT_CLASS = "com.live2d.cubism.process.psd.CEPsdImport_Import";
-    private static final String PSD_IMPORT_MODE_CLASS = hostSymbol("psdImportModeClass");
     private static final String GROUP_UNDO_CLASS = "com.live2d.undo.GroupUndo";
     private static final String PROGRESS_CLASS = hostSymbol("progressClass");
     private static final String GET_TEXTURE_MANAGER_METHOD = "getTextureManager";
@@ -51,6 +52,16 @@ final class PsdModelImporter {
      * PSD import types (for example synthetic unit-test hosts).
      */
     static boolean importIntoNewModel(final Object appCtrl, final File psdFile) throws Exception {
+        return importIntoNewModel(appCtrl, psdFile, null);
+    }
+
+    /**
+     * Imports {@code psdFile} into a fresh Cubism modeling document using the host classloader of
+     * {@code appCtrl} and the admitted Cubism version. Returns {@code false} when the host does
+     * not expose the non-interactive PSD import types.
+     */
+    static boolean importIntoNewModel(final Object appCtrl, final File psdFile, final String cubismVersion)
+            throws Exception {
         Objects.requireNonNull(appCtrl, "appCtrl");
         Objects.requireNonNull(psdFile, "psdFile");
         final ClassLoader loader = appCtrl.getClass().getClassLoader();
@@ -100,7 +111,8 @@ final class PsdModelImporter {
                 layeredImage,
                 groupUndoClass,
                 groupUndo,
-                loader);
+                loader,
+                cubismVersion);
 
         final Method openModelDocument = appCtrl.getClass()
                 .getMethod(
@@ -125,6 +137,16 @@ final class PsdModelImporter {
     static boolean importIntoExistingModel(
             final Object appCtrl, final Object modelSource, final Object groupUndo, final File psdFile)
             throws Exception {
+        return importIntoExistingModel(appCtrl, modelSource, groupUndo, psdFile, null);
+    }
+
+    static boolean importIntoExistingModel(
+            final Object appCtrl,
+            final Object modelSource,
+            final Object groupUndo,
+            final File psdFile,
+            final String cubismVersion)
+            throws Exception {
         Objects.requireNonNull(appCtrl, "appCtrl");
         Objects.requireNonNull(modelSource, "modelSource");
         Objects.requireNonNull(groupUndo, "groupUndo");
@@ -133,7 +155,7 @@ final class PsdModelImporter {
         if (parsed == null) {
             return false;
         }
-        applyParsedLayeredImage(appCtrl, modelSource, groupUndo, parsed);
+        applyParsedLayeredImage(appCtrl, modelSource, groupUndo, parsed, cubismVersion);
         return true;
     }
 
@@ -176,6 +198,16 @@ final class PsdModelImporter {
     static void applyParsedLayeredImage(
             final Object appCtrl, final Object modelSource, final Object groupUndo, final ParsedPsd parsed)
             throws Exception {
+        applyParsedLayeredImage(appCtrl, modelSource, groupUndo, parsed, null);
+    }
+
+    static void applyParsedLayeredImage(
+            final Object appCtrl,
+            final Object modelSource,
+            final Object groupUndo,
+            final ParsedPsd parsed,
+            final String cubismVersion)
+            throws Exception {
         Objects.requireNonNull(appCtrl, "appCtrl");
         Objects.requireNonNull(modelSource, "modelSource");
         Objects.requireNonNull(groupUndo, "groupUndo");
@@ -193,7 +225,8 @@ final class PsdModelImporter {
                 parsed.layeredImage(),
                 parsed.groupUndoClass(),
                 groupUndo,
-                parsed.loader());
+                parsed.loader(),
+                cubismVersion);
         refreshEditorPalettes(appCtrl);
     }
 
@@ -234,9 +267,11 @@ final class PsdModelImporter {
             final Object layeredImage,
             final Class<?> groupUndoClass,
             final Object groupUndo,
-            final ClassLoader loader)
+            final ClassLoader loader,
+            final String cubismVersion)
             throws Exception {
-        final Class<?> modeClass = loadOrNull(loader, PSD_IMPORT_MODE_CLASS);
+        final String modeClassName = resolvePsdImportModeClassName(cubismVersion);
+        final Class<?> modeClass = modeClassName == null ? null : loadOrNull(loader, modeClassName);
         if (modeClass != null) {
             try {
                 final Method fiveArg = psdImportClass.getMethod(
@@ -257,6 +292,14 @@ final class PsdModelImporter {
         final Method fourArg = psdImportClass.getMethod(
                 OBFUSCATED_INVOKE_METHOD, modelSourceClass, File.class, layeredImageClass, groupUndoClass);
         fourArg.invoke(importer, modelSource, psdFile, layeredImage, groupUndo);
+    }
+
+    static String resolvePsdImportModeClassName(final String cubismVersion) {
+        if (cubismVersion != null && !cubismVersion.isBlank()) {
+            return optionalHostSymbol(cubismVersion, "psdImportModeClass").orElse(null);
+        }
+        final java.util.Set<String> candidates = hostSymbolValues("psdImportModeClass");
+        return candidates.isEmpty() ? null : candidates.iterator().next();
     }
 
     static void refreshEditorPalettes(final Object appCtrl) {

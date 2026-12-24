@@ -3,7 +3,7 @@ package dev.turboism.mapping.verification.selector;
 import java.util.Set;
 
 /**
- * Exact-version Cubism 5.1+ read selectors required for one detached ArtPath stored-authoring
+ * Exact-version Cubism 5.0+ read selectors required for one detached ArtPath stored-authoring
  * snapshot observation.
  */
 public final class EditorArtPathAuthoringReadSelectorContract {

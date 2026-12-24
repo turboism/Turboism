@@ -1,7 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "supportedSince": "5.1.00",
+  "supportedSince": "5.0.00",
   "default": [ "@cubism.doc.model.exporter.e", "@ui.window.exportDialog", "@ui.window.y" ],
   "values": {
     "default": {

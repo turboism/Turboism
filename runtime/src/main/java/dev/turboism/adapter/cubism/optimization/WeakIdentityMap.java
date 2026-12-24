@@ -165,6 +165,16 @@ public final class WeakIdentityMap<K, V> {
     }
 
     /**
+     * Returns {@code true} when no live entries are present after expunging collected keys.
+     *
+     * @return {@code true} when the map has no remaining entries
+     */
+    public boolean isEmpty() {
+        expungeStale();
+        return entries.isEmpty();
+    }
+
+    /**
      * Removes every entry whose key was collected or whose value satisfies {@code predicate}.
      *
      * @param predicate predicate evaluated against each live entry's value
@@ -178,21 +188,41 @@ public final class WeakIdentityMap<K, V> {
     }
 
     /**
+     * Removes every entry whose key was collected or whose live key satisfies {@code predicate}.
+     *
+     * @param predicate predicate evaluated against each live entry's key
+     * @return {@code true} when at least one entry was removed
+     */
+    public boolean removeIfKey(final Predicate<? super K> predicate) {
+        Objects.requireNonNull(predicate, "predicate");
+        expungeStale();
+        return entries.entrySet().removeIf(entry -> {
+            final Object referent = entry.getKey().referent();
+            return referent == null || predicate.test(castKey(referent));
+        });
+    }
+
+    /**
      * Appends all live key-value pairs to caller-owned output lists.
      *
      * @param keysOut destination list for live keys
      * @param valuesOut destination list for live values
      */
-    @SuppressWarnings("unchecked")
     public void collectEntries(final List<K> keysOut, final List<V> valuesOut) {
         expungeStale();
         for (final Map.Entry<Key, V> entry : entries.entrySet()) {
             final Object referent = entry.getKey().referent();
             if (referent != null) {
-                keysOut.add((K) referent);
+                keysOut.add(castKey(referent));
                 valuesOut.add(entry.getValue());
             }
         }
+    }
+
+    // Stored map keys only originate from put(K, V); LookupKey never enters entries.
+    @SuppressWarnings("unchecked")
+    private static <K> K castKey(final Object referent) {
+        return (K) referent;
     }
 
     private void expungeStale() {

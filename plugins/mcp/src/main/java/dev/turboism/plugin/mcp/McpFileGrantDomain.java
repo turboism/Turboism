@@ -18,7 +18,6 @@ final class McpFileGrantDomain implements AutoCloseable {
     private final Map<Key, Entry> requests = new LinkedHashMap<>();
     // A revoked/expired chooser still counts until native completion: no dialog-spam via cancellation.
     private Entry pendingChooser;
-    private ScheduledExecutorService maintenance;
     private boolean closed;
 
     McpFileGrantDomain(UserFileAccessService files, McpExecutionBridge execution) {
@@ -29,16 +28,6 @@ final class McpFileGrantDomain implements AutoCloseable {
         this.files = Objects.requireNonNull(files);
         this.execution = Objects.requireNonNull(execution);
         this.clock = Objects.requireNonNull(clock);
-    }
-
-    synchronized void startMaintenance() {
-        if (closed || maintenance != null) return;
-        maintenance = Executors.newSingleThreadScheduledExecutor(task -> {
-            var thread = new Thread(task, "turboism-mcp-file-grants");
-            thread.setDaemon(true);
-            return thread;
-        });
-        maintenance.scheduleWithFixedDelay(this::expire, 1, 1, TimeUnit.SECONDS);
     }
 
     McpToolCatalog tools() {
@@ -339,7 +328,6 @@ final class McpFileGrantDomain implements AutoCloseable {
     public synchronized void close() {
         if (closed) return;
         closed = true;
-        if (maintenance != null) maintenance.shutdownNow();
         for (Entry entry : requests.values()) retire(entry, "SERVER_CLOSED");
         requests.clear();
         // pendingChooser remains referenced until native completion, which must dispose a late grant.

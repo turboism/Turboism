@@ -1,19 +1,13 @@
 package dev.turboism.plugin.projectworktime;
 
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTime;
+import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeSnapshot;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
-import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskKind;
-import dev.turboism.sdk.task.PluginTaskPriority;
-import dev.turboism.sdk.task.PluginTaskScheduler;
-import dev.turboism.sdk.task.TaskHandle;
-import dev.turboism.sdk.task.TaskId;
-import dev.turboism.sdk.task.TaskSubmission;
 import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import java.time.Duration;
@@ -30,17 +24,15 @@ import java.util.Optional;
  */
 public final class ProjectWorkTimePlugin implements TurboismPlugin {
 
-    static final Duration REFRESH_INTERVAL = Duration.ofSeconds(1);
     static final String SESSION_STATUS_ID = "project-work-time.session";
     static final String PROJECT_STATUS_ID = "project-work-time.project";
-    private static final String TASK_ID = "project-work-time.refresh";
 
     private final Object lifecycleLock = new Object();
     private PluginContext context;
     private PluginLogger logger;
     private volatile UiHostCapabilityService uiHost;
     private volatile ProjectWorkTimeService workTime;
-    private TaskHandle refreshTask;
+    private Registration workTimeSubscription;
     private Registration sessionStatus;
     private Registration projectStatus;
     private String lastSessionText;
@@ -85,40 +77,27 @@ public final class ProjectWorkTimePlugin implements TurboismPlugin {
             disableGeneration(enableGeneration);
             return;
         }
-        final PluginTaskScheduler tasks = context.tasks();
-        if (!tasks.isAvailable()) {
-            logger.warn("project-work-time: task scheduler is unavailable; metrics are not refreshed");
-            disableGeneration(enableGeneration);
-            return;
-        }
-        final TaskSubmission submission;
+        final Registration subscription;
         try {
-            submission = tasks.scheduleWithFixedDelay(new FixedDelayTaskRequest(
-                    new TaskId(TASK_ID),
-                    PluginTaskKind.LOW_FREQUENCY_REFRESH,
-                    PluginTaskPriority.LOW,
-                    Duration.ZERO,
-                    REFRESH_INTERVAL,
-                    ignored -> refresh(enableGeneration)));
+            subscription = context.eventBus()
+                    .subscribe(
+                            ProjectWorkTimeChangedEvent.class,
+                            event -> applySnapshot(event.snapshot(), enableGeneration));
         } catch (RuntimeException rejected) {
-            logger.warn("project-work-time: refresh task rejected: "
+            logger.warn("project-work-time: event subscription rejected: "
                     + rejected.getClass().getSimpleName());
-            disableGeneration(enableGeneration);
-            return;
-        }
-        if (!submission.accepted()) {
-            logger.warn("project-work-time: refresh task not accepted: "
-                    + submission.rejectionReason().map(Object::toString).orElse("unknown"));
             disableGeneration(enableGeneration);
             return;
         }
         synchronized (lifecycleLock) {
             if (enabled && generation == enableGeneration) {
-                refreshTask = submission.handle();
+                workTimeSubscription = subscription;
             } else {
-                submission.handle().close();
+                subscription.close();
+                return;
             }
         }
+        refresh(enableGeneration);
         logger.info("Project Work Time enabled");
     }
 
@@ -129,8 +108,7 @@ public final class ProjectWorkTimePlugin implements TurboismPlugin {
             }
         }
         final ProjectWorkTimeService service = workTime;
-        final UiHostCapabilityService statusHost = uiHost;
-        if (service == null || statusHost == null) {
+        if (service == null) {
             return;
         }
         final ProjectWorkTimeSnapshot snapshot;
@@ -139,6 +117,18 @@ public final class ProjectWorkTimePlugin implements TurboismPlugin {
         } catch (RuntimeException failure) {
             logger.warn("project-work-time: snapshot read failed safely: "
                     + failure.getClass().getSimpleName());
+            return;
+        }
+        applySnapshot(snapshot, refreshGeneration);
+    }
+
+    private void applySnapshot(final ProjectWorkTimeSnapshot snapshot, final long refreshGeneration) {
+        synchronized (lifecycleLock) {
+            if (!enabled || generation != refreshGeneration) {
+                return;
+            }
+        }
+        if (snapshot == null || uiHost == null) {
             return;
         }
         final String sessionText = sessionText(snapshot.sessionForegroundTime());
@@ -230,8 +220,8 @@ public final class ProjectWorkTimePlugin implements TurboismPlugin {
             }
             enabled = false;
             generation++;
-            closeQuietly(refreshTask);
-            refreshTask = null;
+            closeQuietly(workTimeSubscription);
+            workTimeSubscription = null;
             closeQuietly(sessionStatus);
             closeQuietly(projectStatus);
             sessionStatus = null;

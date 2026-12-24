@@ -178,6 +178,7 @@ dev.turboism.sdk.script.ScriptRunStatus
 dev.turboism.sdk.script.ScriptService
 dev.turboism.sdk.storage.StorageEntry
 dev.turboism.sdk.storage.StorageError
+dev.turboism.sdk.task.FixedDelayTaskRequest
 dev.turboism.sdk.task.PluginTaskAction
 dev.turboism.sdk.task.TaskFailure
 dev.turboism.sdk.task.TaskProgress

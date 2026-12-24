@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -314,7 +315,8 @@ final class NativeBridgeCachingAndIsolationTest {
 
     @Test
     void nativeModelTemplateResolverAndBridgeCacheDirectoriesListAndNoOpCallback() throws Exception {
-        final String chooserViewClass = hostSymbol("chooserView");
+        final String chooserViewClass =
+                hostSymbolValues("chooserView").iterator().next();
         final String chooserPkg = chooserViewClass.substring(0, chooserViewClass.lastIndexOf('.'));
         final String chooserSimple = chooserViewClass.substring(chooserViewClass.lastIndexOf('.') + 1);
         final String instanceField = hostSymbol("instanceField");

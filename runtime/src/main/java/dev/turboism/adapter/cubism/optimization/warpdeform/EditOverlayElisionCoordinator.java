@@ -1089,8 +1089,9 @@ final class EditOverlayElisionCoordinator {
 
     private float resolveCameraScale() throws Throwable {
         final EditModelTopologyCache recent = latestCacheSupplier.get();
-        if (recent != null && h.modelingViewClass.isInstance(recent.viewContext)) {
-            final Object camMgr = (Object) h.modelingViewGetCameraManager.invokeExact(recent.viewContext);
+        final Object viewCtx = recent == null ? null : recent.viewContext();
+        if (viewCtx != null && h.modelingViewClass.isInstance(viewCtx)) {
+            final Object camMgr = (Object) h.modelingViewGetCameraManager.invokeExact(viewCtx);
             if (camMgr != null) {
                 return (float) h.cameraGetScale.invokeExact(camMgr);
             }
@@ -1424,8 +1425,7 @@ final class EditOverlayElisionCoordinator {
                     count++;
                 }
             }
-            @SuppressWarnings("unchecked")
-            final WeakReference<Object>[] added = (WeakReference<Object>[]) new WeakReference<?>[count];
+            final WeakReference<Object>[] added = EditModelTopologyCache.newWeakArray(count);
             int k = 0;
             for (final Object entity : entities) {
                 if (entity != null && !preWillRender.containsKey(entity)) {

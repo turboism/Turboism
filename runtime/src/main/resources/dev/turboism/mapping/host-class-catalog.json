@@ -75,13 +75,22 @@
       "default": "com/live2d/cubism/view/context/action/action_meshEditor/d"
     },
     "cubism.view.context.action.action_meshEditor.d.f": {
-      "default": "com/live2d/cubism/view/context/action/action_meshEditor/d$f"
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/d$f",
+      "overrides": {
+        "5.3.04..5.3.05": null
+      }
     },
     "cubism.view.context.action.action_meshEditor.d.g": {
-      "default": "com/live2d/cubism/view/context/action/action_meshEditor/d$g"
+      "default": "com/live2d/cubism/view/context/action/action_meshEditor/d$g",
+      "overrides": {
+        "5.3.04..5.3.05": null
+      }
     },
     "cubism.view.context.action.p.b": {
-      "default": "com/live2d/cubism/view/context/action/p$b"
+      "default": "com/live2d/cubism/view/context/action/p$b",
+      "overrides": {
+        "5.3.00..5.3.05": null
+      }
     },
     "cubism.view.context.actionManager.N": {
       "default": "com/live2d/cubism/view/context/actionManager/N"
