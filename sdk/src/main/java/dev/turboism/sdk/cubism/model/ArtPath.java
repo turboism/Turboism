@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 /** One Cubism 5 ArtPath drawable object. */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public interface ArtPath {
 
     /**
@@ -361,7 +361,7 @@ public interface ArtPath {
      * @return detached stored authoring snapshot
      * @throws UnsupportedOperationException when exact-version stored authoring reads are unavailable
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default ArtPathAuthoringSnapshot authoringSnapshot() {
         throw unavailable("ArtPath stored authoring snapshot");
     }
@@ -377,7 +377,7 @@ public interface ArtPath {
      * @throws java.util.NoSuchElementException when the existing tuple is missing
      * @throws UnsupportedOperationException when exact-version keyform access is unavailable
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default ArtPathKeyform ordinaryKeyform(final List<ArtPathAuthoringSnapshot.Coordinate> coordinates) {
         throw unavailable("ArtPath ordinary keyform");
     }
@@ -393,7 +393,7 @@ public interface ArtPath {
      * @throws IllegalArgumentException for invalid, duplicate, shared, or mismatched targets
      * @throws UnsupportedOperationException for default forms or unavailable verified authoring
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default void setOrdinaryKeyformValues(
             final ArtPathAuthoringSnapshot expected, final List<ArtPathKeyformValues> edits) {
         throw unavailable("ArtPath ordinary keyform values batch");

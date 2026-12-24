@@ -12,7 +12,7 @@ import java.util.Objects;
  *
  * @param value the host-issued ArtPath identifier, never {@code null}
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ArtPathId(String value) {
     /**
      * Validates that the host-issued ArtPath identifier is non-null.

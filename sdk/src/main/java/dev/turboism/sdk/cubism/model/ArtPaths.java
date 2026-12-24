@@ -7,7 +7,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 
 /** ArtPath objects in one Cubism 5 model. */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public interface ArtPaths {
 
     /**
@@ -74,13 +74,13 @@ public interface ArtPaths {
     }
 
     /**
-     * Returns every verified Cubism 5.1+ ArtPath brush preset registered in this model's brush
+     * Returns every verified Cubism 5.0+ ArtPath brush preset registered in this model's brush
      * catalog ({@code CArtPathBrushSetting}), in host order.
      *
      * @return immutable list of brush presets with non-empty GUIDs and display names
      * @throws UnsupportedOperationException when verified brush catalog discovery is unavailable on this host
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     default List<ArtPathBrushPreset> brushes() {
         throw new UnsupportedOperationException("ArtPath brush catalog is unavailable.");
     }

@@ -107,7 +107,7 @@ public final class EditorParameterInterpolationSelectorContract {
         "cubism.editor-model.complete-pack.update-deformer-palette"
     );
 
-    /** Capability identifier required for ArtPath extended interpolation writes on Cubism 5.1+. */
+    /** Capability identifier required for ArtPath extended interpolation writes on Cubism 5.0+. */
     public static final String ART_PATH_CAPABILITY_ID = "cubism.editor-model.art-path.parameter-interpolation.write";
 
     /** Target-specific aliases required to inspect and write ArtPath extended interpolation. */

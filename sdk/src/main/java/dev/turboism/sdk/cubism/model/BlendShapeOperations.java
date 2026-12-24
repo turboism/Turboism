@@ -167,7 +167,7 @@ public interface BlendShapeOperations {
          * @param artPathPoints non-empty ordered list of ArtPath control points
          * @return ArtPath geometry with synchronized {@code positions} and {@code artPathPoints}
          */
-        @CubismEditor(from = "5.1.00")
+        @CubismEditor(from = "5.0.00")
         public static Geometry artPath(final List<ArtPathPoint> artPathPoints) {
             final List<ArtPathPoint> copy = List.copyOf(Objects.requireNonNull(artPathPoints, "artPathPoints"));
             if (copy.isEmpty()) {

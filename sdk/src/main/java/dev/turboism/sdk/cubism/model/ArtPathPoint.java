@@ -5,7 +5,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Immutable ArtPath control point projected from or written to a Cubism 5.1+ ArtPath form.
+ * Immutable ArtPath control point projected from or written to a Cubism 5.0+ ArtPath form.
  *
  * @param pointId optional native control-point identifier
  * @param position control-point position in model coordinates
@@ -14,7 +14,7 @@ import java.util.Optional;
  * @param color stroke color at this control point
  * @param corner whether this control point forms a sharp corner
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ArtPathPoint(
         Optional<String> pointId, Point2 position, float width, float opacity, Color color, boolean corner) {
 
