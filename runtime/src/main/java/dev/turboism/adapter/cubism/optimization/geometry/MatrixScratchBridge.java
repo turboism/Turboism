@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
@@ -1263,7 +1264,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     }
 
     private static byte[] buildBootClass() {
-        final ClassWriter writer = new ClassWriter(0);
+        final ClassWriter writer = AdapterBytecode.newRawWriter();
         writer.visit(
                 Opcodes.V17,
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,

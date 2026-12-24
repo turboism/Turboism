@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
@@ -127,7 +127,7 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
         final int[] legacyAxisCalls = {0};
         final boolean[] legacyAxisInjected = {false};
         try {
-            final byte[] transformedBytes = HostClassWriters.rewriteClass(
+            final byte[] transformedBytes = AdapterBytecode.rewriteClass(
                     classfileBuffer,
                     admittedClassLoader.get(),
                     writer -> new ClassVisitor(Opcodes.ASM9, writer) {
@@ -500,8 +500,8 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
     }
 
     private static byte[] normalizedDefinition(final byte[] bytes) {
-        final ClassWriter writer = new ClassWriter(0);
-        new ClassReader(bytes).accept(writer, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        final ClassWriter writer = AdapterBytecode.newRawWriter();
+        AdapterBytecode.newClassReader(bytes).accept(writer, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return writer.toByteArray();
     }
 

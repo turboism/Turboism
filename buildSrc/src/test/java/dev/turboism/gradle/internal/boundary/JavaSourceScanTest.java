@@ -403,12 +403,13 @@ class JavaSourceScanTest {
     }
 
     @Test
-    void rejectsClassWriterSubclassesAndCommonSuperOverridesInRuntimeAdapters() {
+    void rejectsClassReaderClassWriterSubclassesAndCommonSuperOverridesInRuntimeAdapters() {
         String root = "runtime/src/main/java/dev/turboism/";
         String adapterFile = root + "adapter/cubism/Fixture.java";
         List<String> violations = JavaSourceScan.runtimeClassWriterBoundaries(new JavaSourceScan.SourceFile(
                 adapterFile,
                 List.of(
+                        "import org.objectweb.asm.ClassReader;",
                         "import org.objectweb.asm.ClassWriter;",
                         "class Fixture {",
                         "    static final class Custom extends ClassWriter { Custom() { super(0); } }",
@@ -417,21 +418,33 @@ class JavaSourceScanTest {
                         "            @Override protected String getCommonSuperClass(String a, String b) { return a; }",
                         "        };",
                         "    }",
+                        "    ClassWriter plain(ClassReader reader, byte[] raw) {",
+                        "        ClassWriter a = new ClassWriter(reader, 0);",
+                        "        ClassWriter b = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);",
+                        "        return new ClassWriter(new ClassReader(raw), ClassWriter.COMPUTE_MAXS);",
+                        "    }",
                         "}")));
-        assertEquals(3, violations.size(), violations.toString());
+        assertEquals(8, violations.size(), violations.toString());
         assertTrue(violations.get(0).contains("extends ClassWriter"), violations.get(0));
         assertTrue(violations.get(1).contains("new ClassWriter(...) {"), violations.get(1));
-        assertTrue(violations.get(2).contains("getCommonSuperClass"), violations.get(2));
+        assertTrue(violations.get(2).contains("forbidden direct 'new ClassWriter(...)'"), violations.get(2));
+        assertTrue(violations.get(3).contains("forbidden direct 'new ClassWriter(...)'"), violations.get(3));
+        assertTrue(violations.get(4).contains("forbidden direct 'new ClassWriter(...)'"), violations.get(4));
+        assertTrue(violations.get(5).contains("forbidden direct 'new ClassReader(...)'"), violations.get(5));
+        assertTrue(violations.get(6).contains("forbidden direct 'new ClassReader(...)'"), violations.get(6));
+        assertTrue(violations.get(7).contains("getCommonSuperClass"), violations.get(7));
     }
 
     @Test
-    void allowsHostClassWritersPlainInstantiationsAndCommentMentions() {
+    void allowsAdapterBytecodeAndCommentMentionsWhileRejectingHostClassWritersDirectConstruction() {
         String root = "runtime/src/main/java/dev/turboism/";
         assertTrue(JavaSourceScan.runtimeClassWriterBoundaries(new JavaSourceScan.SourceFile(
-                        root + "adapter/cubism/optimization/HostClassWriters.java",
+                        root + "adapter/bytecode/AdapterBytecode.java",
                         List.of(
-                                "class HostClassWriters {",
+                                "class AdapterBytecode {",
                                 "    static final class W extends ClassWriter { W() { super(0); } }",
+                                "    ClassReader cr(byte[] raw) { return new ClassReader(raw); }",
+                                "    ClassWriter plain(ClassReader r) { return new ClassWriter(r, 0); }",
                                 "    ClassWriter cw(ClassReader r) {",
                                 "        return new ClassWriter(r, 0) {",
                                 "            @Override protected String getCommonSuperClass(String a, String b) { return a; }",
@@ -444,15 +457,18 @@ class JavaSourceScanTest {
                         List.of(
                                 "/** {@code getCommonSuperClass} falls back to java/lang/Object; extends ClassWriter */",
                                 "class TriangulationEdgeIndexPatcher {",
-                                "    // new ClassWriter(reader, 0) { }",
-                                "    String doc = \"getCommonSuperClass(a, b)\";",
-                                "    ClassWriter plain(ClassReader reader, byte[] raw) {",
-                                "        ClassWriter a = new ClassWriter(reader, 0);",
-                                "        ClassWriter b = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);",
-                                "        return new ClassWriter(new ClassReader(raw), ClassWriter.COMPUTE_MAXS);",
-                                "    }",
+                                "    // new ClassWriter(reader, 0) { } new ClassReader(raw)",
+                                "    String doc = \"new ClassWriter(0) new ClassReader(raw) getCommonSuperClass(a, b)\";",
                                 "}")))
                 .isEmpty());
+        List<String> hostWritersViolations = JavaSourceScan.runtimeClassWriterBoundaries(new JavaSourceScan.SourceFile(
+                root + "adapter/cubism/optimization/HostClassWriters.java",
+                List.of(
+                        "class HostClassWriters {",
+                        "    ClassReader cr(byte[] raw) { return new ClassReader(raw); }",
+                        "    ClassWriter cw(ClassReader r) { return new ClassWriter(r, 0); }",
+                        "}")));
+        assertEquals(2, hostWritersViolations.size(), hostWritersViolations.toString());
     }
 
     private static JavaSourceScan.SourceFile source(String... lines) {

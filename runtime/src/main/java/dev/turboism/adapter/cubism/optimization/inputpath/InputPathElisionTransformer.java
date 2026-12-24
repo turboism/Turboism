@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.inputpath;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -122,7 +123,7 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
             if (cursorShape == null) {
                 return null;
             }
-            final ClassReader reader = new ClassReader(reference);
+            final ClassReader reader = AdapterBytecode.newClassReader(reference);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, null);
             final boolean[] applied = {false};
             reader.accept(
@@ -193,7 +194,7 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
                 failure = "input path method shape changed: " + InputPathElisionTarget.OWNER;
                 return null;
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final boolean[] applied = {false, false};
             reader.accept(

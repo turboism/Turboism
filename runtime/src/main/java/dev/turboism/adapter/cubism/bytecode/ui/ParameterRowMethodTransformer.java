@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -39,8 +39,8 @@ public final class ParameterRowMethodTransformer implements ClassFileTransformer
             final byte[] bytes) {
         if (!owner.equals(className) || candidateLoader != loader || bytes == null) return null;
         final boolean[] changed = {false};
-        final ClassReader reader = new ClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override

@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
@@ -67,16 +67,16 @@ public final class NativeEditBeginTransformer implements ClassFileTransformer {
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesOptionalLoaderTarget(
+        if (!AdapterBytecode.matchesOptionalLoaderTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
-        final ClassReader reader = HostClassWriters.newClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (!hasUninstrumentedInstanceEntry(reader)) {
             return null;
         }
         final boolean[] transformed = {false};
-        final byte[] result = HostClassWriters.rewriteMethod(
+        final byte[] result = AdapterBytecode.rewriteMethod(
                 reader,
                 loader,
                 methodName,

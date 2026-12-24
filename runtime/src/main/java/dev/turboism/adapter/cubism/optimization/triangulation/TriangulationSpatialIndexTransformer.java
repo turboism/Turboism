@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
@@ -126,7 +127,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
     private static byte[] patchTriangleList(final byte[] original) {
         final TriangleListSurvey survey = surveyTriangleList(original);
         final ClassWriter writer = newFrameWriter();
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(ASM9, writer) {
                             @Override
@@ -248,7 +249,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
 
     private static TriangleListSurvey surveyTriangleList(final byte[] original) {
         final TriangleListSurvey s = new TriangleListSurvey();
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(ASM9) {
                             private String owner;
@@ -348,7 +349,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
     private static byte[] patchEdgeSet(final byte[] original) {
         final EdgeSetSurvey survey = surveyEdgeSet(original);
         final ClassWriter writer = newFrameWriter();
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(ASM9, writer) {
                             @Override
@@ -504,7 +505,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
 
     private static EdgeSetSurvey surveyEdgeSet(final byte[] original) {
         final EdgeSetSurvey s = new EdgeSetSurvey();
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(ASM9) {
                             private String owner;
@@ -605,7 +606,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
     private static byte[] patchSolver(final byte[] original) {
         final SolverSurvey survey = surveySolver(original);
         final ClassWriter writer = newFrameWriter();
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(ASM9, writer) {
                             @Override
@@ -767,7 +768,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
 
     private static SolverSurvey surveySolver(final byte[] original) {
         final SolverSurvey s = new SolverSurvey();
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(ASM9) {
                             private String owner;
@@ -1173,7 +1174,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
     private static byte[] patchBaseSolver(final byte[] original) {
         final int entryOrd = surveyBaseSolver(original);
         final ClassWriter writer = newFrameWriter();
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(ASM9, writer) {
                             @Override
@@ -1255,7 +1256,7 @@ public final class TriangulationSpatialIndexTransformer implements ClassFileTran
         final int[] result = {-1};
         final boolean[] foundField = {false};
         final boolean[] foundMethod = {false};
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(ASM9) {
                             private String owner;

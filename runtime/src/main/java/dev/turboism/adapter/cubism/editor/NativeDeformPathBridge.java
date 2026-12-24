@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
@@ -756,7 +757,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
             final byte[] bytes = stream.readAllBytes();
             final boolean[] foundMethod = {false};
             final boolean[] castsToArtMesh = {false};
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9) {
                         @Override
