@@ -188,8 +188,8 @@
     },
     "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java": {
       "category": "host-boundary",
-      "max_matches": 2,
-      "rationale": "Subprocess cancellation grace window and socket accept wait for external Python host process."
+      "max_matches": 3,
+      "rationale": "Subprocess cancellation grace window, socket accept wait, and bounded sandbox directory cleanup retry backoff for external Python host process."
     },
     "runtime/src/main/java/dev/turboism/shell/CoreLogWindow.java": {
       "category": "ui-debounce",
