@@ -1,5 +1,12 @@
 package dev.turboism.plugin.acp;
 
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.geom.Arc2D;
+import java.awt.geom.Path2D;
+import java.awt.geom.RoundRectangle2D;
 import java.util.EnumMap;
 import java.util.Map;
 import javax.swing.Icon;
@@ -24,9 +31,18 @@ final class AcpIcons {
         }
     }
 
+    /** Visual state for a tool call row in the transcript. */
+    enum ToolStatus {
+        COMPLETED,
+        RUNNING,
+        FAILED,
+        PENDING
+    }
+
     private static final int COMPACT_ICON_SIZE = 14;
     private static final int MODE_ICON_SIZE = 16;
     private static final int DEFAULT_ICON_SIZE = 20;
+    private static final int TOOL_STATUS_ICON_SIZE = 16;
     private static final double LUCIDE_VIEWBOX = 24.0;
 
     private static final Map<Kind, Icon> ICONS = loadIcons(DEFAULT_ICON_SIZE);
@@ -34,6 +50,97 @@ final class AcpIcons {
     private static final Map<Kind, Icon> COMPACT_ICONS = loadIcons(COMPACT_ICON_SIZE);
 
     private AcpIcons() {}
+
+    /**
+     * Returns a status icon for a tool call row, painted programmatically in the 16x16 card
+     * viewBox and tinted by the provided color. The caller owns the color so the same glyph can
+     * serve completed (green), running (accent), failed (red), and pending (amber) states.
+     */
+    static Icon toolStatusIcon(final ToolStatus status, final Color color, final int size) {
+        return toolStatusIcon(status, color, size, 0.0);
+    }
+
+    /**
+     * Returns a status icon for a tool call row. {@code phase} in [0, 1) rotates the running
+     * loader arc once per unit; callers pass the transcript's live spinner phase so the ring
+     * spins while the timer repaints, and 0.0 for a static glyph.
+     */
+    static Icon toolStatusIcon(final ToolStatus status, final Color color, final int size, final double phase) {
+        return new Icon() {
+            @Override
+            public int getIconWidth() {
+                return size;
+            }
+
+            @Override
+            public int getIconHeight() {
+                return size;
+            }
+
+            @Override
+            public void paintIcon(
+                    final java.awt.Component owner, final java.awt.Graphics graphics, final int x, final int y) {
+                final Graphics2D g = (Graphics2D) graphics.create();
+                try {
+                    g.translate(x, y);
+                    final double scale = size / CARD_VIEWBOX;
+                    g.scale(scale, scale);
+                    g.setColor(color);
+                    g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                    g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                    g.setStroke(new BasicStroke(CARD_STROKE, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                    switch (status) {
+                        case COMPLETED -> paintCheckCircle(g);
+                        case RUNNING -> paintLoaderCircle(g, phase);
+                        case FAILED -> paintAlertCircle(g);
+                        case PENDING -> paintLock(g);
+                    }
+                } finally {
+                    g.dispose();
+                }
+            }
+        };
+    }
+
+    /**
+     * Status glyphs use the 16x16 viewBox of the transcript card reference (stroke 1.4, round
+     * caps), scaled to the requested pixel size.
+     */
+    private static final double CARD_VIEWBOX = 16.0;
+
+    private static final float CARD_STROKE = 1.4F;
+
+    /** Plain thin check mark. */
+    private static void paintCheckCircle(final Graphics2D g) {
+        final Path2D.Double check = new Path2D.Double();
+        check.moveTo(3.2, 8.4);
+        check.lineTo(6.2, 11.4);
+        check.lineTo(12.8, 4.4);
+        g.draw(check);
+    }
+
+    /** Partial arc; the start angle follows {@code phase} so the ring appears to rotate. */
+    private static void paintLoaderCircle(final Graphics2D g, final double phase) {
+        final double rotation = 360.0 * (phase - Math.floor(phase));
+        g.draw(new Arc2D.Double(2.2, 2.2, 11.6, 11.6, 40.0 + rotation, 280.0, Arc2D.OPEN));
+    }
+
+    /** Plain crossed X mark, mirroring the check glyph's weight. */
+    private static void paintAlertCircle(final Graphics2D g) {
+        g.draw(new java.awt.geom.Line2D.Double(4.0, 4.0, 12.0, 12.0));
+        g.draw(new java.awt.geom.Line2D.Double(12.0, 4.0, 4.0, 12.0));
+    }
+
+    /** Rounded rect body with a shackle arc on top. */
+    private static void paintLock(final Graphics2D g) {
+        g.draw(new RoundRectangle2D.Double(3.2, 7.0, 9.6, 6.0, 2.0, 2.0));
+        final Path2D.Double shackle = new Path2D.Double();
+        shackle.moveTo(5.2, 7.0);
+        shackle.lineTo(5.2, 5.2);
+        shackle.append(new Arc2D.Double(5.2, 2.4, 5.6, 5.6, 0.0, 180.0, Arc2D.OPEN), false);
+        shackle.lineTo(10.8, 7.0);
+        g.draw(shackle);
+    }
 
     /** Paints Lucide refresh-cw geometry scaled cleanly to the 16px toolbar icon box. */
     static Icon reload() {

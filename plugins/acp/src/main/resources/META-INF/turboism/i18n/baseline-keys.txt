@@ -167,6 +167,10 @@ session.attachment
 session.delete
 session.delete-short
 session.label
+session.time.days
+session.time.hours
+session.time.minutes
+session.time.now
 settings.initial-prompt
 settings.initial-prompt-placeholder
 status.acp-failed
@@ -237,10 +241,15 @@ tps.tooltip
 tps.ttft
 transcript.agent-info
 transcript.auth-required
+transcript.harness-switched
 transcript.mcp-project-read
 transcript.mcp-read-only
 transcript.mcp-unavailable
 transcript.mcp-writable
+transcript.tool-status-completed
+transcript.tool-status-failed
+transcript.tool-status-pending
+transcript.tool-status-running
 transcript.tools-commands-only
 transcript.tools-failed
 transcript.tools-other-only

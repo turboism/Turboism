@@ -36,19 +36,37 @@ final class AcpChatWindowTest {
     }
 
     @Test
-    void sessionRendererKeepsTitleAndDateOnSeparateLinesAndDoesNotInterpretHtml() {
+    void sessionRendererShowsTitleProjectAndTrailingTimeWithoutHtml() {
         final AcpChatWindow.SessionRenderer renderer = new AcpChatWindow.SessionRenderer();
         final javax.swing.JList<AcpChatWindow.SessionItem> list = new javax.swing.JList<>();
         renderer.getListCellRendererComponent(
-                list, new AcpChatWindow.SessionItem("opaque", "<html>标题", "2026-08-25 18:00"), 0, true, false);
-        final javax.swing.JLabel title = (javax.swing.JLabel) renderer.getComponent(0);
-        final javax.swing.JLabel date = (javax.swing.JLabel) renderer.getComponent(1);
-        assertEquals("<html>标题", title.getText());
-        assertNull(title.getIcon());
-        assertEquals(title.getInsets().left, date.getInsets().left);
-        assertEquals(Boolean.TRUE, title.getClientProperty("html.disable"));
-        assertEquals("2026-08-25 18:00", date.getText());
-        assertEquals(list.getSelectionForeground(), title.getForeground());
+                list,
+                new AcpChatWindow.SessionItem("opaque", "<html>标题", "now", "猫儿少女.cmo3", "2026-08-25 18:00"),
+                0,
+                true,
+                false);
+        assertEquals("<html>标题", renderer.titleLabel().getText());
+        assertEquals("猫儿少女.cmo3", renderer.modelLabel().getText());
+        assertEquals("now", renderer.stampLabel().getText());
+        assertNull(renderer.modelLabel().getIcon(), "the model line carries plain text only");
+        assertEquals(
+                renderer.titleLabel().getFont().getFamily(),
+                renderer.modelLabel().getFont().getFamily(),
+                "title and model share one family so CJK and Latin render at the same size");
+        assertEquals(
+                renderer.titleLabel().getFont().getFamily(),
+                renderer.stampLabel().getFont().getFamily(),
+                "the activity stamp follows the row family");
+        assertEquals(Boolean.TRUE, renderer.titleLabel().getClientProperty("html.disable"));
+        assertEquals(list.getSelectionForeground(), renderer.titleLabel().getForeground());
+        assertEquals(javax.swing.SwingConstants.TRAILING, renderer.stampLabel().getHorizontalAlignment());
+        assertTrue(renderer.getToolTipText().contains("猫儿少女.cmo3"));
+        assertTrue(renderer.getToolTipText().contains("2026-08-25 18:00"));
+
+        renderer.getListCellRendererComponent(
+                list, new AcpChatWindow.SessionItem("plain", "Plain", "5m"), 1, false, false);
+        assertEquals("", renderer.modelLabel().getText());
+        assertFalse(renderer.modelLabel().isVisible());
     }
 
     @Test

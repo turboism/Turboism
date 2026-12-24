@@ -75,7 +75,17 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             Map.entry("value", "value"),
             Map.entry("intensity", "intensity"),
             Map.entry("selection", "selection"),
-            Map.entry("translation", "translation"));
+            Map.entry("translation", "translation"),
+            Map.entry("autoyureconfig", "autoYureConfig"),
+            Map.entry("originalshape", "originalShape"),
+            Map.entry("keyvalue", "keyValue"),
+            Map.entry("baseparametermap", "baseParameterMap"),
+            Map.entry("frame", "frame"),
+            Map.entry("frames", "frames"),
+            Map.entry("atlaslayout", "atlasLayout"),
+            Map.entry("slidervalue", "sliderValue"),
+            Map.entry("config", "config"),
+            Map.entry("genericundo", "genericUndo"));
 
     static Set<String> allowlistedProperties() {
         return Set.copyOf(PROPERTY_ALIASES.values());

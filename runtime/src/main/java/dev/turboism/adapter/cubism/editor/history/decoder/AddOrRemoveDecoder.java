@@ -13,52 +13,155 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
-/** Direction and target decoder for approved exact Modeling add/remove classes. */
+/** Direction and target decoder for verified {@code Undo_AddOrRemove} subclasses and polymorphic fallback. */
 final class AddOrRemoveDecoder implements NativeHistoryDecoder {
 
-    private static final List<TargetDescriptor> TARGETS = List.of(
-            new TargetDescriptor(
+    static final String POLYMORPHIC_FALLBACK_DIAGNOSTIC = "history.detail.add-remove-polymorphic-fallback";
+
+    private static final String BASE_CLASS_ALIAS = "cubism.editor-history.semantic.add-remove.class";
+    private static final String IS_ADD_ALIAS = "cubism.editor-history.semantic.add-remove.is-add";
+    private static final String INDEX_ALIAS = "cubism.editor-history.semantic.add-remove.index";
+    private static final String OWNER_ALIAS = "cubism.editor-history.semantic.add-remove.owner";
+    private static final String GUID_VALUE_ALIAS = "cubism.editor-model.guid.value";
+
+    private static final List<TargetDescriptor> DESCRIPTORS = List.of(
+            TargetDescriptor.withIdAndRefinedName(
                     "cubism.editor-history.semantic.add-remove.parameter.class",
                     "cubism.editor-history.semantic.add-remove.parameter.item",
                     "cubism.editor-model.parameter-source.id",
                     "cubism.editor-model.id.value",
                     "PARAMETER",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_PARAMETER_REQUIRED_ALIASES),
-            new TargetDescriptor(
+            TargetDescriptor.withIdAndRefinedName(
                     "cubism.editor-history.semantic.add-remove.part.class",
                     "cubism.editor-history.semantic.add-remove.part.item",
                     "cubism.editor-model.part-source.id",
                     "cubism.editor-model.part-id.value",
                     "PART",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_PART_REQUIRED_ALIASES),
-            new TargetDescriptor(
+            TargetDescriptor.withIdAndRefinedName(
                     "cubism.editor-history.semantic.add-remove.drawable.class",
                     "cubism.editor-history.semantic.add-remove.drawable.item",
                     "cubism.editor-model.parameter-controllable-source.id",
                     "cubism.editor-model.id.value",
                     "DRAWABLE",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_DRAWABLE_REQUIRED_ALIASES),
-            new TargetDescriptor(
+            TargetDescriptor.withIdAndRefinedName(
                     "cubism.editor-history.semantic.add-remove.deformer.class",
                     "cubism.editor-history.semantic.add-remove.deformer.item",
                     "cubism.editor-model.parameter-controllable-source.id",
                     "cubism.editor-model.id.value",
                     "DEFORMER",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_DEFORMER_REQUIRED_ALIASES),
-            new TargetDescriptor(
+            TargetDescriptor.withIdAndRefinedName(
                     "cubism.editor-history.semantic.add-remove.parameter-group.class",
                     "cubism.editor-history.semantic.add-remove.parameter-group.item",
                     "cubism.editor-model.parameter-group.id",
                     "cubism.editor-model.id.value",
                     "PARAMETER_GROUP",
                     EditorHistorySemanticSelectorContract.ADD_REMOVE_PARAMETER_GROUP_REQUIRED_ALIASES),
-            new TargetDescriptor(
+            TargetDescriptor.withIdAndRefinedName(
                     "cubism.editor-history.semantic.add-remove.affecter.class",
                     "cubism.editor-history.semantic.add-remove.affecter.item",
                     "cubism.editor-model.parameter-controllable-source.id",
                     "cubism.editor-model.id.value",
                     "GLUE",
-                    EditorHistorySemanticSelectorContract.ADD_REMOVE_AFFECTER_REQUIRED_ALIASES));
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_AFFECTER_REQUIRED_ALIASES),
+            TargetDescriptor.withNameOnly(
+                    "cubism.editor-history.semantic.add-remove.texture-atlas.class",
+                    "cubism.editor-history.semantic.add-remove.texture-atlas.item",
+                    "cubism.editor-model.texture-atlas.name",
+                    "TEXTURE_ATLAS",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_TEXTURE_ATLAS_REQUIRED_ALIASES),
+            TargetDescriptor.withNameOnly(
+                    "cubism.editor-history.semantic.add-remove.model-image.class",
+                    "cubism.editor-history.semantic.add-remove.model-image.item",
+                    "cubism.editor-model.model-image.name",
+                    "MODEL_IMAGE",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_MODEL_IMAGE_REQUIRED_ALIASES),
+            TargetDescriptor.withNameOnly(
+                    "cubism.editor-history.semantic.add-remove.model-image-group.class",
+                    "cubism.editor-history.semantic.add-remove.model-image-group.item",
+                    "cubism.editor-model.model-image-group.group-name",
+                    "MODEL_IMAGE_GROUP",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_MODEL_IMAGE_GROUP_REQUIRED_ALIASES),
+            TargetDescriptor.withIdAndName(
+                    "cubism.editor-history.semantic.add-remove.raw-image.class",
+                    "cubism.editor-history.semantic.add-remove.raw-image.item",
+                    "cubism.editor-model.layered-image.guid",
+                    GUID_VALUE_ALIAS,
+                    "cubism.editor-model.layered-image.name",
+                    "RAW_IMAGE",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_RAW_IMAGE_REQUIRED_ALIASES),
+            TargetDescriptor.typedOnly(
+                    "cubism.editor-history.semantic.add-remove.raw-image-wrapper.class",
+                    "cubism.editor-history.semantic.add-remove.raw-image-wrapper.item",
+                    "RAW_IMAGE_WRAPPER",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_RAW_IMAGE_WRAPPER_REQUIRED_ALIASES),
+            TargetDescriptor.withNameOnly(
+                    "cubism.editor-history.semantic.add-remove.model-image-input.class",
+                    "cubism.editor-history.semantic.add-remove.model-image-input.item",
+                    "cubism.editor-model.model-image.name",
+                    "MODEL_IMAGE_INPUT",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_MODEL_IMAGE_INPUT_REQUIRED_ALIASES),
+            TargetDescriptor.withDirectIdValue(
+                    "cubism.editor-history.semantic.add-remove.layer-input.class",
+                    "cubism.editor-history.semantic.add-remove.layer-input.guid",
+                    GUID_VALUE_ALIAS,
+                    "LAYER_INPUT",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_LAYER_INPUT_REQUIRED_ALIASES),
+            TargetDescriptor.withIdAndName(
+                    "cubism.editor-history.semantic.add-remove.child-layer.class",
+                    "cubism.editor-history.semantic.add-remove.child-layer.item",
+                    "cubism.editor-model.layer-entry.guid",
+                    GUID_VALUE_ALIAS,
+                    "cubism.editor-model.layer-entry.name",
+                    "CHILD_LAYER",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_CHILD_LAYER_REQUIRED_ALIASES),
+            TargetDescriptor.withIdAndName(
+                    "cubism.editor-history.semantic.add-remove.extension.class",
+                    "cubism.editor-history.semantic.add-remove.extension.item",
+                    "cubism.editor-history.semantic.extension.guid",
+                    GUID_VALUE_ALIAS,
+                    null,
+                    "EXTENSION",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_MODEL_EXTENSION_REQUIRED_ALIASES),
+            TargetDescriptor.withIdAndName(
+                    "cubism.editor-history.semantic.add-remove.track.class",
+                    "cubism.editor-history.semantic.add-remove.track.item",
+                    "cubism.editor-model.track-source.guid",
+                    GUID_VALUE_ALIAS,
+                    "cubism.editor-model.track-source.name",
+                    "ANIMATION_TRACK",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_TRACK_REQUIRED_ALIASES),
+            TargetDescriptor.withIdAndName(
+                    "cubism.editor-history.semantic.add-remove.step-frame.class",
+                    "cubism.editor-history.semantic.add-remove.step-frame.item",
+                    "cubism.editor-model.attr.guid",
+                    GUID_VALUE_ALIAS,
+                    "cubism.editor-model.attr.name",
+                    "STEP_FRAME",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_STEP_FRAME_REQUIRED_ALIASES),
+            TargetDescriptor.typedOnly(
+                    "cubism.editor-history.semantic.add-remove.param-ctrl-group.class",
+                    "cubism.editor-history.semantic.add-remove.param-ctrl-group.item",
+                    "PARAM_CTRL_GROUP",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_PARAM_CTRL_GROUP_REQUIRED_ALIASES),
+            TargetDescriptor.typedOnly(
+                    "cubism.editor-history.semantic.add-remove.marker-attr.class",
+                    null,
+                    "MARKER_ATTR",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_MARKER_ATTR_REQUIRED_ALIASES),
+            TargetDescriptor.typedOnly(
+                    "cubism.editor-history.semantic.add-remove.auto-deformer-ignore.class",
+                    null,
+                    "AUTO_DEFORMER_IGNORE_NODE",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_AUTO_DEFORMER_IGNORE_REQUIRED_ALIASES),
+            TargetDescriptor.typedOnly(
+                    "cubism.editor-history.semantic.add-remove.auto-deformer-node.class",
+                    null,
+                    "AUTO_DEFORMER_NODE",
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_AUTO_DEFORMER_NODE_REQUIRED_ALIASES));
 
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         if (!NativeHistoryDecoderRegistry.authorized(
@@ -66,6 +169,12 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             return false;
         }
         return targetDescriptor(resolver, entry).isPresent();
+    }
+
+    boolean supportsPolymorphic(final VerifiedMemberResolver resolver, final Object entry) {
+        return NativeHistoryDecoderRegistry.authorized(
+                        resolver, EditorHistorySemanticSelectorContract.ADD_REMOVE_REQUIRED_ALIASES)
+                && resolver.isInstance(BASE_CLASS_ALIAS, entry);
     }
 
     @Override
@@ -77,14 +186,17 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecoderRegistry registry) {
         final VerifiedMemberResolver resolver = context.resolver();
         final TargetDescriptor descriptor = targetDescriptor(resolver, entry).orElseThrow();
-        final Object rawAdd = resolver.invoke("cubism.editor-history.semantic.add-remove.is-add", entry);
-        final Object rawIndex = resolver.invoke("cubism.editor-history.semantic.add-remove.index", entry);
-        resolver.invoke("cubism.editor-history.semantic.add-remove.owner", entry);
+        final Object rawAdd = resolver.invoke(IS_ADD_ALIAS, entry);
+        final Object rawIndex = resolver.invoke(INDEX_ALIAS, entry);
+        resolver.invoke(OWNER_ALIAS, entry);
         if (!(rawAdd instanceof Boolean isAdd) || !(rawIndex instanceof Integer index) || index < 0) {
             return NativeHistoryDecodeResult.failed("history.detail.add-remove-shape-invalid");
         }
         final HistoryChange.Operation operation = isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE;
         final Optional<HistoryTarget> target = target(resolver, entry, descriptor);
+        final boolean hasIdentity = target.isPresent()
+                && (target.orElseThrow().id().isPresent()
+                        || target.orElseThrow().displayName().isPresent());
         final HistoryChange change = new HistoryChange(
                 operation,
                 target.isPresent() ? Optional.of(0) : Optional.empty(),
@@ -94,18 +206,46 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                 new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
         final HistoryEntryDetail detail = new HistoryEntryDetail(
                 context.boundedLabel(label),
-                target.isPresent() ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                hasIdentity ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
                 target.map(List::of).orElse(List.of()),
                 List.of(change),
                 Optional.empty(),
-                target.isPresent() ? Optional.empty() : Optional.of("history.detail.native-target-unavailable"));
+                hasIdentity ? Optional.empty() : Optional.of("history.detail.native-target-unavailable"));
+        return NativeHistoryDecodeResult.decoded(detail);
+    }
+
+    /** Decodes any unrecognized {@code Undo_AddOrRemove} subclass via verified base selectors at PARTIAL detail. */
+    NativeHistoryDecodeResult decodePolymorphic(
+            final Object entry, final String label, final NativeHistoryDecodeContext context) {
+        final VerifiedMemberResolver resolver = context.resolver();
+        final Object rawAdd = resolver.invoke(IS_ADD_ALIAS, entry);
+        final Object rawIndex = resolver.invoke(INDEX_ALIAS, entry);
+        if (!(rawAdd instanceof Boolean isAdd) || !(rawIndex instanceof Integer index) || index < 0) {
+            return NativeHistoryDecodeResult.failed("history.detail.add-remove-shape-invalid");
+        }
+        final HistoryChange.Operation operation = isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE;
+        final HistoryChange change = new HistoryChange(
+                operation,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                context.boundedLabel(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(change),
+                Optional.empty(),
+                Optional.of(POLYMORPHIC_FALLBACK_DIAGNOSTIC));
         return NativeHistoryDecodeResult.decoded(detail);
     }
 
     private static Optional<TargetDescriptor> targetDescriptor(
             final VerifiedMemberResolver resolver, final Object entry) {
-        for (final TargetDescriptor descriptor : TARGETS) {
+        for (final TargetDescriptor descriptor : DESCRIPTORS) {
             final Set<String> aliases = new HashSet<>(descriptor.requiredAliases());
             if (NativeHistoryDecoderRegistry.authorized(resolver, Set.copyOf(aliases))
                     && resolver.isExactInstance(descriptor.classAlias(), entry)) {
@@ -117,17 +257,54 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
 
     private static Optional<HistoryTarget> target(
             final VerifiedMemberResolver resolver, final Object entry, final TargetDescriptor descriptor) {
+        if (descriptor.itemAlias() == null) {
+            return Optional.of(new HistoryTarget(descriptor.targetType(), Optional.empty(), Optional.empty()));
+        }
         final Object item = resolver.invoke(descriptor.itemAlias(), entry);
-        if (item == null) return Optional.empty();
-        final Object hostId = resolver.invoke(descriptor.idAlias(), item);
-        if (hostId == null) return Optional.empty();
-        final Object value = resolver.invoke(descriptor.idValueAlias(), hostId);
-        if (!(value instanceof String id) || id.isBlank()) return Optional.empty();
+        if (item == null) {
+            return descriptor.typedFallback()
+                    ? Optional.of(new HistoryTarget(descriptor.targetType(), Optional.empty(), Optional.empty()))
+                    : Optional.empty();
+        }
+        if (descriptor.typedFallback()) {
+            return Optional.of(new HistoryTarget(descriptor.targetType(), Optional.empty(), Optional.empty()));
+        }
+        final Optional<String> id = resolveId(resolver, item, descriptor);
         final String targetType = refineTargetType(resolver, item, descriptor.targetType());
-        final Optional<String> displayName = resolveDisplayName(resolver, item, targetType);
+        final Optional<String> displayName = descriptor.nameAlias() != null
+                ? resolveNameByAlias(resolver, item, descriptor.nameAlias())
+                : resolveDisplayName(resolver, item, targetType);
+        final Optional<String> effectiveId = id.isPresent() ? id : (descriptor.nameAsId() ? displayName : id);
+        if (effectiveId.isEmpty() && displayName.isEmpty()) {
+            return Optional.empty();
+        }
         try {
-            return Optional.of(new HistoryTarget(targetType, Optional.of(id), displayName));
+            return Optional.of(new HistoryTarget(targetType, effectiveId, displayName));
         } catch (IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> resolveId(
+            final VerifiedMemberResolver resolver, final Object item, final TargetDescriptor descriptor) {
+        if (descriptor.idValueAlias() == null) {
+            return Optional.empty();
+        }
+        final Object hostId = descriptor.idAlias() != null ? resolver.invoke(descriptor.idAlias(), item) : item;
+        if (hostId == null) {
+            return Optional.empty();
+        }
+        final Object value = resolver.invoke(descriptor.idValueAlias(), hostId);
+        final String id = ModelTargetProjection.semanticString(value);
+        return id.isEmpty() ? Optional.empty() : Optional.of(id);
+    }
+
+    private static Optional<String> resolveNameByAlias(
+            final VerifiedMemberResolver resolver, final Object item, final String nameAlias) {
+        try {
+            final String name = ModelTargetProjection.semanticString(resolver.invoke(nameAlias, item));
+            return name.isEmpty() ? Optional.empty() : Optional.of(name);
+        } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
     }
@@ -161,12 +338,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
         if (nameAlias == null) {
             return Optional.empty();
         }
-        try {
-            final String name = ModelTargetProjection.semanticString(resolver.invoke(nameAlias, item));
-            return name.isEmpty() ? Optional.empty() : Optional.of(name);
-        } catch (RuntimeException unavailable) {
-            return Optional.empty();
-        }
+        return resolveNameByAlias(resolver, item, nameAlias);
     }
 
     private static boolean safeExactInstance(
@@ -183,6 +355,62 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
             String itemAlias,
             String idAlias,
             String idValueAlias,
+            String nameAlias,
             String targetType,
-            Set<String> requiredAliases) {}
+            boolean nameAsId,
+            boolean typedFallback,
+            Set<String> requiredAliases) {
+
+        static TargetDescriptor withIdAndRefinedName(
+                final String classAlias,
+                final String itemAlias,
+                final String idAlias,
+                final String idValueAlias,
+                final String targetType,
+                final Set<String> requiredAliases) {
+            return new TargetDescriptor(
+                    classAlias, itemAlias, idAlias, idValueAlias, null, targetType, false, false, requiredAliases);
+        }
+
+        static TargetDescriptor withIdAndName(
+                final String classAlias,
+                final String itemAlias,
+                final String idAlias,
+                final String idValueAlias,
+                final String nameAlias,
+                final String targetType,
+                final Set<String> requiredAliases) {
+            return new TargetDescriptor(
+                    classAlias, itemAlias, idAlias, idValueAlias, nameAlias, targetType, false, false, requiredAliases);
+        }
+
+        static TargetDescriptor withDirectIdValue(
+                final String classAlias,
+                final String itemAlias,
+                final String idValueAlias,
+                final String targetType,
+                final Set<String> requiredAliases) {
+            return new TargetDescriptor(
+                    classAlias, itemAlias, null, idValueAlias, null, targetType, false, false, requiredAliases);
+        }
+
+        static TargetDescriptor withNameOnly(
+                final String classAlias,
+                final String itemAlias,
+                final String nameAlias,
+                final String targetType,
+                final Set<String> requiredAliases) {
+            return new TargetDescriptor(
+                    classAlias, itemAlias, null, null, nameAlias, targetType, true, false, requiredAliases);
+        }
+
+        static TargetDescriptor typedOnly(
+                final String classAlias,
+                final String itemAlias,
+                final String targetType,
+                final Set<String> requiredAliases) {
+            return new TargetDescriptor(
+                    classAlias, itemAlias, null, null, null, targetType, false, true, requiredAliases);
+        }
+    }
 }

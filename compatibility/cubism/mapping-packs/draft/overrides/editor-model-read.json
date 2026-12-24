@@ -30810,6 +30810,1359 @@
             }
           },
           {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.undoable_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.undoable.class",
+            "runtime": "com/live2d/undo/ACUndoable",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/undo/ACUndoable"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.lambda_undo_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.lambda-undo.class",
+            "runtime": "com/live2d/undo/LambdaUndo",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/undo/LambdaUndo"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.local_simple_undo_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.local-simple-undo.class",
+            "runtime": "com/live2d/undo/UUUndo$LocalSimpleUndoImpl",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/undo/UUUndo$LocalSimpleUndoImpl"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.custom_empty_undo_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.custom-empty-undo.class",
+            "runtime": "com/live2d/undo/CustomObjectEmptyUndo",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/undo/CustomObjectEmptyUndo"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.custom_empty_undo_custom_id",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.custom-empty-undo.custom-id",
+            "runtime": "getCustomID",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/undo/CustomObjectEmptyUndo"
+            },
+            "descriptor": "()Ljava/lang/String;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.part_membership_handler_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.part-membership.handler.class",
+            "runtime": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemovePartChild",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemovePartChild"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.part_membership_handler_part",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.part-membership.handler.part",
+            "runtime": "getPart",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemovePartChild"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.part_membership_handler_child",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.part-membership.handler.child",
+            "runtime": "getChild",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemovePartChild"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.part_membership_handler_index",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.part-membership.handler.index",
+            "runtime": "getInsertIndex",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemovePartChild"
+            },
+            "descriptor": "()I"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.part_membership_handler_is_add",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.part-membership.handler.is-add",
+            "runtime": "isAdd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemovePartChild"
+            },
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_texture_atlas_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.texture-atlas.class",
+            "runtime": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_TextureAtlas",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_TextureAtlas"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_texture_atlas_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.texture-atlas.item",
+            "runtime": "getTextureAtlas",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_TextureAtlas"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_model_image_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.model-image.class",
+            "runtime": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_ModelImage",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_ModelImage"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_model_image_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.model-image.item",
+            "runtime": "getModelImage",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_ModelImage"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_model_image_group_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.model-image-group.class",
+            "runtime": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_ModelImageGroup",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_ModelImageGroup"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_model_image_group_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.model-image-group.item",
+            "runtime": "getModelImageGroup",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_ModelImageGroup"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImageGroup;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_raw_image_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.raw-image.class",
+            "runtime": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_RawImage",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_RawImage"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_raw_image_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.raw-image.item",
+            "runtime": "getRawImage",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_RawImage"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/resources/CLayeredImage;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_raw_image_wrapper_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.raw-image-wrapper.class",
+            "runtime": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_RawImageWrapper",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_RawImageWrapper"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_raw_image_wrapper_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.raw-image-wrapper.item",
+            "runtime": "getRawImageWrapper",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_RawImageWrapper"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/texture/LayeredImageWrapper;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_model_image_input_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.model-image-input.class",
+            "runtime": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_CModelImageInput",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_CModelImageInput"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_model_image_input_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.model-image-input.item",
+            "runtime": "getModelImage",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_CModelImageInput"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/texture/modelImage/CModelImage;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_layer_input_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.layer-input.class",
+            "runtime": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_LayerInput",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_LayerInput"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_layer_input_guid",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.layer-input.guid",
+            "runtime": "getLayeredImageGuid",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/texture/TextureManagerHandler$UndoAddOrRemove_LayerInput"
+            },
+            "descriptor": "()Lcom/live2d/type/CLayeredImageGuid;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_child_layer_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.child-layer.class",
+            "runtime": "com/live2d/cubism/doc/resources/LayeredImageHandler$Undo_AddOrRemove_childLayer",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/resources/LayeredImageHandler$Undo_AddOrRemove_childLayer"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_child_layer_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.child-layer.item",
+            "runtime": "getLayer",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/resources/LayeredImageHandler$Undo_AddOrRemove_childLayer"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/resources/ACLayerEntry;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_extension_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.extension.class",
+            "runtime": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemove_Extension",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemove_Extension"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_extension_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.extension.item",
+            "runtime": "getItem",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableHandler$Undo_AddOrRemove_Extension"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/extension/ACExtension;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.extension_guid",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.extension.guid",
+            "runtime": "getGuid",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/extension/ACExtension"
+            },
+            "descriptor": "()Lcom/live2d/type/CExtensionGuid;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_track_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.track.class",
+            "runtime": "com/live2d/cubism/doc/animation/movie/track/UndoAddOrRemove_Track",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/UndoAddOrRemove_Track"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_track_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.track.item",
+            "runtime": "getChild",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/UndoAddOrRemove_Track"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_step_frame_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.step-frame.class",
+            "runtime": "com/live2d/cubism/doc/animation/movie/effect/UndoAddOrRemove_StepFrame",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/UndoAddOrRemove_StepFrame"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_step_frame_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.step-frame.item",
+            "runtime": "getAttr",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/UndoAddOrRemove_StepFrame"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrI;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_param_ctrl_group_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.param-ctrl-group.class",
+            "runtime": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups$UndoMvParamCtrlGroup",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups$UndoMvParamCtrlGroup"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.add_remove_param_ctrl_group_item",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.param-ctrl-group.item",
+            "runtime": "getTargetGroup",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups$UndoMvParamCtrlGroup"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMv_ParamCtrlGroup;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_marker_attr_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.marker-attr.class",
+            "runtime": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups$UndoMarkerAttr",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_ParamCtrlGroups$UndoMarkerAttr"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_auto_deformer_ignore_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.auto-deformer-ignore.class",
+            "runtime": "com/live2d/cubism/doc/model/deformer/autoDeformerCreate/AutoDeformerPreviewDialog$UndoAddOrRemove_ignoreList",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoDeformerCreate/AutoDeformerPreviewDialog$UndoAddOrRemove_ignoreList"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.add_remove_auto_deformer_node_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.add-remove.auto-deformer-node.class",
+            "runtime": "com/live2d/cubism/doc/model/deformer/autoDeformerCreate/ADTreeNodeHandler$UndoAddOrRemove_dataNode",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoDeformerCreate/ADTreeNodeHandler$UndoAddOrRemove_dataNode"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.morph_target_add_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.morph-target-add.class",
+            "runtime": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils$AddMorphTargetUndoRedo",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils$AddMorphTargetUndoRedo"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.morph_target_add_obj",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.morph-target-add.obj",
+            "runtime": "getObj",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils$AddMorphTargetUndoRedo"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.morph_target_add_is_add",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.morph-target-add.is-add",
+            "runtime": "isAdd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetUtils$AddMorphTargetUndoRedo"
+            },
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.morph_target_param_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.morph-target-param.class",
+            "runtime": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils$ChangeMorphTargetParameterUndoRedo",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils$ChangeMorphTargetParameterUndoRedo"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.morph_target_param_old_value",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.morph-target-param.old-value",
+            "runtime": "getOldKeyValue",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils$ChangeMorphTargetParameterUndoRedo"
+            },
+            "descriptor": "()Ljava/lang/Float;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.morph_target_param_new_value",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.morph-target-param.new-value",
+            "runtime": "getNewKeyValue",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetParameterUtils$ChangeMorphTargetParameterUndoRedo"
+            },
+            "descriptor": "()Ljava/lang/Float;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.morph_target_base_param_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.morph-target-base-param.class",
+            "runtime": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap$ChangeEditBaseParameterUndo",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap$ChangeEditBaseParameterUndo"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.morph_target_base_param_old_entries",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.morph-target-base-param.old-entries",
+            "runtime": "getOldMapEntries",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap$ChangeEditBaseParameterUndo"
+            },
+            "descriptor": "()Ljava/lang/Iterable;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.morph_target_base_param_new_entries",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.morph-target-base-param.new-entries",
+            "runtime": "getNewMapEntries",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap$ChangeEditBaseParameterUndo"
+            },
+            "descriptor": "()Ljava/lang/Iterable;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.form_animation_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.form-animation.class",
+            "runtime": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndo",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndo"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.form_animation_frame_pos",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.form-animation.frame-pos",
+            "runtime": "getFramePos",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndo"
+            },
+            "descriptor": "()I"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.form_animation_is_local",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.form-animation.is-local",
+            "runtime": "isLocalFormAnimation",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndo"
+            },
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.form_animation_all_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.form-animation-all.class",
+            "runtime": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndoAllFrames",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationUndoAllFrames"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.atlas_update_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.atlas-update.class",
+            "runtime": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$Undo_atlasUpdate",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$Undo_atlasUpdate"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.atlas_update_before",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.atlas-update.before",
+            "runtime": "getBeforeAtlases",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$Undo_atlasUpdate"
+            },
+            "descriptor": "()Ljava/util/List;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.atlas_update_after",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.atlas-update.after",
+            "runtime": "getAfterAtlases",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel$Undo_atlasUpdate"
+            },
+            "descriptor": "()Ljava/util/List;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.param_ctrl_element_is_add",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.param-ctrl-element.is-add",
+            "runtime": "isAdd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet$Undo_AddOrRemoveElement"
+            },
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.param_ctrl_marker_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.param-ctrl-marker.class",
+            "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet$Undo_AddOrRemoveParamCtrlMarker",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet$Undo_AddOrRemoveParamCtrlMarker"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.param_ctrl_point_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.param-ctrl-point.class",
+            "runtime": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet$Undo_AddOrRemoveParamCtrlPoint",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlGroup/ParamCtrlGroupSet$Undo_AddOrRemoveParamCtrlPoint"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.auto_face_slider_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.auto-face-slider.class",
+            "runtime": "com/live2d/cubism/doc/model/deformer/autoface/AutoFaceDeformerSliderUndo",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/AutoFaceDeformerSliderUndo"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.auto_face_slider_before",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.auto-face-slider.before",
+            "runtime": "getBeforeValue",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/AutoFaceDeformerSliderUndo"
+            },
+            "descriptor": "()I"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.auto_face_slider_after",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.auto-face-slider.after",
+            "runtime": "getAfterValue",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoface/AutoFaceDeformerSliderUndo"
+            },
+            "descriptor": "()Ljava/lang/Integer;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.auto_yure_manager_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.auto-yure-manager.class",
+            "runtime": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureEditManager$YureUndoable",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureEditManager$YureUndoable"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.auto_yure_manager_deformer",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.auto-yure-manager.deformer",
+            "runtime": "getTargetDeformer",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureEditManager$YureUndoable"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformer;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.warp_deformer_source",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.warp-deformer.source",
+            "runtime": "getSource",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformer"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.auto_yure_status_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.auto-yure-status.class",
+            "runtime": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureEditStatus$YureUndoable",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureEditStatus$YureUndoable"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.auto_yure_status_parameter",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.auto-yure-status.parameter",
+            "runtime": "getTargetParameter",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/deformer/autoYure/AutoYureEditStatus$YureUndoable"
+            },
+            "descriptor": "()Lcom/live2d/type/CParameterGuid;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.deformer_original_shape_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.deformer-original-shape.class",
+            "runtime": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/DeformerOriginalShapeUndo",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/DeformerOriginalShapeUndo"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.deformer_original_shape_deformer",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.deformer-original-shape.deformer",
+            "runtime": "getTargetDeformerSource",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/model/extension/deformerOriginalShape/DeformerOriginalShapeUndo"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/deformer/ACDeformerSource;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.art_path_brush_add_remove_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.art-path-brush-add-remove.class",
+            "runtime": "Editor_ArtPathBrush$Undo_AddOrRemoveBrush",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "Editor_ArtPathBrush$Undo_AddOrRemoveBrush"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.art_path_brush_add_remove_brush",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.art-path-brush-add-remove.brush",
+            "runtime": "getBrush",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "Editor_ArtPathBrush$Undo_AddOrRemoveBrush"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/Line/CArtPathBrush;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.art_path_brush_add_remove_is_add",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.art-path-brush-add-remove.is-add",
+            "runtime": "isAdd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "Editor_ArtPathBrush$Undo_AddOrRemoveBrush"
+            },
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.class.editor_extension_add_remove_class",
+            "kind": "class",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.editor-extension-add-remove.class",
+            "runtime": "com/live2d/cubism/doc/modeling/editor/Editor_Extension$Undo_AddOrRemoveExtension",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/modeling/editor/Editor_Extension$Undo_AddOrRemoveExtension"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.editor_extension_add_remove_extension",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.editor-extension-add-remove.extension",
+            "runtime": "getExtension",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/modeling/editor/Editor_Extension$Undo_AddOrRemoveExtension"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/extension/ACExtension;"
+          },
+          {
+            "semanticName": "cubism.mapping.v5_3_02.editor_history_semantic.method.editor_extension_add_remove_is_add",
+            "kind": "method",
+            "owner": "editor-history-semantic-read",
+            "name": "cubism.editor-history.semantic.editor-extension-add-remove.is-add",
+            "runtime": "isAdd",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/modeling/editor/Editor_Extension$Undo_AddOrRemoveExtension"
+            },
+            "descriptor": "()Z"
+          },
+          {
             "semanticName": "cubism.mapping.v5_3_02.editor_history.class.selection_snapshot_class",
             "kind": "class",
             "owner": "editor-history-semantic-read",
@@ -31230,7 +32583,7 @@
       {
         "op": "replace",
         "path": "/metadata/selectorCount",
-        "value": 1677
+        "value": 1750
       },
       {
         "op": "replace",
@@ -31240,7 +32593,7 @@
       {
         "op": "replace",
         "path": "/metadata/mergedFrom/entryUnionCount",
-        "value": 1677
+        "value": 1750
       },
       {
         "op": "replace",

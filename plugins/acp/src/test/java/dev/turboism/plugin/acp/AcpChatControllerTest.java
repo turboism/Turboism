@@ -344,7 +344,10 @@ final class AcpChatControllerTest {
             final String delta = promptText(back.requestAt(1));
             assertTrue(delta.contains("Live2D Cubism"));
             assertTrue(delta.contains("New request"));
-            assertFalse(delta.contains("Original request"));
+            assertEquals(
+                    1,
+                    delta.split("Original request", -1).length - 1,
+                    "only the conversation title may repeat the first request: " + delta);
             assertEquals("Continue", AcpChatController.stripPromptPrefix(delta));
             respond(back, 1, Map.of("stopReason", "cancelled"));
             fixture.view.awaitTimeline("complete:cancelled");
@@ -406,6 +409,84 @@ final class AcpChatControllerTest {
     private static String promptText(Map<String, Object> request) {
         return (String)
                 object(list(object(request.get("params")).get("prompt")).get(0)).get("text");
+    }
+
+    @Test
+    void harnessSwitchAnnouncesTheHandoffAndDeliversItOnce() throws Exception {
+        final Fixture fixture = new Fixture();
+        final var first = new CapturingTransport();
+        final var second = new CapturingTransport();
+        final var launches = new java.util.ArrayDeque<>(List.of(first, second));
+        final String firstCommand = temporaryExecutable("fx-first").toString();
+        final String secondCommand = temporaryExecutable("fx-second").toString();
+        try (AcpChatController controller = fixture.controller((configuration, listener) -> {
+            final var connected = new AcpClient(launches.remove(), listener);
+            try {
+                setCapabilities(
+                        connected, new AcpClient.AcpCapabilities(true, false, false, false, false, true, false));
+            } catch (ReflectiveOperationException failure) {
+                throw new IllegalStateException(failure);
+            }
+            return connected;
+        })) {
+            controller.connect("custom", firstCommand, "");
+            respond(first, 0, Map.of("sessionId", "native-a"));
+            awaitSerial(controller);
+            controller.sendPrompt("Original request");
+            first.requestAt(1);
+            writeAgentMessage(
+                    first,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "method",
+                            "session/update",
+                            "params",
+                            Map.of(
+                                    "sessionId",
+                                    "native-a",
+                                    "update",
+                                    Map.of(
+                                            "sessionUpdate",
+                                            "agent_message_chunk",
+                                            "content",
+                                            Map.of("type", "text", "text", "Answer A")))));
+            respond(first, 1, Map.of("stopReason", "end_turn"));
+            fixture.view.awaitTimeline("complete:end_turn");
+            awaitSerial(controller);
+            flushUi();
+
+            fixture.view.switchMarkers.clear();
+            controller.connect("custom", secondCommand, "");
+            respond(second, 0, Map.of("sessionId", "native-b"));
+            awaitSerial(controller);
+            flushUi();
+            assertEquals(
+                    List.of("fx-first -> fx-second"),
+                    fixture.view.switchMarkers,
+                    "the transcript records where the harness changed");
+
+            controller.sendPrompt("New request");
+            assertTrue(promptText(second.requestAt(1)).contains("Original request"));
+            fixture.view.failures.clear();
+            writeAgentMessage(
+                    second,
+                    Map.of(
+                            "jsonrpc",
+                            "2.0",
+                            "id",
+                            second.requestAt(1).get("id"),
+                            "error",
+                            Map.of("code", -32000, "message", "harness failed")));
+            fixture.view.awaitFailure("status.prompt-failed");
+            awaitSerial(controller);
+            flushUi();
+
+            controller.sendPrompt("Retry");
+            final String retry = promptText(second.requestAt(2));
+            assertFalse(retry.contains("Original request"), "the handoff must not repeat after a failed turn");
+            assertEquals("Retry", AcpChatController.stripPromptPrefix(retry));
+        }
     }
 
     private static void respond(CapturingTransport transport, int index, Map<String, Object> result) throws Exception {
@@ -2118,7 +2199,11 @@ final class AcpChatControllerTest {
     }
 
     private Path temporaryExecutable() throws java.io.IOException {
-        final Path executable = temporaryDirectory.resolve("fx-test");
+        return temporaryExecutable("fx-test");
+    }
+
+    private Path temporaryExecutable(final String name) throws java.io.IOException {
+        final Path executable = temporaryDirectory.resolve(name);
         java.nio.file.Files.writeString(executable, "test");
         return executable;
     }
