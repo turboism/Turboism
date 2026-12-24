@@ -145,7 +145,7 @@ public interface CubismJvmSettingsService {
      * @return the GC mode
      */
     default GcMode gcMode() {
-        return zgc() ? GcMode.ZGC : GcMode.G1;
+        return GcMode.G1;
     }
 
     /**
@@ -156,26 +156,6 @@ public interface CubismJvmSettingsService {
      */
     default GcMode saveGcMode(final GcMode value) {
         throw new IllegalStateException("Cubism JVM settings are unavailable");
-    }
-
-    /**
-     * Legacy compatibility accessor: returns {@code true} when {@link #gcMode()}
-     * is {@link GcMode#ZGC}.
-     *
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
-     */
-    default boolean zgc() {
-        return false;
-    }
-
-    /**
-     * Legacy compatibility mutator: persists {@link GcMode#ZGC} when true or {@link GcMode#G1} when false.
-     *
-     * @param value the value
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
-     */
-    default boolean saveZgc(final boolean value) {
-        return saveGcMode(value ? GcMode.ZGC : GcMode.G1) == GcMode.ZGC;
     }
 
     /**

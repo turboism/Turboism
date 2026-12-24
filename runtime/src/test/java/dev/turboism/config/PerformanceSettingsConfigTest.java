@@ -92,7 +92,9 @@ class PerformanceSettingsConfigTest {
                 .enabled("modelUpdateSkip"));
         assertFalse(dev.turboism.internal.core.OptimizationSettingsService.unavailable()
                 .enabled("uniformLocationCache"));
-        assertFalse(CubismJvmSettingsService.unavailable().zgc());
+        assertEquals(
+                CubismJvmSettingsService.GcMode.G1,
+                CubismJvmSettingsService.unavailable().gcMode());
     }
 
     @Test
@@ -138,7 +140,7 @@ class PerformanceSettingsConfigTest {
         try (var service = new CubismJvmSettingsFileService(repository, home, Map.of())) {
             new OptimizationSettingsFileService(repository).setEnabled("atlasCacheReuse", true);
             service.saveReduceAutoBackup(true);
-            service.saveZgc(true);
+            service.saveGcMode(CubismJvmSettingsService.GcMode.ZGC);
             service.saveMemoryProfile(CubismJvmSettingsService.MemoryProfile.SYSTEM);
             assertFalse(
                     service.startupReduceAutoBackup(), "editing preferences must not mutate this session's request");
