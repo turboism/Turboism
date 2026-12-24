@@ -15,13 +15,26 @@ import java.util.function.Consumer;
  */
 public interface CubismLogService {
 
-    /** Subscribes to Cubism log entries. The stream is unfiltered. */
+    /**
+     * Subscribes to Cubism log entries. The stream is unfiltered.
+     *
+     * @param listener the listener
+     * @return the subscribe
+     */
     Registration subscribe(Consumer<LogEntry> listener);
 
-    /** Publishes the pre-render filter for the Cubism log palette. */
+    /**
+     * Publishes the pre-render filter for the Cubism log palette.
+     *
+     * @param filter the filter
+     */
     void setFilter(LogFilter filter);
 
-    /** Returns the currently published filter. */
+    /**
+     * Returns the currently published filter.
+     *
+     * @return the filter
+     */
     LogFilter filter();
 
     /**
@@ -35,25 +48,59 @@ public interface CubismLogService {
 
     /** Severity levels reported by the Cubism log stream. */
     enum LogLevel {
+        /** Trace option. */
         TRACE,
+        /** Debug option. */
         DEBUG,
+        /** Info option. */
         INFO,
+        /** Warn option. */
         WARN,
+        /** Error option. */
         ERROR,
+        /** Fatal option. */
         FATAL
     }
 
-    /** One Cubism log entry. */
+    /**
+     * One Cubism log entry.
+     *
+     * @param level the level
+     * @param message the detail message
+     * @param timestampNanos the timestamp nanos
+     */
     record LogEntry(LogLevel level, String message, long timestampNanos) {
+        /**
+         * Creates a new {@code LogEntry} instance.
+         *
+         * @param level the level
+         * @param message the detail message
+         * @param timestampNanos the timestamp nanos
+         */
         public LogEntry {
             Objects.requireNonNull(level, "level");
             Objects.requireNonNull(message, "message");
         }
     }
 
-    /** Pre-render filter for the Cubism log palette (level visibility + keyword). */
+    /**
+     * Pre-render filter for the Cubism log palette (level visibility + keyword).
+     *
+     * @param showInfo the show info
+     * @param showWarn the show warn
+     * @param showError the show error
+     * @param keyword the keyword
+     */
     record LogFilter(boolean showInfo, boolean showWarn, boolean showError, String keyword) {
 
+        /**
+         * Creates a new {@code LogFilter} instance.
+         *
+         * @param showInfo the show info
+         * @param showWarn the show warn
+         * @param showError the show error
+         * @param keyword the keyword
+         */
         public LogFilter {
             keyword = keyword == null ? "" : keyword;
         }
@@ -90,6 +137,8 @@ public interface CubismLogService {
     /**
      * Returns a fail-closed instance: subscriptions deliver nothing and the filter is kept
      * locally without reaching the host.
+     *
+     * @return the unavailable
      */
     static CubismLogService unavailable() {
         return Unavailable.INSTANCE;
@@ -97,6 +146,7 @@ public interface CubismLogService {
 
     /** Sentinel returned by {@link #unavailable()}: calls refuse work without reaching the host. */
     enum Unavailable implements CubismLogService {
+        /** Instance option. */
         INSTANCE;
 
         private LogFilter filter = LogFilter.all();

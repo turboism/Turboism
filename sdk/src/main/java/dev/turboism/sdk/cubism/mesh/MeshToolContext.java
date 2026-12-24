@@ -12,10 +12,18 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor(from = "5.0.00")
 public interface MeshToolContext {
-    /** Returns the selection-only editor handle for the exact activation. */
+    /**
+     * Returns the selection-only editor handle for the exact activation.
+     *
+     * @return the editor
+     */
     MeshEditor editor();
 
-    /** Returns the runtime-owned selection brush for the exact activation. */
+    /**
+     * Returns the runtime-owned selection brush for the exact activation.
+     *
+     * @return the selection brush
+     */
     MeshBrush selectionBrush();
 
     /**

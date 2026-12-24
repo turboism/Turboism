@@ -4,13 +4,28 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Completion result delivered by the after phase of a model or animation file operation. */
+/**
+ * Completion result delivered by the after phase of a model or animation file operation.
+ *
+ * @param request the request
+ * @param content the content
+ * @param succeeded the succeeded
+ * @param failureType the failure type
+ */
 @CubismEditor
 public record ProjectFileOperationResult(
         ProjectFileOperation request,
         Optional<ProjectContentSnapshot> content,
         boolean succeeded,
         Optional<String> failureType) {
+    /**
+     * Creates a new {@code ProjectFileOperationResult} instance.
+     *
+     * @param request the request
+     * @param content the content
+     * @param succeeded the succeeded
+     * @param failureType the failure type
+     */
     public ProjectFileOperationResult {
         request = Objects.requireNonNull(request, "request");
         content = Objects.requireNonNull(content, "content");

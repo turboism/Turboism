@@ -15,6 +15,9 @@ public record DialogRequest(String id, String title, String body) {
      *
      * @throws IllegalArgumentException when {@code id} or {@code title} is null or
      *     blank, or {@code body} is {@code null}
+     * @param id the ID
+     * @param title the title
+     * @param body the body
      */
     public DialogRequest {
         if (id == null || id.isBlank()) {

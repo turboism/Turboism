@@ -34,6 +34,7 @@ Usage: check_code_quality.py [repo-root] [--rules RULE[,RULE...]] [--report]
 from __future__ import annotations
 
 import argparse
+import ast
 import json
 import os
 import re
@@ -188,7 +189,11 @@ ALL_RULES = (
     "controlchars",
     "startup-dialogs",
     "no-timers",
+    "python-runtime-docstrings",
+    "validation-catalog",
 )
+
+PYTHON_RUNTIME_PATH = "scripts/python_sdk_template/_runtime.py"
 
 # Production code must be event-driven rather than timer- or polling-loop-driven, because
 # periodic timers and sleep loops can cause time-complexity blowups on large Cubism projects.
@@ -201,6 +206,8 @@ FORBIDDEN_TIMER_PATTERN = re.compile(
     r"|\bnew\s+(?:javax\.swing\.|java\.util\.)?Timer\s*\("
     r"|\.scheduleAtFixedRate\s*\("
     r"|\.scheduleWithFixedDelay\s*\("
+    r"|\.schedule\s*\((?=\s*[^)\s])"
+    r"|\bRuntimeThreads\.serialTimer\s*\("
     r"|\bThread\.sleep\s*\("
     r"|\bTimeUnit\.[A-Z_]+\.sleep\s*\("
 )
@@ -247,14 +254,48 @@ CONTROL_CHAR_JAVA_ROOTS = SOURCE_SCAN_ROOTS + ("buildSrc/src/main/java",)
 
 # The Javadoc type/method backlog is closed and held at zero, so any undocumented public type or
 # non-@Override public method fails immediately. Depth checks (constructors, enum constants and
-# public fields, @param/@return tags, and package-info.java overviews) carry separate non-increasing
-# ratchet ceilings initialized to the audited baseline so new gaps fail immediately while legacy
-# documentation burns down safely.
+# public fields, @param/@return tags, and package-info.java overviews) carry per-module
+# non-increasing ratchet ceilings so :sdk, core/*, and :bootstrap stay strictly at zero while
+# legacy :runtime, plugins, and verification-source templates burn down without regressions.
 JAVADOC_BACKLOG_MAXIMUM = 0
-JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM = 1381
-JAVADOC_MEMBER_BACKLOG_MAXIMUM = 2824
-JAVADOC_TAG_BACKLOG_MAXIMUM = 8769
-JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM = 256
+JAVADOC_MODULES = ("sdk", "core", "bootstrap", "runtime", "plugins", "scripts")
+JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE: dict[str, int] = {
+    "sdk": 0,
+    "core": 0,
+    "bootstrap": 0,
+    "runtime": 633,
+    "plugins": 141,
+    "scripts": 1,
+}
+JAVADOC_MEMBER_BACKLOG_BY_MODULE: dict[str, int] = {
+    "sdk": 0,
+    "core": 0,
+    "bootstrap": 0,
+    "runtime": 1098,
+    "plugins": 209,
+    "scripts": 541,
+}
+JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
+    "sdk": 0,
+    "core": 0,
+    "bootstrap": 0,
+    "runtime": 4758,
+    "plugins": 1147,
+    "scripts": 23,
+}
+JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE: dict[str, int] = {
+    "sdk": 0,
+    "core": 0,
+    "bootstrap": 0,
+    "runtime": 187,
+    "plugins": 0,
+    "scripts": 2,
+}
+
+JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM = sum(JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE.values())
+JAVADOC_MEMBER_BACKLOG_MAXIMUM = sum(JAVADOC_MEMBER_BACKLOG_BY_MODULE.values())
+JAVADOC_TAG_BACKLOG_MAXIMUM = sum(JAVADOC_TAG_BACKLOG_BY_MODULE.values())
+JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM = sum(JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE.values())
 
 JAVADOC_SCAN_RULES = (
     "javadoc",
@@ -270,6 +311,25 @@ RATCHET_CONSTANTS = {
     "javadoc-members": "JAVADOC_MEMBER_BACKLOG_MAXIMUM",
     "javadoc-tags": "JAVADOC_TAG_BACKLOG_MAXIMUM",
     "javadoc-packages": "JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM",
+}
+
+RATCHET_MODULE_MAPS: dict[str, tuple[str, dict[str, int]]] = {
+    "javadoc-constructors": (
+        "JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE",
+        JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE,
+    ),
+    "javadoc-members": (
+        "JAVADOC_MEMBER_BACKLOG_BY_MODULE",
+        JAVADOC_MEMBER_BACKLOG_BY_MODULE,
+    ),
+    "javadoc-tags": (
+        "JAVADOC_TAG_BACKLOG_BY_MODULE",
+        JAVADOC_TAG_BACKLOG_BY_MODULE,
+    ),
+    "javadoc-packages": (
+        "JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE",
+        JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE,
+    ),
 }
 
 JAVADOC_KIND_TO_RULE = {
@@ -634,6 +694,138 @@ def check_no_timers(root: Path) -> list[str]:
     return sorted(failures)
 
 
+def _javadoc_module_for_finding(finding: str) -> str:
+    """Classify a formatted Javadoc finding into its owning module ratchet bucket."""
+    path_part = finding.rsplit(": ", 1)[-1]
+    if path_part.startswith("sdk/"):
+        return "sdk"
+    if path_part.startswith("core/"):
+        return "core"
+    if path_part.startswith("bootstrap/"):
+        return "bootstrap"
+    if path_part.startswith("runtime/"):
+        return "runtime"
+    if path_part.startswith("plugins/"):
+        return "plugins"
+    if path_part.startswith("scripts/"):
+        return "scripts"
+    return path_part.split("/", 1)[0]
+
+
+def check_python_runtime_docstrings(root: Path) -> list[str]:
+    """Require non-empty docstrings on every public class and non-underscore function/method in _runtime.py."""
+    runtime_file = root / PYTHON_RUNTIME_PATH
+    if not runtime_file.is_file():
+        return []
+    try:
+        source = runtime_file.read_text(encoding="utf-8")
+        tree = ast.parse(source, filename=str(runtime_file))
+    except (OSError, SyntaxError) as error:
+        raise QualityToolError(f"failed to parse {PYTHON_RUNTIME_PATH}: {error}") from error
+
+    failures: list[str] = []
+    for node in sorted(ast.walk(tree), key=lambda item: getattr(item, "lineno", 0)):
+        if isinstance(node, ast.ClassDef) and not node.name.startswith("_"):
+            doc = ast.get_docstring(node)
+            if not doc or not doc.strip():
+                failures.append(
+                    f"undocumented public Python runtime class {node.name}: "
+                    f"{PYTHON_RUNTIME_PATH}:{node.lineno}"
+                )
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and not node.name.startswith("_"):
+            doc = ast.get_docstring(node)
+            if not doc or not doc.strip():
+                failures.append(
+                    f"undocumented public Python runtime callable {node.name}: "
+                    f"{PYTHON_RUNTIME_PATH}:{node.lineno}"
+                )
+    return failures
+
+
+def _load_task_plugin_aliases(root: Path) -> tuple[dict[str, str], list[str]]:
+    constants_path = root / "scripts/compat_matrix/constants.py"
+    if not constants_path.is_file():
+        return {}, ["missing scripts/compat_matrix/constants.py for validation-catalog check"]
+    try:
+        tree = ast.parse(constants_path.read_text(encoding="utf-8"), filename=str(constants_path))
+    except SyntaxError as error:
+        return {}, [f"cannot parse scripts/compat_matrix/constants.py: {error}"]
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "TASK_PLUGIN_ALIASES":
+                    try:
+                        value = ast.literal_eval(node.value)
+                    except (ValueError, SyntaxError) as error:
+                        return {}, [f"TASK_PLUGIN_ALIASES is not a literal dict: {error}"]
+                    if isinstance(value, dict):
+                        return {str(k): str(v) for k, v in value.items()}, []
+    return {}, ["TASK_PLUGIN_ALIASES not found in scripts/compat_matrix/constants.py"]
+
+
+def check_validation_catalog(root: Path) -> list[str]:
+    """Fail closed if any first-party plugin lacks an active task or points to a deleted module."""
+    plugins_dir = root / PLUGIN_ROOT
+    discovered = sorted(
+        path.relative_to(plugins_dir).parts[0]
+        for path in plugins_dir.glob("*/src/main/resources/META-INF/turboism/plugin.json")
+    ) if plugins_dir.is_dir() else []
+    discovered_set = set(discovered)
+
+    manifest_path = root / "scripts/preview/host-validation-tasks.json"
+    if not manifest_path.is_file():
+        return ["missing scripts/preview/host-validation-tasks.json for validation-catalog check"]
+    try:
+        tasks = json.loads(manifest_path.read_text(encoding="utf-8")).get("tasks") or {}
+    except (OSError, ValueError) as error:
+        return [f"cannot parse scripts/preview/host-validation-tasks.json: {error}"]
+
+    aliases, alias_errors = _load_task_plugin_aliases(root)
+    failures: list[str] = list(alias_errors)
+
+    active_plugins_with_task: set[str] = set()
+    for task_name, task in sorted(tasks.items()):
+        if not isinstance(task, dict):
+            continue
+        declared_plugin = task.get("plugin")
+        alias_plugin = aliases.get(task_name)
+        if declared_plugin is not None:
+            if declared_plugin not in discovered_set:
+                failures.append(
+                    f"scripts/preview/host-validation-tasks.json: task '{task_name}' "
+                    f"references missing plugin module 'plugins/{declared_plugin}'"
+                )
+            elif alias_plugin is not None and alias_plugin != declared_plugin:
+                failures.append(
+                    f"scripts/compat_matrix/constants.py: TASK_PLUGIN_ALIASES['{task_name}']="
+                    f"'{alias_plugin}' disagrees with catalog plugin '{declared_plugin}'"
+                )
+        resolved = alias_plugin or declared_plugin
+        if task.get("runnable", True) and resolved in discovered_set:
+            active_plugins_with_task.add(resolved)
+
+    for task_name, target_plugin in sorted(aliases.items()):
+        if target_plugin not in discovered_set:
+            failures.append(
+                f"scripts/compat_matrix/constants.py: TASK_PLUGIN_ALIASES['{task_name}'] "
+                f"references missing plugin module 'plugins/{target_plugin}'"
+            )
+
+    aliased_plugins = set(aliases.values())
+    for plugin in discovered:
+        if plugin not in active_plugins_with_task:
+            failures.append(
+                f"plugins/{plugin}: first-party plugin has no active runnable task in "
+                "scripts/preview/host-validation-tasks.json"
+            )
+        if plugin not in aliased_plugins:
+            failures.append(
+                f"plugins/{plugin}: first-party plugin is missing from TASK_PLUGIN_ALIASES in "
+                "scripts/compat_matrix/constants.py"
+            )
+    return sorted(failures)
+
+
 CHECKS = {
     "javadoc": check_javadoc,
     "javadoc-constructors": check_javadoc_constructors,
@@ -646,6 +838,8 @@ CHECKS = {
     "controlchars": check_controlchars,
     "startup-dialogs": check_startup_dialogs,
     "no-timers": check_no_timers,
+    "python-runtime-docstrings": check_python_runtime_docstrings,
+    "validation-catalog": check_validation_catalog,
 }
 
 
@@ -682,26 +876,32 @@ def main() -> int:
     parser.add_argument(
         "--constructor-backlog-maximum",
         type=int,
-        default=JAVADOC_CONSTRUCTOR_BACKLOG_MAXIMUM,
+        default=None,
         help="override the recorded javadoc-constructors maximum for self-tests",
     )
     parser.add_argument(
         "--member-backlog-maximum",
         type=int,
-        default=JAVADOC_MEMBER_BACKLOG_MAXIMUM,
+        default=None,
         help="override the recorded javadoc-members maximum for self-tests",
     )
     parser.add_argument(
         "--tag-backlog-maximum",
         type=int,
-        default=JAVADOC_TAG_BACKLOG_MAXIMUM,
+        default=None,
         help="override the recorded javadoc-tags maximum for self-tests",
     )
     parser.add_argument(
         "--package-info-backlog-maximum",
         type=int,
-        default=JAVADOC_PACKAGE_INFO_BACKLOG_MAXIMUM,
+        default=None,
         help="override the recorded javadoc-packages maximum for self-tests",
+    )
+    parser.add_argument(
+        "--module-backlog-maximums",
+        type=str,
+        default=None,
+        help="JSON object overriding per-module ceilings by rule for self-tests",
     )
     args = parser.parse_args()
 
@@ -737,14 +937,29 @@ def main() -> int:
         return 0
 
     if args.ratchet and any(rule in RATCHET_CONSTANTS for rule in selected):
-        maximums = {
+        scalar_overrides: dict[str, int | None] = {
             "javadoc": args.backlog_maximum,
             "javadoc-constructors": args.constructor_backlog_maximum,
             "javadoc-members": args.member_backlog_maximum,
             "javadoc-tags": args.tag_backlog_maximum,
             "javadoc-packages": args.package_info_backlog_maximum,
         }
-        return _ratchet(results, selected, maximums)
+        module_overrides: dict[str, dict[str, int]] = {}
+        if args.module_backlog_maximums:
+            try:
+                parsed = json.loads(args.module_backlog_maximums)
+                if not isinstance(parsed, dict):
+                    raise ValueError("must be a JSON object")
+                for rule_name, mod_map in parsed.items():
+                    if not isinstance(mod_map, dict):
+                        raise ValueError(f"override for {rule_name!r} must be a JSON object")
+                    module_overrides[str(rule_name)] = {
+                        str(mod): int(val) for mod, val in mod_map.items()
+                    }
+            except (ValueError, TypeError, json.JSONDecodeError) as error:
+                print(f"FAIL: invalid --module-backlog-maximums: {error}", file=sys.stderr)
+                return 2
+        return _ratchet(results, selected, scalar_overrides, module_overrides)
 
     failures = [failure for rule in selected for failure in results[rule]]
     if failures:
@@ -760,9 +975,11 @@ def main() -> int:
 def _ratchet(
     results: dict[str, list[str]],
     selected: list[str],
-    maximums: dict[str, int],
+    scalar_overrides: dict[str, int | None],
+    module_overrides: dict[str, dict[str, int]] | None = None,
 ) -> int:
-    """Enforces javadoc rules as non-increasing maximums and the other rules absolutely."""
+    """Enforces javadoc rules as per-module non-increasing maximums and the other rules absolutely."""
+    module_overrides = module_overrides or {}
     ratcheted = [rule for rule in selected if rule in RATCHET_CONSTANTS]
     strict = [
         failure
@@ -775,43 +992,71 @@ def _ratchet(
         print(f"FAIL: {failure}")
 
     exceeded = False
+    lowered = False
+    summary_parts: list[str] = []
+
     for rule in ratcheted:
         findings = results[rule]
-        maximum = maximums[rule]
-        if len(findings) > maximum:
-            exceeded = True
-            added = len(findings) - maximum
-            label = "undocumented public API item(s)" if rule == "javadoc" else f"{rule} finding(s)"
-            print(
-                f"FAIL: {added} new {label}: "
-                f"{len(findings)} findings exceeds the recorded backlog of {maximum}"
-            )
-            for failure in findings[:20]:
-                print(f"  {failure}")
+        scalar = scalar_overrides.get(rule)
+        use_per_module = rule in RATCHET_MODULE_MAPS and scalar is None
+        if not use_per_module:
+            maximum = 0 if scalar is None else scalar
+            if len(findings) > maximum:
+                exceeded = True
+                added = len(findings) - maximum
+                label = "undocumented public API item(s)" if rule == "javadoc" else f"{rule} finding(s)"
+                print(
+                    f"FAIL: {added} new {label}: "
+                    f"{len(findings)} findings exceeds the recorded backlog of {maximum}"
+                )
+                for failure in findings[:20]:
+                    print(f"  {failure}")
+            elif len(findings) < maximum:
+                lowered = True
+                constant = RATCHET_CONSTANTS[rule]
+                print(
+                    f"FAIL: {rule} backlog is down to {len(findings)}; lower "
+                    f"{constant} to {len(findings)} so the ratchet keeps holding"
+                )
+            summary_parts.append(f"{rule}={maximum}")
+            continue
+
+        constant_name, default_map = RATCHET_MODULE_MAPS[rule]
+        ceilings = module_overrides.get(rule, default_map)
+        grouped: dict[str, list[str]] = {mod: [] for mod in ceilings}
+        for failure in findings:
+            mod = _javadoc_module_for_finding(failure)
+            grouped.setdefault(mod, []).append(failure)
+
+        for mod in sorted(grouped):
+            mod_findings = grouped[mod]
+            ceiling = ceilings.get(mod, 0)
+            if len(mod_findings) > ceiling:
+                exceeded = True
+                added = len(mod_findings) - ceiling
+                print(
+                    f"FAIL: {added} new {rule} finding(s) in {mod}: "
+                    f"{len(mod_findings)} findings exceeds the recorded backlog of {ceiling}"
+                )
+                for failure in mod_findings[:20]:
+                    print(f"  {failure}")
+            elif len(mod_findings) < ceiling:
+                lowered = True
+                print(
+                    f"FAIL: {rule} backlog in {mod} is down to {len(mod_findings)}; lower "
+                    f"{constant_name}[{mod!r}] to {len(mod_findings)} so the ratchet keeps holding"
+                )
+
+        summary_parts.append(f"{rule}={sum(ceilings.values())}")
 
     if strict:
         print(f"\n{len(strict)} code-quality finding(s)")
         return 1
 
-    if exceeded:
+    if exceeded or lowered:
         return 1
 
-    lowered = False
-    for rule in ratcheted:
-        findings = results[rule]
-        maximum = maximums[rule]
-        if len(findings) < maximum:
-            lowered = True
-            constant = RATCHET_CONSTANTS[rule]
-            print(
-                f"FAIL: {rule} backlog is down to {len(findings)}; lower "
-                f"{constant} to {len(findings)} so the ratchet keeps holding"
-            )
-
-    if lowered:
-        return 1
-
-    summary = ", ".join(f"{rule}={maximums[rule]}" for rule in ratcheted)
+    summary = ", ".join(summary_parts)
     print(
         f"PASS: code quality clean; javadoc backlogs holding at {summary} "
         "with no new undocumented public API"

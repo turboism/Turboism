@@ -17,6 +17,9 @@ public record RenderStatusSnapshot(boolean rendering, double framesPerSecond, St
      *
      * @throws IllegalArgumentException if {@code framesPerSecond} is negative, or {@code rendererName}
      *     is null or blank
+     * @param rendering the rendering
+     * @param framesPerSecond the frames per second
+     * @param rendererName the renderer name
      */
     public RenderStatusSnapshot {
         if (framesPerSecond < 0.0) {

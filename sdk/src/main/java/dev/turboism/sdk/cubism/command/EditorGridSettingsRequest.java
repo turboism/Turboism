@@ -4,7 +4,12 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.Objects;
 
-/** Configures the Editor grid using the observed spacing and color fields. */
+/**
+ * Configures the Editor grid using the observed spacing and color fields.
+ *
+ * @param spacingPixels the spacing pixels
+ * @param color the color
+ */
 @CubismEditor
 public record EditorGridSettingsRequest(int spacingPixels, Color color) implements EditorParameterizedRequest {
     /**
@@ -12,6 +17,9 @@ public record EditorGridSettingsRequest(int spacingPixels, Color color) implemen
      * and documents are clamped to 30000 pixels, so 30000 is the safe static upper bound. The host
      * grid color is written as opaque RGB (the CColor(int,int,int) constructor); alpha must be 1 so
      * no channel is silently dropped.
+     *
+     * @param spacingPixels the spacing pixels
+     * @param color the color
      */
     public EditorGridSettingsRequest {
         if (spacingPixels < 1 || spacingPixels > 30_000) {

@@ -4,12 +4,25 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Closed result for a texture-atlas layout apply attempt. */
+/**
+ * Closed result for a texture-atlas layout apply attempt.
+ *
+ * @param status the status
+ * @param failureCode the failure code
+ * @param message the detail message
+ */
 @CubismEditor
 public record TextureAtlasLayoutApplyResult(
         Optional<TextureAtlasLayoutApplyStatus> status,
         Optional<TextureAtlasLayoutFailureCode> failureCode,
         Optional<String> message) {
+    /**
+     * Creates a new {@code TextureAtlasLayoutApplyResult} instance.
+     *
+     * @param status the status
+     * @param failureCode the failure code
+     * @param message the detail message
+     */
     public TextureAtlasLayoutApplyResult {
         status = Objects.requireNonNull(status, "status");
         failureCode = Objects.requireNonNull(failureCode, "failureCode");

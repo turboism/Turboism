@@ -11,6 +11,7 @@ public interface EventSubscriberRegistrar {
      * @param methodOrdinal canonical method order within the entrypoint
      * @param canonicalSignature stable declaring-class, method, parameter, and return signature
      * @param handler direct generated method binding
+     * @param <T> the value type
      */
     <T extends EventBus.TurboismEvent> void register(
             Class<T> eventType,

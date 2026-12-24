@@ -33,6 +33,14 @@ public record EditorFileCommandRequest(
         this(command, file, overwritePolicy, Optional.empty());
     }
 
+    /**
+     * Creates a new {@code EditorFileCommandRequest} instance.
+     *
+     * @param command the command
+     * @param file the file
+     * @param overwritePolicy the overwrite policy
+     * @param options the options
+     */
     public EditorFileCommandRequest {
         command = Objects.requireNonNull(command, "command");
         file = Objects.requireNonNull(file, "file");

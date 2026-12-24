@@ -7,10 +7,21 @@ package dev.turboism.sdk.permission;
  */
 public final class CubismPermissionException extends RuntimeException {
 
+    /**
+     * Creates a new {@code CubismPermissionException} instance.
+     *
+     * @param message the detail message
+     */
     public CubismPermissionException(final String message) {
         super(message);
     }
 
+    /**
+     * Creates a new {@code CubismPermissionException} instance.
+     *
+     * @param message the detail message
+     * @param cause the underlying cause
+     */
     public CubismPermissionException(final String message, final Throwable cause) {
         super(message, cause);
     }

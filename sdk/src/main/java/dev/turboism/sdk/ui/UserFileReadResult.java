@@ -21,6 +21,9 @@ public record UserFileReadResult<T>(Optional<T> value, Optional<UserFileError> e
      * @throws IllegalArgumentException when both or neither of {@code value} and
      *     {@code error} are present, or a failed read is marked truncated
      * @throws NullPointerException when {@code value} or {@code error} is {@code null}
+     * @param value the value
+     * @param error the error
+     * @param truncated the truncated
      */
     public UserFileReadResult {
         value = UserFileContracts.optional(value, "value");

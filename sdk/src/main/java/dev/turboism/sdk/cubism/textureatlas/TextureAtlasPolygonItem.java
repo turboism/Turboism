@@ -13,6 +13,15 @@ import java.util.Objects;
  * {@code [m00, m10, m01, m11, m02, m12]}; it may be {@code null} when the item has
  * never been placed. {@code currentlyPlaced} tells whether the item currently sits
  * inside the page (versus the overflow list).</p>
+ *
+ * @param textureId the texture ID
+ * @param width the width
+ * @param height the height
+ * @param outline the outline
+ * @param policy the policy
+ * @param outlineSource the outline source
+ * @param currentMatrix the current matrix
+ * @param currentlyPlaced the currently placed
  */
 @CubismEditor
 public record TextureAtlasPolygonItem(
@@ -25,6 +34,18 @@ public record TextureAtlasPolygonItem(
         double[] currentMatrix,
         boolean currentlyPlaced) {
 
+    /**
+     * Creates a new {@code TextureAtlasPolygonItem} instance.
+     *
+     * @param textureId the texture ID
+     * @param width the width
+     * @param height the height
+     * @param outline the outline
+     * @param policy the policy
+     * @param outlineSource the outline source
+     * @param currentMatrix the current matrix
+     * @param currentlyPlaced the currently placed
+     */
     public TextureAtlasPolygonItem {
         Objects.requireNonNull(textureId, "textureId");
         if (textureId.isBlank()) {
@@ -53,12 +74,21 @@ public record TextureAtlasPolygonItem(
         }
     }
 
+    /**
+     * Returns a defensive copy of the current transformation matrix.
+     *
+     * @return the transformation matrix
+     */
     @Override
     public double[] currentMatrix() {
         return currentMatrix == null ? null : currentMatrix.clone();
     }
 
-    /** Uniform scale implied by the current matrix, or {@code 1} when unplaced. */
+    /**
+     * Uniform scale implied by the current matrix, or {@code 1} when unplaced.
+     *
+     * @return the current scale
+     */
     public double currentScale() {
         if (currentMatrix == null) {
             return 1.0;
@@ -66,7 +96,11 @@ public record TextureAtlasPolygonItem(
         return Math.sqrt(Math.abs(currentMatrix[0] * currentMatrix[3] - currentMatrix[1] * currentMatrix[2]));
     }
 
-    /** Rotation in degrees implied by the current matrix, or {@code 0} when unplaced. */
+    /**
+     * Rotation in degrees implied by the current matrix, or {@code 0} when unplaced.
+     *
+     * @return the current angle deg
+     */
     public double currentAngleDeg() {
         if (currentMatrix == null) {
             return 0.0;

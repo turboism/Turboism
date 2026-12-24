@@ -99,8 +99,11 @@ public final class LabelStyleApplier {
             final ColorSink sink) {
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(selection, "selection");
-        for (final ContextMenuSelection.Item item : selection.items()) {
-            applyOne(model, selection.location(), item.kind(), item.id(), property, choice, sink);
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final ModelIndex index = index(model);
+            for (final ContextMenuSelection.Item item : selection.items()) {
+                applyOne(index, selection.location(), item.kind(), item.id(), property, choice, sink);
+            }
         }
     }
 
@@ -112,10 +115,28 @@ public final class LabelStyleApplier {
             final String property,
             final UiColor color,
             final ColorSink sink) {
-        final ObjectKind kind = resolveKind(model, palette, objectId);
-        if (kind != null) {
-            applyOne(model, palette, kind, objectId, property, ColorChoice.custom(color), sink);
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            replay(index(model), palette, objectId, property, color, sink);
         }
+    }
+
+    /** Replays one persisted entry using a shared per-family ID lookup index. */
+    void replay(
+            final ModelIndex index,
+            final Location palette,
+            final String objectId,
+            final String property,
+            final UiColor color,
+            final ColorSink sink) {
+        final ObjectKind kind = resolveKind(index, palette, objectId);
+        if (kind != null) {
+            applyOne(index, palette, kind, objectId, property, ColorChoice.custom(color), sink);
+        }
+    }
+
+    /** Creates a lazy per-family ID lookup index for one replay or apply batch. */
+    static ModelIndex index(final CubismModel model) {
+        return new ModelIndex(Objects.requireNonNull(model, "model"));
     }
 
     /** Closes every tracked override registration (model/project switch). */
@@ -127,7 +148,7 @@ public final class LabelStyleApplier {
     }
 
     private void applyOne(
-            final CubismModel model,
+            final ModelIndex index,
             final Location location,
             final ObjectKind kind,
             final String objectId,
@@ -138,8 +159,7 @@ public final class LabelStyleApplier {
             case DEFORMER_TAB -> {
                 switch (kind) {
                     case WARP_DEFORMER, ROTATION_DEFORMER -> {
-                        final Optional<Deformer> deformer =
-                                findById(model.deformers().all(), objectId);
+                        final Optional<Deformer> deformer = index.deformer(objectId);
                         if (deformer.isPresent()) {
                             if (LabelStylePersistence.PROPERTY_TEXT.equals(property)) {
                                 // The Deformer tab's tree column renders Palette.DEFORMER_PART
@@ -160,8 +180,7 @@ public final class LabelStyleApplier {
                         }
                     }
                     case ART_MESH -> {
-                        final Optional<Drawable> drawable =
-                                findById(model.drawables().all(), objectId);
+                        final Optional<Drawable> drawable = index.drawable(objectId);
                         if (drawable.isPresent()) {
                             if (LabelStylePersistence.PROPERTY_TEXT.equals(property)) {
                                 // The Deformer tab's tree column renders Palette.DEFORMER_PART
@@ -187,15 +206,13 @@ public final class LabelStyleApplier {
                 final Optional<PaletteEntry> entry;
                 switch (kind) {
                     case PART, PART_FOLDER ->
-                        entry = findById(model.parts().all(), objectId)
-                                .map(Part::ui)
-                                .flatMap(PartAppearance::partPaletteEntry);
+                        entry = index.part(objectId).map(Part::ui).flatMap(PartAppearance::partPaletteEntry);
                     case WARP_DEFORMER, ROTATION_DEFORMER ->
-                        entry = findById(model.deformers().all(), objectId)
+                        entry = index.deformer(objectId)
                                 .map(Deformer::ui)
                                 .flatMap(DeformerAppearance::partPaletteEntry);
                     case ART_MESH ->
-                        entry = findById(model.drawables().all(), objectId)
+                        entry = index.drawable(objectId)
                                 .map(Drawable::ui)
                                 .flatMap(DrawableAppearance::partPaletteEntry);
                     default -> entry = Optional.empty();
@@ -206,11 +223,11 @@ public final class LabelStyleApplier {
                 final Optional<PaletteEntry> entry;
                 switch (kind) {
                     case PARAMETER ->
-                        entry = findById(model.parameters().all(), objectId)
+                        entry = index.parameter(objectId)
                                 .map(Parameter::ui)
                                 .flatMap(ParameterAppearance::parameterPaletteEntry);
                     case PARAMETER_FOLDER ->
-                        entry = findById(model.parameterGroups().all(), objectId)
+                        entry = index.parameterGroup(objectId)
                                 .map(ParameterGroup::ui)
                                 .flatMap(ParameterGroupAppearance::parameterPaletteEntry);
                     default -> entry = Optional.empty();
@@ -278,51 +295,125 @@ public final class LabelStyleApplier {
         }
     }
 
-    private static ObjectKind resolveKind(final CubismModel model, final Location palette, final String objectId) {
+    private static ObjectKind resolveKind(final ModelIndex index, final Location palette, final String objectId) {
         return switch (palette) {
             case DEFORMER_TAB ->
-                containsId(model.deformers().all(), objectId)
+                index.hasDeformer(objectId)
                         ? ObjectKind.WARP_DEFORMER
-                        : containsId(model.drawables().all(), objectId) ? ObjectKind.ART_MESH : null;
+                        : index.hasDrawable(objectId) ? ObjectKind.ART_MESH : null;
             case PART_TAB ->
-                containsId(model.parts().all(), objectId)
+                index.hasPart(objectId)
                         ? ObjectKind.PART
-                        : containsId(model.deformers().all(), objectId)
+                        : index.hasDeformer(objectId)
                                 ? ObjectKind.WARP_DEFORMER
-                                : containsId(model.drawables().all(), objectId) ? ObjectKind.ART_MESH : null;
+                                : index.hasDrawable(objectId) ? ObjectKind.ART_MESH : null;
             case PARAMETER_TAB ->
-                containsId(model.parameterGroups().all(), objectId)
+                index.hasParameterGroup(objectId)
                         ? ObjectKind.PARAMETER_FOLDER
-                        : containsId(model.parameters().all(), objectId) ? ObjectKind.PARAMETER : null;
+                        : index.hasParameter(objectId) ? ObjectKind.PARAMETER : null;
             default -> null;
         };
     }
 
-    private static <T> Optional<T> findById(final List<T> objects, final String id) {
-        return objects.stream().filter(object -> idOf(object).equals(id)).findFirst();
-    }
+    /** Lazy per-family ID lookup maps so batch replay scans each model collection at most once. */
+    static final class ModelIndex {
+        private final CubismModel model;
+        private Map<String, Part> parts;
+        private Map<String, Deformer> deformers;
+        private Map<String, Drawable> drawables;
+        private Map<String, Parameter> parameters;
+        private Map<String, ParameterGroup> parameterGroups;
 
-    private static String idOf(final Object object) {
-        if (object instanceof Parameter parameter) {
-            return parameter.id().value();
+        private ModelIndex(final CubismModel model) {
+            this.model = model;
         }
-        if (object instanceof ParameterGroup group) {
-            return group.id().value();
-        }
-        if (object instanceof Part part) {
-            return part.id().value();
-        }
-        if (object instanceof Deformer deformer) {
-            return deformer.id().value();
-        }
-        if (object instanceof Drawable drawable) {
-            return drawable.id().value();
-        }
-        throw new IllegalArgumentException(
-                "unknown model object: " + object.getClass().getName());
-    }
 
-    private static boolean containsId(final List<?> objects, final String id) {
-        return objects.stream().anyMatch(object -> idOf(object).equals(id));
+        private boolean hasPart(final String id) {
+            return parts().containsKey(id);
+        }
+
+        private Optional<Part> part(final String id) {
+            return Optional.ofNullable(parts().get(id));
+        }
+
+        private boolean hasDeformer(final String id) {
+            return deformers().containsKey(id);
+        }
+
+        private Optional<Deformer> deformer(final String id) {
+            return Optional.ofNullable(deformers().get(id));
+        }
+
+        private boolean hasDrawable(final String id) {
+            return drawables().containsKey(id);
+        }
+
+        private Optional<Drawable> drawable(final String id) {
+            return Optional.ofNullable(drawables().get(id));
+        }
+
+        private boolean hasParameter(final String id) {
+            return parameters().containsKey(id);
+        }
+
+        private Optional<Parameter> parameter(final String id) {
+            return Optional.ofNullable(parameters().get(id));
+        }
+
+        private boolean hasParameterGroup(final String id) {
+            return parameterGroups().containsKey(id);
+        }
+
+        private Optional<ParameterGroup> parameterGroup(final String id) {
+            return Optional.ofNullable(parameterGroups().get(id));
+        }
+
+        private Map<String, Part> parts() {
+            if (parts == null) {
+                parts = indexById(model.parts().all(), part -> part.id().value());
+            }
+            return parts;
+        }
+
+        private Map<String, Deformer> deformers() {
+            if (deformers == null) {
+                deformers = indexById(
+                        model.deformers().all(), deformer -> deformer.id().value());
+            }
+            return deformers;
+        }
+
+        private Map<String, Drawable> drawables() {
+            if (drawables == null) {
+                drawables = indexById(
+                        model.drawables().all(), drawable -> drawable.id().value());
+            }
+            return drawables;
+        }
+
+        private Map<String, Parameter> parameters() {
+            if (parameters == null) {
+                parameters = indexById(
+                        model.parameters().all(), parameter -> parameter.id().value());
+            }
+            return parameters;
+        }
+
+        private Map<String, ParameterGroup> parameterGroups() {
+            if (parameterGroups == null) {
+                parameterGroups = indexById(
+                        model.parameterGroups().all(), group -> group.id().value());
+            }
+            return parameterGroups;
+        }
+
+        private static <T> Map<String, T> indexById(
+                final List<T> objects, final java.util.function.Function<T, String> idExtractor) {
+            final Map<String, T> map = new HashMap<>(objects.size());
+            for (final T object : objects) {
+                map.putIfAbsent(idExtractor.apply(object), object);
+            }
+            return map;
+        }
     }
 }

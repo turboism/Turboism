@@ -23,6 +23,14 @@ public record AsyncHostReadResult(
         AsyncHostReadStatus status,
         Optional<AsyncHostReadValue> value,
         Optional<AsyncHostReadError> error) {
+    /**
+     * Creates a new {@code AsyncHostReadResult} instance.
+     *
+     * @param intent the intent
+     * @param status the status
+     * @param value the value
+     * @param error the error
+     */
     public AsyncHostReadResult {
         intent = Objects.requireNonNull(intent, "intent");
         status = Objects.requireNonNull(status, "status");

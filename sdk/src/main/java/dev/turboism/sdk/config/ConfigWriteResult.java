@@ -25,6 +25,13 @@ public record ConfigWriteResult(boolean written, long revision, Optional<ConfigE
             ConfigErrorCode.PERSISTENCE_FAILED,
             ConfigErrorCode.RUNTIME_UNAVAILABLE);
 
+    /**
+     * Creates a new {@code ConfigWriteResult} instance.
+     *
+     * @param written the written
+     * @param revision the revision
+     * @param error the error
+     */
     public ConfigWriteResult {
         error = Objects.requireNonNull(error, "error");
         if (revision < 0) {

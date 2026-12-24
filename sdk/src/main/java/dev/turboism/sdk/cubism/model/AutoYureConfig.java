@@ -12,19 +12,39 @@ import java.util.Objects;
 @CubismEditor(from = "5.1.00")
 public interface AutoYureConfig {
 
-    /** Returns the left-side deformation configuration. */
+    /**
+     * Returns the left-side deformation configuration.
+     *
+     * @return the left
+     */
     YureDeformConfig left();
 
-    /** Returns the right-side deformation configuration. */
+    /**
+     * Returns the right-side deformation configuration.
+     *
+     * @return the right
+     */
     YureDeformConfig right();
 
-    /** Whether the left and right deformations are kept in sync. */
+    /**
+     * Whether the left and right deformations are kept in sync.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean syncLeftRight();
 
-    /** Returns the direction of the auto-Yure root. */
+    /**
+     * Returns the direction of the auto-Yure root.
+     *
+     * @return the root direction
+     */
     YureRootDirection rootDirection();
 
-    /** Whether the deformation output is flipped. */
+    /**
+     * Whether the deformation output is flipped.
+     *
+     * @return {@code true} if is flip, otherwise {@code false}
+     */
     boolean isFlip();
 
     /**

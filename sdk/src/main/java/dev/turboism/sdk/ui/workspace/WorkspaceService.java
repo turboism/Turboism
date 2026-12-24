@@ -79,6 +79,7 @@ public interface WorkspaceService {
 
     /** Sentinel returned by {@link #unavailable()}: calls that report outcomes complete with the structured unavailability result; and queries report empty results. */
     enum Unavailable implements WorkspaceService {
+        /** Instance option. */
         INSTANCE;
 
         private static final WorkspaceStatus STATUS = new WorkspaceStatus(

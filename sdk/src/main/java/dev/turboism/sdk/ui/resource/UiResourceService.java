@@ -11,12 +11,22 @@ import java.util.Optional;
  * query; validation and decoded-image ownership belong to the Runtime provider.</p>
  */
 public interface UiResourceService {
-    /** Creates a host-independent reference, including when the provider is unavailable. */
+    /**
+     * Creates a host-independent reference, including when the provider is unavailable.
+     *
+     * @param icon the icon
+     * @return the cubism icon
+     */
     default UiIconRef cubismIcon(final CubismIcon icon) {
         return new UiIconRef(icon);
     }
 
-    /** Returns current cached availability without exporting the resource. */
+    /**
+     * Returns current cached availability without exporting the resource.
+     *
+     * @param reference the reference
+     * @return the availability
+     */
     UiIconAvailability availability(UiIconRef reference);
 
     /**
@@ -24,13 +34,20 @@ public interface UiResourceService {
      *
      * <p>The returned image carries no host handle or toolkit reference and may be empty when the
      * icon is unavailable or not yet cached.</p>
+     *
+     * @param reference the reference
+     * @return an optional icon image
      */
     default Optional<UiRasterImage> iconImage(final UiIconRef reference) {
         Objects.requireNonNull(reference, "reference");
         return Optional.empty();
     }
 
-    /** Fail-closed compatibility default for runtimes without an installed resource provider. */
+    /**
+     * Fail-closed compatibility default for runtimes without an installed resource provider.
+     *
+     * @return the unavailable
+     */
     static UiResourceService unavailable() {
         return UnavailableUiResourceService.INSTANCE;
     }

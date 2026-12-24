@@ -58,6 +58,12 @@ public final class ConstrainedDelaunay {
      * @param triangleIndices flat counter-clockwise vertex index triples into {@code points}
      */
     public record Result(List<Point2> points, List<Integer> triangleIndices) {
+        /**
+         * Creates a new {@code Result} instance.
+         *
+         * @param points the points
+         * @param triangleIndices the triangle indices
+         */
         public Result {
             points = List.copyOf(Objects.requireNonNull(points, "points"));
             triangleIndices = List.copyOf(Objects.requireNonNull(triangleIndices, "triangleIndices"));

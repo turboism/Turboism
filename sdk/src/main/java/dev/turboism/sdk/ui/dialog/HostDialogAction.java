@@ -9,9 +9,14 @@ package dev.turboism.sdk.ui.dialog;
  * consequence — it never triggers keyboard or coordinate input.</p>
  */
 public enum HostDialogAction {
+    /** Ok option. */
     OK,
+    /** Yes option. */
     YES,
+    /** No option. */
     NO,
+    /** Cancel option. */
     CANCEL,
+    /** Close option. */
     CLOSE
 }

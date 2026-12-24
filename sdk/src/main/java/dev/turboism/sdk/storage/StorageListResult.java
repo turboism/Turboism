@@ -13,6 +13,13 @@ import java.util.Optional;
  *     further children exist; always {@code false} on failure
  */
 public record StorageListResult(List<StorageEntry> entries, Optional<StorageError> error, boolean truncated) {
+    /**
+     * Creates a new {@code StorageListResult} instance.
+     *
+     * @param entries the entries
+     * @param error the error
+     * @param truncated the truncated
+     */
     public StorageListResult {
         entries = StorageContracts.copy(entries, "entries");
         error = StorageContracts.requireOptional(error, "error");

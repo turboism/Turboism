@@ -12,6 +12,10 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor(from = "5.0.00")
 public interface ModelInstance {
 
-    /** Render kind of this instance. */
+    /**
+     * Render kind of this instance.
+     *
+     * @return the render type
+     */
     InstanceRenderType renderType();
 }

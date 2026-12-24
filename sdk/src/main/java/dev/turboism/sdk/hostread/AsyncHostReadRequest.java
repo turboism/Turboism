@@ -18,6 +18,12 @@ public record AsyncHostReadRequest(AsyncHostReadIntent intent, Duration timeout)
     private static final Duration MIN_TIMEOUT = Duration.ofMillis(100);
     private static final Duration MAX_TIMEOUT = Duration.ofSeconds(10);
 
+    /**
+     * Creates a new {@code AsyncHostReadRequest} instance.
+     *
+     * @param intent the intent
+     * @param timeout the timeout
+     */
     public AsyncHostReadRequest {
         intent = Objects.requireNonNull(intent, "intent");
         timeout = Objects.requireNonNull(timeout, "timeout");

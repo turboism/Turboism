@@ -9,7 +9,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Detached ordinary Rotation forms and their exact parameter grid coordinates. */
+/**
+ * Detached ordinary Rotation forms and their exact parameter grid coordinates.
+ *
+ * @param deformerId the deformer ID
+ * @param sourceGuid the source guid
+ * @param baseAngle the base angle
+ * @param axes the axes
+ * @param cells the cells
+ * @param forms the forms
+ */
 @CubismEditor(from = "5.0.00")
 public record RotationAuthoringSnapshot(
         DeformerId deformerId,
@@ -18,8 +27,19 @@ public record RotationAuthoringSnapshot(
         List<Axis> axes,
         List<Cell> cells,
         List<Form> forms) {
+    /** Constant for max forms. */
     public static final int MAX_FORMS = 4096;
 
+    /**
+     * Creates a new {@code RotationAuthoringSnapshot} instance.
+     *
+     * @param deformerId the deformer ID
+     * @param sourceGuid the source guid
+     * @param baseAngle the base angle
+     * @param axes the axes
+     * @param cells the cells
+     * @param forms the forms
+     */
     public RotationAuthoringSnapshot {
         Objects.requireNonNull(deformerId, "deformerId");
         sourceGuid = identity(sourceGuid);
@@ -50,7 +70,16 @@ public record RotationAuthoringSnapshot(
             if (seen.size() != axes.size()) throw new IllegalArgumentException("incomplete Rotation cell");
         }
     }
-    /** A declared ordinary parameter dimension; GUIDs distinguish duplicate parameter IDs. */
+    /**
+     * A declared ordinary parameter dimension; GUIDs distinguish duplicate parameter IDs.
+     *
+     * @param parameterGuid the parameter guid
+     * @param parameterId the parameter ID
+     * @param minimum the minimum
+     * @param defaultValue the default value
+     * @param maximum the maximum
+     * @param keys the keys
+     */
     public record Axis(
             String parameterGuid,
             ParameterId parameterId,
@@ -58,7 +87,16 @@ public record RotationAuthoringSnapshot(
             float defaultValue,
             float maximum,
             List<Float> keys) {
-        /** Validates detached GUID identity, parameter range and finite declared keys. */
+        /**
+         * Validates detached GUID identity, parameter range and finite declared keys.
+         *
+         * @param parameterGuid the parameter guid
+         * @param parameterId the parameter ID
+         * @param minimum the minimum
+         * @param defaultValue the default value
+         * @param maximum the maximum
+         * @param keys the keys
+         */
         public Axis {
             parameterGuid = identity(parameterGuid);
             Objects.requireNonNull(parameterId, "parameterId");
@@ -71,30 +109,67 @@ public record RotationAuthoringSnapshot(
             keys.forEach(RotationAuthoringSnapshot::finite);
         }
     }
-    /** One exact declared key, addressed by parameter GUID. */
+    /**
+     * One exact declared key, addressed by parameter GUID.
+     *
+     * @param parameterGuid the parameter guid
+     * @param value the value
+     */
     public record Coordinate(String parameterGuid, float value) {
-        /** Validates a parameter GUID and finite key value. */
+        /**
+         * Validates a parameter GUID and finite key value.
+         *
+         * @param parameterGuid the parameter guid
+         * @param value the value
+         */
         public Coordinate {
             parameterGuid = identity(parameterGuid);
             finite(value);
         }
     }
-    /** One actual grid row; several rows may reference one stored form. */
+    /**
+     * One actual grid row; several rows may reference one stored form.
+     *
+     * @param formGuid the form guid
+     * @param coordinates the coordinates
+     */
     public record Cell(String formGuid, List<Coordinate> coordinates) {
-        /** Copies one actual grid row without resolving shared form references. */
+        /**
+         * Copies one actual grid row without resolving shared form references.
+         *
+         * @param formGuid the form guid
+         * @param coordinates the coordinates
+         */
         public Cell {
             formGuid = identity(formGuid);
             coordinates = List.copyOf(coordinates);
         }
     }
-    /** Detached native stored rotation values and optional stored opacity, independent of live slider values. */
+    /**
+     * Detached native stored rotation values and optional stored opacity, independent of live slider values.
+     *
+     * @param formGuid the form guid
+     * @param value the value
+     * @param opacity the opacity
+     */
     public record Form(String formGuid, RotationDeformerForm value, Optional<Float> opacity) {
-        /** Compatibility constructor for implementations that do not observe stored opacity. */
+        /**
+         * Compatibility constructor for implementations that do not observe stored opacity.
+         *
+         * @param formGuid the form guid
+         * @param value the value
+         */
         public Form(String formGuid, RotationDeformerForm value) {
             this(formGuid, value, Optional.empty());
         }
 
-        /** Validates the stored form identity, rotation values and optional opacity. */
+        /**
+         * Validates the stored form identity, rotation values and optional opacity.
+         *
+         * @param formGuid the form guid
+         * @param value the value
+         * @param opacity the opacity
+         */
         public Form {
             formGuid = identity(formGuid);
             Objects.requireNonNull(value, "value");

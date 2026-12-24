@@ -2,6 +2,7 @@ package dev.turboism.plugin.frameanimation.ui;
 
 import dev.turboism.plugin.frameanimation.domain.SpriteSheetConfig;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -11,15 +12,33 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
+import java.beans.PropertyChangeListener;
 import javax.swing.BorderFactory;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 
 /**
  * Preview panel rendering the sprite sheet with interactive grid slice overlays and cell indices.
  */
 public final class SpriteSheetPreviewPanel extends JPanel {
 
+    private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
+
+    /** Theme-resolved colors for the sprite sheet preview canvas and framing. */
+    record PreviewColors(Color canvasBackground, Color panelBorder, Color emptyText, Color imageFrameBorder) {}
+
     private final PluginLocalization loc;
+    private final PropertyChangeListener lookAndFeelListener = event -> {
+        if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) {
+            if (SwingUtilities.isEventDispatchThread()) {
+                applyTheme();
+            } else {
+                SwingUtilities.invokeLater(this::applyTheme);
+            }
+        }
+    };
+    private boolean listenerRegistered;
     private BufferedImage image;
     private SpriteSheetConfig config;
 
@@ -31,8 +50,47 @@ public final class SpriteSheetPreviewPanel extends JPanel {
         this.loc = localization;
         setPreferredSize(new Dimension(340, 240));
         setMinimumSize(new Dimension(240, 180));
-        setBackground(new Color(35, 38, 44));
-        setBorder(BorderFactory.createLineBorder(new Color(60, 65, 75)));
+        applyTheme();
+    }
+
+    static PreviewColors resolveColors(final boolean dark) {
+        return new PreviewColors(
+                TurboismThemeTokens.surfaceSubtleBackground(dark),
+                TurboismThemeTokens.borderColor(dark),
+                TurboismThemeTokens.textMuted(dark),
+                TurboismThemeTokens.borderColor(dark));
+    }
+
+    private void applyTheme() {
+        final PreviewColors colors = resolveColors(TurboismThemeTokens.isDark());
+        setBackground(colors.canvasBackground());
+        setBorder(BorderFactory.createLineBorder(colors.panelBorder()));
+        repaint();
+    }
+
+    @Override
+    public void updateUI() {
+        super.updateUI();
+        applyTheme();
+    }
+
+    @Override
+    public void addNotify() {
+        super.addNotify();
+        if (!listenerRegistered) {
+            UIManager.addPropertyChangeListener(lookAndFeelListener);
+            listenerRegistered = true;
+        }
+        applyTheme();
+    }
+
+    @Override
+    public void removeNotify() {
+        if (listenerRegistered) {
+            listenerRegistered = false;
+            UIManager.removePropertyChangeListener(lookAndFeelListener);
+        }
+        super.removeNotify();
     }
 
     /** Updates the displayed sprite sheet image and grid configuration. */
@@ -45,8 +103,9 @@ public final class SpriteSheetPreviewPanel extends JPanel {
     @Override
     protected void paintComponent(final Graphics g) {
         super.paintComponent(g);
+        final PreviewColors colors = resolveColors(TurboismThemeTokens.isDark());
         if (image == null) {
-            g.setColor(new Color(130, 135, 145));
+            g.setColor(colors.emptyText());
             final String text = loc != null ? loc.text("dialog.preview.noImage") : "No image loaded";
             final FontMetrics fm = g.getFontMetrics();
             final int tx = (getWidth() - fm.stringWidth(text)) / 2;
@@ -76,7 +135,7 @@ public final class SpriteSheetPreviewPanel extends JPanel {
             g2.drawImage(image, drawX, drawY, drawW, drawH, null);
 
             // Draw bounding border around image
-            g2.setColor(new Color(80, 85, 95));
+            g2.setColor(colors.imageFrameBorder());
             g2.drawRect(drawX, drawY, drawW, drawH);
 
             if (config == null) return;

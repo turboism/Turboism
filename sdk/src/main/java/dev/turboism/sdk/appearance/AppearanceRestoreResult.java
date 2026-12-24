@@ -16,6 +16,13 @@ import java.util.Optional;
  * @param diagnosticId host diagnostic reference for a non-clean outcome, never blank when present
  */
 public record AppearanceRestoreResult(Outcome outcome, AppearanceStatus status, Optional<String> diagnosticId) {
+    /**
+     * Creates a new {@code AppearanceRestoreResult} instance.
+     *
+     * @param outcome the outcome
+     * @param status the status
+     * @param diagnosticId the diagnostic ID
+     */
     public AppearanceRestoreResult {
         outcome = Objects.requireNonNull(outcome, "outcome");
         status = Objects.requireNonNull(status, "status");
@@ -29,9 +36,13 @@ public record AppearanceRestoreResult(Outcome outcome, AppearanceStatus status, 
 
     /** What happened to a restore request; the business outcome of a completed attempt. */
     public enum Outcome {
+        /** Restored option. */
         RESTORED,
+        /** No owned override option. */
         NO_OWNED_OVERRIDE,
+        /** Unavailable option. */
         UNAVAILABLE,
+        /** Failed restore option. */
         FAILED_RESTORE
     }
 }

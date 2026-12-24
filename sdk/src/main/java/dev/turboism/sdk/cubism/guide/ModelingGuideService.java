@@ -78,13 +78,18 @@ public interface ModelingGuideService {
         return true;
     }
 
-    /** Returns the shared fail-closed sentinel. */
+    /**
+     * Returns the shared fail-closed sentinel.
+     *
+     * @return the unavailable
+     */
     static ModelingGuideService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Sentinel returned by {@link #unavailable()}: every host operation fails closed. */
     enum Unavailable implements ModelingGuideService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

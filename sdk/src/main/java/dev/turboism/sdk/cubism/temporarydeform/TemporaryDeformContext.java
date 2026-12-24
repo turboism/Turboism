@@ -18,12 +18,18 @@ import java.util.Optional;
 @CubismEditor(from = "5.0.00")
 public interface TemporaryDeformContext {
 
-    /** Returns the editable Warp Deformers bound to this temporary deform activation. */
+    /**
+     * Returns the editable Warp Deformers bound to this temporary deform activation.
+     *
+     * @return the selected warp deformers
+     */
     List<WarpDeformerTarget> selectedWarpDeformers();
 
     /**
      * Returns all editable deform targets (Warp Deformers, ArtMeshes, and Rotation Deformers)
      * bound to this temporary deform activation in host selection order.
+     *
+     * @return the selected targets
      */
     @CubismEditor(from = "5.0.00")
     default List<DeformTarget> selectedTargets() {
@@ -42,8 +48,11 @@ public interface TemporaryDeformContext {
     /** Host object kind for a temporary deform target. */
     @CubismEditor(from = "5.0.00")
     enum TargetKind {
+        /** Warp deformer option. */
         WARP_DEFORMER,
+        /** Art mesh option. */
         ART_MESH,
+        /** Rotation deformer option. */
         ROTATION_DEFORMER
     }
 
@@ -51,13 +60,25 @@ public interface TemporaryDeformContext {
     @CubismEditor(from = "5.0.00")
     sealed interface DeformTarget permits WarpDeformerTarget, ArtMeshTarget, RotationDeformerTarget {
 
-        /** Returns the target object's stable identifier. */
+        /**
+         * Returns the target object's stable identifier.
+         *
+         * @return the target ID
+         */
         ModelObjectId targetId();
 
-        /** Returns the target's object kind. */
+        /**
+         * Returns the target's object kind.
+         *
+         * @return the kind
+         */
         TargetKind kind();
 
-        /** Returns the modeling edit level currently active in the view (typically 1, 2, or 3). */
+        /**
+         * Returns the modeling edit level currently active in the view (typically 1, 2, or 3).
+         *
+         * @return the edit level
+         */
         int editLevel();
     }
 
@@ -65,7 +86,11 @@ public interface TemporaryDeformContext {
     @CubismEditor(from = "5.0.00")
     non-sealed interface WarpDeformerTarget extends DeformTarget {
 
-        /** Returns the deformer's stable identifier. */
+        /**
+         * Returns the deformer's stable identifier.
+         *
+         * @return the ID
+         */
         DeformerId id();
 
         @Override
@@ -82,10 +107,18 @@ public interface TemporaryDeformContext {
         @Override
         int editLevel();
 
-        /** Returns the conversion-division control grid in canvas coordinates. */
+        /**
+         * Returns the conversion-division control grid in canvas coordinates.
+         *
+         * @return the conversion grid
+         */
         GridLayer conversionGrid();
 
-        /** Returns the Bezier control-point anchor grid in canvas coordinates when available. */
+        /**
+         * Returns the Bezier control-point anchor grid in canvas coordinates when available.
+         *
+         * @return an optional bezier grid
+         */
         Optional<GridLayer> bezierGrid();
 
         /**
@@ -108,7 +141,11 @@ public interface TemporaryDeformContext {
     @CubismEditor(from = "5.0.00")
     non-sealed interface ArtMeshTarget extends DeformTarget {
 
-        /** Returns the ArtMesh's stable identifier. */
+        /**
+         * Returns the ArtMesh's stable identifier.
+         *
+         * @return the ID
+         */
         ArtMeshId id();
 
         @Override
@@ -121,7 +158,11 @@ public interface TemporaryDeformContext {
             return TargetKind.ART_MESH;
         }
 
-        /** Returns the ArtMesh vertex positions in canvas coordinates. */
+        /**
+         * Returns the ArtMesh vertex positions in canvas coordinates.
+         *
+         * @return the vertices
+         */
         List<Point2> vertices();
 
         /**
@@ -136,7 +177,11 @@ public interface TemporaryDeformContext {
     @CubismEditor(from = "5.0.00")
     non-sealed interface RotationDeformerTarget extends DeformTarget {
 
-        /** Returns the Rotation Deformer's stable identifier. */
+        /**
+         * Returns the Rotation Deformer's stable identifier.
+         *
+         * @return the ID
+         */
         DeformerId id();
 
         @Override
@@ -149,13 +194,25 @@ public interface TemporaryDeformContext {
             return TargetKind.ROTATION_DEFORMER;
         }
 
-        /** Returns the Rotation Deformer's origin in canvas coordinates. */
+        /**
+         * Returns the Rotation Deformer's origin in canvas coordinates.
+         *
+         * @return the origin
+         */
         Point2 origin();
 
-        /** Returns the Rotation Deformer's current rotation angle in degrees. */
+        /**
+         * Returns the Rotation Deformer's current rotation angle in degrees.
+         *
+         * @return the angle degrees
+         */
         float angleDegrees();
 
-        /** Returns the Rotation Deformer's current scale factor. */
+        /**
+         * Returns the Rotation Deformer's current scale factor.
+         *
+         * @return the scale
+         */
         float scale();
 
         /**
@@ -177,6 +234,13 @@ public interface TemporaryDeformContext {
      */
     @CubismEditor(from = "5.0.00")
     record GridLayer(int rows, int columns, List<Point2> points) {
+        /**
+         * Creates a new {@code GridLayer} instance.
+         *
+         * @param rows the rows
+         * @param columns the columns
+         * @param points the points
+         */
         public GridLayer {
             if (rows < 1 || columns < 1) {
                 throw new IllegalArgumentException("rows and columns must be positive");

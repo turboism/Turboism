@@ -54,13 +54,25 @@ public sealed interface AlgorithmParameterDescriptor
     /** Longest accepted canonical JSON text for an object, array or map value. */
     int MAX_STRUCTURED_VALUE_LENGTH = 65536;
 
-    /** Stable key of this parameter inside its algorithm. */
+    /**
+     * Stable key of this parameter inside its algorithm.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** User-visible label; the plugin localizes it and the runtime renders it verbatim. */
+    /**
+     * User-visible label; the plugin localizes it and the runtime renders it verbatim.
+     *
+     * @return the label
+     */
     String label();
 
-    /** Optional supporting text; an empty string means the parameter carries no description. */
+    /**
+     * Optional supporting text; an empty string means the parameter carries no description.
+     *
+     * @return the description
+     */
     String description();
 
     /**
@@ -81,10 +93,31 @@ public sealed interface AlgorithmParameterDescriptor
      */
     String canonicalize(String value);
 
-    /** Integer parameter rendered as a stepper or a slider over {@code [min, max]}. */
+    /**
+     * Integer parameter rendered as a stepper or a slider over {@code [min, max]}.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param description the description
+     * @param min the min
+     * @param max the max
+     * @param step the step
+     * @param defaultValue the default value
+     */
     record IntParameter(String id, String label, String description, int min, int max, int step, int defaultValue)
             implements AlgorithmParameterDescriptor {
 
+        /**
+         * Creates a new {@code IntParameter} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param description the description
+         * @param min the min
+         * @param max the max
+         * @param step the step
+         * @param defaultValue the default value
+         */
         public IntParameter {
             id = AutoMeshContracts.requireId(id, "id");
             label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
@@ -121,7 +154,18 @@ public sealed interface AlgorithmParameterDescriptor
         }
     }
 
-    /** Decimal parameter rendered as a numeric field over {@code [min, max]}. */
+    /**
+     * Decimal parameter rendered as a numeric field over {@code [min, max]}.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param description the description
+     * @param min the min
+     * @param max the max
+     * @param step the step
+     * @param decimals the decimals
+     * @param defaultValue the default value
+     */
     record DoubleParameter(
             String id,
             String label,
@@ -133,6 +177,18 @@ public sealed interface AlgorithmParameterDescriptor
             double defaultValue)
             implements AlgorithmParameterDescriptor {
 
+        /**
+         * Creates a new {@code DoubleParameter} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param description the description
+         * @param min the min
+         * @param max the max
+         * @param step the step
+         * @param decimals the decimals
+         * @param defaultValue the default value
+         */
         public DoubleParameter {
             id = AutoMeshContracts.requireId(id, "id");
             label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
@@ -191,13 +247,28 @@ public sealed interface AlgorithmParameterDescriptor
         }
     }
 
-    /** Boolean parameter rendered as a checkbox. */
+    /**
+     * Boolean parameter rendered as a checkbox.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param description the description
+     * @param defaultValue the default value
+     */
     record BoolParameter(String id, String label, String description, boolean defaultValue)
             implements AlgorithmParameterDescriptor {
 
         private static final String TRUE = "true";
         private static final String FALSE = "false";
 
+        /**
+         * Creates a new {@code BoolParameter} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param description the description
+         * @param defaultValue the default value
+         */
         public BoolParameter {
             id = AutoMeshContracts.requireId(id, "id");
             label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
@@ -219,10 +290,27 @@ public sealed interface AlgorithmParameterDescriptor
         }
     }
 
-    /** Single-select parameter rendered as a combo box over its declared options. */
+    /**
+     * Single-select parameter rendered as a combo box over its declared options.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param description the description
+     * @param options the options
+     * @param defaultOptionValue the default option value
+     */
     record EnumParameter(String id, String label, String description, List<Option> options, String defaultOptionValue)
             implements AlgorithmParameterDescriptor {
 
+        /**
+         * Creates a new {@code EnumParameter} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param description the description
+         * @param options the options
+         * @param defaultOptionValue the default option value
+         */
         public EnumParameter {
             id = AutoMeshContracts.requireId(id, "id");
             label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
@@ -259,8 +347,19 @@ public sealed interface AlgorithmParameterDescriptor
             throw new IllegalArgumentException("value must name one of the declared options");
         }
 
-        /** One selectable option of an {@link EnumParameter}. */
+        /**
+         * One selectable option of an {@link EnumParameter}.
+         *
+         * @param value the value
+         * @param label the label
+         */
         public record Option(String value, String label) {
+            /**
+             * Creates a new {@code Option} instance.
+             *
+             * @param value the value
+             * @param label the label
+             */
             public Option {
                 value = AutoMeshContracts.requireText(value, "value", AutoMeshContracts.MAX_ID_LENGTH);
                 label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
@@ -268,10 +367,27 @@ public sealed interface AlgorithmParameterDescriptor
         }
     }
 
-    /** Free-text parameter rendered as a single-line field bounded by {@code maxLength}. */
+    /**
+     * Free-text parameter rendered as a single-line field bounded by {@code maxLength}.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param description the description
+     * @param maxLength the max length
+     * @param defaultValue the default value
+     */
     record TextParameter(String id, String label, String description, int maxLength, String defaultValue)
             implements AlgorithmParameterDescriptor {
 
+        /**
+         * Creates a new {@code TextParameter} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param description the description
+         * @param maxLength the max length
+         * @param defaultValue the default value
+         */
         public TextParameter {
             id = AutoMeshContracts.requireId(id, "id");
             label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
@@ -307,11 +423,26 @@ public sealed interface AlgorithmParameterDescriptor
      * <p>Fields are validated recursively and written in declaration order. A value may omit
      * fields; omitted fields receive their canonical defaults. Unknown fields, duplicate keys and
      * {@code null} field values are rejected.</p>
+     *
+     * @param id the ID
+     * @param label the label
+     * @param description the description
+     * @param fields the fields
+     * @param defaultValue the default value
      */
     record ObjectParameter(
             String id, String label, String description, List<AlgorithmParameterDescriptor> fields, String defaultValue)
             implements AlgorithmParameterDescriptor {
 
+        /**
+         * Creates a new {@code ObjectParameter} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param description the description
+         * @param fields the fields
+         * @param defaultValue the default value
+         */
         public ObjectParameter {
             id = AutoMeshContracts.requireId(id, "id");
             label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
@@ -355,6 +486,14 @@ public sealed interface AlgorithmParameterDescriptor
      *
      * <p>Every element is canonicalized by the declared element descriptor. Item count must stay
      * inside {@code [minItems, maxItems]}; the canonical root is always a JSON array.</p>
+     *
+     * @param id the ID
+     * @param label the label
+     * @param description the description
+     * @param element the element
+     * @param minItems the min items
+     * @param maxItems the max items
+     * @param defaultValue the default value
      */
     record ArrayParameter(
             String id,
@@ -366,6 +505,17 @@ public sealed interface AlgorithmParameterDescriptor
             String defaultValue)
             implements AlgorithmParameterDescriptor {
 
+        /**
+         * Creates a new {@code ArrayParameter} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param description the description
+         * @param element the element
+         * @param minItems the min items
+         * @param maxItems the max items
+         * @param defaultValue the default value
+         */
         public ArrayParameter {
             id = AutoMeshContracts.requireId(id, "id");
             label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);
@@ -423,6 +573,13 @@ public sealed interface AlgorithmParameterDescriptor
      * <p>Every map value is canonicalized by the declared value descriptor. A {@code null} value
      * is rejected; entries are emitted in ascending key order so equal maps share one canonical
      * text form.</p>
+     *
+     * @param id the ID
+     * @param label the label
+     * @param description the description
+     * @param value the value
+     * @param maxEntries the max entries
+     * @param defaultValue the default value
      */
     record MapParameter(
             String id,
@@ -433,6 +590,16 @@ public sealed interface AlgorithmParameterDescriptor
             String defaultValue)
             implements AlgorithmParameterDescriptor {
 
+        /**
+         * Creates a new {@code MapParameter} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param description the description
+         * @param value the value
+         * @param maxEntries the max entries
+         * @param defaultValue the default value
+         */
         public MapParameter {
             id = AutoMeshContracts.requireId(id, "id");
             label = AutoMeshContracts.requireText(label, "label", AutoMeshContracts.MAX_LABEL_LENGTH);

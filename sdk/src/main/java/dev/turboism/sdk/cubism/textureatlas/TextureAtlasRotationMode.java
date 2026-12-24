@@ -12,7 +12,10 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public enum TextureAtlasRotationMode {
+    /** None option. */
     NONE,
+    /** Quarter option. */
     QUARTER,
+    /** Free option. */
     FREE
 }

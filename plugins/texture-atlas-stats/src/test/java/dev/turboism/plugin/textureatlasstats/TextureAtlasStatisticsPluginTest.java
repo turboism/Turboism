@@ -3,6 +3,7 @@ package dev.turboism.plugin.textureatlasstats;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -16,7 +17,6 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskKind;
 import dev.turboism.sdk.task.PluginTaskRequest;
 import dev.turboism.sdk.task.PluginTaskScheduler;
 import dev.turboism.sdk.task.TaskHandle;
@@ -59,6 +59,7 @@ class TextureAtlasStatisticsPluginTest {
         assertNotNull(ui.attached);
         assertEquals(1, ui.attachCount);
         assertEquals(1, ui.liveCount);
+        assertNull(scheduler.pending(), "enable must not schedule a fixed-delay polling task");
         assertEquals(
                 HostViewAnchors.TEXTURE_ATLAS_EDITOR,
                 ui.anchor,
@@ -67,12 +68,13 @@ class TextureAtlasStatisticsPluginTest {
 
         ui.attached.visible = true;
         session.whole = 850;
-        scheduler.tick();
+        plugin.onTextureAtlasLifecycle(
+                new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED));
         assertEquals(CHANGED_LINE, ui.attached.text, "a shown panel receives the live counts");
 
         plugin.disable();
         assertEquals(0, ui.liveCount);
-        assertTrue(scheduler.isClosed(), "disable stops the one-second refresh");
+        assertNull(scheduler.pending());
 
         plugin.enable();
         assertEquals(2, ui.attachCount);
@@ -107,14 +109,15 @@ class TextureAtlasStatisticsPluginTest {
 
         session.readable = true;
         ui.attached.visible = true;
-        scheduler.tick();
+        plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
+                TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
 
-        assertEquals(FIRST_LINE, ui.attached.text, "the first shown tick publishes the counts of the opened atlas");
+        assertEquals(FIRST_LINE, ui.attached.text, "the bind lifecycle event publishes the counts of the opened atlas");
         plugin.disable();
     }
 
     @Test
-    void hiddenPanelIsNeverReadAndClosedPanelStopsPolling() {
+    void hiddenPanelIsNeverReadAndClosedPanelStopsRefreshing() {
         final RecordingHostViewPanels ui = new RecordingHostViewPanels();
         final CountingSession session = new CountingSession();
         final ManualScheduler scheduler = new ManualScheduler();
@@ -125,7 +128,8 @@ class TextureAtlasStatisticsPluginTest {
         session.reads.set(0);
         panel.dispatches.set(0);
 
-        scheduler.tick();
+        plugin.onTextureAtlasLifecycle(
+                new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED));
 
         assertEquals(0, session.reads.get(), "a panel the user cannot see must not read the host session");
         assertEquals(0, panel.dispatches.get(), "a hidden panel must not receive UI dispatches");
@@ -133,9 +137,11 @@ class TextureAtlasStatisticsPluginTest {
 
         panel.visible = true;
         session.whole = 850;
-        scheduler.tick();
+        plugin.onTextureAtlasLifecycle(
+                new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED));
 
-        assertEquals(2, session.reads.get(), "one tick reads the whole-atlas and selected-texture summaries");
+        assertEquals(
+                2, session.reads.get(), "one lifecycle event reads the whole-atlas and selected-texture summaries");
         assertEquals(1, panel.dispatches.get());
 
         plugin.disable();
@@ -144,7 +150,9 @@ class TextureAtlasStatisticsPluginTest {
         plugin.refresh();
 
         assertEquals(
-                readsAfterDisable, session.reads.get(), "a closed plugin stops polling even if a host label survives");
+                readsAfterDisable,
+                session.reads.get(),
+                "a closed plugin stops refreshing even if a host label survives");
         assertEquals(1, panel.dispatches.get());
     }
 
@@ -161,14 +169,14 @@ class TextureAtlasStatisticsPluginTest {
         panel.visible = true;
         session.reads.set(0);
 
-        scheduler.tick();
-        scheduler.tick();
+        plugin.refresh();
+        plugin.refresh();
 
-        assertEquals(4, session.reads.get(), "both ticks still read the host while the panel is visible");
+        assertEquals(4, session.reads.get(), "both refreshes still read the host while the panel is visible");
         assertEquals(0, panel.dispatches.get(), "an unchanged line must not re-dispatch to the UI thread");
 
         session.whole = 850;
-        scheduler.tick();
+        plugin.refresh();
 
         assertEquals(1, panel.dispatches.get(), "a changed count dispatches once more");
         assertEquals(CHANGED_LINE, panel.text);
@@ -176,7 +184,7 @@ class TextureAtlasStatisticsPluginTest {
     }
 
     @Test
-    void hiddenTicksKeepTheLastShownLine() {
+    void hiddenEventsKeepTheLastShownLine() {
         final RecordingHostViewPanels ui = new RecordingHostViewPanels();
         final CountingSession session = new CountingSession();
         final ManualScheduler scheduler = new ManualScheduler();
@@ -187,16 +195,17 @@ class TextureAtlasStatisticsPluginTest {
         session.reads.set(0);
 
         panel.visible = true;
-        scheduler.tick();
+        plugin.refresh();
         panel.visible = false;
         session.whole = 900;
-        scheduler.tick();
+        plugin.refresh();
 
         assertEquals(FIRST_LINE, panel.text, "a hidden panel keeps the last shown line");
-        assertEquals(2, session.reads.get(), "hidden ticks perform no host read");
+        assertEquals(2, session.reads.get(), "hidden refreshes perform no host read");
 
         panel.visible = true;
-        scheduler.tick();
+        plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
+                TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
 
         assertTrue(panel.text.endsWith("[900,37]"), "showing the panel again resumes the live counts");
         plugin.disable();
@@ -226,7 +235,7 @@ class TextureAtlasStatisticsPluginTest {
     }
 
     @Test
-    void enableSchedulesTheVisibleOnlyRefreshAtOneSecond() {
+    void enableDoesNotScheduleFixedDelayPolling() {
         final RecordingHostViewPanels ui = new RecordingHostViewPanels();
         final CountingSession session = new CountingSession();
         final ManualScheduler scheduler = new ManualScheduler();
@@ -234,14 +243,9 @@ class TextureAtlasStatisticsPluginTest {
         plugin.init(new ShellPluginContext(session, ui, scheduler));
         plugin.enable();
 
-        final FixedDelayTaskRequest pending = scheduler.pending();
-        assertNotNull(pending, "enable schedules one repeating refresh");
-        assertEquals(PluginTaskKind.LOW_FREQUENCY_REFRESH, pending.kind());
-        assertEquals(REFRESH_INTERVAL, pending.delay());
-        assertEquals(REFRESH_INTERVAL, pending.initialDelay());
+        assertNull(scheduler.pending(), "enable must not schedule any fixed-delay polling task");
 
         plugin.disable();
-        assertTrue(scheduler.isClosed(), "disable closes the refresh handle");
     }
 
     @Test

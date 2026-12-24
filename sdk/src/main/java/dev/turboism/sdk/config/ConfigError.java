@@ -13,6 +13,13 @@ import java.util.Objects;
  * @param key the config key the failure is attributed to, never blank
  */
 public record ConfigError(ConfigErrorCode code, String message, String key) {
+    /**
+     * Creates a new {@code ConfigError} instance.
+     *
+     * @param code the code
+     * @param message the detail message
+     * @param key the key
+     */
     public ConfigError {
         code = Objects.requireNonNull(code, "code");
         message = ConfigContracts.requireText(message, "message");

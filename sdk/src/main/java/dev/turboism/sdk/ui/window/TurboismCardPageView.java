@@ -65,7 +65,12 @@ public final class TurboismCardPageView extends JPanel {
      * @param url target URL handed to the page link opener
      */
     public record Link(String label, String url) {
-        /** Validates that label and URL are non-null. */
+        /**
+         * Validates that label and URL are non-null.
+         *
+         * @param label the label
+         * @param url the URL
+         */
         public Link {
             Objects.requireNonNull(label, "label");
             Objects.requireNonNull(url, "url");
@@ -80,7 +85,13 @@ public final class TurboismCardPageView extends JPanel {
      * @param link footer link displayed below the closing body
      */
     public record ClosingSection(String title, String body, Link link) {
-        /** Validates that heading, body, and link are non-null. */
+        /**
+         * Validates that heading, body, and link are non-null.
+         *
+         * @param title the title
+         * @param body the body
+         * @param link the link
+         */
         public ClosingSection {
             Objects.requireNonNull(title, "title");
             Objects.requireNonNull(body, "body");
@@ -88,7 +99,9 @@ public final class TurboismCardPageView extends JPanel {
         }
     }
 
+    /** Serialized card page title. */
     private final String title;
+    /** Serialized bullet items displayed on the card page. */
     private final List<String> bullets;
 
     /**

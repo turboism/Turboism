@@ -2,7 +2,7 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "cursor-validation-elision",
-  "status": "VERIFIED",
+  "status": "DRAFT",
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {

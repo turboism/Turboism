@@ -21,10 +21,15 @@ import java.util.function.Consumer;
  */
 public interface CoreUpdateService extends AutoCloseable {
 
+    /** Constant for manual check action ID. */
     String MANUAL_CHECK_ACTION_ID = "turboism.core.update.check";
+    /** Constant for download action ID. */
     String DOWNLOAD_ACTION_ID = "turboism.core.update.download";
+    /** Constant for channel stable. */
     String CHANNEL_STABLE = "stable";
+    /** Constant for channel beta. */
     String CHANNEL_BETA = "beta";
+    /** Constant for selectable channels. */
     List<String> SELECTABLE_CHANNELS = List.of(CHANNEL_STABLE, CHANNEL_BETA);
 
     /**
@@ -55,7 +60,19 @@ public interface CoreUpdateService extends AutoCloseable {
         CLOSED
     }
 
-    /** Immutable state safe to hand to UI code. */
+    /**
+     * Immutable state safe to hand to UI code.
+     *
+     * @param status the status
+     * @param localVersion the local version
+     * @param availableVersion the available version
+     * @param availableBuildNumber the available build number
+     * @param userInitiated the user initiated
+     * @param reminder the reminder
+     * @param downloadUrl the download URL
+     * @param assetName the asset name
+     * @param releaseNotes the release notes
+     */
     record Snapshot(
             Status status,
             String localVersion,
@@ -66,7 +83,18 @@ public interface CoreUpdateService extends AutoCloseable {
             Optional<String> downloadUrl,
             Optional<String> assetName,
             Map<String, String> releaseNotes) {
-        /** Creates a discovery snapshot without optional release notes, for legacy callers. */
+        /**
+         * Creates a discovery snapshot without optional release notes, for legacy callers.
+         *
+         * @param status the status
+         * @param localVersion the local version
+         * @param availableVersion the available version
+         * @param availableBuildNumber the available build number
+         * @param userInitiated the user initiated
+         * @param reminder the reminder
+         * @param downloadUrl the download URL
+         * @param assetName the asset name
+         */
         public Snapshot(
                 final Status status,
                 final String localVersion,
@@ -88,6 +116,16 @@ public interface CoreUpdateService extends AutoCloseable {
                     Map.of());
         }
 
+        /**
+         * Creates a new {@code Snapshot} instance.
+         *
+         * @param status the status
+         * @param localVersion the local version
+         * @param availableVersion the available version
+         * @param availableBuildNumber the available build number
+         * @param userInitiated the user initiated
+         * @param reminder the reminder
+         */
         public Snapshot(
                 final Status status,
                 final String localVersion,
@@ -106,6 +144,19 @@ public interface CoreUpdateService extends AutoCloseable {
                     Optional.empty());
         }
 
+        /**
+         * Creates a new {@code Snapshot} instance.
+         *
+         * @param status the status
+         * @param localVersion the local version
+         * @param availableVersion the available version
+         * @param availableBuildNumber the available build number
+         * @param userInitiated the user initiated
+         * @param reminder the reminder
+         * @param downloadUrl the download URL
+         * @param assetName the asset name
+         * @param releaseNotes the release notes
+         */
         public Snapshot {
             status = Objects.requireNonNull(status, "status");
             localVersion = Objects.requireNonNull(localVersion, "localVersion");
@@ -129,7 +180,12 @@ public interface CoreUpdateService extends AutoCloseable {
             }
         }
 
-        /** Creates an idle snapshot for a local framework identity. */
+        /**
+         * Creates an idle snapshot for a local framework identity.
+         *
+         * @param localVersion the local version
+         * @return the idle
+         */
         public static Snapshot idle(final String localVersion) {
             return new Snapshot(
                     Status.IDLE,
@@ -142,21 +198,34 @@ public interface CoreUpdateService extends AutoCloseable {
                     Optional.empty());
         }
 
-        /** Returns the advertised candidate identity for display, e.g. {@code 0.43.11 (Build 5)}. */
+        /**
+         * Returns the advertised candidate identity for display, e.g. {@code 0.43.11 (Build 5)}.
+         *
+         * @return an optional available identity
+         */
         public Optional<String> availableIdentity() {
             if (availableVersion.isEmpty()) return Optional.empty();
             if (availableBuildNumber.isEmpty()) return availableVersion;
             return Optional.of(availableVersion.orElseThrow() + " (Build " + availableBuildNumber.getAsLong() + ")");
         }
 
-        /** Returns notes in the UI language, falling back to English or an empty string when absent. */
+        /**
+         * Returns notes in the UI language, falling back to English or an empty string when absent.
+         *
+         * @param locale the locale
+         * @return the notes for
+         */
         public String notesFor(final Locale locale) {
             return releaseNotes.getOrDefault(
                     Objects.requireNonNull(locale, "locale").getLanguage(), releaseNotes.getOrDefault("en", ""));
         }
     }
 
-    /** Optional in-application installation path. Legacy services remain read-only discovery. */
+    /**
+     * Optional in-application installation path. Legacy services remain read-only discovery.
+     *
+     * @return the framework updates
+     */
     default CoreFrameworkUpdates frameworkUpdates() {
         return CoreFrameworkUpdates.unavailable();
     }
@@ -168,6 +237,12 @@ public interface CoreUpdateService extends AutoCloseable {
      * @param buildNumber authoritative build number of that release
      */
     record VersionOption(String version, long buildNumber) {
+        /**
+         * Creates a new {@code VersionOption} instance.
+         *
+         * @param version the version
+         * @param buildNumber the build number
+         */
         public VersionOption {
             Objects.requireNonNull(version, "version");
             if (version.isBlank()) throw new IllegalArgumentException("version must not be blank");
@@ -187,9 +262,19 @@ public interface CoreUpdateService extends AutoCloseable {
         return List.of();
     }
 
-    /** Persisted update preferences exposed to the shell: automatic checks and target channel. */
+    /**
+     * Persisted update preferences exposed to the shell: automatic checks and target channel.
+     *
+     * @param automaticChecksEnabled the automatic checks enabled
+     * @param selectedChannel the selected channel
+     */
     record Preferences(boolean automaticChecksEnabled, Optional<String> selectedChannel) {
-        /** Validates the optional selectable update channel wire name. */
+        /**
+         * Validates the optional selectable update channel wire name.
+         *
+         * @param automaticChecksEnabled the automatic checks enabled
+         * @param selectedChannel the selected channel
+         */
         public Preferences {
             selectedChannel = Objects.requireNonNull(selectedChannel, "selectedChannel");
             if (selectedChannel.isPresent() && !isSelectableChannel(selectedChannel.get())) {
@@ -197,12 +282,21 @@ public interface CoreUpdateService extends AutoCloseable {
             }
         }
 
-        /** Creates preferences without overriding any stored update channel. */
+        /**
+         * Creates preferences without overriding any stored update channel.
+         *
+         * @param automaticChecksEnabled the automatic checks enabled
+         */
         public Preferences(final boolean automaticChecksEnabled) {
             this(automaticChecksEnabled, Optional.empty());
         }
 
-        /** Creates preferences with an explicit selectable update channel. */
+        /**
+         * Creates preferences with an explicit selectable update channel.
+         *
+         * @param automaticChecksEnabled the automatic checks enabled
+         * @param updateChannel the update channel
+         */
         public Preferences(final boolean automaticChecksEnabled, final String updateChannel) {
             this(automaticChecksEnabled, Optional.of(Objects.requireNonNull(updateChannel, "updateChannel")));
         }
@@ -217,24 +311,48 @@ public interface CoreUpdateService extends AutoCloseable {
         }
     }
 
-    /** Result of a preference write; false never claims that the value was saved. */
+    /**
+     * Result of a preference write; false never claims that the value was saved.
+     *
+     * @param saved the saved
+     * @param message the detail message
+     */
     record PreferenceSaveResult(boolean saved, String message) {
+        /**
+         * Creates a new {@code PreferenceSaveResult} instance.
+         *
+         * @param saved the saved
+         * @param message the detail message
+         */
         public PreferenceSaveResult {
             message = Objects.requireNonNull(message, "message");
         }
 
-        /** Returns a successful preference-save result. */
+        /**
+         * Returns a successful preference-save result.
+         *
+         * @return the success
+         */
         public static PreferenceSaveResult success() {
             return new PreferenceSaveResult(true, "Automatic update checks saved.");
         }
 
-        /** Returns a failed preference-save result with an actionable message. */
+        /**
+         * Returns a failed preference-save result with an actionable message.
+         *
+         * @param message the detail message
+         * @return the failed
+         */
         public static PreferenceSaveResult failed(final String message) {
             return new PreferenceSaveResult(false, Objects.requireNonNull(message, "message"));
         }
     }
 
-    /** Whether the runtime supplied a real update implementation. */
+    /**
+     * Whether the runtime supplied a real update implementation.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean available();
 
     /**
@@ -250,24 +368,46 @@ public interface CoreUpdateService extends AutoCloseable {
     /** Starts the delayed automatic-check lifecycle after UI contributions are ready. */
     void start();
 
-    /** Starts or joins one non-blocking user-requested check. */
+    /**
+     * Starts or joins one non-blocking user-requested check.
+     *
+     * @return the check manual
+     */
     CompletionStage<Snapshot> checkManual();
 
-    /** Persists the independent Turboism automatic-check preference. */
+    /**
+     * Persists the independent Turboism automatic-check preference.
+     *
+     * @param preferences the preferences
+     * @return the save preferences
+     */
     PreferenceSaveResult savePreferences(Preferences preferences);
 
-    /** Registers a listener owned by the caller's disposable scope. */
+    /**
+     * Registers a listener owned by the caller's disposable scope.
+     *
+     * @param listener the listener
+     * @return the subscribe
+     */
     Registration subscribe(Consumer<Snapshot> listener);
 
     @Override
     void close();
 
-    /** Source-compatible alias for callers that prefer verb-first terminology. */
+    /**
+     * Source-compatible alias for callers that prefer verb-first terminology.
+     *
+     * @return the manual check
+     */
     default CompletionStage<Snapshot> manualCheck() {
         return checkManual();
     }
 
-    /** Source-compatible convenience for the single preference exposed by this seam. */
+    /**
+     * Source-compatible convenience for the single preference exposed by this seam.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean automaticChecksEnabled() {
         return preferences().automaticChecksEnabled();
     }
@@ -290,12 +430,21 @@ public interface CoreUpdateService extends AutoCloseable {
         return savePreferences(new Preferences(automaticChecksEnabled(), channel));
     }
 
-    /** Source-compatible convenience for toggling the independent preference. */
+    /**
+     * Source-compatible convenience for toggling the independent preference.
+     *
+     * @param enabled the enabled
+     * @return the save automatic checks enabled
+     */
     default PreferenceSaveResult saveAutomaticChecksEnabled(final boolean enabled) {
         return savePreferences(new Preferences(enabled, preferences().selectedChannel()));
     }
 
-    /** Compatibility implementation for existing core-only tests and constructors. */
+    /**
+     * Compatibility implementation for existing core-only tests and constructors.
+     *
+     * @return the unavailable
+     */
     static CoreUpdateService unavailable() {
         return Unavailable.INSTANCE;
     }

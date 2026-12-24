@@ -8,10 +8,18 @@ package dev.turboism.sdk.config;
  */
 public interface ConfigMigration {
 
-    /** Returns the schema version this migration upgrades from. */
+    /**
+     * Returns the schema version this migration upgrades from.
+     *
+     * @return the resulting {@code int}
+     */
     int fromVersion();
 
-    /** Returns the schema version this migration upgrades to; {@code fromVersion() + 1}. */
+    /**
+     * Returns the schema version this migration upgrades to; {@code fromVersion() + 1}.
+     *
+     * @return the to version
+     */
     int toVersion();
 
     /**

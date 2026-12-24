@@ -11,7 +11,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Immutable connections from one model image to raw images, layers, and meshes. */
+/**
+ * Immutable connections from one model image to raw images, layers, and meshes.
+ *
+ * @param id the ID
+ * @param modelImage the model image
+ * @param linkedRawImageIds the linked raw image IDs
+ * @param currentRawImageId the current raw image ID
+ * @param inputsByRawImage the inputs by raw image
+ * @param usingArtMeshIds the using art mesh IDs
+ */
 @CubismEditor
 public record ModelImageRelation(
         ModelImageId id,
@@ -20,6 +29,16 @@ public record ModelImageRelation(
         Optional<RawImageId> currentRawImageId,
         Map<RawImageId, List<RawLayerBinding>> inputsByRawImage,
         List<ArtMeshId> usingArtMeshIds) {
+    /**
+     * Creates a new {@code ModelImageRelation} instance.
+     *
+     * @param id the ID
+     * @param modelImage the model image
+     * @param linkedRawImageIds the linked raw image IDs
+     * @param currentRawImageId the current raw image ID
+     * @param inputsByRawImage the inputs by raw image
+     * @param usingArtMeshIds the using art mesh IDs
+     */
     public ModelImageRelation {
         id = Objects.requireNonNull(id, "id");
         modelImage = Objects.requireNonNull(modelImage, "modelImage");
@@ -36,22 +55,38 @@ public record ModelImageRelation(
         }
     }
 
-    /** Returns the model-image identity; alias for {@link #id()}. */
+    /**
+     * Returns the model-image identity; alias for {@link #id()}.
+     *
+     * @return the model image ID
+     */
     public ModelImageId modelImageId() {
         return id;
     }
 
-    /** Returns the model-image metadata captured in this relation. */
+    /**
+     * Returns the model-image metadata captured in this relation.
+     *
+     * @return the entry
+     */
     public ModelImageEntry entry() {
         return modelImage;
     }
 
-    /** Returns immutable ordered layer inputs grouped by raw-image identity. */
+    /**
+     * Returns immutable ordered layer inputs grouped by raw-image identity.
+     *
+     * @return the layer inputs by raw image
+     */
     public Map<RawImageId, List<RawLayerBinding>> layerInputsByRawImage() {
         return inputsByRawImage;
     }
 
-    /** Returns the captured users of this model image, which may be shared. */
+    /**
+     * Returns the captured users of this model image, which may be shared.
+     *
+     * @return the art mesh IDs
+     */
     public List<ArtMeshId> artMeshIds() {
         return usingArtMeshIds;
     }

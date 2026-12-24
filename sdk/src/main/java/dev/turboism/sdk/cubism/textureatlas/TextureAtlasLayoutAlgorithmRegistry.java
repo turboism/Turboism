@@ -30,13 +30,25 @@ public interface TextureAtlasLayoutAlgorithmRegistry {
      * designates host native packing. Registration never selects the algorithm;
      * selection comes from the native dialog or {@link
      * #select(TextureAtlasLayoutSelection)}.
+     *
+     * @param algorithm the algorithm
+     * @return the register
      */
     Registration register(TextureAtlasLayoutAlgorithm algorithm);
 
-    /** Finds a registered algorithm by id, if present. */
+    /**
+     * Finds a registered algorithm by id, if present.
+     *
+     * @param id the ID
+     * @return an optional find
+     */
     Optional<TextureAtlasLayoutAlgorithm> find(String id);
 
-    /** All registered algorithms, in registration order. */
+    /**
+     * All registered algorithms, in registration order.
+     *
+     * @return the algorithms
+     */
     List<TextureAtlasLayoutAlgorithm> algorithms();
 
     /**
@@ -49,6 +61,8 @@ public interface TextureAtlasLayoutAlgorithmRegistry {
      *
      * <p>The default implementation reports the native default; it is used by
      * environments without a runtime selection authority.</p>
+     *
+     * @return the selection
      */
     default TextureAtlasLayoutSelection selection() {
         return TextureAtlasLayoutSelection.nativeDefault();
@@ -67,6 +81,7 @@ public interface TextureAtlasLayoutAlgorithmRegistry {
      * <p>The default implementation accepts and ignores the request.</p>
      *
      * @throws NullPointerException if {@code selection} is null
+     * @param selection the selection
      */
     default void select(final TextureAtlasLayoutSelection selection) {
         Objects.requireNonNull(selection, "selection");
@@ -84,6 +99,7 @@ public interface TextureAtlasLayoutAlgorithmRegistry {
      * @return true when the selection was applied, false when a selection
      *     already existed
      * @throws NullPointerException if {@code selection} is null
+     * @param selection the selection
      */
     default boolean selectIfUnset(final TextureAtlasLayoutSelection selection) {
         Objects.requireNonNull(selection, "selection");
@@ -119,6 +135,7 @@ public interface TextureAtlasLayoutAlgorithmRegistry {
      * and reads report empty; probe with {@link #isAvailable()} first.
      */
     enum Unavailable implements TextureAtlasLayoutAlgorithmRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override

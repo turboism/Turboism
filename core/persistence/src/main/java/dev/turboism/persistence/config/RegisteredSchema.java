@@ -20,6 +20,13 @@ import java.util.Objects;
  */
 public record RegisteredSchema(
         ConfigSchema schema, Map<String, ConfigKey<?>> keys, Map<Integer, ConfigMigration> migrations) {
+    /**
+     * Creates a new {@code RegisteredSchema} instance.
+     *
+     * @param schema the schema
+     * @param keys the keys
+     * @param migrations the migrations
+     */
     public RegisteredSchema {
         Objects.requireNonNull(schema, "schema");
         keys = Map.copyOf(keys);

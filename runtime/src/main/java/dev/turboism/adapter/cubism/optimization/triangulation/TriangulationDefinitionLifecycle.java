@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import com.sun.management.HotSpotDiagnosticMXBean;
+import dev.turboism.adapter.cubism.optimization.OwnedInstrumentation;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.management.ManagementFactory;
@@ -37,7 +38,7 @@ public final class TriangulationDefinitionLifecycle implements AutoCloseable {
     /** Stable reason for the only startup protocol that may own definitions. */
     static final String SUPPORTED_PREMAIN = "SUPPORTED_OWNED_PREMAIN";
 
-    interface Ownership {
+    interface Ownership extends OwnedInstrumentation {
         TriangulationDefinitionLifecycle lifecycle();
     }
 

@@ -14,6 +14,13 @@ import java.util.Objects;
  * @param <T> the config value type
  */
 public record ConfigValue<T>(T value, ConfigValueSource source, long revision) {
+    /**
+     * Creates a new {@code ConfigValue} instance.
+     *
+     * @param value the value
+     * @param source the source
+     * @param revision the revision
+     */
     public ConfigValue {
         value = Objects.requireNonNull(value, "value");
         source = Objects.requireNonNull(source, "source");

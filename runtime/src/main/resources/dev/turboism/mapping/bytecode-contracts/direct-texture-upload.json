@@ -1,0 +1,48 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "direct-texture-upload",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "uploadFlagged": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "env": 1,
+        "image": 2,
+        "flag1": 3,
+        "flag2": 4,
+        "extra": 5
+      },
+      "scratchSlots": {
+        "budget": 2,
+        "safetyMargin": 0,
+        "names": [ "packedId" ]
+      }
+    },
+    "uploadMipmap": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "env": 1,
+        "image": 2,
+        "flag": 3,
+        "extra": 4
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "outBuf" ]
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.modelopen.DirectTextureUploadPatcher",
+    "description": "Host parameter slot bindings and scratch budgets for DirectTextureUploadPatcher."
+  }
+}

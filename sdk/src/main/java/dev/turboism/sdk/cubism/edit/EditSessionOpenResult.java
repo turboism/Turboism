@@ -20,6 +20,12 @@ import java.util.Objects;
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditSessionOpenResult(DocumentId document, EditSessionOptions options) {
 
+    /**
+     * Creates a new {@code EditSessionOpenResult} instance.
+     *
+     * @param document the document
+     * @param options the options
+     */
     public EditSessionOpenResult {
         Objects.requireNonNull(document, "document");
         Objects.requireNonNull(options, "options");

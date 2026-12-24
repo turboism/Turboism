@@ -171,6 +171,33 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                     continue;
                 }
                 final boolean dispatchReadOnly = GeneratedSdkDispatcher.INSTANCE.isReadOnly(methodId);
+                final boolean zeroArgAutoCloseableClose = AutoCloseable.class.isAssignableFrom(iface)
+                        && "close".equals(method.getName())
+                        && method.getParameterCount() == 0
+                        && method.getReturnType() == void.class;
+                if (zeroArgAutoCloseableClose) {
+                    verifiedReadOnly++;
+                    if (dispatchReadOnly) {
+                        failures.add("Void terminal close() classified as readOnly=true: " + signature(iface, method));
+                        continue;
+                    }
+                    try {
+                        GatewayPermissionPolicy.checkReceiverPermissions(
+                                proxy,
+                                method.getName(),
+                                method.getParameterCount(),
+                                dispatchReadOnly,
+                                READ_ONLY_PERMISSIONS,
+                                true);
+                    } catch (CubismPermissionException unexpected) {
+                        failures.add("AutoCloseable close() denied with MODEL_READ alone: "
+                                + signature(iface, method)
+                                + " ("
+                                + unexpected.getMessage()
+                                + ")");
+                    }
+                    continue;
+                }
                 final boolean expectedMutating = method.getReturnType() == void.class
                         || NON_VOID_MUTATING_METHODS.contains(iface.getName() + "#" + method.getName());
 

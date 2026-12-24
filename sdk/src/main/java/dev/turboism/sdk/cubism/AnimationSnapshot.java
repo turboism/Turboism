@@ -6,7 +6,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Snapshot of one animation file and its scene documents. */
+/**
+ * Snapshot of one animation file and its scene documents.
+ *
+ * @param animationId the animation ID
+ * @param name the name
+ * @param filePath the file path
+ * @param sceneDocumentIds the scene document IDs
+ * @param activeSceneDocumentId the active scene document ID
+ */
 @CubismEditor
 public record AnimationSnapshot(
         String animationId,
@@ -14,6 +22,15 @@ public record AnimationSnapshot(
         Optional<Path> filePath,
         List<String> sceneDocumentIds,
         Optional<String> activeSceneDocumentId) {
+    /**
+     * Creates a new {@code AnimationSnapshot} instance.
+     *
+     * @param animationId the animation ID
+     * @param name the name
+     * @param filePath the file path
+     * @param sceneDocumentIds the scene document IDs
+     * @param activeSceneDocumentId the active scene document ID
+     */
     public AnimationSnapshot {
         animationId = ProjectContracts.requireText(animationId, "animationId");
         name = ProjectContracts.requireText(name, "name");

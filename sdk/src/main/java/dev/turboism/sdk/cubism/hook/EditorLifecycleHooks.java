@@ -8,22 +8,46 @@ import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 @CubismEditor
 public interface EditorLifecycleHooks {
 
-    /** Runs after the host exists but before Turboism publishes editor-started. */
+    /**
+     * Runs after the host exists but before Turboism publishes editor-started.
+     *
+     * @param editor the editor
+     */
     default void beforeEditorStartup(final EditorLifecycleSnapshot editor) {}
 
-    /** Notification that Cubism and the verified Turboism host session are ready. */
+    /**
+     * Notification that Cubism and the verified Turboism host session are ready.
+     *
+     * @param editor the editor
+     */
     default void onEditorStarted(final EditorLifecycleSnapshot editor) {}
 
-    /** Post-processing phase after editor-started notification. */
+    /**
+     * Post-processing phase after editor-started notification.
+     *
+     * @param editor the editor
+     */
     default void afterEditorStartup(final EditorLifecycleSnapshot editor) {}
 
-    /** Runs synchronously at the beginning of Cubism's exit command. */
+    /**
+     * Runs synchronously at the beginning of Cubism's exit command.
+     *
+     * @param editor the editor
+     */
     @CubismEditor(from = "5.0.00")
     default void beforeEditorExit(final EditorLifecycleSnapshot editor) {}
 
-    /** Runs when Cubism accepts the exit request, before process shutdown. */
+    /**
+     * Runs when Cubism accepts the exit request, before process shutdown.
+     *
+     * @param editor the editor
+     */
     default void onEditorExiting(final EditorLifecycleSnapshot editor) {}
 
-    /** Always receives the exit-command result before shutdown continues. */
+    /**
+     * Always receives the exit-command result before shutdown continues.
+     *
+     * @param result the result
+     */
     default void afterEditorExit(final EditorExitResult result) {}
 }
