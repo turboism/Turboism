@@ -2,21 +2,88 @@ id: no-fixed-delay-polling
 language: Java
 severity: error
 message: >-
-  Fixed-delay and fixed-rate polling timers are disallowed in production code.
+  Fixed-delay, fixed-rate, and self-rescheduling polling timers are disallowed in production code.
   Subscribe to runtime/host events or filesystem WatchService notifications instead.
 files:
+  - core/*/src/main/java/**/*.java
   - bootstrap/src/main/java/**/*.java
   - runtime/src/main/java/**/*.java
   - plugins/**/src/main/java/**/*.java
   - sdk/src/main/java/**/*.java
-# Scheduler infrastructure and pre-existing runtime/bootstrap samplers outside migration scope.
-ignores:
-  - bootstrap/src/main/java/dev/turboism/bootstrap/StartupLoadingWindow.java
-  - sdk/src/main/java/dev/turboism/sdk/task/PluginTaskScheduler.java
-  - runtime/src/main/java/dev/turboism/core/runtime/work/PluginLongLane.java
-  - runtime/src/main/java/dev/turboism/performance/RuntimePerformanceProbeService.java
-  - runtime/src/main/java/dev/turboism/runtime/exec/RuntimePluginTaskScheduler.java
 rule:
   any:
     - pattern: $RECEIVER.scheduleWithFixedDelay($$$)
     - pattern: $RECEIVER.scheduleAtFixedRate($$$)
+    - all:
+        - pattern: $RECEIVER.schedule($$$)
+        - inside:
+            kind: method_declaration
+            has:
+              field: name
+              pattern: $METHOD
+            stopBy: end
+        - has:
+            field: arguments
+            has:
+              any:
+                - pattern: this::$METHOD
+                - pattern: $METHOD($$$)
+              stopBy: end
+    - all:
+        - pattern: $RECEIVER.schedule($$$)
+        - has:
+            field: arguments
+            has:
+              any:
+                - pattern: this::$CALLBACK
+                - pattern: $CALLBACK($$$)
+              stopBy: end
+        - inside:
+            kind: method_declaration
+            has:
+              field: name
+              pattern: $SCHED_METHOD
+            stopBy: end
+        - inside:
+            kind: class_body
+            any:
+              - has:
+                  kind: method_declaration
+                  all:
+                    - has:
+                        field: name
+                        pattern: $CALLBACK
+                    - any:
+                        - has:
+                            pattern: $SCHED_METHOD($$$)
+                            stopBy: end
+                        - has:
+                            pattern: $ANY_SCHED.schedule($$$)
+                            stopBy: end
+                  stopBy: end
+              - all:
+                  - has:
+                      kind: method_declaration
+                      all:
+                        - has:
+                            field: name
+                            pattern: $CALLBACK
+                        - has:
+                            pattern: $HELPER($$$)
+                            stopBy: end
+                      stopBy: end
+                  - has:
+                      kind: method_declaration
+                      all:
+                        - has:
+                            field: name
+                            pattern: $HELPER
+                        - any:
+                            - has:
+                                pattern: $SCHED_METHOD($$$)
+                                stopBy: end
+                            - has:
+                                pattern: $ANY_SCHED.schedule($$$)
+                                stopBy: end
+                      stopBy: end
+            stopBy: end

@@ -764,6 +764,7 @@ public final class FrameworkUpdateHelper {
             if (handle.isEmpty() || !handle.get().isAlive()) return true;
             if (System.nanoTime() >= deadline) return false;
             try {
+                // ast-grep-ignore: no-sleep-polling-loop (bounded wait for parent process exit during self-update)
                 Thread.sleep(200);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();

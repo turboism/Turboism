@@ -242,6 +242,7 @@ final class AcpMotion {
             this.startValue = initialValue;
             this.currentValue = initialValue;
             this.targetValue = initialValue;
+            // ast-grep-ignore: no-repeating-swing-timer (UI motion frame interpolation timer)
             this.timer = new Timer(FRAME_INTERVAL_MS, ignored -> step());
             this.timer.setCoalesce(true);
         }

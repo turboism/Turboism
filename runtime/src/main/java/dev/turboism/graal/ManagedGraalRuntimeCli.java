@@ -69,6 +69,7 @@ public final class ManagedGraalRuntimeCli {
                     output.println(progress(current));
                     last = current;
                 }
+                // ast-grep-ignore: no-sleep-polling-loop (CLI subprocess progress output wait)
                 TimeUnit.MILLISECONDS.sleep(POLL_MILLIS);
             }
             final ManagedGraalRuntimeService.Status terminal =
