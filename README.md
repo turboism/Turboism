@@ -8,6 +8,8 @@
 [![Cubism Editor 5.0-5.3](https://img.shields.io/badge/Cubism%20Editor-5.0%20--%205.3-31A8FF?style=flat-square)](#cubism-support)
 [![ACP v1](https://img.shields.io/badge/ACP-v1-6E56CF?style=flat-square)](plugins/acp/README.md)
 [![MCP server](https://img.shields.io/badge/MCP-server-6E56CF?style=flat-square&logo=modelcontextprotocol&logoColor=white)](plugins/mcp/README.md)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/bect4anknH)
+[![QQ group](https://img.shields.io/badge/QQ-726739398-1EBAFC?style=flat-square&logo=qq&logoColor=white)](#community)
 
 <p align="center">
   <img src="docs/assets/readme/Turboism-loading-beta.gif" alt="Turboism beta loading screen" width="428" height="135">
@@ -155,6 +157,12 @@ cd Turboism
 - [SDK API contracts](sdk/api-contracts/) · [Current public SDK surface](sdk/api-contracts/current.txt)
 - [Plugin Author Guide](sdk/plugin-author-guide.md) · [Java plugin template](https://github.com/turboism/turboism-plugin-template) · [Python plugin template](https://github.com/turboism/turboism-python-plugin-template) · [Demo plugin](plugins/demo/README.md)
 - [Release process](docs/RELEASING.md) · [Changelog](docs/en/CHANGELOG.md)
+
+## Community
+
+- **Discord** — Ask for help or discuss the framework and plugins: https://discord.gg/bect4anknH
+- **QQ group** — `726739398`, for community members who use QQ.
+- **Feedback** — See [Feedback and Requests](https://turboism.dev/docs/en/report-a-bug) for what to include in a bug report or feature request.
 
 ## License
 

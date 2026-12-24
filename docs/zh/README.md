@@ -9,6 +9,8 @@
 [![Cubism Editor 5.0-5.3](https://img.shields.io/badge/Cubism%20Editor-5.0%20--%205.3-31A8FF?style=flat-square)](#cubism-兼容支持)
 [![ACP v1](https://img.shields.io/badge/ACP-v1-6E56CF?style=flat-square)](../../plugins/acp/README_zh.md)
 [![MCP 服务器](https://img.shields.io/badge/MCP-server-6E56CF?style=flat-square&logo=modelcontextprotocol&logoColor=white)](../../plugins/mcp/README_zh.md)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/bect4anknH)
+[![QQ 群](https://img.shields.io/badge/QQ-726739398-1EBAFC?style=flat-square&logo=qq&logoColor=white)](#社区)
 
 <p align="center">
   <img src="../assets/readme/Turboism-loading-beta.gif" alt="Turboism Beta 启动画面" width="428" height="135">
@@ -156,6 +158,12 @@ cd Turboism
 - [SDK API 契约](../../sdk/api-contracts/) · [当前公开 SDK 表面](../../sdk/api-contracts/current.txt)
 - [插件开发指南](../../sdk/plugin-author-guide.md) · [Java 插件模板](https://github.com/turboism/turboism-plugin-template) · [Python 插件模板](https://github.com/turboism/turboism-python-plugin-template) · [示例插件](../../plugins/demo/README.md)
 - [发布流程](../RELEASING.md) · [更新日志](CHANGELOG.md)
+
+## 社区
+
+- **Discord** — 寻求帮助，或与社区讨论框架与插件：https://discord.gg/bect4anknH
+- **QQ 群** — `726739398`，供使用 QQ 的社区成员交流。
+- **反馈** — 报告 Bug 或提交功能需求时该提供哪些信息，见[反馈与功能需求](https://turboism.dev/docs/zh/report-a-bug)。
 
 ## 开源协议
 
