@@ -23,6 +23,7 @@ const FETCH_TIMEOUT_MS=180000;
 const PROBE_TIMEOUT_MS=15000;
 const HTTP_OK=200;
 export const MAX_ARTIFACT_BYTES=32*1024*1024;
+export const MAX_CATALOG_BYTES=8*1024*1024;
 const PUBLIC_KEY=`-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAInBe/5VBI64eUXrBC+3Wzw6NppxshBXP+ItSwNhLjfM=\n-----END PUBLIC KEY-----\n`;
 const SHA=/^[a-f0-9]{64}$/;
 const NAME=/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.(?:jar|zip)$/;
@@ -63,7 +64,7 @@ export function selectMirrorArtifacts(catalog,maxBytes=MAX_ARTIFACT_BYTES){
 async function main(){
  const root=mkdtempSync(join(tmpdir(),'turboism-plugin-mirror-'));
  try{
-  const catalogBytes=await bytes(CATALOG,1024*1024), envelopeBytes=await bytes(SIG,16384);
+  const catalogBytes=await bytes(CATALOG,MAX_CATALOG_BYTES), envelopeBytes=await bytes(SIG,16384);
   const envelope=JSON.parse(envelopeBytes), catalog=JSON.parse(catalogBytes);
   if(envelope.format!=='turboism.plugin.catalog.signature'||envelope.algorithm!=='Ed25519'||envelope.keyId!==KEY_ID||envelope.catalogSha256!==sha(catalogBytes))throw new Error('invalid production signature envelope');
   if(!verifySignature(null,catalogBytes,createPublicKey(PUBLIC_KEY),Buffer.from(envelope.signature,'base64')))throw new Error('catalog Ed25519 signature failed');
