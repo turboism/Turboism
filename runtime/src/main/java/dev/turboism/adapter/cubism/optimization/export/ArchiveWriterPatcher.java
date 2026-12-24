@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -77,7 +78,7 @@ final class ArchiveWriterPatcher {
         if (classBytes == null) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!TARGET.equals(reader.getClassName())) {
             return null;
         }

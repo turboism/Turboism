@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -158,7 +159,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             }
             final List<Site> sites = sites();
             int rewritten = 0;
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] counter = {0};
             reader.accept(

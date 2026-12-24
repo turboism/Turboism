@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
@@ -599,8 +601,11 @@ class ExternalPsdEditPluginTest {
 
         context.actions().execute(ExternalPsdEditPlugin.OPEN_ACTION_ID, selection);
         context.cubism().relations(TextureRelationsSnapshot.unavailable());
-        context.taskScheduler.runRefreshTick();
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
+        context.eventBus().publish(atlasAfter(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT));
 
+        assertEquals(0, context.taskScheduler.scheduleCount());
+        assertEquals(0, context.taskScheduler.refreshSubmitCount());
         assertTrue(context.uiHost().notifications().stream()
                 .noneMatch(n -> n.id().equals("external-psd-edit.status.paused-reason")));
 
@@ -642,7 +647,8 @@ class ExternalPsdEditPluginTest {
         context.actions().execute(ExternalPsdEditPlugin.OPEN_ACTION_ID, selection);
 
         assertEquals(0, plugin.liveSessions(), "a synchronous failure must remove the session");
-        assertTrue(context.taskScheduler.refreshClosed(), "startup cleanup must close the refresh task as well");
+        assertEquals(0, context.taskScheduler.scheduleCount(), "no fixed-delay poller may be scheduled");
+        assertEquals(0, context.taskScheduler.refreshSubmitCount(), "startup failure must not submit refresh tasks");
         if ("export".equals(op)) {
             assertTrue(context.uiHost().notifications().stream()
                     .anyMatch(n -> n.id().equals("external-psd-edit.error.session-failed")));
@@ -722,7 +728,7 @@ class ExternalPsdEditPluginTest {
         final Thread tickThread = new Thread(
                 () -> {
                     try {
-                        context.taskScheduler.runRefreshTick();
+                        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
                     } catch (Throwable failure) {
                         threadFailure.set(failure);
                     }
@@ -1112,6 +1118,29 @@ class ExternalPsdEditPluginTest {
     }
 
     @Test
+    void idleLiveSessionPerformsZeroTextureSourceReadsAndSchedulesNoPoller() {
+        final RecordingPluginContext context = new RecordingPluginContext(new TestPluginLogger());
+        context.cubism().relations(singleRelation(BINDING, 7L, 1L, RAW_A));
+        final ExternalPsdEditPlugin plugin = new ExternalPsdEditPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        context.actions()
+                .execute(
+                        ExternalPsdEditPlugin.OPEN_ACTION_ID,
+                        selection(
+                                BINDING,
+                                ContextMenuRegistry.Location.PART_TAB,
+                                item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
+        final int readsAfterOpen = context.cubism().textures().relationReads();
+
+        assertEquals(1, plugin.liveSessions());
+        assertEquals(0, context.taskScheduler.scheduleCount(), "live sessions must never schedule a fixed-delay timer");
+        assertEquals(0, context.taskScheduler.refreshSubmitCount(), "idle sessions must not submit refresh tasks");
+        assertEquals(readsAfterOpen, context.cubism().textures().relationReads());
+    }
+
+    @Test
     void refreshTracksPassiveRawMigrationAndMenuReusesExistingSession() {
         final RecordingPluginContext context = new RecordingPluginContext(new TestPluginLogger());
         context.cubism().relations(singleRelation(BINDING, 7L, 1L, RAW_A));
@@ -1125,11 +1154,129 @@ class ExternalPsdEditPluginTest {
         context.actions().execute(ExternalPsdEditPlugin.OPEN_ACTION_ID, selection);
         final FakePsdEditFile file = context.cubism().textures().issued().get(RAW_A);
         context.cubism().relations(singleRelation(BINDING, 7L, 2L, RAW_B));
-        context.taskScheduler.runRefreshTick();
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
         context.actions().execute(ExternalPsdEditPlugin.OPEN_ACTION_ID, selection);
 
+        assertEquals(0, context.taskScheduler.scheduleCount());
+        assertEquals(1, context.taskScheduler.refreshSubmitCount());
         assertEquals(List.of("export:raw-a"), context.cubism().textures().calls());
         assertEquals(2, file.openCalls.get(), "menu reopen must follow refreshed current raw");
+    }
+
+    @Test
+    void lifecycleEventsUpdateObservedRawPauseCollidingSessionsAndInvalidateStaleBindings() {
+        for (final dev.turboism.sdk.event.TurboismEvent event : List.of(
+                historyAfter(HistoryLifecycleEvent.Kind.REDO),
+                atlasAfter(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED))) {
+            // 1. Updates observed raw image
+            final RecordingPluginContext updateContext = new RecordingPluginContext(new TestPluginLogger());
+            updateContext.cubism().relations(singleRelation(BINDING, 7L, 1L, RAW_A));
+            final ExternalPsdEditPlugin updatePlugin = new ExternalPsdEditPlugin();
+            updatePlugin.init(updateContext);
+            updatePlugin.enable();
+            final ContextMenuSelection singleSelection = selection(
+                    BINDING,
+                    ContextMenuRegistry.Location.PART_TAB,
+                    item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1"));
+            updateContext.actions().execute(ExternalPsdEditPlugin.OPEN_ACTION_ID, singleSelection);
+            updateContext.cubism().relations(singleRelation(BINDING, 7L, 2L, RAW_B));
+            updateContext.eventBus().publish(event);
+            updateContext.cubism().relations(TextureRelationsSnapshot.unavailable());
+            updateContext.eventBus().publish(event);
+            final List<StatusNotification> observedPaused = updateContext.uiHost().notifications().stream()
+                    .filter(n -> n.id().equals("external-psd-edit.status.paused-reason"))
+                    .toList();
+            assertEquals(1, observedPaused.size());
+            assertTrue(observedPaused.get(0).message().contains("raw-b"), "event must update observed raw to raw-b");
+            updatePlugin.disable();
+
+            // 2. Pauses colliding sessions
+            final RecordingPluginContext collisionContext = new RecordingPluginContext(new TestPluginLogger());
+            collisionContext.cubism().relations(twoImageRelations(BINDING, 7L, 1L, RAW_A, RAW_B));
+            final ExternalPsdEditPlugin collisionPlugin = new ExternalPsdEditPlugin();
+            collisionPlugin.init(collisionContext);
+            collisionPlugin.enable();
+            collisionContext
+                    .actions()
+                    .execute(
+                            ExternalPsdEditPlugin.OPEN_ACTION_ID,
+                            selection(
+                                    BINDING,
+                                    ContextMenuRegistry.Location.PART_TAB,
+                                    item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1"),
+                                    item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-2")));
+            collisionContext.cubism().relations(twoImageRelations(BINDING, 7L, 2L, RAW_A, RAW_A));
+            collisionContext.eventBus().publish(event);
+            final long collisionPauses = collisionContext.uiHost().notifications().stream()
+                    .filter(n -> n.id().equals("external-psd-edit.status.paused-reason"))
+                    .count();
+            assertEquals(2, collisionPauses, "both colliding sessions must pause");
+            collisionPlugin.disable();
+
+            // 3. Invalidates stale bindings
+            final RecordingPluginContext staleContext = new RecordingPluginContext(new TestPluginLogger());
+            staleContext.cubism().relations(singleRelation(BINDING, 7L, 1L, RAW_A));
+            final ExternalPsdEditPlugin stalePlugin = new ExternalPsdEditPlugin();
+            stalePlugin.init(staleContext);
+            stalePlugin.enable();
+            staleContext.actions().execute(ExternalPsdEditPlugin.OPEN_ACTION_ID, singleSelection);
+            final FakePsdEditFile staleFile =
+                    staleContext.cubism().textures().issued().get(RAW_A);
+            staleContext.cubism().relations(singleRelation(OTHER_BINDING, 7L, 2L, RAW_A));
+            staleContext.eventBus().publish(event);
+            assertTrue(staleFile.stopped.get(), "stale binding must invalidate and stop the session");
+            assertEquals(0, stalePlugin.liveSessions());
+            assertTrue(staleContext.uiHost().notifications().stream()
+                    .anyMatch(n -> n.id().equals("external-psd-edit.warn.session-invalidated")));
+            stalePlugin.disable();
+        }
+    }
+
+    @Test
+    void rapidLifecycleEventBurstCoalescesIntoBoundedRefreshesWithoutLosingLatestState() {
+        final RecordingPluginContext context = new RecordingPluginContext(new TestPluginLogger());
+        context.cubism().relations(singleRelation(BINDING, 7L, 1L, RAW_A));
+        final ExternalPsdEditPlugin plugin = new ExternalPsdEditPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions()
+                .execute(
+                        ExternalPsdEditPlugin.OPEN_ACTION_ID,
+                        selection(
+                                BINDING,
+                                ContextMenuRegistry.Location.PART_TAB,
+                                item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
+
+        context.taskScheduler.autoRunSubmissions(false);
+        context.cubism().relations(singleRelation(BINDING, 7L, 2L, RAW_B));
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
+        context.eventBus().publish(atlasAfter(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT));
+        context.cubism().relations(singleRelation(BINDING, 7L, 3L, RAW_C));
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.REDO));
+        context.eventBus().publish(atlasAfter(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED));
+
+        assertEquals(0, context.taskScheduler.scheduleCount());
+        assertEquals(
+                1, context.taskScheduler.refreshSubmitCount(), "overlapping burst must queue only one in-flight task");
+
+        // Complete the first refresh; exactly one trailing refresh should be submitted.
+        context.taskScheduler.runSubmitted(0);
+        assertEquals(2, context.taskScheduler.refreshSubmitCount(), "burst must coalesce into one trailing refresh");
+
+        // Complete the trailing refresh; no additional tasks should be submitted.
+        context.taskScheduler.runSubmitted(1);
+        assertEquals(2, context.taskScheduler.refreshSubmitCount());
+
+        // Verify the trailing refresh observed the latest raw image (RAW_C).
+        context.taskScheduler.autoRunSubmissions(true);
+        context.cubism().relations(TextureRelationsSnapshot.unavailable());
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
+        final List<StatusNotification> paused = context.uiHost().notifications().stream()
+                .filter(n -> n.id().equals("external-psd-edit.status.paused-reason"))
+                .toList();
+        assertEquals(1, paused.size());
+        assertTrue(paused.get(0).message().contains("raw-c"), "coalesced trailing refresh must preserve latest raw-c");
     }
 
     @Test
@@ -1155,9 +1302,9 @@ class ExternalPsdEditPluginTest {
             nativeCompletion.complete(applied(RAW_A, RAW_B, "native-transition"));
         });
 
-        context.taskScheduler.runRefreshTick();
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
         context.cubism().relations(TextureRelationsSnapshot.unavailable());
-        context.taskScheduler.runRefreshTick();
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
 
         assertEquals(
                 List.of("export:raw-a", "replace:raw-a:native-transition"),
@@ -1187,9 +1334,14 @@ class ExternalPsdEditPluginTest {
                                 ContextMenuRegistry.Location.PART_TAB,
                                 item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
 
-        context.taskScheduler.cancelRefreshExternally();
+        context.taskScheduler.autoRunSubmissions(false);
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
+        context.taskScheduler
+                .lastSubmitHandle()
+                .complete(outcome(context.taskScheduler.lastSubmitHandle().id(), TaskOutcomeStatus.CANCELED));
 
-        assertEquals(1, context.taskScheduler.scheduleCount());
+        assertEquals(0, context.taskScheduler.scheduleCount());
+        assertEquals(1, context.taskScheduler.refreshSubmitCount());
         assertTrue(context.uiHost().notifications().stream()
                 .anyMatch(n -> n.id().equals("external-psd-edit.error.refresh-unavailable")
                         && n.severity().equals("ERROR")));
@@ -1199,7 +1351,6 @@ class ExternalPsdEditPluginTest {
     void rejectedRefreshSubmissionIsVisibleAndDoesNotRunDirectReads() {
         final RecordingPluginContext context = new RecordingPluginContext(new TestPluginLogger());
         context.cubism().relations(singleRelation(BINDING, 7L, 1L, RAW_A));
-        context.taskScheduler.rejectNextSchedule();
         final ExternalPsdEditPlugin plugin = new ExternalPsdEditPlugin();
         plugin.init(context);
         plugin.enable();
@@ -1211,15 +1362,19 @@ class ExternalPsdEditPluginTest {
                                 ContextMenuRegistry.Location.PART_TAB,
                                 item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
         final int readsAfterOpen = context.cubism().textures().relationReads();
+        context.taskScheduler.rejectNextSubmit();
 
-        assertEquals(1, context.taskScheduler.scheduleCount());
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
+
+        assertEquals(0, context.taskScheduler.scheduleCount());
+        assertEquals(1, context.taskScheduler.refreshSubmitCount());
         assertEquals(readsAfterOpen, context.cubism().textures().relationReads());
         assertTrue(context.uiHost().notifications().stream()
                 .anyMatch(n -> n.id().equals("external-psd-edit.error.refresh-unavailable")));
     }
 
     @Test
-    void disablingSessionClosesRefreshAndIgnoresLateTick() {
+    void disablingSessionClosesRefreshAndEventRegistrationsAndIgnoresLateCompletions() {
         final RecordingPluginContext context = new RecordingPluginContext(new TestPluginLogger());
         context.cubism().relations(singleRelation(BINDING, 7L, 1L, RAW_A));
         final ExternalPsdEditPlugin plugin = new ExternalPsdEditPlugin();
@@ -1232,14 +1387,26 @@ class ExternalPsdEditPluginTest {
                                 BINDING,
                                 ContextMenuRegistry.Location.PART_TAB,
                                 item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
+        context.taskScheduler.autoRunSubmissions(false);
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.UNDO));
+        final RecordingTaskHandle inFlightRefresh = context.taskScheduler.lastSubmitHandle();
         final int readsBeforeDisable = context.cubism().textures().relationReads();
 
         plugin.disable();
-        context.taskScheduler.runRefreshTick();
+        // Late execution and late completion of the already-submitted task must be ignored.
+        context.taskScheduler.runSubmittedActionOnly(0);
+        inFlightRefresh.complete(outcome(inFlightRefresh.id(), TaskOutcomeStatus.FAILED));
+        // Lifecycle events published after disable must not submit any refresh tasks.
+        context.eventBus().publish(historyAfter(HistoryLifecycleEvent.Kind.REDO));
+        context.eventBus().publish(atlasAfter(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT));
 
-        assertTrue(context.taskScheduler.refreshClosed());
+        assertTrue(inFlightRefresh.closed(), "disable must close any in-flight refresh handle");
+        assertEquals(
+                1, context.taskScheduler.refreshSubmitCount(), "closed event registrations must not submit refreshes");
         assertEquals(readsBeforeDisable, context.cubism().textures().relationReads());
         assertEquals(List.of("export:raw-a"), context.cubism().textures().calls());
+        assertTrue(context.uiHost().notifications().stream()
+                .noneMatch(n -> n.id().equals("external-psd-edit.error.refresh-unavailable")));
     }
 
     @Test
@@ -1713,6 +1880,36 @@ class ExternalPsdEditPluginTest {
         assertNotSame(firstFile, recovered);
         assertTrue(recovered.subscribedBeforeOpen);
         assertEquals(1, recovered.openCalls.get());
+    }
+
+    @Test
+    void modelOpenInvalidatesSessionsWhoseBindingChanged() {
+        final RecordingPluginContext context = new RecordingPluginContext(new TestPluginLogger());
+        context.cubism().relations(relations(BINDING, List.of(artMesh("mesh-1", IMAGE_A))));
+        final ExternalPsdEditPlugin plugin = new ExternalPsdEditPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        // With no live sessions, onModelOpened must not perform any texture source reads.
+        plugin.onModelOpened(null);
+        assertEquals(0, context.cubism().textures().relationReads());
+
+        context.actions()
+                .execute(
+                        ExternalPsdEditPlugin.OPEN_ACTION_ID,
+                        selection(
+                                BINDING,
+                                ContextMenuRegistry.Location.PART_TAB,
+                                item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
+
+        context.cubism().relations(relations(OTHER_BINDING, List.of()));
+        plugin.onModelOpened(null);
+
+        final FakePsdEditFile file = context.cubism().textures().issued().get(RAW_A);
+        assertTrue(file.stopped.get());
+        assertEquals(0, plugin.liveSessions());
+        assertTrue(context.uiHost().notifications().stream()
+                .anyMatch(n -> n.id().equals("external-psd-edit.warn.session-invalidated")));
     }
 
     @Test

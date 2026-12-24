@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
@@ -29,9 +30,9 @@ final class TriangulationMembershipPatcher implements Opcodes {
     private TriangulationMembershipPatcher() {}
 
     static byte[] patch(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         require(OWNER.equals(reader.getClassName()), "owner");
-        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter();
         final int[] methods = {0};
         reader.accept(
                 new ClassVisitor(ASM9, writer) {

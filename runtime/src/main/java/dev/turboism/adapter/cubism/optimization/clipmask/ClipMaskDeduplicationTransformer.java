@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -124,7 +125,7 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
                     ClipMaskDeduplicationTarget.END_CLIPPING_DESCRIPTOR);
             checkShape(reference, bytes, name, ClipMaskDeduplicationTarget.RENDER_METHOD, renderMethodDescriptor);
 
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final int maskPassMaxLocals = maxLocals(
                     reader,
                     ClipMaskDeduplicationTarget.MASK_PASS_METHOD,

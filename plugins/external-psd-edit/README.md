@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.external-psd-edit
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: psd, texture, external-edit
-turboismApi: "[0.67.2,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -20,7 +20,7 @@ Right-click ArtMeshes to edit their complete raw PSD in the configured or system
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.external-psd-edit` |
 | Category | `modeling` |
 | Tags | psd, texture, external-edit |
@@ -47,7 +47,7 @@ In Turboism plugin settings, open **External PSD Edit** and enter the full execu
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.67.2,)`.
+- **SDK API range:** `[0.70.4,)`.
 - **Cubism:** Required. Export and replacement use Cubism native layered-image and raw-image replacement behavior; only the reviewed Cubism 5.3.02 record admits this feature today. Other Cubism versions require their own reviewed verification record before the entry resolves.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
@@ -136,6 +136,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log with t
 | Nothing opened after confirming | Export can fail closed when permissions are revoked or the native export reports the raw image unavailable. |
 
 ## Changelog
+
+### 0.68.6
+
+- Replace the 1-second relation refresh poller with coalesced, single-shot refreshes driven by SDK history/texture-atlas lifecycle events and model-open hooks.
 
 ### 0.68.5
 

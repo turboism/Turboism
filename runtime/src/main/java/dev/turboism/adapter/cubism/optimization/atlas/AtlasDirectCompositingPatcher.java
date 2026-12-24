@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
@@ -89,7 +90,7 @@ public final class AtlasDirectCompositingPatcher {
     }
 
     private static byte[] patchTextureUpdateLoop(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!TEXTURE_UPDATE_LOOP.equals(reader.getClassName())) {
             return null;
         }
@@ -98,7 +99,7 @@ public final class AtlasDirectCompositingPatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -148,7 +149,7 @@ public final class AtlasDirectCompositingPatcher {
     }
 
     private static byte[] patchTextureAtlas(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!TEXTURE_ATLAS.equals(reader.getClassName())) {
             return null;
         }
@@ -156,7 +157,7 @@ public final class AtlasDirectCompositingPatcher {
         if (!scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -232,7 +233,7 @@ public final class AtlasDirectCompositingPatcher {
     }
 
     private static byte[] patchTileHelper(final String internalName, final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!internalName.equals(reader.getClassName())) {
             return null;
         }
@@ -259,7 +260,7 @@ public final class AtlasDirectCompositingPatcher {
             return null;
         }
 
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -311,7 +312,7 @@ public final class AtlasDirectCompositingPatcher {
     }
 
     private static byte[] patchConfirmLoop(final byte[] bytes) {
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!CONFIRM_LOOP.equals(reader.getClassName())) {
             return null;
         }
@@ -319,7 +320,7 @@ public final class AtlasDirectCompositingPatcher {
         if (!scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override

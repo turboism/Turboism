@@ -34,6 +34,7 @@ import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.NEWARRAY;
 import static org.objectweb.asm.Opcodes.T_INT;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -89,7 +90,7 @@ final class DirectTextureUploadPatcher {
         if (!internalName.startsWith(SHADER_PACKAGE_PREFIX) || internalName.indexOf('$') >= 0) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.hasDeclaredMethod(reader, NATIVE_FLAGGED_NAME, FLAGGED_METHOD_DESC)
                 || HostClassWriters.hasDeclaredMethod(reader, NATIVE_MIPMAP_NAME, MIPMAP_METHOD_DESC)) {
             return null;

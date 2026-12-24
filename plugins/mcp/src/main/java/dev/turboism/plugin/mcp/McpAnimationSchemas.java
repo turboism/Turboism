@@ -12,6 +12,7 @@ final class McpAnimationSchemas {
     private static final List<String> CURVE_TYPES = List.of("LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP");
     private static final List<String> TRACK_KINDS =
             List.of("GROUP", "LIVE2D_MODEL", "SOUND", "SCENE", "IMAGE", "GUIDE_IMAGE", "TEXT", "MOC3");
+    private static final List<String> FORM_SCOPES = List.of("GLOBAL", "LOCAL");
 
     private McpAnimationSchemas() {}
 
@@ -19,6 +20,7 @@ final class McpAnimationSchemas {
         var input = new LinkedHashMap<String, Object>();
         input.put("sceneGuid", text(256));
         input.put("includeKeyframes", Map.of("type", "boolean"));
+        input.put("includeFormAnimation", Map.of("type", "boolean"));
         var success = new LinkedHashMap<String, Object>();
         success.put("ok", Map.of("const", true));
         success.put("animationName", text(256));
@@ -70,6 +72,7 @@ final class McpAnimationSchemas {
                                 "setTrackProperties",
                                 "addChildGroup",
                                 "addChildTrack",
+                                "bindTrackAsset",
                                 "setTrackUserDataEvent",
                                 "removeTrackUserDataEvent",
                                 "moveChildTrack",
@@ -78,6 +81,9 @@ final class McpAnimationSchemas {
         input.put("trackGuid", text(256));
         input.put("childTrackGuid", text(256));
         input.put("trackKind", Map.of("enum", TRACK_KINDS));
+        input.put("assetGrantId", text(128));
+        input.put("textContent", Map.of("type", "string", "maxLength", 65536));
+        input.put("linkedSceneGuid", text(256));
         input.put("name", text(256));
         input.put("value", text(4096));
         input.put("curveType", Map.of("enum", CURVE_TYPES));
@@ -224,6 +230,68 @@ final class McpAnimationSchemas {
                 object(input, List.of("operationId")),
                 "outputSchema",
                 oneOfSuccessOrError(bakeSuccessSchema()),
+                "annotations",
+                annotations(false, false, true));
+    }
+
+    static Map<String, Object> formReadDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("sceneGuid", text(256));
+        input.put("trackGuid", text(256));
+        input.put("scope", Map.of("enum", FORM_SCOPES));
+        input.put("objectGuid", text(256));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("sceneGuid", text(256));
+        success.put("trackGuid", text(256));
+        success.put("tracks", Map.of("type", "array", "items", Map.of("type", "object")));
+        return Map.of(
+                "name",
+                McpAnimationDomain.FORM_READ,
+                "title",
+                "Read Form Animation tracks and keyframes",
+                "description",
+                "Reads Form Animation object tracks, keyframes, and control point coordinates on a Live2D model track, optionally filtered by coordinate scope or object GUID.",
+                "inputSchema",
+                object(input, List.of("trackGuid")),
+                "outputSchema",
+                oneOfSuccessOrError(object(success)),
+                "annotations",
+                annotations(true, false, true));
+    }
+
+    static Map<String, Object> formWriteDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("operationId", text(128));
+        input.put("action", Map.of("enum", List.of("createFormKeyframe", "updateFormKeyframe", "removeFormKeyframe")));
+        input.put("sceneGuid", text(256));
+        input.put("trackGuid", text(256));
+        input.put("objectGuid", text(256));
+        input.put("scope", Map.of("enum", FORM_SCOPES));
+        input.put("frame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        input.put("copyPreviousForm", Map.of("type", "boolean"));
+        input.put(
+                "points",
+                Map.of(
+                        "type",
+                        "array",
+                        "minItems",
+                        1,
+                        "items",
+                        object(
+                                Map.of("x", Map.of("type", "number"), "y", Map.of("type", "number")),
+                                List.of("x", "y"))));
+        return Map.of(
+                "name",
+                McpAnimationDomain.FORM_WRITE,
+                "title",
+                "Write Form Animation keyframes",
+                "description",
+                "Creates, updates control points of, or removes Form Animation keyframes on a Live2D model track inside a single native Undo envelope.",
+                "inputSchema",
+                object(input, List.of("operationId", "action", "trackGuid", "objectGuid", "scope", "frame")),
+                "outputSchema",
+                oneOfSuccessOrError(writeSuccessSchema()),
                 "annotations",
                 annotations(false, false, true));
     }

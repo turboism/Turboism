@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import java.lang.instrument.ClassFileTransformer;
@@ -130,12 +130,12 @@ public final class WarpAltMirrorNativeMethodTransformer implements ClassFileTran
 
         final boolean[] transformed = {false};
         try {
-            final ClassReader reader = HostClassWriters.newClassReader(classfileBuffer);
+            final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
             if (isActionDispatch && !WarpAltMirrorActionContext.hasReadOnlyGetter(reader, profile)) {
                 reject(Outcome.VIEW_ACCESS_REJECTED, "WARP_ALT_MIRROR_VIEW_ACCESS_REJECTED owner=" + className);
                 return null;
             }
-            final byte[] transformedBytes = HostClassWriters.rewriteClass(
+            final byte[] transformedBytes = AdapterBytecode.rewriteClass(
                     reader,
                     admittedClassLoader.get(),
                     writer -> new ClassVisitor(Opcodes.ASM9, writer) {

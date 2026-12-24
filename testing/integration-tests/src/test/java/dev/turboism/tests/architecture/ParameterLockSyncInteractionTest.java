@@ -388,23 +388,24 @@ class ParameterLockSyncInteractionTest {
                     .toList();
             final CubismFacade facade = createFacade(descriptor.id(), permissions, active::get);
             final UiScheduler uiScheduler = immediateDispatchNonPollingUiScheduler();
-            final CorePluginContext.Dependencies dependencies = new CorePluginContext.Dependencies(
-                    descriptor,
-                    Stubs.noopLogger(),
-                    FakePluginPaths.of(pluginHome),
-                    uiScheduler,
-                    scheduler,
-                    Stubs.diagnostics(FIXED_CLOCK.instant()),
-                    scope,
-                    snapshotSource,
-                    dev.turboism.adapter.cubism.service.read.M12ReadSnapshotSource.EMPTY,
-                    dev.turboism.ui.UiHostStateSource.DEFAULT,
-                    ignored -> {},
-                    FIXED_CLOCK,
-                    dev.turboism.failure.RuntimeFailureSink.noop(),
-                    eventBroker,
-                    owner.key(),
-                    jarPlugin.classLoader());
+            final CorePluginContext.Dependencies dependencies = CorePluginContext.Dependencies.builder(
+                            descriptor,
+                            Stubs.noopLogger(),
+                            FakePluginPaths.of(pluginHome),
+                            uiScheduler,
+                            scheduler,
+                            Stubs.diagnostics(FIXED_CLOCK.instant()),
+                            scope)
+                    .hostSnapshotSource(snapshotSource)
+                    .m12ReadSnapshotSource(dev.turboism.adapter.cubism.service.read.M12ReadSnapshotSource.EMPTY)
+                    .uiHostStateSource(dev.turboism.ui.UiHostStateSource.DEFAULT)
+                    .cubismAuditSink(ignored -> {})
+                    .clock(FIXED_CLOCK)
+                    .failureSink(dev.turboism.failure.RuntimeFailureSink.noop())
+                    .eventBroker(eventBroker)
+                    .eventOwner(owner.key())
+                    .pluginClassLoader(jarPlugin.classLoader())
+                    .build();
             final PluginContextEnvironment env = PluginContextEnvironment.safeMode()
                     .localization(PackagedPluginJarSupport.passthroughLocalization())
                     .pluginStorage(new InMemoryPluginStorage())
@@ -474,8 +475,12 @@ class ParameterLockSyncInteractionTest {
                     return sharedModel;
                 }
             };
-            return new CubismFacadeImpl(
-                    snapshotSource, gate, access, parameterLifecycle, new PartLifecycleCoordinator(), activeScope);
+            return CubismFacadeImpl.builder(snapshotSource, gate)
+                    .modelAccess(access)
+                    .parameterLifecycle(parameterLifecycle)
+                    .partLifecycle(new PartLifecycleCoordinator())
+                    .activeScope(activeScope)
+                    .build();
         }
 
         @Override

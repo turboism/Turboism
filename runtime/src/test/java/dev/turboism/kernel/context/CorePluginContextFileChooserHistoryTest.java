@@ -39,7 +39,8 @@ class CorePluginContextFileChooserHistoryTest {
 
     @Test
     void defaultsToUnavailableWithoutInjection() {
-        final CorePluginContext context = new CorePluginContext(dependencies(TEMP), RuntimeHostAdapters.safeMode());
+        final CorePluginContext context = new CorePluginContext(
+                dependencies(TEMP), PluginContextEnvironment.safeMode().build());
         assertSame(
                 FileChooserHistoryService.unavailable(),
                 context.services()
@@ -61,9 +62,12 @@ class CorePluginContextFileChooserHistoryTest {
         final RuntimeHostAdapters composed =
                 RuntimeHostAdapters.withUiResources(RuntimeHostAdapters.safeMode(), injected);
 
-        final CorePluginContext first = new CorePluginContext(dependencies(TEMP), composed);
-        final CorePluginContext second = new CorePluginContext(dependencies(TEMP), composed);
-        final CorePluginContext safe = new CorePluginContext(dependencies(TEMP), RuntimeHostAdapters.safeMode());
+        final CorePluginContext first = new CorePluginContext(
+                dependencies(TEMP), PluginContextEnvironment.builder(composed).build());
+        final CorePluginContext second = new CorePluginContext(
+                dependencies(TEMP), PluginContextEnvironment.builder(composed).build());
+        final CorePluginContext safe = new CorePluginContext(
+                dependencies(TEMP), PluginContextEnvironment.safeMode().build());
 
         assertFalse(injected instanceof AutoCloseable);
         assertSame(injected, owner.sdkView());
@@ -86,7 +90,8 @@ class CorePluginContextFileChooserHistoryTest {
         final AtomicInteger calls = new AtomicInteger();
         final FileChooserHistoryService injected = recordingService(calls);
         final CorePluginContext context = new CorePluginContext(
-                dependencies(TEMP), RuntimeHostAdapters.safeMode(), null, null, null, null, null, injected);
+                dependencies(TEMP),
+                PluginContextEnvironment.safeMode().fileChooserHistory(injected).build());
 
         assertThrows(
                 dev.turboism.sdk.cubism.CubismEditorApiUnavailableException.class,
@@ -127,17 +132,18 @@ class CorePluginContextFileChooserHistoryTest {
     }
 
     private static CorePluginContext.Dependencies dependencies(final Path dataDir) {
-        return new CorePluginContext.Dependencies(
-                descriptor(),
-                logger(),
-                paths(dataDir),
-                uiScheduler(),
-                RuntimeTestKit.scheduler(CLOCK, 1, 4),
-                diagnostics(),
-                new DisposableScope(),
-                noopHostSnapshotSource(),
-                ignored -> {},
-                CLOCK);
+        return CorePluginContext.Dependencies.builder(
+                        descriptor(),
+                        logger(),
+                        paths(dataDir),
+                        uiScheduler(),
+                        RuntimeTestKit.scheduler(CLOCK, 1, 4),
+                        diagnostics(),
+                        new DisposableScope())
+                .hostSnapshotSource(noopHostSnapshotSource())
+                .cubismAuditSink(ignored -> {})
+                .clock(CLOCK)
+                .build();
     }
 
     private static PluginDescriptor descriptor() {

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -302,7 +303,7 @@ public final class RenderTextureColorPoolTransformer implements TargetedClassFil
 
     private static int countValuesCalls(final byte[] bytes) {
         final int[] count = {0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

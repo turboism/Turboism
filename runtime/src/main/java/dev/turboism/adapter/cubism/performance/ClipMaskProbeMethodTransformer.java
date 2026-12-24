@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.performance;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -140,9 +140,9 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
                     return null;
                 }
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final Map<String, Integer> locals = maxLocals(reader, owned);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
+            final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
             final int[] woven = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {

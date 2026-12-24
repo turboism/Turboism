@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -329,7 +330,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false, false, false};
         reader.accept(
@@ -388,7 +389,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false, false};
         reader.accept(
@@ -435,7 +436,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false};
         reader.accept(
@@ -521,7 +522,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false};
         reader.accept(
@@ -561,7 +562,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false};
         reader.accept(

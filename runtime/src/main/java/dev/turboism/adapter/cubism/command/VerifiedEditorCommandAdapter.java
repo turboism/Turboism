@@ -227,6 +227,14 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         try {
+            if (command.command() == dev.turboism.sdk.cubism.command.EditorFileCommand.EXPORT_VIDEO) {
+                final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
+                        onEdt(() -> operations.renderVideoFramesOnEdt(command));
+                if (staging.immediateResult() != null) {
+                    return staging.immediateResult();
+                }
+                return operations.encodeRenderedVideoOffEdt(command, staging);
+            }
             return onEdt(() -> operations.execute(command));
         } catch (RuntimeException exception) {
             reportFailure(command.commandId(), exception);
@@ -253,6 +261,30 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
         } catch (RuntimeException exception) {
             reportFailure(command.commandId(), exception);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
+        }
+    }
+
+    @Override
+    public EditorCommandResult executeCreateSceneFromSounds(
+            final java.util.List<java.io.File> soundFiles, final java.util.Optional<String> targetModelName) {
+        Objects.requireNonNull(soundFiles, "soundFiles");
+        Objects.requireNonNull(targetModelName, "targetModelName");
+        final String commandId =
+                dev.turboism.sdk.cubism.command.EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.id();
+        final VerifiedTypedEditorCommandOperations operations = typedFileCommands == null ? typed : typedFileCommands;
+        final VerifiedMemberResolver fileResolver = typedFileCommands == null ? resolver : fileCommandResolver;
+        if (operations == null || fileResolver == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, commandId);
+        }
+        if (!dev.turboism.sdk.cubism.command.EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS.supports(
+                fileResolver.cubismVersion())) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, commandId);
+        }
+        try {
+            return onEdt(() -> operations.executeCreateSceneFromSounds(soundFiles, targetModelName));
+        } catch (RuntimeException exception) {
+            reportFailure(commandId, exception);
+            return new EditorCommandResult(EditorCommandResult.Status.FAILED, commandId);
         }
     }
 

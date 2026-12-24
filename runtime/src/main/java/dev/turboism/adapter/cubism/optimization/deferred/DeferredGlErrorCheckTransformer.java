@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -229,7 +230,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             // site for ERROR_SITE, RETURN opcodes for FRAME_REPORT) and read
             // the input body's local ceiling for the receiver park slot.
             final int[] scan = {0, 0};
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override
@@ -276,7 +277,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                 throw new IllegalArgumentException("deferred-check error sites != 1: " + spec.owner());
             }
             final int deferredLocal = scan[1];
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] applied = {0};
             reader.accept(
@@ -333,7 +334,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
 
     private static int errorSites(final byte[] bytes, final MethodSpec spec) {
         final int[] count = {0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.scenehandler;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -200,7 +201,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
             failure = "CEViewContext.onInputEvent_exe method shape mismatch";
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = hostWriter(reader);
         final int[] localSites = {0};
         reader.accept(
@@ -361,7 +362,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
             failure = "Entities method shape mismatch";
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = hostWriter(reader);
         final int[] localSites = {0};
         reader.accept(
@@ -422,7 +423,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
             failure = "Components method shape mismatch";
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = hostWriter(reader);
         final int[] localSites = {0};
         reader.accept(
@@ -487,7 +488,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
 
     private static int[] inspectInputEventSlots(final byte[] viewReference) {
         final int[] result = {-1, -1, 0, 0};
-        new ClassReader(viewReference)
+        AdapterBytecode.newClassReader(viewReference)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

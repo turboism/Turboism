@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.sorting;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
@@ -109,7 +110,7 @@ public final class MeshContainerLookupTransformer implements ClassFileTransforme
                 failure = "mesh-container method shape mismatch";
                 return null;
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final boolean[] applied = {false};
             reader.accept(

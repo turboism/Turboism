@@ -97,6 +97,12 @@ public final class PluginCatalogVerifier {
     /** Bundled resource path for the production trusted Ed25519 public key allowlist. */
     public static final String TRUSTED_KEYS_RESOURCE = "/META-INF/turboism/plugin-catalog-trusted-keys.json";
 
+    /** Expected format identifier for trusted-keys allowlist JSON documents. */
+    public static final String TRUSTED_KEYS_FORMAT = "turboism.plugin.catalog.trusted-keys";
+
+    /** Expected schema version for trusted-keys allowlist JSON documents. */
+    public static final int TRUSTED_KEYS_SCHEMA_VERSION = 1;
+
     /** Trusted production key ID for the official Plugin Directory v2 catalog. */
     public static final String PRODUCTION_KEY_ID = "turboism-official-v1";
 
@@ -114,6 +120,7 @@ public final class PluginCatalogVerifier {
     private static final Pattern UTC_DATETIME_PATTERN =
             Pattern.compile("(\\d{4})-(\\d{2})-(\\d{2})T(\\d{2}):(\\d{2}):(\\d{2})Z");
 
+    private static final Set<String> TRUSTED_KEYS_ROOT_KEYS = Set.of("format", "schemaVersion", "keys");
     private static final Set<String> ENVELOPE_KEYS =
             Set.of("format", "schemaVersion", "algorithm", "keyId", "catalogSha256", "signature");
     private static final Set<String> CATALOG_KEYS =
@@ -234,7 +241,20 @@ public final class PluginCatalogVerifier {
         if (bytes.length == 0 || bytes.length > MAX_TRUSTED_KEYS_BYTES) {
             throw new IllegalArgumentException("trusted key allowlist size is out of bounds");
         }
-        final ObjectNode manifest = parseStrictObject(bytes, "PLUGIN_CATALOG_KEYS_INVALID", "trusted key allowlist");
+        final ObjectNode root = parseStrictObject(bytes, "PLUGIN_CATALOG_KEYS_INVALID", "trusted key allowlist");
+        requireKeysOnly(root, TRUSTED_KEYS_ROOT_KEYS, "PLUGIN_CATALOG_KEYS_INVALID", "trusted key allowlist");
+        requireKeysPresent(root, TRUSTED_KEYS_ROOT_KEYS, "PLUGIN_CATALOG_KEYS_INVALID", "trusted key allowlist");
+        final String format = requireString(root, "format", 1, 100, "PLUGIN_CATALOG_KEYS_INVALID");
+        if (!TRUSTED_KEYS_FORMAT.equals(format)) {
+            throw new IllegalArgumentException("unsupported trusted key allowlist format: " + format);
+        }
+        final long schemaVersion = requireInt(root, "schemaVersion", 1, 100, "PLUGIN_CATALOG_KEYS_INVALID");
+        if (schemaVersion != TRUSTED_KEYS_SCHEMA_VERSION) {
+            throw new IllegalArgumentException("unsupported trusted key allowlist schemaVersion: " + schemaVersion);
+        }
+        if (!(root.get("keys") instanceof ObjectNode manifest)) {
+            throw new IllegalArgumentException("trusted key allowlist 'keys' must be an object");
+        }
         if (manifest.isEmpty() || manifest.size() > MAX_TRUSTED_KEYS) {
             throw new IllegalArgumentException("trusted key allowlist count is out of bounds");
         }

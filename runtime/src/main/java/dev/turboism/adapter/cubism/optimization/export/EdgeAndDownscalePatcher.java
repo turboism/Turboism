@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
@@ -83,7 +84,7 @@ final class EdgeAndDownscalePatcher {
     }
 
     private static byte[] patchEdgeExtend(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!EDGE_EXTEND_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -92,7 +93,7 @@ final class EdgeAndDownscalePatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -168,7 +169,7 @@ final class EdgeAndDownscalePatcher {
     }
 
     private static byte[] patchEdgeClean(final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!EDGE_CLEAN_TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -177,7 +178,7 @@ final class EdgeAndDownscalePatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -221,7 +222,7 @@ final class EdgeAndDownscalePatcher {
     }
 
     private static byte[] patchEdgeCleanUtilWrapper(final String internalName, final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!internalName.equals(reader.getClassName())) {
             return null;
         }
@@ -230,7 +231,7 @@ final class EdgeAndDownscalePatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override
@@ -270,7 +271,7 @@ final class EdgeAndDownscalePatcher {
     }
 
     private static byte[] patchDownscale(final String internalName, final byte[] classBytes) {
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!internalName.equals(reader.getClassName())) {
             return null;
         }
@@ -279,7 +280,7 @@ final class EdgeAndDownscalePatcher {
         if (scan.alreadyPatched || !scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(ASM9, writer) {
                     @Override

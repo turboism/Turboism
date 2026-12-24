@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.*;
@@ -22,8 +23,8 @@ final class StructureLookupPatch {
         final BytecodeContractTable.MethodContract setupContract = BytecodeContractTable.load(
                         MeshInterpolationTransformer.CONTRACT_ID)
                 .method("setupFormStructureNormal");
-        ClassReader reader = new ClassReader(bytes);
-        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         int[] setups = {0}, finds = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {

@@ -32,10 +32,20 @@ class VerifiedHostAdapterConnectorTextureAtlasTest {
                 List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
                         "fixture.class", getClass().getName().replace('.', '/'))),
                 getClass().getClassLoader());
-        final VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                ignored -> adapters, ignored -> resolver, (verified, sessionId, core) -> () -> {
+        final VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> adapters)
+                .editorResolverFactory(ignored -> resolver)
+                .editorAccessFactory((verified, sessionId, core) -> () -> {
                     throw new IllegalStateException(sessionId);
-                });
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(ignored -> null)
+                .build();
         final HostVerificationEvidence.Slice slice = new HostVerificationEvidence.Slice(
                 Path.of("editor.json"), Path.of("host.jar"), getClass().getClassLoader());
         final HostAdapterConnection connection = connector.connect(new HostInstanceDescriptor(
@@ -58,10 +68,20 @@ class VerifiedHostAdapterConnectorTextureAtlasTest {
                 Set.of(VerifiedTextureAtlasSelectorContract.CAPABILITY_ID),
                 selectors,
                 getClass().getClassLoader());
-        final VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                ignored -> adapters, ignored -> resolver, (verified, sessionId, core) -> () -> {
+        final VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> adapters)
+                .editorResolverFactory(ignored -> resolver)
+                .editorAccessFactory((verified, sessionId, core) -> () -> {
                     throw new IllegalStateException(sessionId);
-                });
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(ignored -> null)
+                .build();
         final HostVerificationEvidence.Slice slice = new HostVerificationEvidence.Slice(
                 Path.of("editor.json"), Path.of("host.jar"), getClass().getClassLoader());
 

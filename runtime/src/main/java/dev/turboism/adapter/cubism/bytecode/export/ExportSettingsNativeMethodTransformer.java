@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.bytecode.export;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
@@ -90,14 +90,14 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesExactTarget(
+        if (!AdapterBytecode.matchesExactTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final boolean[] markerFound = {false};
         final boolean[] attachShape = {false};
         final boolean[] gateShape = {false};
-        return HostClassWriters.rewriteClass(
+        return AdapterBytecode.rewriteClass(
                 classfileBuffer,
                 loader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {

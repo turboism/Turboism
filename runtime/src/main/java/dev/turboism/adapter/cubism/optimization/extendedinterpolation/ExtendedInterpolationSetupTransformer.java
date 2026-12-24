@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -117,7 +118,7 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
                 return null;
             }
 
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] woven = {0};
             reader.accept(
@@ -221,7 +222,7 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
      */
     private static int freeLocalSlot(final byte[] classFile) {
         final int[] max = {0};
-        new ClassReader(classFile)
+        AdapterBytecode.newClassReader(classFile)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
