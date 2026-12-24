@@ -11,6 +11,16 @@ WORKFLOW = '.github/workflows/release.yml'
 NIGHTLY = re.compile(r'^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-0\.nightly\.([1-9]\d*)$')
 RECEIPT = re.compile(r'<!-- turboism-build-v1 (.*?) -->', re.DOTALL)
 SCRIPTS = Path(__file__).resolve().parents[1]
+# The 12 nightly releases v0.43.10-0.nightly.3 through v0.68.1-0.nightly.88
+# predate the 2026-11-05 history rewrite, so their git tags point to rewritten
+# commit SHAs that differ from their embedded build receipts. Keep their base
+# version floor while skipping receipt and lineage validation at or below this
+# build number.
+PRE_REWRITE_MAX_BUILD_NUMBER = 88
+
+
+def is_pre_rewrite_build(build_number):
+    return build_number <= PRE_REWRITE_MAX_BUILD_NUMBER
 
 
 def require(condition, message):
@@ -78,12 +88,15 @@ def plan(github, source_sha, declared_version):
     for raw in raws:
         if raw.get('draft') is True:
             continue
-        tag = raw.get('tag_name','')
-        if tag.startswith('v') and NIGHTLY.fullmatch(tag[1:]):
+        tag = raw.get('tag_name', '')
+        match = NIGHTLY.fullmatch(tag[1:]) if tag.startswith('v') else None
+        if match:
             require(raw.get('published_at'), f"Nightly publication timestamp missing for release {tag}")
+            bases.append(tuple(map(int, match.groups()[:3])))
+            if is_pre_rewrite_build(int(match.group(4))):
+                continue
             receipt = validate_published(github, raw)
             successes.append(receipt)
-            bases.append(tuple(map(int, NIGHTLY.fullmatch(receipt['version']).groups()[:3])))
         elif raw.get('prerelease') is False and tag.startswith('v') and STRICT_VERSION.fullmatch(tag[1:]):
             major, minor, patch = map(int, tag[1:].split('.'))
             bases.append((major, minor, patch+1))
