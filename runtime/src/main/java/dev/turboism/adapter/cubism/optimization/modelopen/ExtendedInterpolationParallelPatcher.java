@@ -9,6 +9,7 @@ import static org.objectweb.asm.Opcodes.ILOAD;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.ClassReader;
@@ -81,7 +82,7 @@ final class ExtendedInterpolationParallelPatcher {
     }
 
     private static byte[] patchGameMotionSet(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_INTERNAL)
                 || !HostClassWriters.hasDeclaredMethod(reader, MOTION_SETUP_NAME, MOTION_SETUP_DESC)) {
             return null;
@@ -120,7 +121,7 @@ final class ExtendedInterpolationParallelPatcher {
     }
 
     private static byte[] patchExtendedInterpolationExtension(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_INTERNAL)
                 || !HostClassWriters.hasDeclaredMethod(reader, SETUP_DEFAULT_NAME, SETUP_DEFAULT_DESC)) {
             return null;
@@ -164,7 +165,7 @@ final class ExtendedInterpolationParallelPatcher {
     }
 
     private static byte[] patchStopwatchUtil(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         final StopwatchScan scan = new StopwatchScan();
         reader.accept(scan, ClassReader.SKIP_FRAMES | ClassReader.SKIP_DEBUG);
         if (scan.alreadyPatched || !scan.matches()) {

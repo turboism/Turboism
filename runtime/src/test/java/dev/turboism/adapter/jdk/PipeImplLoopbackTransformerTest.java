@@ -58,6 +58,23 @@ class PipeImplLoopbackTransformerTest {
     }
 
     @Test
+    void transformsJava25PipeImplAndPreservesMajorVersion69() throws Exception {
+        final byte[] fixture = PipeImplSyntheticFixture.valid().clone();
+        fixture[6] = 0;
+        fixture[7] = 69;
+        final PipeImplLoopbackClassFileTransformer transformer =
+                new PipeImplLoopbackClassFileTransformer(ignored -> {}, ignored -> {});
+
+        final byte[] transformed =
+                transformer.transform(null, null, PipeImplLoopbackTransformer.TARGET_OWNER, null, null, fixture);
+
+        assertNotNull(transformed);
+        final int major = ((transformed[6] & 0xFF) << 8) | (transformed[7] & 0xFF);
+        assertEquals(69, major);
+        assertEquals(PipeImplLoopbackClassFileTransformer.Outcome.TRANSFORMED, transformer.outcome());
+    }
+
+    @Test
     void ignoresNonTargetClassNamesWithoutRecordingAnyOutcome() throws Exception {
         final byte[] fixture = PipeImplSyntheticFixture.valid();
         final AtomicInteger cleanupCalls = new AtomicInteger();

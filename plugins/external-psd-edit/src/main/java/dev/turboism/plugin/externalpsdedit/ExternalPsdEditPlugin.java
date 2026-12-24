@@ -4,11 +4,15 @@ import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -30,6 +34,7 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
     private PluginLocalization localization;
     private ExternalPsdEditSessionManager sessions;
     private ExternalPsdEditSettings settings;
+    private final List<Registration> eventRegistrations = new ArrayList<>();
 
     public ExternalPsdEditPlugin() {}
 
@@ -54,6 +59,7 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
         sessions.reopen();
         try {
             settings.enable(localization);
+            subscribeRefreshEvents();
             registerAction(
                     OPEN_ACTION_ID,
                     text("external-psd-edit.action.open"),
@@ -62,6 +68,7 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
             registerContextMenu(DEFORMER_CONTEXT_MENU_ID, ContextMenuRegistry.Location.DEFORMER_TAB);
             registerContextMenu(WORKSPACE_CONTEXT_MENU_ID, ContextMenuRegistry.Location.WORKSPACE_OBJECT);
         } catch (RuntimeException failure) {
+            closeEventRegistrations();
             closeDisposableScopeQuietly();
             sessions.stopAll("plugin enable rollback");
             throw failure;
@@ -71,12 +78,14 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
 
     @Override
     public void disable() {
+        closeEventRegistrations();
         sessions.stopAll("plugin disabled");
         logger.info("ExternalPsdEditPlugin disabled");
     }
 
     @Override
     public void shutdown() {
+        closeEventRegistrations();
         sessions.stopAll("plugin shutdown");
         context = null;
         logger.info("ExternalPsdEditPlugin shutdown");
@@ -84,6 +93,13 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
 
     int liveSessions() {
         return sessions == null ? 0 : sessions.liveSessionCount();
+    }
+
+    @Override
+    public void onModelOpened(final ProjectContentSnapshot model) {
+        if (sessions != null) {
+            sessions.onModelOpened();
+        }
     }
 
     @Override
@@ -97,6 +113,28 @@ public final class ExternalPsdEditPlugin implements CubismPlugin {
     public void beforeEditorExit(final EditorLifecycleSnapshot editor) {
         if (sessions != null) {
             sessions.stopAll("editor exiting");
+        }
+    }
+
+    private void subscribeRefreshEvents() {
+        eventRegistrations.add(context.disposableScope()
+                .register(context.eventBus()
+                        .subscribe(HistoryLifecycleEvent.After.class, event -> sessions.requestRelationRefresh())));
+        eventRegistrations.add(context.disposableScope()
+                .register(context.eventBus()
+                        .subscribe(
+                                TextureAtlasLifecycleEvent.After.class, event -> sessions.requestRelationRefresh())));
+    }
+
+    private void closeEventRegistrations() {
+        final List<Registration> snapshot = new ArrayList<>(eventRegistrations);
+        eventRegistrations.clear();
+        for (int i = snapshot.size() - 1; i >= 0; i--) {
+            try {
+                snapshot.get(i).close();
+            } catch (RuntimeException ignored) {
+                // Best effort: registrations are also enrolled in the disposable scope.
+            }
         }
     }
 

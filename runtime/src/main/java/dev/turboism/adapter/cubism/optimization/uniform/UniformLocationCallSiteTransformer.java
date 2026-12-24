@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.uniform;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -93,7 +94,7 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
         shape = ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, OWNER, METHOD, DESCRIPTOR);
         if (shape == null) throw new IllegalArgumentException("reviewed shader method absent");
         int[] inspected = {-1, 0};
-        new ClassReader(reference)
+        AdapterBytecode.newClassReader(reference)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -186,7 +187,7 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
             }
             final int[] sites = {0};
             final int base = Math.max(localBase, locals(bytes));
-            ClassReader reader = new ClassReader(bytes);
+            ClassReader reader = AdapterBytecode.newClassReader(bytes);
             ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
@@ -226,7 +227,7 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
     /** Reads the declared local count of the reviewed method in the given bytes. */
     private static int locals(byte[] bytes) {
         int[] declared = {0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

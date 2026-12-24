@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -451,7 +452,7 @@ public final class TextureAtlasUiListDelegate {
         if (listBytes == null) return null;
         final ListBytecodeInfo info = new ListBytecodeInfo();
 
-        new ClassReader(listBytes)
+        AdapterBytecode.newClassReader(listBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -529,7 +530,7 @@ public final class TextureAtlasUiListDelegate {
         }
         final byte[] helperBytes = readResource(loader, info.helperInternalName + CLASS_SUFFIX);
         if (helperBytes == null) return null;
-        new ClassReader(helperBytes)
+        AdapterBytecode.newClassReader(helperBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

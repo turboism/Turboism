@@ -222,22 +222,23 @@ class VerifiedHostAdapterConnectorUiResourceTest {
                                 .getName()
                                 .replace('.', '/'))),
                 VerifiedHostAdapterConnectorUiResourceTest.class.getClassLoader());
-        return new VerifiedHostAdapterConnector(
-                ignored -> base,
-                ignored -> editorResolver,
-                (resolver, sessionId, coreBackend) -> UnavailableCubismModelAccess.INSTANCE,
-                null,
-                null,
-                null,
-                new EditorUiPluginResourceRegistry(),
-                actionRouter,
-                new RuntimeEmbeddedPanelActivationCoordinator(),
-                null,
-                new RuntimeDockMaintenanceCoordinator(),
-                ignored -> new UnavailableAppearanceHostProvider(),
-                ignored -> editorResolver,
-                ignored -> null,
-                () -> Locale.ENGLISH);
+        return VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> base)
+                .editorResolverFactory(ignored -> editorResolver)
+                .editorAccessFactory((resolver, sessionId, coreBackend) -> UnavailableCubismModelAccess.INSTANCE)
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .editorUiPluginResources(new EditorUiPluginResourceRegistry())
+                .editorUiActionRouter(actionRouter)
+                .embeddedPanelActivation(new RuntimeEmbeddedPanelActivationCoordinator())
+                .topMenuResolverFactory(null)
+                .dockMaintenance(new RuntimeDockMaintenanceCoordinator())
+                .appearanceProviderFactory(ignored -> new UnavailableAppearanceHostProvider())
+                .workspaceResolverFactory(ignored -> editorResolver)
+                .coreBackendFactory(ignored -> null)
+                .effectiveLocale(() -> Locale.ENGLISH)
+                .build();
     }
 
     private static HostInstanceDescriptor descriptor() {

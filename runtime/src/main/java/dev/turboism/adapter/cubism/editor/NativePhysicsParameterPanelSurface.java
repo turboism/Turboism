@@ -92,11 +92,15 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private static final String GROUP_GUID_GETTER = "getGuid";
     private static final String GUID_UUID_GETTER = "getUuidString";
     private static final String OUTPUT_DESTINATION_GETTER = "getDestination";
-    private static final String ROW_VALUE_GETTER = "h";
-    private static final String ROW_DATA_ID_GETTER = "e";
+    private static final String ROW_VALUE_GETTER =
+            ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowValueGetter");
+    private static final String ROW_DATA_ID_GETTER =
+            ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowDataIdGetter");
     private static final String PARAMETER_ID_GETTER = "getId";
-    private static final String ROW_PANES_FIELD = "d";
-    private static final String ROW_DATA_FIELD = "c";
+    private static final String ROW_PANES_FIELD =
+            ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowPanesField");
+    private static final String ROW_DATA_FIELD =
+            ReviewedResourceTable.hostSymbol("nativePhysicsParameterOverview.rowDataField");
     private static final String PARAMETER_ROW_POPUP_GETTER = "getOnPopupEvent";
     private static final String PARAMETER_ROW_POPUP_SETTER = "setOnPopupEvent";
     private static final String C_WIDGET_SET_OPAQUE = "setOpaque";

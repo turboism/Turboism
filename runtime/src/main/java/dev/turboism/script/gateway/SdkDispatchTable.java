@@ -94,4 +94,25 @@ public interface SdkDispatchTable {
      * @return admitted public SDK {@link Class} object
      */
     Class<?> resolveSdkClass(String binaryTypeName);
+
+    /**
+     * Returns the deterministic SHA-256 hex digest over this dispatch table's ordered canonical
+     * member keys, or {@code ""} when this implementation does not publish a table fingerprint.
+     *
+     * @return lowercase hex SHA-256 dispatch-table fingerprint, or {@code ""} when unavailable
+     */
+    default String tableHash() {
+        return "";
+    }
+
+    /**
+     * Resolves a host {@code methodId} from a canonical member signature key of the form
+     * {@code "<ownerBinary>#<memberName>:<descriptor>:<M|F>"}.
+     *
+     * @param memberKey canonical member signature key received during table synchronization
+     * @return matching host {@code methodId}, or {@code -1} when absent from this runtime
+     */
+    default int resolveMethodIdByKey(final String memberKey) {
+        return -1;
+    }
 }

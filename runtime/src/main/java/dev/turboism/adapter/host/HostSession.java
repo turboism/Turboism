@@ -153,34 +153,21 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 Objects.requireNonNull(recentPreviewDiagnosticSink, "recentPreviewDiagnosticSink");
         final MeshToolbarProviderFactory checkedMeshToolbarFactory =
                 Objects.requireNonNull(meshToolbarProviderFactory, "meshToolbarProviderFactory");
-        return sessionCoordinators -> new VerifiedHostAdapterConnector(
-                VerifiedHostAdapterConnector.verifiedAdapterFactory(
-                        new dev.turboism.adapter.VerifiedRuntimeHostAdaptersFactory(checkedLocale, checkedSink)),
-                slice -> VerifiedHostAdapterConnector.resolverForSlice(
-                        slice, dev.turboism.mapping.verification.SliceRegistry.EDITOR_MODEL.resolverFactory()),
-                VerifiedHostAdapterConnector::productionEditorAccess,
-                slice -> VerifiedHostAdapterConnector.resolverForSlice(
-                        slice, dev.turboism.mapping.verification.SliceRegistry.MAIN_TOOLBAR.resolverFactory()),
-                slice -> VerifiedHostAdapterConnector.resolverForSlice(
-                        slice, dev.turboism.mapping.verification.SliceRegistry.EMBEDDED_PANEL.resolverFactory()),
-                slice -> VerifiedHostAdapterConnector.resolverForSlice(
-                        slice,
-                        dev.turboism.mapping.verification.SliceRegistry.BOUNDING_BOX_OVERLAY_BUTTON.resolverFactory()),
-                sessionCoordinators.editorUiPluginResources(),
-                sessionCoordinators.editorUiActionRouter(),
-                sessionCoordinators.embeddedPanelActivation(),
-                slice -> VerifiedHostAdapterConnector.resolverForSlice(
-                        slice, dev.turboism.mapping.verification.SliceRegistry.TOP_MENU.resolverFactory()),
-                sessionCoordinators.dockMaintenance(),
-                VerifiedHostAdapterConnector.productionAppearanceProviderFactory(),
-                slice -> VerifiedHostAdapterConnector.resolverForSlice(
-                        slice, dev.turboism.mapping.verification.SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector.productionCoreBackendFactory(),
-                checkedLocale,
-                sessionCoordinators.meshToolCoordinator(),
-                sessionCoordinators.modelingToolCoordinator(),
-                sessionCoordinators.projectFileLifecycle(),
-                checkedMeshToolbarFactory);
+        return sessionCoordinators -> VerifiedHostAdapterConnector.builder()
+                .factory(VerifiedHostAdapterConnector.verifiedAdapterFactory(
+                        new dev.turboism.adapter.VerifiedRuntimeHostAdaptersFactory(checkedLocale, checkedSink)))
+                .editorUiPluginResources(sessionCoordinators.editorUiPluginResources())
+                .editorUiActionRouter(sessionCoordinators.editorUiActionRouter())
+                .embeddedPanelActivation(sessionCoordinators.embeddedPanelActivation())
+                .dockMaintenance(sessionCoordinators.dockMaintenance())
+                .appearanceProviderFactory(VerifiedHostAdapterConnector.productionAppearanceProviderFactory())
+                .coreBackendFactory(VerifiedHostAdapterConnector.productionCoreBackendFactory())
+                .effectiveLocale(checkedLocale)
+                .meshToolCoordinator(sessionCoordinators.meshToolCoordinator())
+                .modelingToolCoordinator(sessionCoordinators.modelingToolCoordinator())
+                .projectFileLifecycle(sessionCoordinators.projectFileLifecycle())
+                .meshToolbarProviderFactory(checkedMeshToolbarFactory)
+                .build();
     }
 
     private static java.util.function.Supplier<java.util.Locale> fixedLocale(final java.util.Locale effectiveLocale) {

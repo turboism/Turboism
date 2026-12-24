@@ -25,10 +25,19 @@ class VerifiedHostAdapterConnectorRecentPreviewTest {
         final HostVerificationEvidence evidence = evidenceWithPanel(hostClassLoader);
         final AtomicReference<HostVerificationEvidence> seenEvidence = new AtomicReference<>();
         final RuntimeHostAdapters expected = RuntimeHostAdapters.safeMode();
-        final VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(seen -> {
-            seenEvidence.set(seen);
-            return expected;
-        });
+        final VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(seen -> {
+                    seenEvidence.set(seen);
+                    return expected;
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(ignored -> null)
+                .build();
 
         final HostAdapterConnection connection =
                 connector.connect(new HostInstanceDescriptor("session-recent", evidence));

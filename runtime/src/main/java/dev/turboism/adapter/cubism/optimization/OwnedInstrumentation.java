@@ -11,7 +11,12 @@ import java.lang.instrument.Instrumentation;
  */
 public interface OwnedInstrumentation {
 
-    /** Reports whether {@code instrumentation} is backed by an active ownership gateway. */
+    /**
+     * Reports whether an instrumentation handle is backed by an active ownership gateway.
+     *
+     * @param instrumentation the instrumentation handle to test
+     * @return {@code true} when backed by an active ownership gateway
+     */
     static boolean isOwned(final Instrumentation instrumentation) {
         return instrumentation instanceof OwnedInstrumentation;
     }

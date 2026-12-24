@@ -38,6 +38,7 @@ import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.PUTSTATIC;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayDeque;
@@ -149,7 +150,7 @@ final class ImageDecodePatcher {
     }
 
     private static byte[] patchUtImage(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.hasDeclaredMethod(reader, NATIVE_CREATE_SAME_TYPE_NAME, CREATE_SAME_TYPE_DESC)
                 || HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
@@ -231,7 +232,7 @@ final class ImageDecodePatcher {
     }
 
     private static byte[] patchImageResource(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.hasDeclaredMethod(reader, ADD_LOADED_COUNT_NAME, INT_VOID_DESC)
                 || HostClassWriters.callsOwner(reader, CACHE_BRIDGE_OWNER)) {
             return null;

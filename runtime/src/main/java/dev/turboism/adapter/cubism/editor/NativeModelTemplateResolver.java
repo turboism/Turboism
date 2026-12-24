@@ -2,12 +2,15 @@ package dev.turboism.adapter.cubism.editor;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.SoftReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -15,7 +18,6 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -58,27 +60,56 @@ final class NativeModelTemplateResolver {
     private static final String LOCAL_DIR_MARKER = "template_local";
     private static final String RESOLVE_FAILED = "Native Model Template classes are unavailable on this host";
 
-    private static final Map<ClassLoader, ResolvedTemplateApi> CACHE = new WeakHashMap<>();
+    private static final Map<ClassLoader, SoftReference<ResolvedTemplateApi>> CACHE = new WeakHashMap<>();
+    private static final Map<ClassLoader, SoftReference<ResolvedDirectories>> DIRECTORIES_CACHE = new WeakHashMap<>();
+    private static final Map<ClassLoader, SoftReference<MergeConfigHandles>> MERGE_CONFIG_CACHE = new WeakHashMap<>();
 
     private NativeModelTemplateResolver() {}
 
     /** Resolves and caches the native template API graph for the given host class loader. */
     static ResolvedTemplateApi resolve(final ClassLoader loader) throws ReflectiveOperationException {
         synchronized (CACHE) {
-            final ResolvedTemplateApi cached = CACHE.get(loader);
+            final SoftReference<ResolvedTemplateApi> ref = CACHE.get(loader);
+            final ResolvedTemplateApi cached = ref == null ? null : ref.get();
             if (cached != null) {
                 return cached;
             }
         }
         final ResolvedTemplateApi resolved = resolveUncached(loader);
         synchronized (CACHE) {
-            CACHE.put(loader, resolved);
+            final SoftReference<ResolvedTemplateApi> existingRef = CACHE.get(loader);
+            final ResolvedTemplateApi existing = existingRef == null ? null : existingRef.get();
+            if (existing != null) {
+                return existing;
+            }
+            CACHE.put(loader, new SoftReference<>(resolved));
         }
         return resolved;
     }
 
-    /** Resolves the native template directory helper independently of modeling session state. */
+    /** Resolves and caches the native template directory helper independently of modeling session state. */
     static ResolvedDirectories resolveDirectories(final ClassLoader loader) throws ReflectiveOperationException {
+        synchronized (DIRECTORIES_CACHE) {
+            final SoftReference<ResolvedDirectories> ref = DIRECTORIES_CACHE.get(loader);
+            final ResolvedDirectories cached = ref == null ? null : ref.get();
+            if (cached != null) {
+                return cached;
+            }
+        }
+        final ResolvedDirectories resolved = resolveDirectoriesUncached(loader);
+        synchronized (DIRECTORIES_CACHE) {
+            final SoftReference<ResolvedDirectories> existingRef = DIRECTORIES_CACHE.get(loader);
+            final ResolvedDirectories existing = existingRef == null ? null : existingRef.get();
+            if (existing != null) {
+                return existing;
+            }
+            DIRECTORIES_CACHE.put(loader, new SoftReference<>(resolved));
+        }
+        return resolved;
+    }
+
+    private static ResolvedDirectories resolveDirectoriesUncached(final ClassLoader loader)
+            throws ReflectiveOperationException {
         final Class<?> chooserViewClass = load(loader, CHOOSER_VIEW);
         final Field companionField = chooserViewClass.getField(INSTANCE_FIELD);
         final Class<?> companionType = companionField.getType();
@@ -207,7 +238,7 @@ final class NativeModelTemplateResolver {
             throws ReflectiveOperationException {
         final byte[] bytes = readClassBytes(loader, className.replace('.', '/'));
         final ChooserLoaderScan result = new ChooserLoaderScan();
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -261,7 +292,7 @@ final class NativeModelTemplateResolver {
             throws ReflectiveOperationException {
         final DialogScan result = new DialogScan();
         final byte[] companionBytes = readClassBytes(loader, companionInternal);
-        new ClassReader(companionBytes)
+        AdapterBytecode.newClassReader(companionBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -291,7 +322,7 @@ final class NativeModelTemplateResolver {
                         0);
 
         final byte[] dialogBytes = readClassBytes(loader, dialogInternal);
-        new ClassReader(dialogBytes)
+        AdapterBytecode.newClassReader(dialogBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -331,7 +362,7 @@ final class NativeModelTemplateResolver {
         try {
             final byte[] bytes = readClassBytes(loader, ownerInternal);
             final boolean[] found = new boolean[1];
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override
@@ -450,8 +481,7 @@ final class NativeModelTemplateResolver {
             if (!Modifier.isStatic(field.getModifiers())
                     && Map.class.isAssignableFrom(field.getType())
                     && field.getGenericType().getTypeName().contains(guidName + ", " + guidName)) {
-                field.setAccessible(true);
-                return field;
+                return ReflectAccess.open(field);
             }
         }
         throw new NoSuchFieldException("Pair map field on " + pairManagerType.getName());
@@ -568,19 +598,12 @@ final class NativeModelTemplateResolver {
         final ModelTemplateService.MergeOptions options =
                 mergeOptions == null ? ModelTemplateService.MergeOptions.defaults() : mergeOptions;
         final ClassLoader loader = api.mergeConfigType().getClassLoader();
-        final Class<?> labelSettingType;
-        try {
-            labelSettingType = load(loader, MERGE_CONFIG_LABEL_SETTING);
-        } catch (ClassNotFoundException failure) {
-            throw new UnsupportedOperationException(
-                    "Native template label-color merge setting class is unavailable", failure);
-        }
+        final MergeConfigHandles handles = resolveMergeConfigHandles(loader, api);
         final Object defaultConfig =
                 api.mergeConfigDefault().invoke(api.mergeConfigCompanionField().get(null));
         final Object requestedMode = resolveEnumConstant(api.idMergeType(), mergeModeName);
-        final Constructor<?> matchedCtor = findVerifiedMergeConfigConstructor(api, labelSettingType);
-        final Class<?>[] paramTypes = matchedCtor.getParameterTypes();
-        final Object[] args = readDefaultMergeConfigArgs(api, defaultConfig, paramTypes);
+        final Class<?>[] paramTypes = handles.paramTypes();
+        final Object[] args = readDefaultMergeConfigArgs(handles, defaultConfig);
         args[0] = requestedMode;
 
         final Class<?> nameMergeType = paramTypes[1];
@@ -599,19 +622,54 @@ final class NativeModelTemplateResolver {
 
         final int labelStart = paramTypes.length - 4;
         if (options.parameterGroupLabelColor() != null) {
-            args[labelStart] =
-                    buildLabelColorMergeSetting(loader, labelSettingType, options.parameterGroupLabelColor());
+            args[labelStart] = buildLabelColorMergeSetting(handles, options.parameterGroupLabelColor());
         }
         if (options.partLabelColor() != null) {
-            args[labelStart + 1] = buildLabelColorMergeSetting(loader, labelSettingType, options.partLabelColor());
+            args[labelStart + 1] = buildLabelColorMergeSetting(handles, options.partLabelColor());
         }
         if (options.deformerLabelColor() != null) {
-            args[labelStart + 2] = buildLabelColorMergeSetting(loader, labelSettingType, options.deformerLabelColor());
+            args[labelStart + 2] = buildLabelColorMergeSetting(handles, options.deformerLabelColor());
         }
         if (options.artMeshLabelColor() != null) {
-            args[labelStart + 3] = buildLabelColorMergeSetting(loader, labelSettingType, options.artMeshLabelColor());
+            args[labelStart + 3] = buildLabelColorMergeSetting(handles, options.artMeshLabelColor());
         }
-        return matchedCtor.newInstance(args);
+        return handles.mergeConfigCtor().newInstance(args);
+    }
+
+    private static MergeConfigHandles resolveMergeConfigHandles(
+            final ClassLoader loader, final ResolvedTemplateApi api) {
+        synchronized (MERGE_CONFIG_CACHE) {
+            final SoftReference<MergeConfigHandles> ref = MERGE_CONFIG_CACHE.get(loader);
+            final MergeConfigHandles cached = ref == null ? null : ref.get();
+            if (cached != null) {
+                return cached;
+            }
+        }
+        final MergeConfigHandles resolved = resolveMergeConfigHandlesUncached(loader, api);
+        synchronized (MERGE_CONFIG_CACHE) {
+            final SoftReference<MergeConfigHandles> existingRef = MERGE_CONFIG_CACHE.get(loader);
+            final MergeConfigHandles existing = existingRef == null ? null : existingRef.get();
+            if (existing != null) {
+                return existing;
+            }
+            MERGE_CONFIG_CACHE.put(loader, new SoftReference<>(resolved));
+        }
+        return resolved;
+    }
+
+    private static MergeConfigHandles resolveMergeConfigHandlesUncached(
+            final ClassLoader loader, final ResolvedTemplateApi api) {
+        final Class<?> labelSettingType;
+        try {
+            labelSettingType = load(loader, MERGE_CONFIG_LABEL_SETTING);
+        } catch (ClassNotFoundException failure) {
+            throw new UnsupportedOperationException(
+                    "Native template label-color merge setting class is unavailable", failure);
+        }
+        final Constructor<?> matchedCtor = findVerifiedMergeConfigConstructor(api, labelSettingType);
+        final Class<?>[] paramTypes = matchedCtor.getParameterTypes();
+        final Field[] orderedFields = resolveDefaultMergeConfigFields(api, paramTypes);
+        return new MergeConfigHandles(loader, labelSettingType, matchedCtor, paramTypes, orderedFields);
     }
 
     private static Constructor<?> findVerifiedMergeConfigConstructor(
@@ -643,73 +701,73 @@ final class NativeModelTemplateResolver {
                 + api.mergeConfigType().getName());
     }
 
-    private static Object[] readDefaultMergeConfigArgs(
-            final ResolvedTemplateApi api, final Object defaultConfig, final Class<?>[] paramTypes)
-            throws IllegalAccessException {
-        final Object[] args = new Object[paramTypes.length];
+    private static Field[] resolveDefaultMergeConfigFields(final ResolvedTemplateApi api, final Class<?>[] paramTypes) {
+        final Field[] ordered = new Field[paramTypes.length];
         final Field[] fields = api.mergeConfigType().getDeclaredFields();
         int cursor = 1;
         for (Field field : fields) {
             if (Modifier.isStatic(field.getModifiers()) || field.getType() == api.idMergeType()) {
                 continue;
             }
-            if (cursor < args.length && paramTypes[cursor].isAssignableFrom(field.getType())) {
-                field.setAccessible(true);
-                args[cursor++] = field.get(defaultConfig);
+            if (cursor < ordered.length && paramTypes[cursor].isAssignableFrom(field.getType())) {
+                ordered[cursor++] = ReflectAccess.open(field);
             }
         }
-        if (cursor != args.length) {
+        if (cursor != ordered.length) {
             throw new UnsupportedOperationException(
                     "Native TemplateMergeSetting field layout does not match verified constructor on "
                             + api.mergeConfigType().getName());
+        }
+        return ordered;
+    }
+
+    private static Object[] readDefaultMergeConfigArgs(final MergeConfigHandles handles, final Object defaultConfig)
+            throws IllegalAccessException {
+        final Field[] orderedFields = handles.orderedFields();
+        final Object[] args = new Object[orderedFields.length];
+        for (int i = 1; i < orderedFields.length; i++) {
+            args[i] = orderedFields[i].get(defaultConfig);
         }
         return args;
     }
 
     private static Object buildLabelColorMergeSetting(
-            final ClassLoader loader,
-            final Class<?> labelSettingType,
-            final ModelTemplateService.LabelColorMergeSetting setting) {
+            final MergeConfigHandles handles, final ModelTemplateService.LabelColorMergeSetting setting) {
         try {
-            final Class<?> labelMergeType = load(loader, MERGE_CONFIG_LABEL_MERGE_TYPE);
-            final Class<?> labelColorType = load(loader, LABEL_COLOR);
-            final Constructor<?> settingCtor = labelSettingType.getConstructor(labelMergeType, labelColorType);
-            final Object nativeMode =
-                    resolveEnumConstant(labelMergeType, setting.mode().name());
-            final Object nativeColor = buildNativeLabelColor(loader, labelColorType, setting.specifiedColor());
-            return settingCtor.newInstance(nativeMode, nativeColor);
+            final LabelColorHandles labelHandles = handles.labelColorHandles();
+            final Object nativeMode = resolveEnumConstant(
+                    labelHandles.labelMergeType(), setting.mode().name());
+            final Object nativeColor = buildNativeLabelColor(labelHandles, setting.specifiedColor());
+            return labelHandles.settingCtor().newInstance(nativeMode, nativeColor);
         } catch (ReflectiveOperationException failure) {
             throw new UnsupportedOperationException(
                     "Native template label-color merge setting construction failed", failure);
         }
     }
 
-    private static Object buildNativeLabelColor(
-            final ClassLoader loader, final Class<?> labelColorClass, final NativeLabelColor color)
+    private static Object buildNativeLabelColor(final LabelColorHandles labelHandles, final NativeLabelColor color)
             throws ReflectiveOperationException {
-        final Class<?> labelColorEnum = load(loader, LABEL_COLOR_TYPE);
         if (color instanceof NativeLabelColor.Custom custom) {
             final UiColor rgba = custom.color();
-            final Class<?> cColorClass = load(loader, C_COLOR);
-            final Object cColor = cColorClass
-                    .getConstructor(float.class, float.class, float.class, float.class)
-                    .newInstance(rgba.red(), rgba.green(), rgba.blue(), rgba.alpha());
-            return labelColorClass.getConstructor(cColorClass).newInstance(cColor);
+            final Object cColor =
+                    labelHandles.cColorCtor().newInstance(rgba.red(), rgba.green(), rgba.blue(), rgba.alpha());
+            return labelHandles.labelColorFromCColorCtor().newInstance(cColor);
         }
-        final Object instance = labelColorClass.getConstructor().newInstance();
-        final Field labelTypeField = labelColorClass.getDeclaredField("labelType");
-        if (labelTypeField.getType() != labelColorEnum) {
-            throw new UnsupportedOperationException("Unexpected CLabelColor.labelType field type: "
-                    + labelTypeField.getType().getName());
-        }
-        labelTypeField.setAccessible(true);
+        final Object instance = labelHandles.labelColorDefaultCtor().newInstance();
         if (color instanceof NativeLabelColor.Default) {
-            labelTypeField.set(instance, resolveEnumConstant(labelColorEnum, "UNDEFINED"));
+            labelHandles
+                    .labelTypeField()
+                    .set(instance, resolveEnumConstant(labelHandles.labelColorEnum(), "UNDEFINED"));
             return instance;
         }
         if (color instanceof NativeLabelColor.Preset preset) {
-            labelTypeField.set(
-                    instance, resolveEnumConstant(labelColorEnum, preset.color().name()));
+            labelHandles
+                    .labelTypeField()
+                    .set(
+                            instance,
+                            resolveEnumConstant(
+                                    labelHandles.labelColorEnum(),
+                                    preset.color().name()));
             return instance;
         }
         throw new UnsupportedOperationException("Unsupported NativeLabelColor variant: " + color);
@@ -749,6 +807,81 @@ final class NativeModelTemplateResolver {
         String mergeWrapperInternal;
         String applyEngineInternal;
     }
+
+    private static final class MergeConfigHandles {
+        private final ClassLoader loader;
+        private final Class<?> labelSettingType;
+        private final Constructor<?> mergeConfigCtor;
+        private final Class<?>[] paramTypes;
+        private final Field[] orderedFields;
+        private volatile LabelColorHandles labelColorHandles;
+
+        MergeConfigHandles(
+                final ClassLoader loader,
+                final Class<?> labelSettingType,
+                final Constructor<?> mergeConfigCtor,
+                final Class<?>[] paramTypes,
+                final Field[] orderedFields) {
+            this.loader = loader;
+            this.labelSettingType = labelSettingType;
+            this.mergeConfigCtor = mergeConfigCtor;
+            this.paramTypes = paramTypes;
+            this.orderedFields = orderedFields;
+        }
+
+        Constructor<?> mergeConfigCtor() {
+            return mergeConfigCtor;
+        }
+
+        Class<?>[] paramTypes() {
+            return paramTypes;
+        }
+
+        Field[] orderedFields() {
+            return orderedFields;
+        }
+
+        LabelColorHandles labelColorHandles() throws ReflectiveOperationException {
+            LabelColorHandles resolved = this.labelColorHandles;
+            if (resolved != null) {
+                return resolved;
+            }
+            final Class<?> labelMergeType = load(loader, MERGE_CONFIG_LABEL_MERGE_TYPE);
+            final Class<?> labelColorType = load(loader, LABEL_COLOR);
+            final Constructor<?> settingCtor = labelSettingType.getConstructor(labelMergeType, labelColorType);
+            final Class<?> labelColorEnum = load(loader, LABEL_COLOR_TYPE);
+            final Class<?> cColorClass = load(loader, C_COLOR);
+            final Constructor<?> cColorCtor =
+                    cColorClass.getConstructor(float.class, float.class, float.class, float.class);
+            final Constructor<?> labelColorFromCColorCtor = labelColorType.getConstructor(cColorClass);
+            final Constructor<?> labelColorDefaultCtor = labelColorType.getConstructor();
+            final Field labelTypeField = labelColorType.getDeclaredField("labelType");
+            if (labelTypeField.getType() != labelColorEnum) {
+                throw new UnsupportedOperationException("Unexpected CLabelColor.labelType field type: "
+                        + labelTypeField.getType().getName());
+            }
+            ReflectAccess.open(labelTypeField);
+            resolved = new LabelColorHandles(
+                    labelMergeType,
+                    settingCtor,
+                    labelColorEnum,
+                    cColorCtor,
+                    labelColorFromCColorCtor,
+                    labelColorDefaultCtor,
+                    labelTypeField);
+            this.labelColorHandles = resolved;
+            return resolved;
+        }
+    }
+
+    private record LabelColorHandles(
+            Class<?> labelMergeType,
+            Constructor<?> settingCtor,
+            Class<?> labelColorEnum,
+            Constructor<?> cColorCtor,
+            Constructor<?> labelColorFromCColorCtor,
+            Constructor<?> labelColorDefaultCtor,
+            Field labelTypeField) {}
 
     record ResolvedDirectories(Field singletonField, Method localDirMethod, Method officialDirMethod) {
         Object singleton() throws IllegalAccessException {

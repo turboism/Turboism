@@ -12,9 +12,17 @@ import java.util.function.Consumer;
  */
 public interface ProjectFileCompletionSource {
 
-    /** Registers a runtime-owned synchronous completion listener. */
+    /**
+     * Registers a runtime-owned synchronous completion listener.
+     *
+     * @param listener the completion consumer to register
+     */
     void registerCompletionListener(Consumer<ProjectFileOperationResult> listener);
 
-    /** Detaches a previously registered runtime completion listener. */
+    /**
+     * Detaches a previously registered runtime completion listener.
+     *
+     * @param listener the completion consumer to unregister
+     */
     void unregisterCompletionListener(Consumer<ProjectFileOperationResult> listener);
 }
