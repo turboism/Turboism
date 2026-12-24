@@ -107,11 +107,29 @@ public final class ReviewedResourceTable {
     /** Classpath path of the dedicated host-symbol resource. */
     private static final String HOST_SYMBOL_RESOURCE = "dev/turboism/mapping/host-symbols.json";
 
+    /** Classpath path of the canonical versioned host-class catalog resource. */
+    private static final String HOST_CLASS_CATALOG_RESOURCE = "dev/turboism/mapping/host-class-catalog.json";
+
+    /** Expected format identifier for the canonical host-class catalog. */
+    private static final String EXPECTED_CATALOG_FORMAT = "turboism.host-class-catalog/v1";
+
+    /** Expected integer schema version for the canonical host-class catalog. */
+    private static final int EXPECTED_CATALOG_SCHEMA_VERSION = 1;
+
+    /** Top-level key naming the symbol definitions map in the host-class catalog. */
+    private static final String SYMBOLS_KEY = "symbols";
+
+    /** Prefix marking a symbolic reference into the canonical host-class catalog. */
+    private static final char SYMBOL_REF_PREFIX = '@';
+
     /** Parsed tables keyed by resource base name; values are deeply immutable. */
     private static final Map<String, Table> CACHE = new ConcurrentHashMap<>();
 
     /** Cached version sets derived from {@code supportedSince} value keys. */
     private static final Map<String, Set<String>> SUPPORTED_SINCE_CACHE = new ConcurrentHashMap<>();
+
+    /** Lazily loaded canonical host-class catalog: symbolId -> (version -> internalClassName). */
+    private static volatile Map<String, Map<String, String>> hostClassCatalog;
 
     private ReviewedResourceTable() {}
 
@@ -407,11 +425,281 @@ public final class ReviewedResourceTable {
             }
         }
         final Map<String, List<String>> resolved = new LinkedHashMap<>();
+        Map<String, Map<String, String>> catalog = null;
         for (final String version : reviewed) {
-            final List<String> classes = expandedOverrides.get(version);
-            resolved.put(version, classes != null ? classes : defaults);
+            final List<String> raw = expandedOverrides.get(version);
+            final List<String> rawList = raw != null ? raw : defaults;
+            if (containsSymbolRef(rawList)) {
+                if (catalog == null) {
+                    catalog = hostClassCatalog(reviewed);
+                }
+                resolved.put(version, resolveSymbolRefs(rawList, version, catalog, source));
+            } else {
+                resolved.put(version, rawList);
+            }
         }
         return new Table(Collections.unmodifiableMap(resolved), resolveValues(document, reviewed, source), supported);
+    }
+
+    private static boolean containsSymbolRef(final List<String> entries) {
+        for (final String entry : entries) {
+            if (!entry.isEmpty() && entry.charAt(0) == SYMBOL_REF_PREFIX) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static List<String> resolveSymbolRefs(
+            final List<String> rawList,
+            final String version,
+            final Map<String, Map<String, String>> catalog,
+            final String source) {
+        final List<String> expanded = new ArrayList<>(rawList.size());
+        for (final String entry : rawList) {
+            final String resolvedClass;
+            if (!entry.isEmpty() && entry.charAt(0) == SYMBOL_REF_PREFIX) {
+                final String symbolId = entry.substring(1);
+                if (symbolId.isBlank()) {
+                    throw new IllegalStateException("blank host class catalog symbol reference in " + source);
+                }
+                final Map<String, String> byVersion = catalog.get(symbolId);
+                if (byVersion == null) {
+                    throw new IllegalStateException("unknown host class catalog symbol '" + entry + "' in " + source);
+                }
+                resolvedClass = byVersion.get(version);
+                if (resolvedClass == null) {
+                    continue;
+                }
+            } else {
+                resolvedClass = entry;
+            }
+            if (expanded.contains(resolvedClass)) {
+                throw new IllegalStateException("duplicate resolved class key '" + resolvedClass + "' for version "
+                        + version + " in " + source);
+            }
+            expanded.add(resolvedClass);
+        }
+        return List.copyOf(expanded);
+    }
+
+    private static Map<String, Map<String, String>> hostClassCatalog(final List<String> reviewed) {
+        final Map<String, Map<String, String>> cached = hostClassCatalog;
+        if (cached != null) {
+            return cached;
+        }
+        final ClassLoader loader = ReviewedResourceTable.class.getClassLoader();
+        try (InputStream input = loader != null
+                ? loader.getResourceAsStream(HOST_CLASS_CATALOG_RESOURCE)
+                : ClassLoader.getSystemResourceAsStream(HOST_CLASS_CATALOG_RESOURCE)) {
+            if (input == null) {
+                throw new IllegalStateException(
+                        "host class catalog resource not found: " + HOST_CLASS_CATALOG_RESOURCE);
+            }
+            final String json = readFully(input);
+            final Map<String, Map<String, String>> parsed =
+                    parseHostClassCatalog(json, HOST_CLASS_CATALOG_RESOURCE, reviewed);
+            hostClassCatalog = parsed;
+            return parsed;
+        } catch (IOException failure) {
+            throw new IllegalStateException(
+                    "host class catalog could not be loaded: " + HOST_CLASS_CATALOG_RESOURCE, failure);
+        }
+    }
+
+    private static Map<String, Map<String, String>> parseHostClassCatalog(
+            final String json, final String source, final List<String> reviewed) {
+        final int[] pos = {0};
+        skipWhitespace(json, pos);
+        expect(json, pos, '{', source);
+        String format = null;
+        Integer schemaVersion = null;
+        Map<String, Map<String, String>> symbols = null;
+        boolean sawFormat = false;
+        boolean sawSchemaVersion = false;
+        boolean sawSymbols = false;
+        skipWhitespace(json, pos);
+        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
+            throw new IllegalStateException("empty host class catalog in " + source);
+        }
+        while (true) {
+            skipWhitespace(json, pos);
+            final String key = parseString(json, pos, source);
+            skipWhitespace(json, pos);
+            expect(json, pos, ':', source);
+            skipWhitespace(json, pos);
+            if (FORMAT_KEY.equals(key)) {
+                if (sawFormat) {
+                    throw new IllegalStateException("duplicate key '" + FORMAT_KEY + "' in " + source);
+                }
+                sawFormat = true;
+                format = parseString(json, pos, source);
+            } else if (SCHEMA_VERSION_KEY.equals(key)) {
+                if (sawSchemaVersion) {
+                    throw new IllegalStateException("duplicate key '" + SCHEMA_VERSION_KEY + "' in " + source);
+                }
+                sawSchemaVersion = true;
+                schemaVersion = parseInt(json, pos, source);
+            } else if (SYMBOLS_KEY.equals(key)) {
+                if (sawSymbols) {
+                    throw new IllegalStateException("duplicate key '" + SYMBOLS_KEY + "' in " + source);
+                }
+                sawSymbols = true;
+                symbols = parseCatalogSymbols(json, pos, source, reviewed);
+            } else {
+                throw new IllegalStateException("unknown key '" + key + "' in " + source);
+            }
+            skipWhitespace(json, pos);
+            if (pos[0] >= json.length()) {
+                throw new IllegalStateException("unexpected end of JSON in " + source);
+            }
+            if (json.charAt(pos[0]) == '}') {
+                pos[0]++;
+                break;
+            }
+            expect(json, pos, ',', source);
+        }
+        skipWhitespace(json, pos);
+        if (pos[0] != json.length()) {
+            throw new IllegalStateException("unexpected trailing content at position " + pos[0] + " in " + source);
+        }
+        if (!EXPECTED_CATALOG_FORMAT.equals(format)) {
+            throw new IllegalStateException(
+                    "unsupported or missing '" + FORMAT_KEY + "' '" + format + "' in " + source);
+        }
+        if (schemaVersion == null || schemaVersion != EXPECTED_CATALOG_SCHEMA_VERSION) {
+            throw new IllegalStateException(
+                    "missing or unsupported '" + SCHEMA_VERSION_KEY + "' '" + schemaVersion + "' in " + source);
+        }
+        if (symbols == null) {
+            throw new IllegalStateException("host class catalog lacks '" + SYMBOLS_KEY + "' in " + source);
+        }
+        return Map.copyOf(symbols);
+    }
+
+    private static Map<String, Map<String, String>> parseCatalogSymbols(
+            final String json, final int[] pos, final String source, final List<String> reviewed) {
+        expect(json, pos, '{', source);
+        final Map<String, Map<String, String>> symbols = new LinkedHashMap<>();
+        skipWhitespace(json, pos);
+        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
+            pos[0]++;
+            return Map.of();
+        }
+        while (true) {
+            skipWhitespace(json, pos);
+            final String symbolId = parseString(json, pos, source);
+            if (symbolId.isBlank()) {
+                throw new IllegalStateException("blank symbol id in " + source);
+            }
+            if (symbols.containsKey(symbolId)) {
+                throw new IllegalStateException("duplicate symbol id '" + symbolId + "' in " + source);
+            }
+            skipWhitespace(json, pos);
+            expect(json, pos, ':', source);
+            skipWhitespace(json, pos);
+            symbols.put(symbolId, parseCatalogSymbolEntry(json, pos, source, symbolId, reviewed));
+            skipWhitespace(json, pos);
+            if (pos[0] >= json.length()) {
+                throw new IllegalStateException("unexpected end of JSON in " + source);
+            }
+            if (json.charAt(pos[0]) == '}') {
+                pos[0]++;
+                return symbols;
+            }
+            expect(json, pos, ',', source);
+        }
+    }
+
+    private static Map<String, String> parseCatalogSymbolEntry(
+            final String json,
+            final int[] pos,
+            final String source,
+            final String symbolId,
+            final List<String> reviewed) {
+        expect(json, pos, '{', source);
+        String defaultClass = null;
+        Map<String, String> overrides = null;
+        boolean sawDefault = false;
+        boolean sawOverrides = false;
+        skipWhitespace(json, pos);
+        if (pos[0] < json.length() && json.charAt(pos[0]) == '}') {
+            throw new IllegalStateException("empty symbol entry '" + symbolId + "' in " + source);
+        }
+        while (true) {
+            skipWhitespace(json, pos);
+            final String key = parseString(json, pos, source);
+            skipWhitespace(json, pos);
+            expect(json, pos, ':', source);
+            skipWhitespace(json, pos);
+            if (DEFAULT_KEY.equals(key)) {
+                if (sawDefault) {
+                    throw new IllegalStateException(
+                            "duplicate '" + DEFAULT_KEY + "' in symbol '" + symbolId + "' of " + source);
+                }
+                sawDefault = true;
+                defaultClass = parseString(json, pos, source);
+                if (defaultClass.isBlank()) {
+                    throw new IllegalStateException(
+                            "blank '" + DEFAULT_KEY + "' in symbol '" + symbolId + "' of " + source);
+                }
+            } else if (OVERRIDES_KEY.equals(key)) {
+                if (sawOverrides) {
+                    throw new IllegalStateException(
+                            "duplicate '" + OVERRIDES_KEY + "' in symbol '" + symbolId + "' of " + source);
+                }
+                sawOverrides = true;
+                overrides = parseValueMap(json, pos, source, true);
+            } else {
+                throw new IllegalStateException(
+                        "unknown field '" + key + "' in symbol '" + symbolId + "' of " + source);
+            }
+            skipWhitespace(json, pos);
+            if (pos[0] >= json.length()) {
+                throw new IllegalStateException("unexpected end of JSON in " + source);
+            }
+            if (json.charAt(pos[0]) == '}') {
+                pos[0]++;
+                break;
+            }
+            expect(json, pos, ',', source);
+        }
+        if (defaultClass == null) {
+            throw new IllegalStateException("symbol '" + symbolId + "' lacks '" + DEFAULT_KEY + "' in " + source);
+        }
+        final Map<String, String> expandedOverrides = new LinkedHashMap<>();
+        final Set<String> overriddenVersions = new LinkedHashSet<>();
+        if (overrides != null) {
+            for (final Map.Entry<String, String> entry : overrides.entrySet()) {
+                final String selector = entry.getKey();
+                final String value = entry.getValue();
+                if (defaultClass.equals(value)) {
+                    throw new IllegalStateException("symbol '" + symbolId + "' override '" + selector + "' repeats '"
+                            + DEFAULT_KEY + "' in " + source);
+                }
+                for (final String version : expandSelector(selector, reviewed, source, "symbol '" + symbolId + "'")) {
+                    if (!overriddenVersions.add(version)) {
+                        throw new IllegalStateException("symbol '" + symbolId + "' override overlaps on version '"
+                                + version + "' in " + source);
+                    }
+                    if (value != null) {
+                        expandedOverrides.put(version, value);
+                    }
+                }
+            }
+        }
+        final Map<String, String> resolved = new LinkedHashMap<>();
+        for (final String version : reviewed) {
+            if (overriddenVersions.contains(version)) {
+                final String overridden = expandedOverrides.get(version);
+                if (overridden != null) {
+                    resolved.put(version, overridden);
+                }
+            } else {
+                resolved.put(version, defaultClass);
+            }
+        }
+        return Map.copyOf(resolved);
     }
 
     /** Expands the {@code values} block across every reviewed version with sparse override merging. */
