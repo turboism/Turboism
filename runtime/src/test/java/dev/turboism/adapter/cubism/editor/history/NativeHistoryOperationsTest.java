@@ -129,7 +129,8 @@ class NativeHistoryOperationsTest {
     void aValueChangeOutsideMappedOperationsStaysGeneric() {
         assertEquals(
                 CubismOperation.EXECUTE_EDITOR_COMMAND,
-                NativeHistoryOperations.resolve(appearance("name")).operation());
+                NativeHistoryOperations.resolve(appearance("unadmittedProperty"))
+                        .operation());
     }
 
     @Test
@@ -550,6 +551,293 @@ class NativeHistoryOperationsTest {
                     dev.turboism.adapter.cubism.editor.history.decoder.SemanticHistoryOperationCatalog.descriptor(
                             "ART_PATH", property);
             assertTrue(descriptor.isPresent(), "object descriptor missing for ART_PATH." + property);
+        }
+    }
+
+    @Test
+    void addAndRemoveEntriesFromAllDecodersResolveToTypedOperations() {
+        assertAddRemove(
+                "ART_PATH",
+                Optional.of("ArtPath1"),
+                Optional.empty(),
+                CubismOperation.CREATE_ART_PATH,
+                CubismOperation.DELETE_ART_PATH);
+        assertAddRemove(
+                "DRAWABLE",
+                Optional.of("Drawable1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_DRAWABLES,
+                CubismOperation.MANAGE_DRAWABLES);
+        assertAddRemove(
+                "ART_MESH",
+                Optional.of("Mesh1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_DRAWABLES,
+                CubismOperation.MANAGE_DRAWABLES);
+        assertAddRemove(
+                "ART_PATH_BRUSH",
+                Optional.of("Brush1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_DRAWABLES,
+                CubismOperation.MANAGE_DRAWABLES);
+        assertAddRemove(
+                "DEFORMER",
+                Optional.of("Def1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_DEFORMERS,
+                CubismOperation.MANAGE_DEFORMERS);
+        assertAddRemove(
+                "WARP_DEFORMER",
+                Optional.of("Warp1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_DEFORMERS,
+                CubismOperation.MANAGE_DEFORMERS);
+        assertAddRemove(
+                "ROTATION_DEFORMER",
+                Optional.of("Rot1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_DEFORMERS,
+                CubismOperation.MANAGE_DEFORMERS);
+        assertAddRemove(
+                "AUTO_DEFORMER_NODE",
+                Optional.empty(),
+                Optional.empty(),
+                CubismOperation.MANAGE_DEFORMERS,
+                CubismOperation.MANAGE_DEFORMERS);
+        assertAddRemove(
+                "AUTO_DEFORMER_IGNORE_NODE",
+                Optional.empty(),
+                Optional.empty(),
+                CubismOperation.MANAGE_DEFORMERS,
+                CubismOperation.MANAGE_DEFORMERS);
+        assertAddRemove(
+                "PART",
+                Optional.of("Part1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_PARTS,
+                CubismOperation.MANAGE_PARTS);
+        assertAddRemove(
+                "GLUE",
+                Optional.of("Glue1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_GLUES,
+                CubismOperation.MANAGE_GLUES);
+        assertAddRemove(
+                "PARAMETER",
+                Optional.of("Param1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_PARAMETERS,
+                CubismOperation.MANAGE_PARAMETERS);
+        assertAddRemove(
+                "PARAMETER_GROUP",
+                Optional.of("Group1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_PARAMETER_GROUPS,
+                CubismOperation.MANAGE_PARAMETER_GROUPS);
+        assertAddRemove(
+                "PARAM_CTRL_GROUP",
+                Optional.empty(),
+                Optional.empty(),
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
+        assertAddRemove(
+                "PARAM_CTRL_MARKER",
+                Optional.empty(),
+                Optional.empty(),
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
+        assertAddRemove(
+                "PARAM_CTRL_POINT",
+                Optional.empty(),
+                Optional.empty(),
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
+        assertAddRemove(
+                "TEXTURE_ATLAS",
+                Optional.of("Atlas1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertAddRemove(
+                "MODEL_IMAGE",
+                Optional.of("Img1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertAddRemove(
+                "MODEL_IMAGE_GROUP",
+                Optional.of("ImgGroup1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertAddRemove(
+                "RAW_IMAGE",
+                Optional.of("RawImg1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertAddRemove(
+                "RAW_IMAGE_WRAPPER",
+                Optional.empty(),
+                Optional.empty(),
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertAddRemove(
+                "MODEL_IMAGE_INPUT",
+                Optional.of("ImgInput1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertAddRemove(
+                "LAYER_INPUT",
+                Optional.of("LayerInput1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertAddRemove(
+                "CHILD_LAYER",
+                Optional.of("ChildLayer1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertAddRemove(
+                "ATLAS_ITEM",
+                Optional.of("2"),
+                Optional.of("atlasIndex"),
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertAddRemove(
+                "MORPH_TARGET",
+                Optional.empty(),
+                Optional.empty(),
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertAddRemove(
+                "ANIMATION_TRACK",
+                Optional.of("Track1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                CubismOperation.UPDATE_ANIMATION_TRACK);
+        assertAddRemove(
+                "MOVIE_TRACK",
+                Optional.of("MovieTrack1"),
+                Optional.of("trackIndex"),
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                CubismOperation.UPDATE_ANIMATION_TRACK);
+        assertAddRemove(
+                "STEP_FRAME",
+                Optional.of("Step1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
+        assertAddRemove(
+                "MARKER_ATTR",
+                Optional.empty(),
+                Optional.empty(),
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
+        assertAddRemove(
+                "EXTENSION",
+                Optional.of("Ext1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_MODEL_SETTINGS,
+                CubismOperation.UPDATE_MODEL_SETTINGS);
+    }
+
+    @Test
+    void targetlessPolymorphicAddOrRemoveStaysGeneric() {
+        for (final HistoryChange.Operation op : List.of(HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE)) {
+            final HistoryEntryDetail polymorphic = new HistoryEntryDetail(
+                    "Add/Remove",
+                    HistoryAction.DetailLevel.PARTIAL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(),
+                    List.of(new HistoryChange(
+                            op,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                    Optional.empty(),
+                    Optional.of("history.detail.add-remove-polymorphic-fallback"));
+            final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(polymorphic);
+            assertEquals(CubismOperation.EXECUTE_EDITOR_COMMAND, resolution.operation(), op.name());
+            assertTrue(resolution.subjectId().isEmpty(), op.name());
+        }
+    }
+
+    @Test
+    void multiTargetHomogeneousGroupsPreserveOperationWithEmptySubject() {
+        final HistoryEntryDetail multiMeshMove = group(move("ART_MESH", "mesh-1"), move("ART_MESH", "mesh-2"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.MOVE_DRAWABLE, Optional.empty()),
+                NativeHistoryOperations.resolve(multiMeshMove));
+
+        final HistoryEntryDetail multiPartVisibility =
+                group(leaf("PART", "part-1", "visible"), leaf("PART", "part-2", "visible"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.empty()),
+                NativeHistoryOperations.resolve(multiPartVisibility));
+
+        final HistoryEntryDetail multiDeformerColor = group(
+                leaf("WARP_DEFORMER", "warp-1", "multiplyColor"), leaf("ROTATION_DEFORMER", "rot-1", "screenColor"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.empty()),
+                NativeHistoryOperations.resolve(multiDeformerColor));
+
+        final HistoryEntryDetail multiRotationFormPromotion =
+                group(leaf("ROTATION_DEFORMER", "rot-1", "angle"), leaf("ROTATION_DEFORMER", "rot-2", "scale"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REPLACE_ROTATION_DEFORMER_FORM, Optional.empty()),
+                NativeHistoryOperations.resolve(multiRotationFormPromotion));
+
+        final HistoryEntryDetail mixedMultiTarget =
+                group(move("ART_MESH", "mesh-1"), leaf("PART", "part-1", "visible"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(mixedMultiTarget));
+
+        final HistoryEntryDetail truncatedMultiTarget = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(
+                        Optional.empty(), 3, List.of(move("ART_MESH", "mesh-1"), move("ART_MESH", "mesh-2")), true)),
+                Optional.of("history.group.truncated"));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(truncatedMultiTarget));
+    }
+
+    private static void assertAddRemove(
+            final String targetType,
+            final Optional<String> targetId,
+            final Optional<String> property,
+            final CubismOperation expectedAdd,
+            final CubismOperation expectedRemove) {
+        for (final boolean isAdd : List.of(true, false)) {
+            final HistoryChange.Operation op = isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE;
+            final HistoryEntryDetail detail = new HistoryEntryDetail(
+                    isAdd ? "Add" : "Remove",
+                    targetId.isPresent() ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(new HistoryTarget(targetType, targetId, targetId)),
+                    List.of(new HistoryChange(
+                            op,
+                            Optional.of(0),
+                            property,
+                            Optional.empty(),
+                            Optional.empty(),
+                            new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                    Optional.empty(),
+                    targetId.isPresent() ? Optional.empty() : Optional.of("history.detail.native-target-unavailable"));
+            final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
+            assertEquals(isAdd ? expectedAdd : expectedRemove, resolution.operation(), targetType + ":" + op);
+            assertEquals(targetId, resolution.subjectId(), targetType + ":" + op);
         }
     }
 }

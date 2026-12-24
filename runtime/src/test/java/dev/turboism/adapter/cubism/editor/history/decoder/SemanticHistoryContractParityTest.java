@@ -29,78 +29,9 @@ class SemanticHistoryContractParityTest {
     private static final Set<String> BOUNDED_COLLECTION_PROPERTIES =
             Set.of("vertexPositions", "controlPointPositions", "meshTopology", "formAnimation");
 
-    private static final Set<String> EXPECTED_UNMAPPED_OPERATION_PAIRS = Set.of(
-            "ART_MESH.name",
-            "ART_MESH.id",
-            "ART_MESH.labelColor",
-            "ART_PATH.divNum",
-            "ART_PATH.lineAlgorithm",
-            "ART_PATH.lineAlignment",
-            "ART_PATH.closed",
-            "ART_PATH.invertClippingMask",
-            "ART_PATH_BRUSH.name",
-            "ART_PATH_BRUSH.drawingCurveType",
-            "ART_PATH_BRUSH.widthCoefficient",
-            "ALIAS.name",
-            "ALIAS.visible",
-            "ALIAS.locked",
-            "ALIAS.referenceObjectGuid",
-            "ALIAS.useOffscreen",
-            "ALIAS.invertClippingMask",
-            "ALIAS.colorComposition",
-            "ALIAS.alphaComposition",
-            "SCENE.name",
-            "SCENE.tag",
-            "SCENE.lockMarker",
-            "SCENE.lockOnionSkinMarker",
-            "SCENE.defaultParameterCurveType",
-            "SCENE.defaultPartCurveType",
-            "SCENE.fixAspect",
-            "SCENE.targetVersion",
-            "SCENE.exportMotionFile",
-            "SCENE.selectStartFrame",
-            "SCENE.selectEndFrame",
-            "SCENE.selectStartRow",
-            "SCENE.selectEndRow",
-            "SCENE.absoluteRangeStart",
-            "SCENE.absoluteRangeEnd",
-            "SCENE.selectedTrack",
-            "SCENE.dragOn",
-            "SCENE.currentFramePos",
-            "SCENE.previousFramePos",
-            "TRACK.name",
-            "TRACK.start",
-            "TRACK.internalOffset",
-            "TRACK.duration",
-            "TRACK.editable",
-            "TRACK.visible",
-            "TRACK.mute",
-            "TRACK.guide",
-            "TRACK.formAnimation",
-            "PART.visible",
-            "PART.locked",
-            "GLUE.name",
-            "GLUE.id",
-            "GLUE.visible",
-            "GLUE.locked",
-            "WARP_DEFORMER.name",
-            "WARP_DEFORMER.multiplyColor",
-            "WARP_DEFORMER.screenColor",
-            "ROTATION_DEFORMER.name",
-            "ROTATION_DEFORMER.multiplyColor",
-            "ROTATION_DEFORMER.screenColor",
-            "WARP_DEFORMER.autoYureConfig",
-            "WARP_DEFORMER.originalShape",
-            "ROTATION_DEFORMER.originalShape",
-            "DEFORMER.originalShape",
-            "MORPH_TARGET.keyValue",
-            "MORPH_TARGET.baseParameterMap",
-            "FORM_ANIMATION.frame",
-            "FORM_ANIMATION.frames",
-            "TEXTURE_ATLAS.atlasLayout",
-            "AUTO_FACE_DEFORMER.sliderValue",
-            "AUTO_YURE.config",
-            "DOCUMENT.genericUndo");
+    private static final Set<String> EXPECTED_UNMAPPED_OPERATION_PAIRS = Set.of();
+
+    private static final Set<String> EXPLICIT_GENERIC_FALLBACK_PAIRS = Set.of("DOCUMENT.genericUndo");
 
     @Test
     void everyCatalogedScalarPropertyIsAllowlistedInPropertyUndoDecoderAndBoundedCollectionsStayExcluded() {
@@ -140,12 +71,22 @@ class SemanticHistoryContractParityTest {
 
     @Test
     void everyCatalogedPairHasExplicitNativeHistoryOperationDisposition() {
+        assertTrue(
+                EXPECTED_UNMAPPED_OPERATION_PAIRS.isEmpty(), "Implicit unmapped operation allowlist must remain empty");
+        assertTrue(
+                NativeHistoryOperationCatalog.instance().isLoaded(),
+                "Declarative editor-history-operations.json catalog must load cleanly");
         for (final SemanticHistoryOperationCatalog.Descriptor descriptor :
                 SemanticHistoryOperationCatalog.descriptors()) {
             final String key = descriptor.targetType() + "." + descriptor.property();
             final HistoryChange.Operation changeOp = "translation".equals(descriptor.property())
                     ? HistoryChange.Operation.MOVE
                     : HistoryChange.Operation.SET;
+            final Optional<CubismOperation> declared = NativeHistoryOperationCatalog.instance()
+                    .operationForProperty(descriptor.targetType(), changeOp, descriptor.property());
+            assertTrue(
+                    declared.isPresent(),
+                    "Cataloged pair is missing an explicit entry in editor-history-operations.json: " + key);
             final HistoryEditContext.Kind scope;
             if (descriptor.supports(HistoryEditContext.Kind.OBJECT)) {
                 scope = HistoryEditContext.Kind.OBJECT;
@@ -176,11 +117,15 @@ class SemanticHistoryContractParityTest {
                     Optional.empty());
 
             final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
-            if (EXPECTED_UNMAPPED_OPERATION_PAIRS.contains(key)) {
+            if (EXPLICIT_GENERIC_FALLBACK_PAIRS.contains(key)) {
+                assertEquals(
+                        CubismOperation.EXECUTE_EDITOR_COMMAND,
+                        declared.orElseThrow(),
+                        "Explicit fallback pair must declare EXECUTE_EDITOR_COMMAND: " + key);
                 assertEquals(
                         CubismOperation.EXECUTE_EDITOR_COMMAND,
                         resolution.operation(),
-                        "Expected conservative generic fallback for " + key);
+                        "Expected explicit conservative generic fallback for " + key);
             } else {
                 assertNotEquals(
                         CubismOperation.EXECUTE_EDITOR_COMMAND,
@@ -233,6 +178,78 @@ class SemanticHistoryContractParityTest {
                 List.of("ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART", "GLUE")) {
             assertMapped(targetType, "keyforms", HistoryChange.Operation.SET, CubismOperation.BIND_PARAMETER);
         }
+
+        // Previously omitted 15 core properties
+        assertMapped("ART_MESH", "name", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertMapped("ART_MESH", "id", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertMapped("ART_MESH", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertMapped("PART", "visible", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_PROPERTIES);
+        assertMapped("PART", "locked", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_PROPERTIES);
+        assertMapped("GLUE", "name", HistoryChange.Operation.SET, CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertMapped("GLUE", "id", HistoryChange.Operation.SET, CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertMapped("GLUE", "visible", HistoryChange.Operation.SET, CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertMapped("GLUE", "locked", HistoryChange.Operation.SET, CubismOperation.UPDATE_GLUE_PROPERTIES);
+        assertMapped("WARP_DEFORMER", "name", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "WARP_DEFORMER",
+                "multiplyColor",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "WARP_DEFORMER",
+                "screenColor",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "ROTATION_DEFORMER", "name", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "ROTATION_DEFORMER",
+                "multiplyColor",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "ROTATION_DEFORMER",
+                "screenColor",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+
+        // PR #1046 properties
+        assertMapped(
+                "WARP_DEFORMER",
+                "autoYureConfig",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_AUTO_YURE_BINDING);
+        assertMapped("AUTO_YURE", "config", HistoryChange.Operation.SET, CubismOperation.UPDATE_AUTO_YURE_BINDING);
+        assertMapped(
+                "WARP_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "ROTATION_DEFORMER",
+                "originalShape",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "DEFORMER", "originalShape", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "AUTO_FACE_DEFORMER",
+                "sliderValue",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "MORPH_TARGET", "keyValue", HistoryChange.Operation.SET, CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM);
+        assertMapped(
+                "MORPH_TARGET",
+                "baseParameterMap",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertMapped(
+                "FORM_ANIMATION", "frame", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
+        assertMapped(
+                "FORM_ANIMATION", "frames", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
+        assertMapped(
+                "TEXTURE_ATLAS", "atlasLayout", HistoryChange.Operation.SET, CubismOperation.UPDATE_MODEL_TEXTURES);
     }
 
     private static void assertMapped(
