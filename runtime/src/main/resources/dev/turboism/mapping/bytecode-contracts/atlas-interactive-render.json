@@ -18,6 +18,31 @@
         "safetyMargin": 0
       }
     },
+    "editLayerSetupEditLayer": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage",
+      "method": "setupEditLayer",
+      "descriptor": "()V",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "editLayerSetDrawDataShapes": {
+      "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage",
+      "method": "setDrawDataShapes$cubism",
+      "descriptor": "(Ljava/util/ArrayList;)V",
+      "hostSlots": {
+        "this": 0,
+        "shapes": 1
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
     "canvasPaint": {
       "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/T",
       "method": "paint",

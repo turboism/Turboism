@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import edge from '../download-edge/worker.mjs';
-import {handlePluginJarGateway,lookupPluginJar,PLUGIN_INDEX_KEY} from '../plugin-jars.mjs';
+import {handlePluginJarGateway,lookupPluginJar,MAX_ARTIFACT_BYTES,PLUGIN_INDEX_KEY} from '../plugin-jars.mjs';
+import {MAX_ARTIFACT_BYTES as MIRROR_MAX_ARTIFACT_BYTES,selectMirrorArtifacts} from '../publish-plugin-mirror.mjs';
 
 const sha='a'.repeat(64),filename='acp-0.68.0.jar',size=16;
 const pluginId='dev.turboism.plugin.acp',version='0.68.0';
@@ -122,4 +123,110 @@ test('gateway and CDN serve allowlisted Python .zip artifacts with application/z
  const mismatchedIndex={...zipIndex,artifacts:[{...zipAsset,mediaType:'application/java-archive'}]};
  const badEnv=fixture({inventory:mismatchedIndex});
  assert.equal((await edge.fetch(new Request(zipCdnUrl),badEnv)).status,503);
+});
+
+test('gateway and CDN allow 16 MiB and 32 MiB artifacts and isolate oversized entries without 503',async()=>{
+ const sixteenMiB=16*1024*1024;
+ const thirtyTwoMiB=32*1024*1024;
+ assert.equal(MAX_ARTIFACT_BYTES,thirtyTwoMiB);
+ assert.equal(MIRROR_MAX_ARTIFACT_BYTES,thirtyTwoMiB);
+
+ const sha16='1'.repeat(64),name16='bundle-16mib-1.0.0.jar';
+ const sha32='2'.repeat(64),name32='vendor-32mib-1.0.0.zip';
+ const shaOver='3'.repeat(64),nameOver='oversized-1.0.0.zip';
+ const asset16={pluginId:'dev.turboism.plugin.sixteen',version:'1.0.0',sha256:sha16,fileName:name16,mediaType:'application/java-archive',size:sixteenMiB};
+ const asset32={pluginId:'dev.turboism.plugin.thirtytwo',version:'1.0.0',sha256:sha32,fileName:name32,mediaType:'application/zip',size:thirtyTwoMiB};
+ const assetOver={pluginId:'dev.turboism.plugin.oversized',version:'1.0.0',sha256:shaOver,fileName:nameOver,mediaType:'application/zip',size:thirtyTwoMiB+1};
+ const mixedIndex={schemaVersion:1,catalogVersion:17,signedCatalogSha256:'f'.repeat(64),artifacts:[asset16,asset32,assetOver]};
+
+ const sampleBody=Uint8Array.from([9,8,7,6]);
+ const sizesByKey=new Map([
+  ['plugins/objects/'+sha16+'/'+name16,sixteenMiB],
+  ['plugins/objects/'+sha32+'/'+name32,thirtyTwoMiB],
+ ]);
+ const bucket={
+  async get(k,options){
+   if(k===PLUGIN_INDEX_KEY){
+    const value=JSON.stringify(mixedIndex);
+    return {size:new TextEncoder().encode(value).length,text:async()=>value};
+   }
+   const expectedSize=sizesByKey.get(k);
+   if(expectedSize===undefined)return null;
+   const range=options?.range;
+   return {size:expectedSize,body:range?sampleBody.slice(0,range.length):sampleBody};
+  },
+  async head(k){
+   const expectedSize=sizesByKey.get(k);
+   return expectedSize!==undefined?{size:expectedSize}:null;
+  }
+ };
+ const env={DOWNLOADS:bucket,PLUGIN_JAR_MIRROR_ENABLED:'true'};
+
+ // 16 MiB and 32 MiB entries succeed even when an oversized entry is in the same index
+ const redirect16=await handlePluginJarGateway(new Request('https://api.turboism.dev/v1/plugins/artifacts/'+sha16+'/'+name16),env);
+ assert.equal(redirect16.status,302);
+ const redirect32=await handlePluginJarGateway(new Request('https://api.turboism.dev/v1/plugins/artifacts/'+sha32+'/'+name32),env);
+ assert.equal(redirect32.status,302);
+
+ const head32=await edge.fetch(new Request('https://dl.turboism.dev/plugins/'+sha32+'/'+name32,{method:'HEAD'}),env);
+ assert.equal(head32.status,200);
+ assert.equal(head32.headers.get('content-type'),'application/zip');
+ assert.equal(head32.headers.get('content-length'),String(thirtyTwoMiB));
+
+ const range32=await edge.fetch(new Request('https://dl.turboism.dev/plugins/'+sha32+'/'+name32,{headers:{Range:'bytes=0-3'}}),env);
+ assert.equal(range32.status,206);
+ assert.equal(range32.headers.get('content-range'),'bytes 0-3/'+thirtyTwoMiB);
+ assert.deepEqual([...new Uint8Array(await range32.arrayBuffer())],[...sampleBody]);
+
+ // Requesting the oversized entry returns 404 (skipped), not 503
+ assert.equal(await lookupPluginJar(bucket,shaOver,nameOver),null);
+ const overGateway=await handlePluginJarGateway(new Request('https://api.turboism.dev/v1/plugins/artifacts/'+shaOver+'/'+nameOver),env);
+ assert.equal(overGateway.status,404);
+ const overCdn=await edge.fetch(new Request('https://dl.turboism.dev/plugins/'+shaOver+'/'+nameOver),env);
+ assert.equal(overCdn.status,404);
+
+ // Structurally invalid size (0) still fails closed with 503
+ const zeroIndex={...mixedIndex,artifacts:[{...asset16,size:0}]};
+ assert.equal((await edge.fetch(new Request('https://dl.turboism.dev/plugins/'+sha16+'/'+name16),fixture({inventory:zeroIndex}))).status,503);
+});
+
+test('selectMirrorArtifacts accepts up to 32 MiB, skips oversized entries, and rejects structural errors',()=>{
+ const sixteenMiB=16*1024*1024;
+ const thirtyTwoMiB=32*1024*1024;
+ const makeRel=(version,mediaType,fileName,size,shaChar)=>({
+  version,
+  status:'active',
+  artifact:{
+   mediaType,
+   fileName,
+   url:'https://github.com/example/plugin/releases/download/v'+version+'/'+fileName,
+   sha256:shaChar.repeat(64),
+   descriptorSha256:'e'.repeat(64),
+   size,
+  },
+ });
+ const catalog={
+  plugins:[
+   {
+    id:'com.example.boundary',
+    releases:[
+     makeRel('1.0.0','application/java-archive','p-1.0.0.jar',sixteenMiB,'1'),
+     makeRel('2.0.0','application/zip','p-2.0.0.zip',thirtyTwoMiB,'2'),
+     makeRel('3.0.0','application/zip','p-3.0.0.zip',thirtyTwoMiB+1,'3'),
+    ],
+   },
+  ],
+ };
+ const selected=selectMirrorArtifacts(catalog);
+ assert.equal(selected.artifacts.length,2);
+ assert.deepEqual(selected.artifacts.map(a=>a.version),['1.0.0','2.0.0']);
+ assert.equal(selected.skippedOversized.length,1);
+ assert.equal(selected.skippedOversized[0].version,'3.0.0');
+ assert.equal(selected.skippedOversized[0].size,thirtyTwoMiB+1);
+
+ // Structural violation (size: 0) still throws
+ const badCatalog={
+  plugins:[{id:'com.example.bad',releases:[makeRel('1.0.0','application/java-archive','bad-1.0.0.jar',0,'4')]}],
+ };
+ assert.throws(()=>selectMirrorArtifacts(badCatalog),/invalid artifact/);
 });

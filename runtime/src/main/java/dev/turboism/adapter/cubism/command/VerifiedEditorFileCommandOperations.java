@@ -105,6 +105,24 @@ final class VerifiedEditorFileCommandOperations {
     static final String MEDIA_RENDER_CTX_DISPOSE = "cubism.editor-command.file.media.render-ctx-dispose";
     static final String MEDIA_EXPORT_FRAME_PNG = "cubism.editor-command.file.media.export-frame-png";
     static final String MEDIA_EXPORT_GIF = "cubism.editor-command.file.media.export-gif";
+    static final String MEDIA_SOUND_TRACK = "cubism.editor-command.file.media.sound-track";
+    static final String MEDIA_SOUND_TRACK_DEFAULT_VOLUME =
+            "cubism.editor-command.file.media.sound-track.default-volume";
+    static final String MEDIA_SOUND_TRACK_START_FRAME = "cubism.editor-command.file.media.sound-track.start-frame";
+    static final String MEDIA_TRACK_IS_SOUND_TRACK = "cubism.editor-command.file.media.track.is-sound-track";
+    static final String MEDIA_TRACK_MUTE = "cubism.editor-command.file.media.track.mute";
+    static final String MEDIA_TRACK_VISIBLE_IN_HIERARCHY =
+            "cubism.editor-command.file.media.track.visible-in-hierarchy";
+    static final String MEDIA_TRACK_SOLO_OR_VISIBLE = "cubism.editor-command.file.media.track.solo-or-visible";
+    static final String MEDIA_TRACK_START = "cubism.editor-command.file.media.track.start";
+    static final String MEDIA_TRACK_INTERNAL_OFFSET = "cubism.editor-command.file.media.track.internal-offset";
+    static final String MEDIA_TRACK_DURATION = "cubism.editor-command.file.media.track.duration";
+    static final String MEDIA_TRACK_IS_REPEAT = "cubism.editor-command.file.media.track.is-repeat";
+    static final String MEDIA_TRACK_SOUND_EFFECT = "cubism.editor-command.file.media.track.sound-effect";
+    static final String MEDIA_LINKED_TRACK_RESOURCE_REF = "cubism.editor-command.file.media.linked-track.resource-ref";
+    static final String MEDIA_RESOURCE_REF_SRC_FILE = "cubism.editor-command.file.media.resource-ref.src-file";
+    static final String MEDIA_SOUND_EFFECT_ATTR_VOLUME = "cubism.editor-command.file.media.sound-effect.attr-volume";
+    static final String MEDIA_ATTR_VOLUME_DOUBLE_VALUE = "cubism.editor-command.file.media.attr-volume.double-value";
     static final String SCENE_MOVIE_INFO = "cubism.editor-command.file.scene.movie-info";
     static final String MOVIE_INFO_FPS = "cubism.editor-command.file.movie-info.fps";
     static final String MOVIE_INFO_DURATION = "cubism.editor-command.file.movie-info.duration";
@@ -909,9 +927,35 @@ final class VerifiedEditorFileCommandOperations {
     }
 
     private static final long VIDEO_ENCODE_TIMEOUT_SECONDS = 300L;
+    private static final double MIN_AUDIO_VOLUME_DB = -96.0;
+    private static final double MAX_AUDIO_VOLUME_DB = 24.0;
+    private static final int ALOOP_MAX_SIZE_SAMPLES = Integer.MAX_VALUE;
+
+    /** Immutable snapshot of an active unmuted sound track captured on the Cubism UI thread. */
+    record VideoAudioTrackSnapshot(
+            Path sourceFile,
+            int startFrame,
+            int internalOffsetFrames,
+            int durationFrames,
+            boolean repeat,
+            double volumeDb) {}
 
     record VideoRenderStaging(
-            EditorCommandResult immediateResult, Path tempDir, double fps, EditorVideoExportOptions options) {}
+            EditorCommandResult immediateResult,
+            Path tempDir,
+            double fps,
+            int startFrame,
+            int totalFrames,
+            EditorVideoExportOptions options,
+            List<VideoAudioTrackSnapshot> audioTracks) {
+        VideoRenderStaging {
+            audioTracks = audioTracks == null ? List.of() : List.copyOf(audioTracks);
+        }
+
+        static VideoRenderStaging immediate(final EditorCommandResult result) {
+            return new VideoRenderStaging(result, null, 0.0, 0, 0, null, List.of());
+        }
+    }
 
     EditorCommandResult exportSceneAsVideo(final ResolvedEditorFileCommand command) {
         final VideoRenderStaging staging = renderVideoFramesOnEdt(command);
@@ -921,20 +965,17 @@ final class VerifiedEditorFileCommandOperations {
         return encodeRenderedVideoOffEdt(command, staging);
     }
 
-    /** Renders scene PNG frames on the Cubism UI thread and disposes the native render context before encoding. */
+    /** Renders scene PNG frames and captures active audio snapshots on the Cubism UI thread before encoding. */
     VideoRenderStaging renderVideoFramesOnEdt(final ResolvedEditorFileCommand command) {
-        if (!admit(command)) return new VideoRenderStaging(rejected(command), null, 0.0, null);
+        if (!admit(command)) return VideoRenderStaging.immediate(rejected(command));
         final EditorVideoExportOptions options;
         if (command.options().isPresent()) {
             if (!(command.options().get() instanceof EditorVideoExportOptions typed)) {
-                return new VideoRenderStaging(rejected(command), null, 0.0, null);
+                return VideoRenderStaging.immediate(rejected(command));
             }
             options = typed;
         } else {
             options = EditorVideoExportOptions.defaults();
-        }
-        if (options.includeAudio()) {
-            return new VideoRenderStaging(unavailable(command), null, 0.0, null);
         }
         if (!hasAll(
                 appInstanceAlias,
@@ -951,22 +992,38 @@ final class VerifiedEditorFileCommandOperations {
                 MEDIA_RENDER_CTX_CREATE,
                 MEDIA_RENDER_CTX_DISPOSE,
                 MEDIA_EXPORT_FRAME_PNG)) {
-            return new VideoRenderStaging(unavailable(command), null, 0.0, null);
+            return VideoRenderStaging.immediate(unavailable(command));
+        }
+        if (options.includeAudio() && !hasAllAudioExportAliases()) {
+            return VideoRenderStaging.immediate(unavailable(command));
         }
         final Object sceneDoc = activeSceneDocument();
-        if (sceneDoc == null) return new VideoRenderStaging(invalidState(command), null, 0.0, null);
+        if (sceneDoc == null) return VideoRenderStaging.immediate(invalidState(command));
         final SceneExportBounds bounds = resolveSceneExportBounds(
                 sceneDoc, options.width(), options.height(), options.fps(), options.startFrame(), options.endFrame());
-        if (bounds == null) return new VideoRenderStaging(invalidState(command), null, 0.0, null);
+        if (bounds == null) return VideoRenderStaging.immediate(invalidState(command));
         final Object appCtrlImpl = resolver.readStaticField(MEDIA_APP_CTRL_INSTANCE);
-        if (appCtrlImpl == null) return new VideoRenderStaging(unavailable(command), null, 0.0, null);
+        if (appCtrlImpl == null) return VideoRenderStaging.immediate(unavailable(command));
+        final List<VideoAudioTrackSnapshot> audioTracks;
+        if (options.includeAudio()) {
+            try {
+                audioTracks = collectActiveAudioTracksOnEdt(sceneDoc, bounds);
+            } catch (RuntimeException failure) {
+                return VideoRenderStaging.immediate(failed(command));
+            }
+            if (audioTracks == null) {
+                return VideoRenderStaging.immediate(failed(command));
+            }
+        } else {
+            audioTracks = List.of();
+        }
         Path tempDir = null;
         Object renderCtx = null;
         boolean staged = false;
         try {
             tempDir = Files.createTempDirectory("turboism-video-export-");
             renderCtx = createRenderContext(sceneDoc, bounds.width(), bounds.height(), options.transparentBackground());
-            if (renderCtx == null) return new VideoRenderStaging(failed(command), null, 0.0, null);
+            if (renderCtx == null) return VideoRenderStaging.immediate(failed(command));
             final Object frameTime = resolver.construct(MEDIA_FRAME_TIME_CREATE, bounds.startFrame());
             int frameIndex = 0;
             for (int frame = bounds.startFrame(); frame <= bounds.endFrame(); frame++) {
@@ -983,9 +1040,16 @@ final class VerifiedEditorFileCommandOperations {
                         Boolean.FALSE);
             }
             staged = true;
-            return new VideoRenderStaging(null, tempDir, bounds.fps(), options);
+            return new VideoRenderStaging(
+                    null,
+                    tempDir,
+                    bounds.fps(),
+                    bounds.startFrame(),
+                    bounds.endFrame() - bounds.startFrame() + 1,
+                    options,
+                    audioTracks);
         } catch (IOException | RuntimeException failure) {
-            return new VideoRenderStaging(failed(command), null, 0.0, null);
+            return VideoRenderStaging.immediate(failed(command));
         } finally {
             if (renderCtx != null) {
                 resolver.invoke(MEDIA_RENDER_CTX_DISPOSE, renderCtx);
@@ -996,13 +1060,124 @@ final class VerifiedEditorFileCommandOperations {
         }
     }
 
-    /** Encodes staged PNG frames through ffmpeg off the UI thread with discarded output and a bounded timeout. */
+    private boolean hasAllAudioExportAliases() {
+        return hasAll(
+                SCENE_ANIMATION,
+                ANIMATION_CURRENT_SCENE,
+                SCENE_ALL_TRACKS,
+                MEDIA_SOUND_TRACK,
+                MEDIA_SOUND_TRACK_DEFAULT_VOLUME,
+                MEDIA_SOUND_TRACK_START_FRAME,
+                MEDIA_TRACK_IS_SOUND_TRACK,
+                MEDIA_TRACK_MUTE,
+                MEDIA_TRACK_VISIBLE_IN_HIERARCHY,
+                MEDIA_TRACK_SOLO_OR_VISIBLE,
+                MEDIA_TRACK_START,
+                MEDIA_TRACK_INTERNAL_OFFSET,
+                MEDIA_TRACK_DURATION,
+                MEDIA_TRACK_IS_REPEAT,
+                MEDIA_TRACK_SOUND_EFFECT,
+                MEDIA_LINKED_TRACK_RESOURCE_REF,
+                MEDIA_RESOURCE_REF_SRC_FILE,
+                MEDIA_SOUND_EFFECT_ATTR_VOLUME,
+                MEDIA_ATTR_VOLUME_DOUBLE_VALUE);
+    }
+
+    /**
+     * Collects active, unmuted, hierarchy-visible sound tracks overlapping {@code [bounds.startFrame(), bounds.endFrame()]}.
+     * Returns {@code null} to fail closed when an active overlapping sound track references a missing or unreadable file.
+     */
+    private List<VideoAudioTrackSnapshot> collectActiveAudioTracksOnEdt(
+            final Object sceneDoc, final SceneExportBounds bounds) {
+        final Object animation = resolver.invoke(SCENE_ANIMATION, sceneDoc);
+        if (animation == null) return List.of();
+        final Object scene = resolver.invoke(ANIMATION_CURRENT_SCENE, animation);
+        if (scene == null) return List.of();
+        final Object rawTracks = resolver.invoke(SCENE_ALL_TRACKS, scene);
+        if (!(rawTracks instanceof List<?> tracks) || tracks.isEmpty()) {
+            return List.of();
+        }
+        final List<VideoAudioTrackSnapshot> snapshots = new ArrayList<>();
+        for (Object track : tracks) {
+            if (track == null) continue;
+            if (!resolver.isInstance(MEDIA_SOUND_TRACK, track)) continue;
+            if (!Boolean.TRUE.equals(resolver.invoke(MEDIA_TRACK_IS_SOUND_TRACK, track))) continue;
+            if (Boolean.TRUE.equals(resolver.invoke(MEDIA_TRACK_MUTE, track))) continue;
+            final boolean visibleInHierarchy =
+                    Boolean.TRUE.equals(resolver.invoke(MEDIA_TRACK_VISIBLE_IN_HIERARCHY, track));
+            final boolean soloOrVisible = Boolean.TRUE.equals(resolver.invoke(MEDIA_TRACK_SOLO_OR_VISIBLE, track));
+            if (!visibleInHierarchy || !soloOrVisible) continue;
+
+            final int durationFrames = asInt(resolver.invoke(MEDIA_TRACK_DURATION, track), 0);
+            if (durationFrames <= 0) continue;
+
+            final int rawStart = asInt(resolver.invoke(MEDIA_TRACK_START, track), 0);
+            final int trackStartFrame =
+                    rawStart != 0 ? rawStart : asInt(resolver.invoke(MEDIA_SOUND_TRACK_START_FRAME, track), 0);
+            final int internalOffsetFrames = Math.max(0, asInt(resolver.invoke(MEDIA_TRACK_INTERNAL_OFFSET, track), 0));
+            final boolean repeat = Boolean.TRUE.equals(resolver.invoke(MEDIA_TRACK_IS_REPEAT, track));
+
+            if (trackStartFrame > bounds.endFrame()) continue;
+            if (!repeat && (long) trackStartFrame + durationFrames <= bounds.startFrame()) continue;
+
+            final Object resourceRef = resolver.invoke(MEDIA_LINKED_TRACK_RESOURCE_REF, track);
+            final Object rawFile =
+                    resourceRef == null ? null : resolver.invoke(MEDIA_RESOURCE_REF_SRC_FILE, resourceRef);
+            if (!(rawFile instanceof File srcFile)) {
+                return null;
+            }
+            final Path normalizedFile = srcFile.toPath().toAbsolutePath().normalize();
+            if (!Files.isRegularFile(normalizedFile) || !Files.isReadable(normalizedFile)) {
+                return null;
+            }
+
+            final double volumeDb = resolveTrackVolumeDb(track, Math.max(bounds.startFrame(), trackStartFrame));
+            snapshots.add(new VideoAudioTrackSnapshot(
+                    normalizedFile, trackStartFrame, internalOffsetFrames, durationFrames, repeat, volumeDb));
+        }
+        return List.copyOf(snapshots);
+    }
+
+    private double resolveTrackVolumeDb(final Object track, final int evalFrame) {
+        double volumeDb = 0.0;
+        final Object rawDefault = resolver.invoke(MEDIA_SOUND_TRACK_DEFAULT_VOLUME, track);
+        if (rawDefault instanceof Number num && Double.isFinite(num.doubleValue())) {
+            volumeDb += num.doubleValue();
+        }
+        final Object soundEffect = resolver.invoke(MEDIA_TRACK_SOUND_EFFECT, track);
+        if (soundEffect != null) {
+            try {
+                final Object attrVolume = resolver.invoke(MEDIA_SOUND_EFFECT_ATTR_VOLUME, soundEffect);
+                if (attrVolume != null) {
+                    final Object rawAttrValue = resolver.invoke(MEDIA_ATTR_VOLUME_DOUBLE_VALUE, attrVolume, evalFrame);
+                    if (rawAttrValue instanceof Number num && Double.isFinite(num.doubleValue())) {
+                        volumeDb += num.doubleValue();
+                    }
+                }
+            } catch (RuntimeException ignored) {
+                // Fall back to default volume when the sound effect volume attribute is uninitialized.
+            }
+        }
+        return Math.max(MIN_AUDIO_VOLUME_DB, Math.min(MAX_AUDIO_VOLUME_DB, volumeDb));
+    }
+
+    private static int asInt(final Object raw, final int fallback) {
+        return raw instanceof Number num ? num.intValue() : fallback;
+    }
+
+    /** Encodes staged PNG frames and audio snapshots through ffmpeg off the UI thread with a bounded timeout. */
     EditorCommandResult encodeRenderedVideoOffEdt(
             final ResolvedEditorFileCommand command, final VideoRenderStaging staging) {
         final Path tempDir = staging.tempDir();
         try {
-            final List<String> ffmpegCmd =
-                    buildVideoEncodeCommand(tempDir, command.file(), staging.fps(), staging.options());
+            final List<String> ffmpegCmd = buildVideoEncodeCommand(
+                    tempDir,
+                    command.file(),
+                    staging.fps(),
+                    staging.startFrame(),
+                    staging.totalFrames(),
+                    staging.options(),
+                    staging.audioTracks());
             final Process process;
             try {
                 process = new ProcessBuilder(ffmpegCmd)
@@ -1122,8 +1297,14 @@ final class VerifiedEditorFileCommandOperations {
         return new SceneExportBounds(width, height, fps, startFrame, endFrame);
     }
 
-    private static List<String> buildVideoEncodeCommand(
-            final Path tempDir, final Path outputFile, final double fps, final EditorVideoExportOptions options) {
+    static List<String> buildVideoEncodeCommand(
+            final Path tempDir,
+            final Path outputFile,
+            final double fps,
+            final int startFrame,
+            final int totalFrames,
+            final EditorVideoExportOptions options,
+            final List<VideoAudioTrackSnapshot> audioTracks) {
         final List<String> cmd = new ArrayList<>();
         cmd.add("ffmpeg");
         cmd.add("-y");
@@ -1131,6 +1312,21 @@ final class VerifiedEditorFileCommandOperations {
         cmd.add(String.format(Locale.ROOT, "%.3f", fps));
         cmd.add("-i");
         cmd.add(tempDir.resolve("frame_%06d.png").toString());
+
+        final boolean hasAudio = audioTracks != null && !audioTracks.isEmpty();
+        if (hasAudio) {
+            for (VideoAudioTrackSnapshot track : audioTracks) {
+                cmd.add("-i");
+                cmd.add(track.sourceFile().toAbsolutePath().normalize().toString());
+            }
+            cmd.add("-filter_complex");
+            cmd.add(buildAudioFilterComplex(audioTracks, fps, startFrame, totalFrames));
+            cmd.add("-map");
+            cmd.add("0:v");
+            cmd.add("-map");
+            cmd.add("[aout]");
+        }
+
         final int crf = Math.max(0, Math.min(51, 51 - (options.quality() * 51) / 100));
         switch (options.format()) {
             case MP4 -> {
@@ -1140,12 +1336,24 @@ final class VerifiedEditorFileCommandOperations {
                 cmd.add("yuv420p");
                 cmd.add("-crf");
                 cmd.add(Integer.toString(crf));
+                if (hasAudio) {
+                    cmd.add("-c:a");
+                    cmd.add("aac");
+                    cmd.add("-b:a");
+                    cmd.add("192k");
+                }
             }
             case MOV -> {
                 cmd.add("-c:v");
                 cmd.add(options.transparentBackground() ? "qtrle" : "prores_ks");
                 cmd.add("-pix_fmt");
                 cmd.add(options.transparentBackground() ? "argb" : "yuva444p10le");
+                if (hasAudio) {
+                    cmd.add("-c:a");
+                    cmd.add("aac");
+                    cmd.add("-b:a");
+                    cmd.add("192k");
+                }
             }
             case WEBM -> {
                 cmd.add("-c:v");
@@ -1156,10 +1364,100 @@ final class VerifiedEditorFileCommandOperations {
                 cmd.add(Integer.toString(crf));
                 cmd.add("-b:v");
                 cmd.add("0");
+                if (hasAudio) {
+                    cmd.add("-c:a");
+                    cmd.add("libopus");
+                    cmd.add("-b:a");
+                    cmd.add("192k");
+                }
             }
         }
         cmd.add(outputFile.toString());
         return cmd;
+    }
+
+    static String buildAudioFilterComplex(
+            final List<VideoAudioTrackSnapshot> audioTracks,
+            final double fps,
+            final int exportStartFrame,
+            final int totalFrames) {
+        final double totalDurationSec = Math.max(1, totalFrames) / fps;
+        final String totalDurationFormatted = formatSeconds(totalDurationSec);
+        final StringBuilder graph = new StringBuilder();
+        for (int i = 0; i < audioTracks.size(); i++) {
+            final VideoAudioTrackSnapshot track = audioTracks.get(i);
+            final int inputIdx = i + 1;
+            final int offsetFrames = Math.max(0, track.internalOffsetFrames());
+            final int clipFrames = Math.max(1, track.durationFrames());
+            final int relStartFrames = track.startFrame() - exportStartFrame;
+            final long delayMs = relStartFrames > 0 ? Math.round((relStartFrames / fps) * 1000.0) : 0L;
+
+            graph.append('[').append(inputIdx).append(":a]");
+            if (track.repeat()) {
+                final double offsetSec = offsetFrames / fps;
+                final double clipSec = clipFrames / fps;
+                graph.append("atrim=start=")
+                        .append(formatSeconds(offsetSec))
+                        .append(":duration=")
+                        .append(formatSeconds(clipSec))
+                        .append(",asetpts=PTS-STARTPTS,aloop=loop=-1:size=")
+                        .append(ALOOP_MAX_SIZE_SAMPLES);
+                if (relStartFrames >= 0) {
+                    final double playSec = Math.max(1, totalFrames - relStartFrames) / fps;
+                    graph.append(",atrim=duration=")
+                            .append(formatSeconds(playSec))
+                            .append(",asetpts=PTS-STARTPTS");
+                } else {
+                    final int preRollFrames = Math.floorMod(-relStartFrames, clipFrames);
+                    final double preRollSec = preRollFrames / fps;
+                    graph.append(",atrim=start=")
+                            .append(formatSeconds(preRollSec))
+                            .append(":duration=")
+                            .append(totalDurationFormatted)
+                            .append(",asetpts=PTS-STARTPTS");
+                }
+            } else {
+                final int preRollFrames = Math.max(0, -relStartFrames);
+                final int remainingClipFrames = Math.max(1, clipFrames - preRollFrames);
+                final int remainingWindowFrames = Math.max(1, totalFrames - Math.max(0, relStartFrames));
+                final int playFrames = Math.min(remainingClipFrames, remainingWindowFrames);
+                final double trimStartSec = (offsetFrames + preRollFrames) / fps;
+                final double trimDurationSec = playFrames / fps;
+                graph.append("atrim=start=")
+                        .append(formatSeconds(trimStartSec))
+                        .append(":duration=")
+                        .append(formatSeconds(trimDurationSec))
+                        .append(",asetpts=PTS-STARTPTS");
+            }
+            graph.append(",volume=").append(String.format(Locale.ROOT, "%.3fdB", track.volumeDb()));
+            if (delayMs > 0L) {
+                graph.append(",adelay=").append(delayMs).append(":all=1");
+            }
+            graph.append("[a").append(i).append("];");
+        }
+        if (audioTracks.size() == 1) {
+            graph.append("[a0]apad=whole_dur=")
+                    .append(totalDurationFormatted)
+                    .append(",atrim=duration=")
+                    .append(totalDurationFormatted)
+                    .append(",asetpts=PTS-STARTPTS[aout]");
+        } else {
+            for (int i = 0; i < audioTracks.size(); i++) {
+                graph.append("[a").append(i).append(']');
+            }
+            graph.append("amix=inputs=")
+                    .append(audioTracks.size())
+                    .append(":duration=longest:dropout_transition=0:normalize=0,apad=whole_dur=")
+                    .append(totalDurationFormatted)
+                    .append(",atrim=duration=")
+                    .append(totalDurationFormatted)
+                    .append(",asetpts=PTS-STARTPTS[aout]");
+        }
+        return graph.toString();
+    }
+
+    private static String formatSeconds(final double seconds) {
+        return String.format(Locale.ROOT, "%.6f", Math.max(0.0, seconds));
     }
 
     private static String stripExtension(final String fileName) {

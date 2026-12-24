@@ -58,6 +58,8 @@ import java.util.regex.Pattern;
  */
 public final class PluginCatalogVerifier {
 
+    private static final System.Logger LOG = System.getLogger(PluginCatalogVerifier.class.getName());
+
     /** Maximum accepted catalog JSON size (5 MiB). */
     public static final int MAX_CATALOG_BYTES = 5 * 1024 * 1024;
 
@@ -91,8 +93,8 @@ public final class PluginCatalogVerifier {
     /** Maximum number of Cubism versions per release. */
     public static final int MAX_CUBISM_VERSIONS = 100;
 
-    /** Maximum accepted JAR artifact size (16 MiB). */
-    public static final long MAX_ARTIFACT_BYTES = 16L * 1024L * 1024L;
+    /** Maximum accepted JAR/ZIP artifact size (32 MiB). */
+    public static final long MAX_ARTIFACT_BYTES = 32L * 1024L * 1024L;
 
     /** Bundled resource path for the production trusted Ed25519 public key allowlist. */
     public static final String TRUSTED_KEYS_RESOURCE = "/META-INF/turboism/plugin-catalog-trusted-keys.json";
@@ -519,21 +521,16 @@ public final class PluginCatalogVerifier {
             if (!(item instanceof ObjectNode pluginNode)) {
                 throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + " must be an object");
             }
-            final CatalogPlugin plugin = parsePlugin(pluginNode, path);
-            if (!seenIds.add(plugin.id())) {
-                throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", "duplicate plugin id: " + plugin.id());
-            }
-            if (!seenSlugs.add(plugin.slug())) {
-                throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", "duplicate plugin slug: " + plugin.slug());
-            }
-            plugins.add(plugin);
+            final Optional<CatalogPlugin> plugin = parsePlugin(pluginNode, path, seenIds, seenSlugs);
+            plugin.ifPresent(plugins::add);
         }
 
         return new PluginCatalog(
                 format, (int) schemaVersion, catalogVersion, publishedAt, catalogSha256, keyId, plugins);
     }
 
-    private static CatalogPlugin parsePlugin(final ObjectNode node, final String path) {
+    private static Optional<CatalogPlugin> parsePlugin(
+            final ObjectNode node, final String path, final Set<String> seenIds, final Set<String> seenSlugs) {
         requireKeysOnly(node, PLUGIN_KEYS, "PLUGIN_CATALOG_SCHEMA_INVALID", path);
         requireKeysPresent(node, PLUGIN_KEYS, "PLUGIN_CATALOG_SCHEMA_INVALID", path);
 
@@ -546,6 +543,12 @@ public final class PluginCatalogVerifier {
         final String slug = requireString(node, "slug", 1, 100, "PLUGIN_CATALOG_SCHEMA_INVALID");
         if (!KEBAB_PATTERN.matcher(slug).matches()) {
             throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".slug must be lowercase kebab-case");
+        }
+        if (!seenIds.add(id)) {
+            throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", "duplicate plugin id: " + id);
+        }
+        if (!seenSlugs.add(slug)) {
+            throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", "duplicate plugin slug: " + slug);
         }
         final String name = requireString(node, "name", 1, 120, "PLUGIN_CATALOG_SCHEMA_INVALID");
         final String summary = requireString(node, "summary", 1, 500, "PLUGIN_CATALOG_SCHEMA_INVALID");
@@ -600,26 +603,54 @@ public final class PluginCatalogVerifier {
             if (!(releaseItem instanceof ObjectNode releaseNode)) {
                 throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", releasePath + " must be an object");
             }
-            final CatalogRelease release =
+            final ParsedRelease parsedRelease =
                     parseRelease(releaseNode, releasePath, CatalogPlugin.TRUST_OFFICIAL.equals(trust));
-            if (!seenVersions.add(release.version())) {
-                throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", releasePath + " duplicate version: " + release.version());
+            if (!seenVersions.add(parsedRelease.version())) {
+                throw reject(
+                        "PLUGIN_CATALOG_SCHEMA_INVALID",
+                        releasePath + " duplicate version: " + parsedRelease.version());
             }
-            final PluginVersion currentVersion = PluginVersion.parse(release.version());
+            final PluginVersion currentVersion = PluginVersion.parse(parsedRelease.version());
             if (previousVersion != null && previousVersion.compareTo(currentVersion) >= 0) {
                 throw reject(
                         "PLUGIN_CATALOG_SCHEMA_INVALID",
-                        releasePath + " versions must be strictly ascending: " + release.version());
+                        releasePath + " versions must be strictly ascending: " + parsedRelease.version());
             }
             previousVersion = currentVersion;
-            releases.add(release);
+            if (parsedRelease.oversizedArtifact() != null) {
+                final OversizedArtifact oversized = parsedRelease.oversizedArtifact();
+                LOG.log(
+                        System.Logger.Level.WARNING,
+                        "Skipping incompatible catalog release due to oversized artifact: pluginId={0}, version={1}, fileName={2}, sizeBytes={3}, maxSupportedBytes={4}",
+                        id,
+                        parsedRelease.version(),
+                        oversized.fileName(),
+                        oversized.size(),
+                        MAX_ARTIFACT_BYTES);
+                continue;
+            }
+            releases.add(parsedRelease.release());
         }
 
-        return new CatalogPlugin(
-                id, slug, name, summary, trust, author, license, repository, support, localizations, releases);
+        if (releases.isEmpty()) {
+            LOG.log(
+                    System.Logger.Level.WARNING,
+                    "Skipping catalog plugin with no compatible releases within size limit: pluginId={0}, slug={1}, maxSupportedBytes={2}",
+                    id,
+                    slug,
+                    MAX_ARTIFACT_BYTES);
+            return Optional.empty();
+        }
+
+        return Optional.of(new CatalogPlugin(
+                id, slug, name, summary, trust, author, license, repository, support, localizations, releases));
     }
 
-    private static CatalogRelease parseRelease(final ObjectNode node, final String path, final boolean officialPlugin) {
+    private record OversizedArtifact(String fileName, long size) {}
+
+    private record ParsedRelease(String version, CatalogRelease release, OversizedArtifact oversizedArtifact) {}
+
+    private static ParsedRelease parseRelease(final ObjectNode node, final String path, final boolean officialPlugin) {
         requireKeysOnly(node, RELEASE_ALLOWED_KEYS, "PLUGIN_CATALOG_SCHEMA_INVALID", path);
         requireKeysPresent(node, RELEASE_REQUIRED_KEYS, "PLUGIN_CATALOG_SCHEMA_INVALID", path);
 
@@ -748,17 +779,17 @@ public final class PluginCatalogVerifier {
             sourceRevision = Optional.empty();
         }
 
-        final CatalogArtifact artifact = parseArtifact(node.get("artifact"), path + ".artifact");
         final boolean hotReload =
                 node.has("hotReload") ? requireBoolean(node, "hotReload", path + ".hotReload") : false;
-        final String runtime;
+        final String explicitRuntime;
         if (node.has("runtime")) {
-            runtime = requireString(node, "runtime", 4, 16, "PLUGIN_CATALOG_SCHEMA_INVALID");
-            if (!CatalogRelease.RUNTIME_JAVA.equals(runtime) && !CatalogRelease.RUNTIME_PYTHON.equals(runtime)) {
+            explicitRuntime = requireString(node, "runtime", 4, 16, "PLUGIN_CATALOG_SCHEMA_INVALID");
+            if (!CatalogRelease.RUNTIME_JAVA.equals(explicitRuntime)
+                    && !CatalogRelease.RUNTIME_PYTHON.equals(explicitRuntime)) {
                 throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".runtime must be java or python");
             }
         } else {
-            runtime = artifact.isZip() ? CatalogRelease.RUNTIME_PYTHON : CatalogRelease.RUNTIME_JAVA;
+            explicitRuntime = null;
         }
         final Optional<String> requiresPython;
         if (node.has("requiresPython")) {
@@ -779,25 +810,35 @@ public final class PluginCatalogVerifier {
         } else {
             requiresPython = Optional.empty();
         }
-        return new CatalogRelease(
+        final CatalogArtifact artifact = parseArtifact(node.get("artifact"), path + ".artifact");
+        if (artifact.size() > MAX_ARTIFACT_BYTES) {
+            return new ParsedRelease(version, null, new OversizedArtifact(artifact.fileName(), artifact.size()));
+        }
+        final String runtime = explicitRuntime != null
+                ? explicitRuntime
+                : (artifact.isZip() ? CatalogRelease.RUNTIME_PYTHON : CatalogRelease.RUNTIME_JAVA);
+        return new ParsedRelease(
                 version,
-                channel,
-                status,
-                publishedAt,
-                category,
-                tags,
-                turboismApi,
-                requiresCubism,
-                cubismVersions,
-                platforms,
-                dependencies,
-                permissions,
-                releaseUrl,
-                sourceRevision,
-                artifact,
-                hotReload,
-                runtime,
-                requiresPython);
+                new CatalogRelease(
+                        version,
+                        channel,
+                        status,
+                        publishedAt,
+                        category,
+                        tags,
+                        turboismApi,
+                        requiresCubism,
+                        cubismVersions,
+                        platforms,
+                        dependencies,
+                        permissions,
+                        releaseUrl,
+                        sourceRevision,
+                        artifact,
+                        hotReload,
+                        runtime,
+                        requiresPython),
+                null);
     }
 
     private static CatalogDependency parseDependency(final JsonNode item, final String path) {
@@ -885,7 +926,7 @@ public final class PluginCatalogVerifier {
         if (!Sha256.isHex(descriptorSha256)) {
             throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".descriptorSha256 is invalid");
         }
-        final long size = requireInt(node, "size", 1L, MAX_ARTIFACT_BYTES, "PLUGIN_CATALOG_SCHEMA_INVALID");
+        final long size = requireInt(node, "size", 1L, Long.MAX_VALUE, "PLUGIN_CATALOG_SCHEMA_INVALID");
         return new CatalogArtifact(mediaType, fileName, url, sha256, descriptorSha256, size);
     }
 

@@ -9,8 +9,12 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
+import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
+import dev.turboism.sdk.cubism.model.ParameterControllerPointKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
+import dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
+import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -135,6 +139,202 @@ final class NativeParameterControllerBridgeTest {
                 UnsupportedOperationException.class,
                 () -> NativeParameterControllerBridge.previewBake(
                         resolver51, (id, m) -> {}, null, null, "m1", doc, src));
+        assertThrows(
+                UnsupportedOperationException.class, () -> NativeParameterControllerBridge.listPoints(resolver51, doc));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.upsertPoint(
+                        resolver51,
+                        (id, m) -> {},
+                        null,
+                        "m1",
+                        doc,
+                        src,
+                        new ParameterControllers.PointSpec(
+                                null, ParameterControllerPointKind.INSTANT_DRAG, null, null, new Point2(1f, 2f))));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.movePoint(
+                        resolver51,
+                        (id, m) -> {},
+                        null,
+                        "m1",
+                        doc,
+                        src,
+                        "pt-1",
+                        new ParameterControllers.PointPosition(null, null, new Point2(3f, 4f))));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.removePoint(
+                        resolver51, (id, m) -> {}, null, "m1", doc, src, "pt-1"));
+    }
+
+    @Test
+    void pointLifecycleArtMeshAndInstantDragWithUndoAndDanglingRefGuard() {
+        final FakeParamCtrlHost host = new FakeParamCtrlHost();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final List<String> commits = new ArrayList<>();
+        final PhysicsAuthoringRuntime runtime = host.authoringRuntime(resolver, commits);
+
+        // 1. Create an ArtMesh point
+        final var tri = new ParameterControllerTrianglePoint(0, 0.25f, 1, 0.25f, 2, 0.5f);
+        final String artMeshPtGuid = NativeParameterControllerBridge.upsertPoint(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.PointSpec(
+                        null, ParameterControllerPointKind.ART_MESH, "ArtMeshFace", tri, new Point2(10f, 20f)));
+        assertTrue(artMeshPtGuid != null && !artMeshPtGuid.isBlank());
+
+        // 2. Create an InstantDrag point
+        final String instantPtGuid = NativeParameterControllerBridge.upsertPoint(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.PointSpec(
+                        null, ParameterControllerPointKind.INSTANT_DRAG, null, null, new Point2(30f, 40f)));
+        assertTrue(instantPtGuid != null && !instantPtGuid.isBlank());
+
+        // 3. List points and verify kinds, canUseEffector, triangle, drawableId, canvasPosition
+        final List<ParameterControllerPoint> points =
+                NativeParameterControllerBridge.listPoints(resolver, host.modelSource);
+        assertEquals(2, points.size());
+        final ParameterControllerPoint artPt = points.stream()
+                .filter(p -> artMeshPtGuid.equals(p.pointGuid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(ParameterControllerPointKind.ART_MESH, artPt.kind());
+        assertTrue(artPt.canUseEffector(), "ArtMeshParamCtrlPoint must report canUseEffector=true");
+        assertEquals("ArtMeshFace", artPt.drawableId());
+        assertEquals(tri, artPt.triangle());
+        assertEquals(new Point2(10f, 20f), artPt.canvasPosition());
+
+        final ParameterControllerPoint instantPt = points.stream()
+                .filter(p -> instantPtGuid.equals(p.pointGuid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(ParameterControllerPointKind.INSTANT_DRAG, instantPt.kind());
+        assertFalse(instantPt.canUseEffector(), "InstantDragEditPoint must report canUseEffector=false");
+        assertEquals(new Point2(30f, 40f), instantPt.canvasPosition());
+
+        // 4. Move both points and verify updated state & undo admission
+        final var tri2 = new ParameterControllerTrianglePoint(1, 0.5f, 2, 0.25f, 3, 0.25f);
+        NativeParameterControllerBridge.movePoint(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                artMeshPtGuid,
+                new ParameterControllers.PointPosition("ArtMeshHead", tri2, new Point2(12f, 22f)));
+        assertFalse(host.lastEdit.undos.isEmpty());
+
+        NativeParameterControllerBridge.movePoint(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                instantPtGuid,
+                new ParameterControllers.PointPosition(null, null, new Point2(35f, 45f)));
+        assertFalse(host.lastEdit.undos.isEmpty());
+
+        final List<ParameterControllerPoint> movedPoints =
+                NativeParameterControllerBridge.listPoints(resolver, host.modelSource);
+        final ParameterControllerPoint movedArt = movedPoints.stream()
+                .filter(p -> artMeshPtGuid.equals(p.pointGuid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("ArtMeshHead", movedArt.drawableId());
+        assertEquals(tri2, movedArt.triangle());
+        assertEquals(new Point2(12f, 22f), movedArt.canvasPosition());
+
+        final ParameterControllerPoint movedInstant = movedPoints.stream()
+                .filter(p -> instantPtGuid.equals(p.pointGuid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(new Point2(35f, 45f), movedInstant.canvasPosition());
+
+        // 5. Bind artMeshPtGuid to a SINGLE_POINT controller via pointGuids
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "FaceAim",
+                        ParameterControllerKind.SINGLE_POINT,
+                        false,
+                        List.of(new ParameterId("ParamAngleX")),
+                        null,
+                        List.of(artMeshPtGuid),
+                        List.of()));
+        final var markers = NativeParameterControllerBridge.listControllers(resolver, host.modelSource);
+        assertEquals(1, markers.size());
+        assertEquals(List.of(artMeshPtGuid), markers.get(0).pointGuids());
+
+        // 6. Attempt to remove referenced point -> must fail closed!
+        assertThrows(
+                IllegalStateException.class,
+                () -> NativeParameterControllerBridge.removePoint(
+                        resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model, artMeshPtGuid));
+
+        // 7. Remove unreferenced instantPtGuid -> succeeds with undo
+        NativeParameterControllerBridge.removePoint(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model, instantPtGuid);
+        assertEquals(
+                1,
+                NativeParameterControllerBridge.listPoints(resolver, host.modelSource)
+                        .size());
+        assertFalse(host.lastEdit.undos.isEmpty());
+
+        // 8. Create a DIRECTION controller with inline points
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "HairLine",
+                        ParameterControllerKind.DIRECTION,
+                        false,
+                        List.of(new ParameterId("ParamHair")),
+                        null,
+                        List.of(),
+                        List.of(
+                                new ParameterControllers.PointSpec(
+                                        null,
+                                        ParameterControllerPointKind.INSTANT_DRAG,
+                                        null,
+                                        null,
+                                        new Point2(0f, 10f)),
+                                new ParameterControllers.PointSpec(
+                                        null,
+                                        ParameterControllerPointKind.INSTANT_DRAG,
+                                        null,
+                                        null,
+                                        new Point2(0f, -10f)))));
+        final var afterLine = NativeParameterControllerBridge.listControllers(resolver, host.modelSource);
+        assertEquals(2, afterLine.size());
+        assertEquals(2, afterLine.get(1).pointGuids().size());
+        assertEquals(
+                3,
+                NativeParameterControllerBridge.listPoints(resolver, host.modelSource)
+                        .size());
     }
 
     @Test
@@ -621,12 +821,13 @@ final class NativeParameterControllerBridgeTest {
             selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-single-marker.create-with-point",
                     EditorTestFixtures.internal(FakeSingleMarker.class),
-                    "()V",
+                    "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";L"
+                            + EditorTestFixtures.internal(FakePoint.class) + ";Ljava/lang/String;)V",
                     dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-single-marker.point-guid",
                     FakeSingleMarker.class,
-                    "guid",
+                    "pointGuid",
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
             selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-line-marker.class",
@@ -639,17 +840,19 @@ final class NativeParameterControllerBridgeTest {
             selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-line-marker.create-with-points",
                     EditorTestFixtures.internal(FakeLineMarker.class),
-                    "()V",
+                    "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";L"
+                            + EditorTestFixtures.internal(FakePoint.class) + ";L"
+                            + EditorTestFixtures.internal(FakePoint.class) + ";Ljava/lang/String;)V",
                     dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-line-marker.start-point-guid",
                     FakeLineMarker.class,
-                    "guid",
+                    "startPointGuid",
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-line-marker.end-point-guid",
                     FakeLineMarker.class,
-                    "guid",
+                    "endPointGuid",
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
@@ -760,11 +963,142 @@ final class NativeParameterControllerBridgeTest {
                     "L" + EditorTestFixtures.internal(FakeBakeUtils.class) + ";",
                     dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
                             | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.param-ctrl-json-serializer.create",
+                    EditorTestFixtures.internal(FakeBakeUtils.class),
+                    "()V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-json-serializer.export",
+                    FakeBakeUtils.class,
+                    "exportJson",
+                    "(Ljava/lang/Object;)Ljava/lang/String;"));
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-json-serializer.import",
                     FakeBakeUtils.class,
                     "importJson",
                     "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.track-source.guid",
+                    FakeTrackModel.class,
+                    "guid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.drawable-id.create",
+                    EditorTestFixtures.internal(FakeId.class),
+                    "(Ljava/lang/String;)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-set.point-list",
+                    FakeGroupSet.class,
+                    "points",
+                    "()Ljava/util/List;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-set.add-point",
+                    FakeGroupSet.class,
+                    "addPoint",
+                    "(L" + EditorTestFixtures.internal(FakePoint.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-set.remove-point",
+                    FakeGroupSet.class,
+                    "removePoint",
+                    "(L" + EditorTestFixtures.internal(FakePoint.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-set.set-dirty", FakeGroupSet.class, "setDirty", "()V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-single-marker.set-point-guid",
+                    FakeSingleMarker.class,
+                    "setPointGuid",
+                    "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-line-marker.set-start-point-guid",
+                    FakeLineMarker.class,
+                    "setStartPointGuid",
+                    "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-line-marker.set-end-point-guid",
+                    FakeLineMarker.class,
+                    "setEndPointGuid",
+                    "(L" + EditorTestFixtures.internal(FakeGuid.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-point.guid",
+                    FakePoint.class,
+                    "guid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-point.can-use-effector", FakePoint.class, "canUseEffector", "()Z"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.art-mesh-param-ctrl-point.class",
+                    EditorTestFixtures.internal(FakeArtMeshPoint.class)));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.art-mesh-param-ctrl-point.create",
+                    EditorTestFixtures.internal(FakeArtMeshPoint.class),
+                    "()V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.art-mesh-param-ctrl-point.owner-art-mesh-id",
+                    FakeArtMeshPoint.class,
+                    "drawableId",
+                    "()L" + EditorTestFixtures.internal(FakeId.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.art-mesh-param-ctrl-point.set-owner-art-mesh-id",
+                    FakeArtMeshPoint.class,
+                    "setDrawableId",
+                    "(L" + EditorTestFixtures.internal(FakeId.class) + ";)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.art-mesh-param-ctrl-point.triangle",
+                    FakeArtMeshPoint.class,
+                    "trianglePoint",
+                    "()L" + EditorTestFixtures.internal(FakeTrianglePoint.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.art-mesh-param-ctrl-point.set-triangle",
+                    FakeArtMeshPoint.class,
+                    "setTrianglePoint",
+                    "(L" + EditorTestFixtures.internal(FakeTrianglePoint.class) + ";)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.art-mesh-param-ctrl-point.recovery-point",
+                    FakeArtMeshPoint.class,
+                    "recoveryPoint",
+                    "()L" + EditorTestFixtures.internal(FakeFloat2D.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.instant-drag-edit-point.class",
+                    EditorTestFixtures.internal(FakeInstantDragPoint.class)));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.instant-drag-edit-point.create",
+                    EditorTestFixtures.internal(FakeInstantDragPoint.class),
+                    "(L" + EditorTestFixtures.internal(FakeFloat2D.class) + ";)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.instant-drag-edit-point.canvas-pos",
+                    FakeInstantDragPoint.class,
+                    "canvasPos",
+                    "()L" + EditorTestFixtures.internal(FakeFloat2D.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.point-in-triangle.create",
+                    EditorTestFixtures.internal(FakeTrianglePoint.class),
+                    "(IDIDID)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.point-in-triangle.pt-index-1", FakeTrianglePoint.class, "index1", "()I"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.point-in-triangle.weight-1", FakeTrianglePoint.class, "weight1", "()D"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.point-in-triangle.pt-index-2", FakeTrianglePoint.class, "index2", "()I"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.point-in-triangle.weight-2", FakeTrianglePoint.class, "weight2", "()D"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.point-in-triangle.pt-index-3", FakeTrianglePoint.class, "index3", "()I"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.point-in-triangle.weight-3", FakeTrianglePoint.class, "weight3", "()D"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.vector2.create",
+                    EditorTestFixtures.internal(FakeFloat2D.class),
+                    "(FF)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(
+                    EditorTestFixtures.method("cubism.editor-model.vector2.set", FakeFloat2D.class, "set", "(FF)V"));
+            selectors.add(EditorTestFixtures.method("cubism.editor-model.vector2.x", FakeFloat2D.class, "x", "()F"));
+            selectors.add(EditorTestFixtures.method("cubism.editor-model.vector2.y", FakeFloat2D.class, "y", "()F"));
 
             final List<String> allAliases = selectors.stream()
                     .map(dev.turboism.mapping.verification.StaticSelector::alias)
@@ -872,6 +1206,7 @@ final class NativeParameterControllerBridgeTest {
     }
 
     public static final class FakeTrackModel {
+        final FakeGuid guid = new FakeGuid("track-guid-1");
         final FakeModelSource model;
         final FakeGroupSet groupSet;
         final FakeGroupEffect groupEffect;
@@ -880,6 +1215,10 @@ final class NativeParameterControllerBridgeTest {
             this.model = model;
             this.groupSet = groupSet;
             this.groupEffect = groupEffect;
+        }
+
+        public FakeGuid guid() {
+            return guid;
         }
 
         public FakeModelSource model() {
@@ -1015,6 +1354,8 @@ final class NativeParameterControllerBridgeTest {
 
     public static final class FakeGroupSet {
         final List<FakeMarker> markers = new ArrayList<>();
+        final List<FakePoint> points = new ArrayList<>();
+        boolean dirty;
 
         public List<FakeMarker> markers() {
             return markers;
@@ -1030,7 +1371,32 @@ final class NativeParameterControllerBridgeTest {
             return "remove-marker-undo:" + marker.guid.value;
         }
 
+        public List<FakePoint> points() {
+            return points;
+        }
+
+        public Object addPoint(final FakePoint point) {
+            points.add(point);
+            return "add-point-undo:" + point.guid.value;
+        }
+
+        public Object removePoint(final FakePoint point) {
+            points.remove(point);
+            return "remove-point-undo:" + point.guid.value;
+        }
+
+        public void setDirty() {
+            this.dirty = true;
+        }
+
         public Object point(final Object guid) {
+            if (guid instanceof FakeGuid g) {
+                for (final FakePoint pt : points) {
+                    if (g.value.equals(pt.guid.value)) {
+                        return pt;
+                    }
+                }
+            }
             return null;
         }
     }
@@ -1092,11 +1458,204 @@ final class NativeParameterControllerBridgeTest {
     }
 
     public static final class FakeSingleMarker extends FakeMarker {
+        FakeGuid pointGuid;
+
         public FakeSingleMarker() {}
+
+        public FakeSingleMarker(final FakeGuid trackGuid, final FakePoint point, final String name) {
+            this.pointGuid = point.guid;
+            this.name = name;
+        }
+
+        public FakeGuid pointGuid() {
+            return pointGuid;
+        }
+
+        public Object setPointGuid(final FakeGuid pointGuid) {
+            this.pointGuid = pointGuid;
+            return "set-point-guid-undo";
+        }
+
+        @Override
+        public List<FakeGuid> pointGuids() {
+            return pointGuid != null ? List.of(pointGuid) : List.of();
+        }
     }
 
     public static final class FakeLineMarker extends FakeMarker {
+        FakeGuid startPointGuid;
+        FakeGuid endPointGuid;
+
         public FakeLineMarker() {}
+
+        public FakeLineMarker(
+                final FakeGuid trackGuid, final FakePoint startPoint, final FakePoint endPoint, final String name) {
+            this.startPointGuid = startPoint.guid;
+            this.endPointGuid = endPoint.guid;
+            this.name = name;
+        }
+
+        public FakeGuid startPointGuid() {
+            return startPointGuid;
+        }
+
+        public FakeGuid endPointGuid() {
+            return endPointGuid;
+        }
+
+        public Object setStartPointGuid(final FakeGuid startPointGuid) {
+            this.startPointGuid = startPointGuid;
+            return "set-start-point-guid-undo";
+        }
+
+        public Object setEndPointGuid(final FakeGuid endPointGuid) {
+            this.endPointGuid = endPointGuid;
+            return "set-end-point-guid-undo";
+        }
+
+        @Override
+        public List<FakeGuid> pointGuids() {
+            final List<FakeGuid> out = new ArrayList<>();
+            if (startPointGuid != null) {
+                out.add(startPointGuid);
+            }
+            if (endPointGuid != null) {
+                out.add(endPointGuid);
+            }
+            return out;
+        }
+    }
+
+    public abstract static class FakePoint {
+        private static int nextPointId = 1;
+        final FakeGuid guid = new FakeGuid("point-guid-" + (nextPointId++));
+
+        public FakeGuid guid() {
+            return guid;
+        }
+
+        public abstract boolean canUseEffector();
+    }
+
+    public static final class FakeArtMeshPoint extends FakePoint {
+        FakeId drawableId;
+        FakeTrianglePoint trianglePoint;
+        final FakeFloat2D recoveryPoint = new FakeFloat2D(0f, 0f);
+
+        public FakeArtMeshPoint() {}
+
+        @Override
+        public boolean canUseEffector() {
+            return true;
+        }
+
+        public FakeId drawableId() {
+            return drawableId;
+        }
+
+        public void setDrawableId(final FakeId drawableId) {
+            this.drawableId = drawableId;
+        }
+
+        public FakeTrianglePoint trianglePoint() {
+            return trianglePoint;
+        }
+
+        public void setTrianglePoint(final FakeTrianglePoint trianglePoint) {
+            this.trianglePoint = trianglePoint;
+        }
+
+        public FakeFloat2D recoveryPoint() {
+            return recoveryPoint;
+        }
+    }
+
+    public static final class FakeInstantDragPoint extends FakePoint {
+        final FakeFloat2D canvasPos;
+
+        public FakeInstantDragPoint(final FakeFloat2D canvasPos) {
+            this.canvasPos = canvasPos;
+        }
+
+        @Override
+        public boolean canUseEffector() {
+            return false;
+        }
+
+        public FakeFloat2D canvasPos() {
+            return canvasPos;
+        }
+    }
+
+    public static final class FakeTrianglePoint {
+        final int index1;
+        final double weight1;
+        final int index2;
+        final double weight2;
+        final int index3;
+        final double weight3;
+
+        public FakeTrianglePoint(
+                final int index1,
+                final double weight1,
+                final int index2,
+                final double weight2,
+                final int index3,
+                final double weight3) {
+            this.index1 = index1;
+            this.weight1 = weight1;
+            this.index2 = index2;
+            this.weight2 = weight2;
+            this.index3 = index3;
+            this.weight3 = weight3;
+        }
+
+        public int index1() {
+            return index1;
+        }
+
+        public double weight1() {
+            return weight1;
+        }
+
+        public int index2() {
+            return index2;
+        }
+
+        public double weight2() {
+            return weight2;
+        }
+
+        public int index3() {
+            return index3;
+        }
+
+        public double weight3() {
+            return weight3;
+        }
+    }
+
+    public static final class FakeFloat2D {
+        float x;
+        float y;
+
+        public FakeFloat2D(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public void set(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float x() {
+            return x;
+        }
+
+        public float y() {
+            return y;
+        }
     }
 
     public static final class FakeAssessor {
@@ -1173,6 +1732,10 @@ final class NativeParameterControllerBridgeTest {
 
         public Object importJson(final Object groupSet, final String json) {
             return null;
+        }
+
+        public String exportJson(final Object groupSet) {
+            return "{}";
         }
     }
 }

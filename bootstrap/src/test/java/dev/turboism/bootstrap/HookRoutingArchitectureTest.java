@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.optimization.meshedit.MeshEditAccelerationTra
 import dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.triangulation.TextureAtlasTriangleSetTransformer;
 import dev.turboism.adapter.cubism.optimization.triangulation.TriangulationSpatialIndexTransformer;
+import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectHostProfile;
 import dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectTransformer;
 import java.io.IOException;
 import java.lang.instrument.ClassFileTransformer;
@@ -85,7 +86,17 @@ class HookRoutingArchitectureTest {
         for (final TargetedClassFileTransformer transformer : loadTimeTransformers) {
             wrapped.addTransformer(transformer, false);
         }
-        wrapped.addTransformer(new PartsTreeCustomObjectTransformer(getClass().getClassLoader()), true);
+        final PartsTreeCustomObjectHostProfile partsProfile = PartsTreeCustomObjectHostProfile.defaultProfile();
+        final PartsTreeCustomObjectTransformer partsTransformer =
+                new PartsTreeCustomObjectTransformer(getClass().getClassLoader(), partsProfile);
+        assertTrue(
+                partsTransformer.targetPackagePrefixes().isEmpty(),
+                "PartsTreeCustomObjectTransformer must not register a permanent retransform prefix when"
+                        + " treeCellRendererClass is configured");
+        assertTrue(
+                partsTransformer.targetInternalNames().contains(partsProfile.treeCellRendererClass()),
+                "PartsTreeCustomObjectTransformer must register treeCellRendererClass as an exact target");
+        wrapped.addTransformer(partsTransformer, true);
 
         assertEquals(0, HookInstrumentation.wildcardCount(wrapped, false), "load-time lane must have 0 wildcards");
         assertEquals(0, HookInstrumentation.wildcardCount(wrapped, true), "retransform lane must have 0 wildcards");

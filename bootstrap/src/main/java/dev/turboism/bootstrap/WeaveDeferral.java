@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,12 +19,25 @@ final class WeaveDeferral {
     private WeaveDeferral() {}
 
     /**
-     * Opens the batch of the calling thread.
+     * Opens the batch of the calling thread without forbidding inline retransformation.
      *
      * @return the batch the caller closes when its binding pass ends
      */
     static Batch begin() {
-        final Batch batch = new Batch();
+        return begin(false);
+    }
+
+    /**
+     * Opens the batch of the calling thread.
+     *
+     * @param forbidDirectRetransform when {@code true}, direct {@code retransformClasses} calls on
+     *     {@link HookInstrumentation} fail closed so {@code defersWeave() == true} contributors
+     *     cannot bypass deferred weaving
+     * @return the batch the caller closes when its binding pass ends
+     */
+    static Batch begin(final boolean forbidDirectRetransform) {
+        final Batch previous = CURRENT.get();
+        final Batch batch = new Batch(previous, forbidDirectRetransform);
         CURRENT.set(batch);
         return batch;
     }
@@ -31,6 +45,15 @@ final class WeaveDeferral {
     /** @return the batch of the calling thread, or {@code null} when weaves run inline */
     static Batch current() {
         return CURRENT.get();
+    }
+
+    /**
+     * @return {@code true} when the calling thread is inside a concurrent/deferred bind pass that
+     *     forbids direct {@code retransformClasses} calls
+     */
+    static boolean isDirectRetransformForbidden() {
+        final Batch batch = CURRENT.get();
+        return batch != null && batch.forbidDirectRetransform;
     }
 
     /**
@@ -79,11 +102,32 @@ final class WeaveDeferral {
     /** The hooks one binding pass bound but did not weave. */
     static final class Batch implements AutoCloseable {
 
+        private final Batch previous;
+        private final boolean forbidDirectRetransform;
+        private final AutoCloseable runtimeSinkScope;
         private final List<DeferredWeave> weaves = new ArrayList<>();
         private final List<VerifiedInstall<?>> verified = new ArrayList<>();
         private final List<Runnable> afterWeave = new ArrayList<>();
 
-        private Batch() {}
+        private Batch(final Batch previous, final boolean forbidDirectRetransform) {
+            this.previous = previous;
+            this.forbidDirectRetransform = forbidDirectRetransform;
+            this.runtimeSinkScope = BatchRetransform.openWeaveSink(new BatchRetransform.WeaveSink() {
+                @Override
+                public void defer(final BatchRetransform.Participant participant) {
+                    weaves.add(DeferredWeave.of(participant));
+                }
+
+                @Override
+                public void afterWeave(final Runnable action) {
+                    if (weaves.isEmpty()) {
+                        action.run();
+                    } else {
+                        afterWeave.add(action);
+                    }
+                }
+            });
+        }
 
         /** @return the bound weaves in bind order, the view the phase schedules */
         List<DeferredWeave> weaves() {
@@ -102,7 +146,16 @@ final class WeaveDeferral {
 
         @Override
         public void close() {
-            CURRENT.remove();
+            try {
+                runtimeSinkScope.close();
+            } catch (Exception ignored) {
+                // Thread-local sink restoration never throws checked exceptions.
+            }
+            if (previous == null) {
+                CURRENT.remove();
+            } else {
+                CURRENT.set(previous);
+            }
         }
     }
 }

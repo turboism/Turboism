@@ -135,9 +135,11 @@ public final class MocExportIndexAccelerator {
     /**
      * Returns cached ArtMeshes for {@code modelSource} while its drawable source list stays intact.
      *
-     * <p>Invalidates automatically whenever {@code drawableSourceSet.getSources()} changes
-     * reference, size, endpoint elements, or element identity fingerprint during export pre-passes.
-     * Executes uncached when no export cache scope is active on the current thread.</p>
+     * <p>When {@code drawableSourceSet.getSources()} implements {@link MutationEpochTracked} and
+     * remains tracked, validates cache hits in {@code O(1)} time via reference identity, size, and
+     * mutation epoch. For untracked {@link List} instances (or lists whose {@code subList} view
+     * escaped), fails closed to endpoint and full identity-fingerprint validation. Executes uncached
+     * when no export cache scope is active on the current thread.</p>
      *
      * @param modelSource Cubism {@code CModelSource} instance
      * @return ArtMesh list matching {@code CModelSource.getAllArtMeshes()}
@@ -156,24 +158,51 @@ public final class MocExportIndexAccelerator {
             return invokeGetAllArtMeshes(modelSource);
         }
         final int sourcesSize = sources.size();
-        final Object first = sourcesSize > 0 ? sources.get(0) : null;
-        final Object last = sourcesSize > 0 ? sources.get(sourcesSize - 1) : null;
-        final long fingerprint = computeIdentityFingerprint(sources, sourcesSize);
         final WeakIdentityMap<Object, SoftReference<CachedArtMeshes>> cache = scope.artMeshCache();
         final SoftReference<CachedArtMeshes> cachedRef = cache.get(modelSource);
         final CachedArtMeshes cached = cachedRef != null ? cachedRef.get() : null;
+
+        if (sources instanceof MutationEpochTracked tracked && tracked.turboism$isMutationEpochTracked()) {
+            final int currentEpoch = tracked.turboism$mutationEpoch();
+            if (cached != null
+                    && cached.epochTracked
+                    && cached.sources == sources
+                    && cached.sourcesSize == sourcesSize
+                    && cached.mutationEpoch == currentEpoch) {
+                return cached.artMeshes;
+            }
+            final List<?> fresh = invokeGetAllArtMeshes(modelSource);
+            cache.put(
+                    modelSource,
+                    new SoftReference<>(CachedArtMeshes.forEpochTracked(sources, sourcesSize, currentEpoch, fresh)));
+            return fresh;
+        }
+
+        final Object first = sourcesSize > 0 ? sources.get(0) : null;
+        final Object last = sourcesSize > 0 ? sources.get(sourcesSize - 1) : null;
         if (cached != null
+                && !cached.epochTracked
                 && cached.sources == sources
                 && cached.sourcesSize == sourcesSize
                 && cached.first == first
-                && cached.last == last
-                && cached.sourcesFingerprint == fingerprint) {
-            return cached.artMeshes;
+                && cached.last == last) {
+            final long fingerprint = computeIdentityFingerprint(sources, sourcesSize);
+            if (cached.sourcesFingerprint == fingerprint) {
+                return cached.artMeshes;
+            }
+            final List<?> fresh = invokeGetAllArtMeshes(modelSource);
+            cache.put(
+                    modelSource,
+                    new SoftReference<>(
+                            CachedArtMeshes.forFingerprinted(sources, sourcesSize, first, last, fingerprint, fresh)));
+            return fresh;
         }
+        final long fingerprint = computeIdentityFingerprint(sources, sourcesSize);
         final List<?> fresh = invokeGetAllArtMeshes(modelSource);
         cache.put(
                 modelSource,
-                new SoftReference<>(new CachedArtMeshes(sources, sourcesSize, first, last, fingerprint, fresh)));
+                new SoftReference<>(
+                        CachedArtMeshes.forFingerprinted(sources, sourcesSize, first, last, fingerprint, fresh)));
         return fresh;
     }
 
@@ -618,26 +647,47 @@ public final class MocExportIndexAccelerator {
     }
 
     private static final class CachedArtMeshes {
+        private final boolean epochTracked;
         private final List<?> sources;
         private final int sourcesSize;
+        private final int mutationEpoch;
         private final Object first;
         private final Object last;
         private final long sourcesFingerprint;
         private final List<?> artMeshes;
 
-        CachedArtMeshes(
+        private CachedArtMeshes(
+                final boolean epochTracked,
+                final List<?> sources,
+                final int sourcesSize,
+                final int mutationEpoch,
+                final Object first,
+                final Object last,
+                final long sourcesFingerprint,
+                final List<?> artMeshes) {
+            this.epochTracked = epochTracked;
+            this.sources = sources;
+            this.sourcesSize = sourcesSize;
+            this.mutationEpoch = mutationEpoch;
+            this.first = first;
+            this.last = last;
+            this.sourcesFingerprint = sourcesFingerprint;
+            this.artMeshes = artMeshes;
+        }
+
+        static CachedArtMeshes forEpochTracked(
+                final List<?> sources, final int sourcesSize, final int mutationEpoch, final List<?> artMeshes) {
+            return new CachedArtMeshes(true, sources, sourcesSize, mutationEpoch, null, null, 0L, artMeshes);
+        }
+
+        static CachedArtMeshes forFingerprinted(
                 final List<?> sources,
                 final int sourcesSize,
                 final Object first,
                 final Object last,
                 final long sourcesFingerprint,
                 final List<?> artMeshes) {
-            this.sources = sources;
-            this.sourcesSize = sourcesSize;
-            this.first = first;
-            this.last = last;
-            this.sourcesFingerprint = sourcesFingerprint;
-            this.artMeshes = artMeshes;
+            return new CachedArtMeshes(false, sources, sourcesSize, 0, first, last, sourcesFingerprint, artMeshes);
         }
     }
 

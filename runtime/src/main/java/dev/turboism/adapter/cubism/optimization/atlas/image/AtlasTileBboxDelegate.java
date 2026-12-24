@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.atlas.image;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.atlas.DirectArgbTileBlitter;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -11,8 +12,8 @@ import java.awt.geom.Rectangle2D;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Map;
@@ -59,8 +60,6 @@ public final class AtlasTileBboxDelegate {
     private static final String BOOTSTRAP_UNREACHABLE =
             "atlas tile-bbox: patched class is bootstrap-loaded; host unreachable";
     private static final String MISSING_HELPER_PREFIX = "atlas tile-bbox host helper missing: ";
-    private static final char INTERNAL_NAME_SEPARATOR = '/';
-    private static final char BINARY_NAME_SEPARATOR = '.';
 
     /** Host helper owners and members, as the reviewed atlas-tile-bbox table declares them. */
     private static final Map<String, Set<String>> REQUIRED_HELPER_SIGNATURES = requiredHelperSignatures();
@@ -136,20 +135,27 @@ public final class AtlasTileBboxDelegate {
             final int y) {
         final Helpers host = resolve(hostClass.getClassLoader());
         // s7: src copy target, same size/type as src — mirrors original.
-        BufferedImage s7 = (BufferedImage) call(host.poolGet, src.getWidth(), src.getHeight(), src.getType());
-        BufferedImage s8 = null, s9 = null, s10 = null;
+        final BufferedImage s7 = host.poolGet(src.getWidth(), src.getHeight(), src.getType());
+        BufferedImage s8 = null;
+        BufferedImage s9 = null;
+        BufferedImage s10 = null;
+        Graphics2D g16 = null;
+        ForkJoinTask<?> maskTask = null;
         try {
-            s8 = (BufferedImage) call(host.poolGet, s7.getWidth(), s7.getHeight(), TYPE_BYTE_GRAY);
+            s8 = host.poolGet(s7.getWidth(), s7.getHeight(), TYPE_BYTE_GRAY);
 
             // bbox of the transformed tile in page space, clipped to page. The host pool
             // may return images larger than requested (type-keyed, >= w/h, <= 9x area), so
             // the box is computed from the union of the REAL s7/s8 bounds — matching the
             // original, whose draws cover each scratch's full extent.
-            AffineTransform pageT = pageG.getTransform();
+            final AffineTransform pageT = pageG.getTransform();
             final Rectangle2D realRect = new Rectangle2D.Double(x, y, s7.getWidth(), s7.getHeight());
             Rectangle2D.union(realRect, new Rectangle2D.Double(x, y, s8.getWidth(), s8.getHeight()), realRect);
-            Rectangle2D tr = pageT.createTransformedShape(realRect).getBounds2D();
-            int bx, by, bw, bh;
+            final Rectangle2D tr = pageT.createTransformedShape(realRect).getBounds2D();
+            int bx;
+            int by;
+            int bw;
+            int bh;
             if (Double.isNaN(tr.getX())
                     || Double.isNaN(tr.getY())
                     || Double.isNaN(tr.getWidth())
@@ -174,56 +180,70 @@ public final class AtlasTileBboxDelegate {
 
             // Src-side work happens identically regardless of clipping — the
             // original copies + expands + builds the mask unconditionally.
-            call(host.rasterCopy, src, s7, 0); // raw raster copy
-            call(host.edgeFill, s7, 3); // scanline edge fill, a<=3 threshold
+            host.rasterCopy(src, s7, 0); // raw raster copy
+            host.edgeFill(s7, 3); // scanline edge fill, a<=3 threshold
 
-            byte[] b11 = (byte[]) call(host.byteRaster, s8);
-            int[] i12 = (int[]) call(host.intRaster, s7);
-            Arrays.fill(b11, (byte) 0);
-            for (int j = 0; j <= src.getHeight() - 1; j++) {
-                int row7 = j * s7.getWidth();
-                int row8 = j * s8.getWidth();
-                for (int i = 0; i <= src.getWidth() - 1; i++) {
+            final byte[] b11 = host.byteRaster(s8);
+            final int[] i12 = host.intRaster(s7);
+            final int srcW = src.getWidth();
+            final int srcH = src.getHeight();
+            final int stride7 = s7.getWidth();
+            final int stride8 = s8.getWidth();
+            for (int j = 0; j < srcH; j++) {
+                final int row7 = j * stride7;
+                final int row8 = j * stride8;
+                for (int i = 0; i < srcW; i++) {
                     b11[i + row8] = (byte) ((i12[i + row7] >>> 24) & 255);
                     i12[i + row7] |= 0xFF000000;
                 }
+            }
+            // Only clear the 1-pixel transparent border outside [0, srcW) x [0, srcH) needed
+            // by bilinear edge sampling, avoiding full clears on up to 9x oversized pooled s8.
+            final int logicalSrcW = Math.min(stride8, srcW + 1);
+            final int logicalSrcH = Math.min(s8.getHeight(), srcH + 1);
+            if (srcW < stride8) {
+                for (int j = 0; j < srcH; j++) {
+                    b11[j * stride8 + srcW] = 0;
+                }
+            }
+            if (srcH < s8.getHeight()) {
+                final int bottomRow = srcH * stride8;
+                Arrays.fill(b11, bottomRow, bottomRow + logicalSrcW, (byte) 0);
             }
 
             if (bw <= 0 || bh <= 0) {
                 return;
             }
 
-            s9 = (BufferedImage) call(host.poolGet, bw, bh, dst.getType());
-            s10 = (BufferedImage) call(host.poolGet, bw, bh, TYPE_BYTE_GRAY);
+            s9 = host.poolGet(bw, bh, dst.getType());
+            s10 = host.poolGet(bw, bh, TYPE_BYTE_GRAY);
 
-            int[] i13 = (int[]) call(host.intRaster, s9);
-            byte[] b14 = (byte[]) call(host.byteRaster, s10);
-            Graphics2D g16 = s9.createGraphics();
-            Graphics2D g15 = s10.createGraphics();
+            final int[] i13 = host.intRaster(s9);
+            final byte[] b14 = host.byteRaster(s10);
+            if (i13 != null) {
+                clearIntRect(i13, s9.getWidth(), bw, bh);
+            } else {
+                host.rasterFill(s9, 0);
+            }
 
-            call(host.rasterFill, s9, 0); // bbox clear
-            Arrays.fill(b14, (byte) 0);
-
-            AffineTransform shifted = new AffineTransform(pageT);
+            final AffineTransform shifted = new AffineTransform(pageT);
             shifted.preConcatenate(AffineTransform.getTranslateInstance(-bx, -by));
 
+            g16 = s9.createGraphics();
+            g16.setClip(0, 0, bw, bh);
             g16.setTransform(shifted);
-            call(host.hintsQuality, g16); // quality set, BICUBIC
+            host.hintsQuality(g16); // quality set, BICUBIC
 
-            g15.setTransform(shifted);
-            call(host.hintsMask, g15); // quality set, BILINEAR
-
-            final int maskSrcW = s8.getWidth();
-            final int maskSrcH = s8.getHeight();
             final int clipW = bw;
             final int clipH = bh;
             if ((long) clipW * clipH >= PARALLEL_TRANSFORM_PIXELS) {
                 final BufferedImage maskDst = s10;
                 final BufferedImage maskSrc = s8;
-                final ForkJoinTask<?> maskTask = ForkJoinPool.commonPool().submit(() -> {
+                maskTask = ForkJoinPool.commonPool().submit(() -> {
                     if (!DirectArgbTileBlitter.tryResampleByteGrayBilinear(
-                            maskDst, clipW, clipH, shifted, maskSrc, x, y, maskSrcW, maskSrcH)) {
-                        g15.drawImage(maskSrc, x, y, null);
+                            maskDst, clipW, clipH, shifted, maskSrc, x, y, logicalSrcW, logicalSrcH)) {
+                        drawMaskFallback(
+                                host, maskDst, b14, clipW, clipH, shifted, maskSrc, x, y, logicalSrcW, logicalSrcH);
                     }
                 });
                 try {
@@ -231,14 +251,18 @@ public final class AtlasTileBboxDelegate {
                 } catch (Throwable drawFailure) {
                     // @containment-exempt: joins maskTask before UtCache release and rethrows with fatal prioritized
                     maskTask.quietlyJoin();
-                    throw FatalErrors.propagate(FatalErrors.mergeForCleanup(drawFailure, maskTask.getException()));
+                    final Throwable maskError = maskTask.getException();
+                    maskTask = null;
+                    throw FatalErrors.propagate(FatalErrors.mergeForCleanup(drawFailure, maskError));
                 }
-                maskTask.join();
+                final ForkJoinTask<?> completedTask = maskTask;
+                maskTask = null;
+                completedTask.join();
             } else {
                 g16.drawImage(s7, x, y, null);
                 if (!DirectArgbTileBlitter.tryResampleByteGrayBilinear(
-                        s10, bw, bh, shifted, s8, x, y, maskSrcW, maskSrcH)) {
-                    g15.drawImage(s8, x, y, null);
+                        s10, bw, bh, shifted, s8, x, y, logicalSrcW, logicalSrcH)) {
+                    drawMaskFallback(host, s10, b14, bw, bh, shifted, s8, x, y, logicalSrcW, logicalSrcH);
                 }
             }
 
@@ -257,19 +281,88 @@ public final class AtlasTileBboxDelegate {
                     }
 
                     final RenderingHints oldH = pageG.getRenderingHints();
-                    call(host.hintsSpeed, pageG); // speed set, NEAREST
-                    pageG.drawImage(s9, bx, by, null);
-                    pageG.setRenderingHints(oldH);
+                    try {
+                        host.hintsSpeed(pageG); // speed set, NEAREST
+                        pageG.drawImage(s9, bx, by, bx + bw, by + bh, 0, 0, bw, bh, null);
+                    } finally {
+                        pageG.setRenderingHints(oldH);
+                    }
                 }
             } finally {
                 pageG.setTransform(oldT);
             }
         } finally {
-            // Original has no dispose(); release mirrors host order.
-            if (s7 != null) call(host.poolRelease, s7);
-            if (s8 != null) call(host.poolRelease, s8);
-            if (s9 != null) call(host.poolRelease, s9);
-            if (s10 != null) call(host.poolRelease, s10);
+            try {
+                if (maskTask != null) {
+                    maskTask.quietlyJoin();
+                }
+            } finally {
+                try {
+                    if (g16 != null) {
+                        g16.dispose();
+                    }
+                } finally {
+                    // Release mirrors host order.
+                    if (s7 != null) host.poolRelease(s7);
+                    if (s8 != null) host.poolRelease(s8);
+                    if (s9 != null) host.poolRelease(s9);
+                    if (s10 != null) host.poolRelease(s10);
+                }
+            }
+        }
+    }
+
+    private static void drawMaskFallback(
+            final Helpers host,
+            final BufferedImage maskDst,
+            final byte[] maskDstBytes,
+            final int bw,
+            final int bh,
+            final AffineTransform shifted,
+            final BufferedImage maskSrc,
+            final int x,
+            final int y,
+            final int logicalSrcW,
+            final int logicalSrcH) {
+        if (maskDstBytes != null) {
+            clearByteRect(maskDstBytes, maskDst.getWidth(), bw, bh);
+        } else {
+            host.rasterFill(maskDst, 0);
+        }
+        final Graphics2D g15 = maskDst.createGraphics();
+        try {
+            g15.setClip(0, 0, bw, bh);
+            g15.setTransform(shifted);
+            host.hintsMask(g15); // quality set, BILINEAR
+            if (logicalSrcW == maskSrc.getWidth() && logicalSrcH == maskSrc.getHeight()) {
+                g15.drawImage(maskSrc, x, y, null);
+            } else {
+                g15.drawImage(maskSrc, x, y, x + logicalSrcW, y + logicalSrcH, 0, 0, logicalSrcW, logicalSrcH, null);
+            }
+        } finally {
+            g15.dispose();
+        }
+    }
+
+    private static void clearIntRect(final int[] data, final int stride, final int width, final int height) {
+        if (stride == width) {
+            Arrays.fill(data, 0, width * height, 0);
+            return;
+        }
+        for (int j = 0; j < height; j++) {
+            final int rowStart = j * stride;
+            Arrays.fill(data, rowStart, rowStart + width, 0);
+        }
+    }
+
+    private static void clearByteRect(final byte[] data, final int stride, final int width, final int height) {
+        if (stride == width) {
+            Arrays.fill(data, 0, width * height, (byte) 0);
+            return;
+        }
+        for (int j = 0; j < height; j++) {
+            final int rowStart = j * stride;
+            Arrays.fill(data, rowStart, rowStart + width, (byte) 0);
         }
     }
 
@@ -289,30 +382,61 @@ public final class AtlasTileBboxDelegate {
 
     private static Helpers load(final ClassLoader loader) {
         if (loader == null) {
-            throw new IllegalStateException("atlas tile-bbox: patched class is bootstrap-loaded; host unreachable");
+            throw new IllegalStateException(BOOTSTRAP_UNREACHABLE);
         }
         try {
-            final Class<?> utCache = Class.forName(binaryName(AtlasTileBboxPatcher.POOL_OWNER), false, loader);
-            final Class<?> raster = Class.forName(binaryName(AtlasTileBboxPatcher.RASTER_OWNER), false, loader);
-            final Class<?> edge = Class.forName(binaryName(AtlasTileBboxPatcher.EDGE_OWNER), false, loader);
-            final Class<?> hints = Class.forName(binaryName(AtlasTileBboxPatcher.HINTS_OWNER), false, loader);
+            final Class<?> utCache = HostHandles.load(loader, AtlasTileBboxPatcher.POOL_OWNER);
+            final Class<?> raster = HostHandles.load(loader, AtlasTileBboxPatcher.RASTER_OWNER);
+            final Class<?> edge = HostHandles.load(loader, AtlasTileBboxPatcher.EDGE_OWNER);
+            final Class<?> hints = HostHandles.load(loader, AtlasTileBboxPatcher.HINTS_OWNER);
+            final MethodType hintShape = MethodType.methodType(void.class, Graphics.class);
             return new Helpers(
                     loader,
-                    utCache.getMethod(AtlasTileBboxPatcher.POOL_GET_MEMBER, int.class, int.class, int.class),
-                    utCache.getMethod(AtlasTileBboxPatcher.POOL_RELEASE_MEMBER, Object.class),
-                    raster.getMethod(
+                    HostHandles.staticCall(
+                            utCache,
+                            AtlasTileBboxPatcher.POOL_GET_MEMBER,
+                            AtlasTileBboxPatcher.POOL_GET_DESC,
+                            MethodType.methodType(BufferedImage.class, int.class, int.class, int.class)),
+                    HostHandles.staticCall(
+                            utCache,
+                            AtlasTileBboxPatcher.POOL_RELEASE_MEMBER,
+                            AtlasTileBboxPatcher.POOL_RELEASE_DESC,
+                            MethodType.methodType(void.class, Object.class)),
+                    HostHandles.staticCall(
+                            raster,
                             AtlasTileBboxPatcher.RASTER_COPY_MEMBER,
-                            BufferedImage.class,
-                            BufferedImage.class,
-                            int.class),
-                    raster.getMethod(AtlasTileBboxPatcher.RASTER_FILL_MEMBER, BufferedImage.class, int.class),
-                    raster.getMethod(AtlasTileBboxPatcher.RASTER_INT_MEMBER, BufferedImage.class),
-                    raster.getMethod(AtlasTileBboxPatcher.RASTER_BYTE_MEMBER, BufferedImage.class),
-                    edge.getMethod(AtlasTileBboxPatcher.EDGE_FILL_MEMBER, BufferedImage.class, int.class),
-                    hints.getMethod(AtlasTileBboxPatcher.HINTS_QUALITY_MEMBER, Graphics.class),
-                    hints.getMethod(AtlasTileBboxPatcher.HINTS_SPEED_MEMBER, Graphics.class),
-                    hints.getMethod(AtlasTileBboxPatcher.HINTS_MASK_MEMBER, Graphics.class));
-        } catch (ReflectiveOperationException missing) {
+                            AtlasTileBboxPatcher.RASTER_COPY_DESC,
+                            MethodType.methodType(void.class, BufferedImage.class, BufferedImage.class, int.class)),
+                    HostHandles.staticCall(
+                            raster,
+                            AtlasTileBboxPatcher.RASTER_FILL_MEMBER,
+                            AtlasTileBboxPatcher.RASTER_FILL_DESC,
+                            MethodType.methodType(void.class, BufferedImage.class, int.class)),
+                    HostHandles.staticCall(
+                            raster,
+                            AtlasTileBboxPatcher.RASTER_INT_MEMBER,
+                            AtlasTileBboxPatcher.RASTER_INT_DESC,
+                            MethodType.methodType(int[].class, BufferedImage.class)),
+                    HostHandles.staticCall(
+                            raster,
+                            AtlasTileBboxPatcher.RASTER_BYTE_MEMBER,
+                            AtlasTileBboxPatcher.RASTER_BYTE_DESC,
+                            MethodType.methodType(byte[].class, BufferedImage.class)),
+                    HostHandles.staticCall(
+                            edge,
+                            AtlasTileBboxPatcher.EDGE_FILL_MEMBER,
+                            AtlasTileBboxPatcher.EDGE_FILL_DESC,
+                            MethodType.methodType(void.class, BufferedImage.class, int.class)),
+                    HostHandles.staticCall(
+                            hints,
+                            AtlasTileBboxPatcher.HINTS_QUALITY_MEMBER,
+                            AtlasTileBboxPatcher.HINT_DESC,
+                            hintShape),
+                    HostHandles.staticCall(
+                            hints, AtlasTileBboxPatcher.HINTS_SPEED_MEMBER, AtlasTileBboxPatcher.HINT_DESC, hintShape),
+                    HostHandles.staticCall(
+                            hints, AtlasTileBboxPatcher.HINTS_MASK_MEMBER, AtlasTileBboxPatcher.HINT_DESC, hintShape));
+        } catch (HostHandles.HostMemberRefused missing) {
             throw new IllegalStateException("atlas tile-bbox host helper missing", missing);
         }
     }
@@ -347,49 +471,42 @@ public final class AtlasTileBboxDelegate {
         return java.util.Collections.unmodifiableMap(required);
     }
 
-    private static String binaryName(final String internalName) {
-        return internalName.replace(INTERNAL_NAME_SEPARATOR, BINARY_NAME_SEPARATOR);
-    }
-
-    private static Object call(final Method method, final Object... args) {
-        try {
-            return method.invoke(null, args);
-        } catch (InvocationTargetException failure) {
-            final Throwable cause = failure.getCause();
-            if (cause instanceof RuntimeException runtime) throw runtime;
-            if (cause instanceof Error error) throw error;
-            throw new IllegalStateException("atlas tile-bbox host helper failed", cause);
-        } catch (IllegalAccessException inaccessible) {
-            throw new IllegalStateException("atlas tile-bbox host helper inaccessible", inaccessible);
+    private static RuntimeException propagateHelperFailure(final Throwable failure) {
+        if (failure instanceof Error error) {
+            throw error;
         }
+        if (failure instanceof RuntimeException runtime) {
+            return runtime;
+        }
+        return new IllegalStateException("atlas tile-bbox host helper failed", failure);
     }
 
     /** The host helpers the delegate invokes, resolved against the host class loader. */
     private static final class Helpers {
         private final ClassLoader loader;
-        private final Method poolGet;
-        private final Method poolRelease;
-        private final Method rasterCopy;
-        private final Method rasterFill;
-        private final Method intRaster;
-        private final Method byteRaster;
-        private final Method edgeFill;
-        private final Method hintsQuality;
-        private final Method hintsSpeed;
-        private final Method hintsMask;
+        private final MethodHandle poolGet;
+        private final MethodHandle poolRelease;
+        private final MethodHandle rasterCopy;
+        private final MethodHandle rasterFill;
+        private final MethodHandle intRaster;
+        private final MethodHandle byteRaster;
+        private final MethodHandle edgeFill;
+        private final MethodHandle hintsQuality;
+        private final MethodHandle hintsSpeed;
+        private final MethodHandle hintsMask;
 
         private Helpers(
                 final ClassLoader loader,
-                final Method poolGet,
-                final Method poolRelease,
-                final Method rasterCopy,
-                final Method rasterFill,
-                final Method intRaster,
-                final Method byteRaster,
-                final Method edgeFill,
-                final Method hintsQuality,
-                final Method hintsSpeed,
-                final Method hintsMask) {
+                final MethodHandle poolGet,
+                final MethodHandle poolRelease,
+                final MethodHandle rasterCopy,
+                final MethodHandle rasterFill,
+                final MethodHandle intRaster,
+                final MethodHandle byteRaster,
+                final MethodHandle edgeFill,
+                final MethodHandle hintsQuality,
+                final MethodHandle hintsSpeed,
+                final MethodHandle hintsMask) {
             this.loader = loader;
             this.poolGet = poolGet;
             this.poolRelease = poolRelease;
@@ -401,6 +518,96 @@ public final class AtlasTileBboxDelegate {
             this.hintsQuality = hintsQuality;
             this.hintsSpeed = hintsSpeed;
             this.hintsMask = hintsMask;
+        }
+
+        private BufferedImage poolGet(final int width, final int height, final int type) {
+            try {
+                return (BufferedImage) poolGet.invokeExact(width, height, type);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
+        }
+
+        private void poolRelease(final Object image) {
+            try {
+                poolRelease.invokeExact(image);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
+        }
+
+        private void rasterCopy(final BufferedImage src, final BufferedImage dst, final int mode) {
+            try {
+                rasterCopy.invokeExact(src, dst, mode);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
+        }
+
+        private void rasterFill(final BufferedImage image, final int value) {
+            try {
+                rasterFill.invokeExact(image, value);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
+        }
+
+        private int[] intRaster(final BufferedImage image) {
+            try {
+                return (int[]) intRaster.invokeExact(image);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
+        }
+
+        private byte[] byteRaster(final BufferedImage image) {
+            try {
+                return (byte[]) byteRaster.invokeExact(image);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
+        }
+
+        private void edgeFill(final BufferedImage image, final int threshold) {
+            try {
+                edgeFill.invokeExact(image, threshold);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
+        }
+
+        private void hintsQuality(final Graphics graphics) {
+            try {
+                hintsQuality.invokeExact(graphics);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
+        }
+
+        private void hintsSpeed(final Graphics graphics) {
+            try {
+                hintsSpeed.invokeExact(graphics);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
+        }
+
+        private void hintsMask(final Graphics graphics) {
+            try {
+                hintsMask.invokeExact(graphics);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                throw propagateHelperFailure(failure);
+            }
         }
     }
 }
