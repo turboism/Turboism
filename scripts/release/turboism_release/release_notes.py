@@ -91,7 +91,11 @@ def select_context(github, root, receipt, cutoff=None):
                  if r.get('draft') is False and r.get('published_at') and timestamp(r['published_at']) <= cutoff_time]
     previous = []
     for raw in published:
-        if nightly.NIGHTLY.fullmatch(str(raw.get('tag_name', ''))[1:]):
+        tag = str(raw.get('tag_name', ''))
+        match = nightly.NIGHTLY.fullmatch(tag[1:]) if tag.startswith('v') else None
+        if match:
+            if nightly.is_pre_rewrite_build(int(match.group(4))):
+                continue
             prior = nightly.validate_published(github, raw)
             if prior['sourceRevision'] != receipt['sourceRevision'] and ancestor(root, prior['sourceRevision'], receipt['sourceRevision']):
                 previous.append((prior['buildNumber'], prior['sourceRevision'], raw['tag_name']))
