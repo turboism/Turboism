@@ -106,6 +106,7 @@ The plugin registers as the preview cache provider through the runtime-mediated 
 | `turboism.event.publish` | `application` | Publishes committed thumbnails and deletions to dependent plugins that import the public `thumbnail.captured` / `thumbnail.deleted` events. |
 | `turboism.event.subscribe` | `application` | Subscribes to document changes that schedule preview captures. |
 | `turboism.cubism.project.read` | `application` | Reads the active document identity from project lifecycle events. |
+| `turboism.plugin.lifecycle.observe` | `application` | Observes plugin lifecycle events to re-broadcast cached preview thumbnails when consumer plugins load. |
 
 ## Privacy and data
 

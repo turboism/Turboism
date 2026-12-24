@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-row-column-deform
-version: 0.1.1
+version: 0.1.2
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,7 +21,7 @@ of Warp Deformer control points from outward edge handles or direct grid picks.
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.1` |
+| Version | `0.1.2` |
 | Plugin ID | `dev.turboism.plugin.warp-row-column-deform` |
 | Category | `modeling` |
 | Tags | deformer, warp, editing, temporary-deform |
@@ -85,6 +85,10 @@ Reads selected Warp Deformer grids on the local canvas only; stores nothing and 
 - Bezier grid unavailable: switch **Control Grid** in Tool Details to `Conversion Division` or edit at Level 2.
 
 ## Changelog
+
+### 0.1.2
+
+- Compatibility and runtime maintenance updates for Turboism 0.70.19.
 
 ### 0.1.1
 
