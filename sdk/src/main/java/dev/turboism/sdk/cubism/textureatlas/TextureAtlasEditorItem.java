@@ -20,7 +20,7 @@ import java.util.Objects;
  * @param boundsWidth transformed bounding-box width in page pixels
  * @param boundsHeight transformed bounding-box height in page pixels
  */
-@CubismEditor(from = "5.2.00")
+@CubismEditor(from = "5.0.00")
 public record TextureAtlasEditorItem(
         String textureId,
         String name,

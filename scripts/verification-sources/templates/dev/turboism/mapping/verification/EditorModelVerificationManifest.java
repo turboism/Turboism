@@ -2838,6 +2838,9 @@ public final class EditorModelVerificationManifest {
             "cubism.texture-atlas.native.settings.model-image",
             "cubism.texture-atlas.native.settings.rotate",
             "cubism.texture-atlas.native.settings.scale",
+            "cubism.texture-atlas.scale-lock.edit-layer-image",
+            "cubism.texture-atlas.statistics.data-model.current-page",
+            "cubism.texture-atlas.statistics.page-state.atlas",
             "cubism.texture-atlas.statistics.view-data-model",
             "cubism.texture-atlas.statistics.view-init",
             "cubism.texture-atlas.texture-input-relink.helper-instance",
@@ -3367,9 +3370,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.point-in-triangle.weight-2",
             "cubism.editor-model.point-in-triangle.weight-3",
             "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
-            "cubism.editor-model.vector2.set",
-            "cubism.texture-atlas.statistics.data-model.current-page",
-            "cubism.texture-atlas.statistics.page-state.atlas"
+            "cubism.editor-model.vector2.set"
         ));
     }
 
@@ -4112,6 +4113,7 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-model.rect.y",
         "cubism.editor-model.undo.local-simple-factory-create",
         "cubism.editor-model.undo.local-simple-factory-instance",
+        "cubism.texture-atlas.scale-lock.edit-layer-image",
         "cubism.texture-atlas.statistics.data-model.current-page",
         "cubism.texture-atlas.statistics.page-state.atlas",
         "cubism.texture-atlas.statistics.view-data-model",

@@ -1175,7 +1175,8 @@
         },
         "ActionCatalogService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ActionCatalogService"
           ],
           "fields": {
             "INSTANCE": {
@@ -2133,7 +2134,8 @@
         },
         "AppearanceService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "AppearanceService"
           ],
           "fields": {
             "INSTANCE": {
@@ -3494,7 +3496,8 @@
         },
         "PluginConfigRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PluginConfigRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -5662,7 +5665,8 @@
         },
         "BackupSyncTarget.Noop": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "BackupSyncTarget"
           ],
           "fields": {
             "INSTANCE": {
@@ -5794,7 +5798,8 @@
         },
         "EditorAutoBackupService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "EditorAutoBackupService"
           ],
           "fields": {
             "INSTANCE": {
@@ -7611,7 +7616,8 @@
         },
         "EditorCommandService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "EditorCommandService"
           ],
           "fields": {
             "INSTANCE": {
@@ -9812,7 +9818,8 @@
         },
         "CoreRuntimeInfo.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "CoreRuntimeInfo"
           ],
           "fields": {
             "INSTANCE": {
@@ -11680,7 +11687,8 @@
         },
         "DeformerOps.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "DeformerOps"
           ],
           "fields": {
             "INSTANCE": {
@@ -12790,7 +12798,8 @@
         },
         "EditSession.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "EditSession"
           ],
           "fields": {
             "INSTANCE": {
@@ -13204,7 +13213,8 @@
         },
         "EditSessionService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "EditSessionService"
           ],
           "fields": {
             "INSTANCE": {
@@ -13613,7 +13623,8 @@
         },
         "ParameterKeyOps.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ParameterKeyOps"
           ],
           "fields": {
             "INSTANCE": {
@@ -14055,7 +14066,8 @@
         },
         "ParameterStructureOps.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ParameterStructureOps"
           ],
           "fields": {
             "INSTANCE": {
@@ -14666,7 +14678,8 @@
         },
         "PartObjectOps.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PartObjectOps"
           ],
           "fields": {
             "INSTANCE": {
@@ -14856,7 +14869,8 @@
         },
         "SelectionOps.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "SelectionOps"
           ],
           "fields": {
             "INSTANCE": {
@@ -19068,7 +19082,8 @@
         },
         "ExportSettingsContributionService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ExportSettingsContributionService"
           ],
           "fields": {
             "INSTANCE": {
@@ -20367,7 +20382,8 @@
         },
         "NativeExpressionPoseService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "NativeExpressionPoseService"
           ],
           "fields": {
             "INSTANCE": {
@@ -20734,7 +20750,8 @@
         },
         "FileChooserHistoryService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "FileChooserHistoryService"
           ],
           "fields": {
             "INSTANCE": {
@@ -21021,7 +21038,8 @@
         },
         "ModelingGuideService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ModelingGuideService"
           ],
           "fields": {
             "INSTANCE": {
@@ -21251,7 +21269,8 @@
         },
         "CubismHistory.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "CubismHistory"
           ],
           "fields": {
             "INSTANCE": {
@@ -24200,7 +24219,8 @@
         },
         "ArtMeshMirrorService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ArtMeshMirrorService"
           ],
           "fields": {
             "INSTANCE": {
@@ -24661,7 +24681,8 @@
         },
         "MeshEditContributionSurface.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "MeshEditContributionSurface"
           ],
           "fields": {
             "INSTANCE": {
@@ -24909,7 +24930,8 @@
         },
         "MeshEditService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "MeshEditService"
           ],
           "fields": {
             "INSTANCE": {
@@ -25254,7 +25276,8 @@
         },
         "MeshMirrorControl.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "MeshMirrorControl"
           ],
           "fields": {
             "INSTANCE": {
@@ -26762,7 +26785,8 @@
         },
         "AutoMeshAlgorithmRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "AutoMeshAlgorithmRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -27069,7 +27093,8 @@
         },
         "AutoMeshResult.Cancelled": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "AutoMeshResult"
           ],
           "fields": {
             "INSTANCE": {
@@ -28344,7 +28369,8 @@
         },
         "ObjectMirrorRelationService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ObjectMirrorRelationService"
           ],
           "fields": {
             "INSTANCE": {
@@ -36518,7 +36544,8 @@
         },
         "CubismModelAccess.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "CubismModelAccess"
           ],
           "fields": {
             "INSTANCE": {
@@ -40176,7 +40203,8 @@
         },
         "ModelObjectService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ModelObjectService"
           ],
           "fields": {
             "INSTANCE": {
@@ -48850,7 +48878,8 @@
         },
         "ModelingToolRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ModelingToolRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -49021,7 +49050,8 @@
         },
         "PhysicsEditorService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PhysicsEditorService"
           ],
           "fields": {
             "INSTANCE": {
@@ -50495,7 +50525,8 @@
         },
         "PhysicsSimulatorService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PhysicsSimulatorService"
           ],
           "fields": {
             "INSTANCE": {
@@ -51235,7 +51266,8 @@
         },
         "PreviewFrameService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PreviewFrameService"
           ],
           "fields": {
             "INSTANCE": {
@@ -51737,7 +51769,8 @@
         },
         "RecentFileService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "RecentFileService"
           ],
           "fields": {
             "INSTANCE": {
@@ -51935,7 +51968,8 @@
         },
         "RecentPreviewCacheService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "RecentPreviewCacheService"
           ],
           "fields": {
             "INSTANCE": {
@@ -52115,7 +52149,8 @@
         },
         "RecentPreviewContributionService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "RecentPreviewContributionService"
           ],
           "fields": {
             "INSTANCE": {
@@ -52309,7 +52344,8 @@
         },
         "ScreenshotCaptureService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ScreenshotCaptureService"
           ],
           "fields": {
             "INSTANCE": {
@@ -52486,7 +52522,8 @@
         },
         "CubismClipMaskService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "CubismClipMaskService"
           ],
           "fields": {
             "INSTANCE": {
@@ -52731,7 +52768,8 @@
         },
         "ModelHierarchyQueryService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ModelHierarchyQueryService"
           ],
           "fields": {
             "INSTANCE": {
@@ -52840,7 +52878,8 @@
         },
         "SelectionQueryService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "SelectionQueryService"
           ],
           "fields": {
             "INSTANCE": {
@@ -53130,7 +53169,8 @@
         },
         "CubismReadCapabilityService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "CubismReadCapabilityService"
           ],
           "fields": {
             "INSTANCE": {
@@ -54011,7 +54051,8 @@
         },
         "ModelTemplateService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ModelTemplateService"
           ],
           "fields": {
             "INSTANCE": {
@@ -55089,7 +55130,8 @@
         },
         "TemporaryDeformToolRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "TemporaryDeformToolRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -55657,7 +55699,8 @@
         },
         "TextureAtlasEditorSession.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "TextureAtlasEditorSession"
           ],
           "fields": {
             "INSTANCE": {
@@ -55944,7 +55987,8 @@
         },
         "TextureAtlasLayoutAlgorithmRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "TextureAtlasLayoutAlgorithmRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -56557,7 +56601,8 @@
         },
         "TextureAtlasLayoutService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "TextureAtlasLayoutService"
           ],
           "fields": {
             "INSTANCE": {
@@ -57051,7 +57096,8 @@
         },
         "TextureAtlasPolygonLayoutService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "TextureAtlasPolygonLayoutService"
           ],
           "fields": {
             "INSTANCE": {
@@ -57795,7 +57841,8 @@
         },
         "AuthoringTransactionService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "AuthoringTransactionService"
           ],
           "fields": {
             "INSTANCE": {
@@ -57961,7 +58008,8 @@
         },
         "WarpAltMirrorParticipation.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "WarpAltMirrorParticipation"
           ],
           "fields": {
             "INSTANCE": {
@@ -58133,7 +58181,8 @@
         },
         "ProjectWorkTimeService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ProjectWorkTimeService"
           ],
           "fields": {
             "INSTANCE": {
@@ -59239,7 +59288,8 @@
         },
         "AsyncHostReadService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "AsyncHostReadService"
           ],
           "fields": {
             "INSTANCE": {
@@ -59513,7 +59563,8 @@
         },
         "PluginLocalization.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PluginLocalization"
           ],
           "fields": {
             "INSTANCE": {
@@ -59999,7 +60050,8 @@
         },
         "McpConnectionService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "McpConnectionService"
           ],
           "fields": {
             "INSTANCE": {
@@ -60423,7 +60475,8 @@
         },
         "PerformanceProbeService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PerformanceProbeService"
           ],
           "fields": {
             "INSTANCE": {
@@ -62764,7 +62817,8 @@
         },
         "CubismLogService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "CubismLogService"
           ],
           "fields": {
             "INSTANCE": {
@@ -63172,7 +63226,8 @@
         },
         "RuntimeSettingsService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "RuntimeSettingsService"
           ],
           "fields": {
             "INSTANCE": {
@@ -63648,7 +63703,8 @@
         },
         "ScriptService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ScriptService"
           ],
           "fields": {
             "INSTANCE": {
@@ -63936,7 +63992,8 @@
         },
         "PluginStorage.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PluginStorage"
           ],
           "fields": {
             "INSTANCE": {
@@ -64632,7 +64689,8 @@
         },
         "PluginTaskScheduler.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PluginTaskScheduler"
           ],
           "fields": {
             "INSTANCE": {
@@ -66386,7 +66444,8 @@
         },
         "HostViewPanel.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "HostViewPanel"
           ],
           "fields": {
             "INSTANCE": {
@@ -69232,7 +69291,8 @@
         },
         "UiHostCapabilityService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "UiHostCapabilityService"
           ],
           "fields": {
             "INSTANCE": {
@@ -70175,7 +70235,8 @@
         },
         "UserFileAccessService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "UserFileAccessService"
           ],
           "fields": {
             "INSTANCE": {
@@ -72282,7 +72343,8 @@
         },
         "ContextMenuRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ContextMenuRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -72582,7 +72644,8 @@
         },
         "HostDialogAutomationService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "HostDialogAutomationService"
           ],
           "fields": {
             "INSTANCE": {
@@ -72843,7 +72906,8 @@
         },
         "PaletteFilterRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PaletteFilterRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -73502,7 +73566,8 @@
         },
         "PartsTreeCustomObjectRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PartsTreeCustomObjectRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -75159,7 +75224,8 @@
         },
         "HostPanelSurfaceService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "HostPanelSurfaceService"
           ],
           "fields": {
             "INSTANCE": {
@@ -75572,7 +75638,8 @@
         },
         "HostTableSurfaceService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "HostTableSurfaceService"
           ],
           "fields": {
             "INSTANCE": {
@@ -75881,7 +75948,8 @@
         },
         "SceneTableService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "SceneTableService"
           ],
           "fields": {
             "INSTANCE": {
@@ -76364,7 +76432,8 @@
         },
         "MainToolbarRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "MainToolbarRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -76491,7 +76560,8 @@
         },
         "PaletteToolbarRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "PaletteToolbarRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -76681,7 +76751,8 @@
         },
         "ViewContextMenuRegistry.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "ViewContextMenuRegistry"
           ],
           "fields": {
             "INSTANCE": {
@@ -76913,7 +76984,8 @@
         },
         "WorkspaceService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "WorkspaceService"
           ],
           "fields": {
             "INSTANCE": {
@@ -77133,7 +77205,8 @@
         },
         "WorkspaceLayoutService.Unavailable": {
           "bases": [
-            "SdkEnum"
+            "SdkEnum",
+            "WorkspaceLayoutService"
           ],
           "fields": {
             "INSTANCE": {
