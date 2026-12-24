@@ -72,9 +72,10 @@ class CompleteCubismModelReadApiContractTest {
         assertMethods(
                 CubismRenderedPixels.class, "argb", "argbAt", "equals", "hashCode", "height", "toString", "width");
         assertMethods(Canvas.class, "heightPixels", "originXPixels", "originYPixels", "pixelsPerUnit", "widthPixels");
-        assertMethods(ArtPaths.class, "all", "create", "find", "providerVersion", "remove");
+        assertMethods(ArtPaths.class, "all", "brushes", "create", "find", "providerVersion", "remove");
         assertMethods(
                 ArtPath.class,
+                "authoringSnapshot",
                 "brushGuid",
                 "clippingMaskIds",
                 "closed",
@@ -93,6 +94,8 @@ class CompleteCubismModelReadApiContractTest {
                 "locked",
                 "lockedInHierarchy",
                 "name",
+                "ordinaryKeyform",
+                "ordinaryKeyformWriteSupport",
                 "parentDeformerId",
                 "parentPartId",
                 "setBrushGuid",
@@ -106,6 +109,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setLocked",
                 "setName",
                 "setOpacity",
+                "setOrdinaryKeyformValues",
                 "setParent",
                 "setVisible",
                 "visible",
@@ -407,6 +411,24 @@ class CompleteCubismModelReadApiContractTest {
         assertEquals(java.util.Optional.class, returnType(ArtMeshTextureInput.class, "modelImageId"));
         assertEquals(java.util.Optional.class, returnType(ArtMeshTextureInput.class, "textureAtlasId"));
 
+        assertEquals(OrdinaryKeyformWriteSupport.class, returnType(ArtPath.class, "ordinaryKeyformWriteSupport"));
+        assertEquals(ArtPathAuthoringSnapshot.class, returnType(ArtPath.class, "authoringSnapshot"));
+        assertEquals(
+                ArtPathKeyform.class,
+                ArtPath.class.getMethod("ordinaryKeyform", java.util.List.class).getReturnType());
+        assertEquals(
+                void.class,
+                ArtPath.class
+                        .getMethod("setOrdinaryKeyformValues", ArtPathAuthoringSnapshot.class, java.util.List.class)
+                        .getReturnType());
+        assertMethods(
+                ArtPathKeyform.class,
+                "coordinates",
+                "snapshot",
+                "defaultKeyform",
+                "setControlPoints",
+                "setDrawOrder",
+                "setOpacity");
         assertEquals(OrdinaryKeyformWriteSupport.class, returnType(Drawable.class, "ordinaryKeyformWriteSupport"));
         assertEquals(OrdinaryKeyformWriteSupport.class, returnType(Deformer.class, "ordinaryKeyformWriteSupport"));
         assertEquals(ArtMeshId.class, returnType(Drawable.class, "id"));

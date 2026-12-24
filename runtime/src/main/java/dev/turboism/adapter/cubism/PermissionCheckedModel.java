@@ -1603,6 +1603,12 @@ final class PermissionCheckedModel implements CubismModel {
             }
 
             @Override
+            public List<dev.turboism.sdk.cubism.model.ArtPathBrushPreset> brushes() {
+                facade.requireModelRead("model.artPaths.brushes");
+                return values.brushes();
+            }
+
+            @Override
             public java.util.Optional<String> providerVersion() {
                 facade.requireModelRead("model.artPaths.providerVersion");
                 return values.providerVersion();

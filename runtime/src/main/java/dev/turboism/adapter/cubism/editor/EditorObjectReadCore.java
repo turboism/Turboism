@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorClipMaskReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -11,6 +12,7 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathBrushPreset;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.FloatSequence;
@@ -790,6 +792,70 @@ final class EditorObjectReadCore {
             final boolean corner =
                     Boolean.TRUE.equals(resolver.invoke("cubism.editor-model.art-path-point.corner", point));
             result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
+        }
+        return List.copyOf(result);
+    }
+
+    void requireArtPathBrushCatalogAuthorized() {
+        if (!EditorReviewedGeneration.admits(resolver)
+                || !resolver.authorizesFeature(
+                        EditorArtPathBrushCatalogSelectorContract.ADAPTER_SLICE_ID,
+                        EditorArtPathBrushCatalogSelectorContract.CAPABILITY_ID,
+                        EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Editor ArtPath brush catalog requires exact verified Cubism 5.1+ host evidence.");
+        }
+    }
+
+    List<ArtPathBrushPreset> artPathBrushes(final Object modelSource) {
+        requireArtPathBrushCatalogAuthorized();
+        final Object setting =
+                resolver.invoke("cubism.editor-model.model-source.art-path-brushes-setting", modelSource);
+        if (setting == null) {
+            return List.of();
+        }
+        if (!resolver.isInstance("cubism.editor-model.art-path-brush-setting.class", setting)) {
+            throw unavailable("Editor ArtPath brush setting type is invalid.");
+        }
+        final Object rawBrushes = resolver.invoke("cubism.editor-model.art-path-brush-setting.brushes", setting);
+        if (rawBrushes == null) {
+            return List.of();
+        }
+        final List<?> brushes = list(rawBrushes, "Editor ArtPath brush catalog");
+        final var result = new ArrayList<ArtPathBrushPreset>(brushes.size());
+        for (final Object brush : brushes) {
+            if (!resolver.isInstance("cubism.editor-model.art-path-brush.class", brush)) {
+                throw unavailable("Editor ArtPath brush entry type is invalid.");
+            }
+            final Object guidObj = resolver.invoke("cubism.editor-model.art-path-brush.guid", brush);
+            if (guidObj == null) {
+                throw unavailable("Editor ArtPath brush GUID is missing.");
+            }
+            final String guid =
+                    string(resolver.invoke("cubism.editor-model.guid.value", guidObj), "Editor ArtPath brush GUID");
+            final Object rawIdObj = resolver.invoke("cubism.editor-model.art-path-brush.id", brush);
+            Optional<String> id = Optional.empty();
+            if (rawIdObj != null) {
+                final Object rawId = resolver.invoke("cubism.editor-model.id.value", rawIdObj);
+                if (rawId instanceof String text && !text.isBlank()) {
+                    id = Optional.of(text.trim());
+                }
+            }
+            final Object rawName = resolver.invoke("cubism.editor-model.art-path-brush.name", brush);
+            final String name = (rawName instanceof String text && !text.isBlank()) ? text : id.orElse(guid);
+            final Object rawCurveType = resolver.invoke("cubism.editor-model.art-path-brush.drawing-curve-type", brush);
+            Optional<String> curveType = Optional.empty();
+            if (rawCurveType != null) {
+                final String curveName =
+                        rawCurveType instanceof Enum<?> enumValue ? enumValue.name() : rawCurveType.toString();
+                if (curveName != null && !curveName.isBlank()) {
+                    curveType = Optional.of(curveName);
+                }
+            }
+            final float widthCoefficient = number(
+                    resolver.invoke("cubism.editor-model.art-path-brush.width-coefficient", brush),
+                    "Editor ArtPath brush width coefficient");
+            result.add(new ArtPathBrushPreset(guid, name, id, curveType, widthCoefficient));
         }
         return List.copyOf(result);
     }

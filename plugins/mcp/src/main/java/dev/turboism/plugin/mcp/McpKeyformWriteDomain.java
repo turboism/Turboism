@@ -314,6 +314,16 @@ final class McpKeyformWriteDomain {
                     r.sourceGuid(),
                     "rows",
                     McpAuthoringProjection.rotation(r)));
+        if (value instanceof ArtPathAuthoringSnapshot p)
+            return McpDigests.canonicalJsonSha256Hex(Map.of(
+                    "kind",
+                    "art_path",
+                    "objectId",
+                    p.artPathId().value(),
+                    "sourceGuid",
+                    p.sourceGuid(),
+                    "rows",
+                    McpAuthoringProjection.artPath(p)));
         throw new IllegalArgumentException("Unsupported snapshot");
     }
 
@@ -431,6 +441,7 @@ final class McpKeyformWriteDomain {
                             switch (action) {
                                 case "adjust_warp" -> executeWarpAdjustBatch(model, objectKind, objectId, run);
                                 case "adjust_mesh" -> executeMeshAdjustBatch(model, objectKind, objectId, run);
+                                case "adjust_art_path" -> executeArtPathAdjustBatch(model, objectKind, objectId, run);
                                 case "adjust_rotation" -> executeRotationAdjustBatch(model, objectKind, objectId, run);
                                 default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
                             }
@@ -466,7 +477,10 @@ final class McpKeyformWriteDomain {
     }
 
     private static boolean isBatchableAdjust(final String action) {
-        return "adjust_warp".equals(action) || "adjust_mesh".equals(action) || "adjust_rotation".equals(action);
+        return "adjust_warp".equals(action)
+                || "adjust_mesh".equals(action)
+                || "adjust_art_path".equals(action)
+                || "adjust_rotation".equals(action);
     }
 
     /** Executes consecutive Warp adjustments on one deformer in a single SDK batch write. */
@@ -713,6 +727,189 @@ final class McpKeyformWriteDomain {
             modified = true;
         }
         return modified ? Optional.of(working) : Optional.empty();
+    }
+
+    /** Executes consecutive ArtPath adjustments on one ArtPath in a single SDK batch write. */
+    private static void executeArtPathAdjustBatch(
+            final CubismModel model,
+            final String objectKind,
+            final String objectId,
+            final List<Map<String, Object>> run) {
+        if (!"art_path".equals(objectKind)) {
+            throw new IllegalArgumentException("adjust_art_path requires objectKind=art_path");
+        }
+        final ArtPath artPath = model.artPaths().find(new ArtPathId(objectId));
+        final ArtPathAuthoringSnapshot snap = artPath.authoringSnapshot();
+        final Map<String, List<ArtPathPoint>> formPoints = new LinkedHashMap<>();
+        snap.forms().forEach(f -> formPoints.put(f.formGuid(), f.controlPoints()));
+        final String defaultGuid = defaultArtPathFormGuid(snap);
+        final List<ArtPathPoint> defaultPoints = formPoints.get(defaultGuid);
+
+        final Map<String, ArtPathKeyformValues> valuesByGuid = new LinkedHashMap<>();
+        for (final Map<String, Object> op : run) {
+            final Map<String, Float> coordMap = resolveArtPathCoordinates(snap, op.get("coordinates"));
+            final ArtPathAuthoringSnapshot.Cell cell = findArtPathCell(snap, coordMap);
+            final List<ArtPathPoint> currentPoints = formPoints.get(cell.formGuid());
+            if (currentPoints == null) {
+                throw new NoSuchElementException("ArtPath form not found: " + cell.formGuid());
+            }
+            if (cell.formGuid().equals(defaultGuid)) {
+                throw new UnsupportedOperationException(
+                        "Default ArtPath keyform cannot be edited via adjust_art_path; edit non-default keyforms");
+            }
+            final Optional<List<ArtPathPoint>> nextPoints =
+                    computeOptionalArtPathPoints(snap, op, defaultPoints, currentPoints, formPoints);
+            final Optional<Integer> nextOrder = op.containsKey("drawOrder")
+                    ? Optional.of(((Number) op.get("drawOrder")).intValue())
+                    : Optional.empty();
+            final Optional<Float> nextOpacity =
+                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
+            if (nextPoints.isEmpty() && nextOrder.isEmpty() && nextOpacity.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "adjust_art_path requires controlPoints/deltas/overrides/transform/mirrorXFrom, drawOrder, or opacity");
+            }
+            nextPoints.ifPresent(points -> formPoints.put(cell.formGuid(), points));
+            final ArtPathKeyformValues prev = valuesByGuid.get(cell.formGuid());
+            if (prev == null) {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new ArtPathKeyformValues(
+                                cell.coordinates(), cell.formGuid(), nextPoints, nextOrder, nextOpacity));
+            } else {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new ArtPathKeyformValues(
+                                cell.coordinates(),
+                                cell.formGuid(),
+                                nextPoints.isPresent() ? nextPoints : prev.controlPoints(),
+                                nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
+                                nextOpacity.isPresent() ? nextOpacity : prev.opacity()));
+            }
+        }
+        if (!valuesByGuid.isEmpty()) {
+            artPath.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
+        }
+    }
+
+    private static Optional<List<ArtPathPoint>> computeOptionalArtPathPoints(
+            final ArtPathAuthoringSnapshot snap,
+            final Map<String, Object> op,
+            final List<ArtPathPoint> defaultPoints,
+            final List<ArtPathPoint> currentPoints,
+            final Map<String, List<ArtPathPoint>> formPoints) {
+        if (op.containsKey("controlPoints")) {
+            return Optional.of(parseArtPathPointList(op.get("controlPoints"), currentPoints));
+        }
+        if (op.get("mirrorXFrom") instanceof Map<?, ?> rawMirror) {
+            final Map<String, Float> srcCoords = resolveArtPathCoordinates(snap, rawMirror.get("coordinates"));
+            final ArtPathAuthoringSnapshot.Cell srcCell = findArtPathCell(snap, srcCoords);
+            final List<ArtPathPoint> srcPoints = formPoints.get(srcCell.formGuid());
+            if (srcPoints == null) {
+                throw new NoSuchElementException("Mirror source ArtPath form not found: " + srcCell.formGuid());
+            }
+            if (srcPoints.size() != currentPoints.size()) {
+                throw new IllegalArgumentException("Wrong control point count");
+            }
+            final List<Point2> defaultPos =
+                    defaultPoints != null ? extractPositions(defaultPoints) : extractPositions(srcPoints);
+            final double axisX = rawMirror.get("axisX") instanceof Number n
+                    ? n.doubleValue()
+                    : McpGeometryTransforms.centerX(defaultPos);
+            final List<Point2> mirrored = McpGeometryTransforms.mirrorPointsX(extractPositions(srcPoints), axisX);
+            final var out = new ArrayList<ArtPathPoint>(currentPoints.size());
+            for (int i = 0; i < currentPoints.size(); i++) {
+                final ArtPathPoint src = srcPoints.get(i);
+                final ArtPathPoint cur = currentPoints.get(i);
+                out.add(new ArtPathPoint(
+                        cur.pointId(), mirrored.get(i), src.width(), src.opacity(), src.color(), src.corner()));
+            }
+            return Optional.of(List.copyOf(out));
+        }
+        final boolean fromDefault = !Boolean.FALSE.equals(op.get("fromDefault"));
+        final List<ArtPathPoint> basePoints = fromDefault && defaultPoints != null ? defaultPoints : currentPoints;
+        List<Point2> working = extractPositions(basePoints);
+        boolean modified = false;
+        if (op.get("transform") instanceof Map<?, ?> rawTransform) {
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> transform = (Map<String, Object>) rawTransform;
+            working = McpGeometryTransforms.apply(working, transform);
+            modified = true;
+        }
+        final Object overrides =
+                op.containsKey("controlPointOverrides") ? op.get("controlPointOverrides") : op.get("positionOverrides");
+        final Object deltas =
+                op.containsKey("controlPointDeltas") ? op.get("controlPointDeltas") : op.get("positionDeltas");
+        if (overrides != null || deltas != null) {
+            final List<Point2> base =
+                    modified || Boolean.TRUE.equals(op.get("fromDefault")) ? working : extractPositions(currentPoints);
+            working = McpKeyformWritePlan.applyPartialPoints(base, overrides, deltas);
+            modified = true;
+        }
+        if (!modified) {
+            return Optional.empty();
+        }
+        return Optional.of(replacePositions(basePoints, currentPoints, working));
+    }
+
+    private static List<Point2> extractPositions(final List<ArtPathPoint> points) {
+        return points.stream().map(ArtPathPoint::position).toList();
+    }
+
+    private static List<ArtPathPoint> replacePositions(
+            final List<ArtPathPoint> attributeSource, final List<ArtPathPoint> idSource, final List<Point2> positions) {
+        if (attributeSource.size() != positions.size() || idSource.size() != positions.size()) {
+            throw new IllegalArgumentException("Wrong control point count");
+        }
+        final var out = new ArrayList<ArtPathPoint>(positions.size());
+        for (int i = 0; i < positions.size(); i++) {
+            final ArtPathPoint attr = attributeSource.get(i);
+            out.add(new ArtPathPoint(
+                    idSource.get(i).pointId(),
+                    positions.get(i),
+                    attr.width(),
+                    attr.opacity(),
+                    attr.color(),
+                    attr.corner()));
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<ArtPathPoint> parseArtPathPointList(final Object raw, final List<ArtPathPoint> currentPoints) {
+        if (!(raw instanceof List<?> list) || list.size() != currentPoints.size()) {
+            throw new IllegalArgumentException("Wrong control point count");
+        }
+        final var out = new ArrayList<ArtPathPoint>(list.size());
+        for (int i = 0; i < list.size(); i++) {
+            final Object item = list.get(i);
+            if (!(item instanceof Map<?, ?> m)) {
+                throw new IllegalArgumentException("Invalid ArtPath control point");
+            }
+            final ArtPathPoint existing = currentPoints.get(i);
+            final Optional<String> pointId =
+                    m.get("pointId") instanceof String s && !s.isBlank() ? Optional.of(s.trim()) : existing.pointId();
+            final Point2 pos = new Point2(finiteFloat(m.get("x")), finiteFloat(m.get("y")));
+            final float width = m.containsKey("width") ? finiteFloat(m.get("width")) : existing.width();
+            final float opacity = m.containsKey("opacity") ? finiteFloat(m.get("opacity")) : existing.opacity();
+            final Color color = m.containsKey("color") ? parseColor(m.get("color")) : existing.color();
+            final boolean corner = m.containsKey("corner") ? parseBoolean(m.get("corner")) : existing.corner();
+            out.add(new ArtPathPoint(pointId, pos, width, opacity, color, corner));
+        }
+        return List.copyOf(out);
+    }
+
+    private static Color parseColor(final Object raw) {
+        if (!(raw instanceof Map<?, ?> m)) {
+            throw new IllegalArgumentException("Invalid color");
+        }
+        return new Color(
+                finiteFloat(m.get("r")), finiteFloat(m.get("g")), finiteFloat(m.get("b")), finiteFloat(m.get("a")));
+    }
+
+    private static boolean parseBoolean(final Object raw) {
+        if (!(raw instanceof Boolean b)) {
+            throw new IllegalArgumentException("Expected boolean");
+        }
+        return b;
     }
 
     /** Executes consecutive Rotation adjustments on one deformer in a single SDK batch write. */
@@ -1975,6 +2172,18 @@ final class McpKeyformWriteDomain {
         return snap.forms().isEmpty() ? null : snap.forms().get(0).formGuid();
     }
 
+    private static String defaultArtPathFormGuid(final ArtPathAuthoringSnapshot snap) {
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        for (ArtPathAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().stream()
+                    .allMatch(c -> Math.abs(c.value() - defaults.get(c.parameterGuid())) <= COORD_EPSILON)) {
+                return cell.formGuid();
+            }
+        }
+        return snap.forms().isEmpty() ? null : snap.forms().get(0).formGuid();
+    }
+
     /** Resolves list or map coordinates (by parameterId or parameterGuid), defaulting omitted axes. */
     private static Map<String, Float> resolveWarpCoordinates(final WarpAuthoringSnapshot snap, final Object raw) {
         final Map<String, String> idToGuid = new LinkedHashMap<>();
@@ -1991,6 +2200,17 @@ final class McpKeyformWriteDomain {
         final Map<String, String> idToGuid = new LinkedHashMap<>();
         final Map<String, Float> defaults = new LinkedHashMap<>();
         for (ArtMeshAuthoringSnapshot.Axis axis : snap.axes()) {
+            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
+            idToGuid.putIfAbsent(axis.parameterId().value(), axis.parameterGuid());
+            defaults.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        return resolveCoordinates(raw, idToGuid, defaults);
+    }
+
+    private static Map<String, Float> resolveArtPathCoordinates(final ArtPathAuthoringSnapshot snap, final Object raw) {
+        final Map<String, String> idToGuid = new LinkedHashMap<>();
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        for (ArtPathAuthoringSnapshot.Axis axis : snap.axes()) {
             idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
             idToGuid.putIfAbsent(axis.parameterId().value(), axis.parameterGuid());
             defaults.put(axis.parameterGuid(), axis.defaultValue());
@@ -2121,6 +2341,19 @@ final class McpKeyformWriteDomain {
                         coords))
                 .findFirst()
                 .orElseThrow(() -> new NoSuchElementException("Matching ArtMesh keyform cell not found"));
+    }
+
+    private static ArtPathAuthoringSnapshot.Cell findArtPathCell(
+            final ArtPathAuthoringSnapshot snap, final Map<String, Float> coords) {
+        return snap.cells().stream()
+                .filter(c -> matchesCoords(
+                        c.coordinates().stream()
+                                .collect(java.util.stream.Collectors.toMap(
+                                        ArtPathAuthoringSnapshot.Coordinate::parameterGuid,
+                                        ArtPathAuthoringSnapshot.Coordinate::value)),
+                        coords))
+                .findFirst()
+                .orElseThrow(() -> new NoSuchElementException("Matching ArtPath keyform cell not found"));
     }
 
     private static RotationAuthoringSnapshot.Cell findRotationCell(

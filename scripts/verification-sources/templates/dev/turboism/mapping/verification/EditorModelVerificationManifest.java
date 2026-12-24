@@ -7,6 +7,7 @@ import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSel
 import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
@@ -562,7 +563,10 @@ public final class EditorModelVerificationManifest {
             EditorGlueInspectorSelectorContract.REQUIRED_ALIASES,
             union(
                 EditorArtPathSelectorContract.REQUIRED_ALIASES,
-                EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES
+                union(
+                    EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES,
+                    EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES
+                )
             )
         )
     );
@@ -2720,6 +2724,14 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.art-path-form.positions",
             "cubism.editor-model.art-path-form.set-positions",
             "cubism.editor-model.art-path-brush-guid.create",
+            "cubism.editor-model.art-path-brush-setting.brushes",
+            "cubism.editor-model.art-path-brush-setting.class",
+            "cubism.editor-model.art-path-brush.class",
+            "cubism.editor-model.art-path-brush.drawing-curve-type",
+            "cubism.editor-model.art-path-brush.guid",
+            "cubism.editor-model.art-path-brush.id",
+            "cubism.editor-model.art-path-brush.name",
+            "cubism.editor-model.art-path-brush.width-coefficient",
             "cubism.editor-model.art-path-line-algorithm.value-of",
             "cubism.editor-model.art-path-point.class",
             "cubism.editor-model.art-path-point.color",
@@ -2746,6 +2758,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.art-path.class",
             "cubism.editor-model.art-path.current-keyform",
             "cubism.editor-model.model-source.all-art-paths",
+            "cubism.editor-model.model-source.art-path-brushes-setting",
             "cubism.editor-model.spline-curve-point.point",
             "cubism.editor-model.spline-curve-point.set-point",
             "cubism.editor-model.auto-yure-config-extension.add-config",

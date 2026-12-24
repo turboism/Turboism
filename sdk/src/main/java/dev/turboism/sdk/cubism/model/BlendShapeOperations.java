@@ -113,15 +113,69 @@ public interface BlendShapeOperations {
     /** Replaces this morph parameter's weight constraints while preserving other parameters' constraints. */
     void setWeightLimits(List<WeightLimit> limits);
 
-    /** A stored geometry payload uses points or rotation values, never both. */
-    record Geometry(List<Point2> positions, RotationDeformerForm rotation) {
+    /**
+     * A stored geometry payload uses point positions, rotation values, or full ArtPath control
+     * points (with width, opacity, color, and corner attributes).
+     *
+     * @param positions vertex or control-point positions
+     * @param rotation rotation deformer form values, or {@code null} for point-based geometries
+     * @param artPathPoints full ArtPath control points, or empty for non-ArtPath or position-only payloads
+     */
+    record Geometry(List<Point2> positions, RotationDeformerForm rotation, List<ArtPathPoint> artPathPoints) {
         private static final String EXACTLY_ONE_GEOMETRY_FAMILY_IS_REQUIRED =
                 "Exactly one geometry family is required.";
 
-        public Geometry {
-            positions = List.copyOf(positions);
-            if (positions.isEmpty() == (rotation == null))
+        /**
+         * Creates a point-position or rotation geometry without ArtPath-specific point attributes.
+         *
+         * @param positions vertex or control-point positions
+         * @param rotation rotation deformer form values, or {@code null}
+         */
+        public Geometry(final List<Point2> positions, final RotationDeformerForm rotation) {
+            this(positions, rotation, List.of());
+        }
+
+        /**
+         * Creates an ArtPath BlendShape geometry preserving full per-point attributes.
+         *
+         * @param artPathPoints non-empty ordered list of ArtPath control points
+         * @return ArtPath geometry with synchronized {@code positions} and {@code artPathPoints}
+         */
+        @CubismEditor(from = "5.1.00")
+        public static Geometry artPath(final List<ArtPathPoint> artPathPoints) {
+            final List<ArtPathPoint> copy = List.copyOf(Objects.requireNonNull(artPathPoints, "artPathPoints"));
+            if (copy.isEmpty()) {
                 throw new IllegalArgumentException(EXACTLY_ONE_GEOMETRY_FAMILY_IS_REQUIRED);
+            }
+            return new Geometry(copy.stream().map(ArtPathPoint::position).toList(), null, copy);
+        }
+
+        /**
+         * Validates and defensively copies the stored geometry payload.
+         *
+         * @param positions vertex or control-point positions
+         * @param rotation rotation deformer form values, or {@code null} for point-based geometries
+         * @param artPathPoints full ArtPath control points, or empty
+         */
+        public Geometry {
+            artPathPoints = List.copyOf(Objects.requireNonNull(artPathPoints, "artPathPoints"));
+            if (!artPathPoints.isEmpty()) {
+                if (rotation != null) {
+                    throw new IllegalArgumentException(EXACTLY_ONE_GEOMETRY_FAMILY_IS_REQUIRED);
+                }
+                final List<Point2> derived =
+                        artPathPoints.stream().map(ArtPathPoint::position).toList();
+                final List<Point2> supplied = List.copyOf(Objects.requireNonNull(positions, "positions"));
+                if (!supplied.isEmpty() && !supplied.equals(derived)) {
+                    throw new IllegalArgumentException("ArtPath positions must match artPathPoints positions.");
+                }
+                positions = derived;
+            } else {
+                positions = List.copyOf(Objects.requireNonNull(positions, "positions"));
+                if (positions.isEmpty() == (rotation == null)) {
+                    throw new IllegalArgumentException(EXACTLY_ONE_GEOMETRY_FAMILY_IS_REQUIRED);
+                }
+            }
         }
     }
 
