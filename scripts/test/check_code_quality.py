@@ -203,6 +203,8 @@ FORBIDDEN_TIMER_PATTERN = re.compile(
     r"|\bnew\s+(?:javax\.swing\.|java\.util\.)?Timer\s*\("
     r"|\.scheduleAtFixedRate\s*\("
     r"|\.scheduleWithFixedDelay\s*\("
+    r"|\.schedule\s*\((?=\s*[^)\s])"
+    r"|\bRuntimeThreads\.serialTimer\s*\("
     r"|\bThread\.sleep\s*\("
     r"|\bTimeUnit\.[A-Z_]+\.sleep\s*\("
 )

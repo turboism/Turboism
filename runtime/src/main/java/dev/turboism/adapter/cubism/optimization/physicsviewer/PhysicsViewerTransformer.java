@@ -23,9 +23,6 @@ import org.objectweb.asm.Opcodes;
  * its OpenGL panel, and the value and repaint loop of the attribute panel the physics substeps drive.
  */
 public final class PhysicsViewerTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "physics-viewer";
-
     private static final String FAILURE_SOURCE_MISMATCH = "physics viewer source is not the reviewed artifact";
     private static final String FAILURE_METHOD_ABSENT = "reviewed physics viewer method absent";
     private static final String FAILURE_SHAPE_MISMATCH = "physics viewer method shape mismatch";
@@ -94,8 +91,7 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
 
     private static List<String> requireShape(
             final byte[] bytes, final String owner, final String method, final String descriptor) {
-        final List<String> shape =
-                ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, owner, method, descriptor);
+        final List<String> shape = ReviewedMethodShape.read(bytes, owner, method, descriptor);
         if (shape == null) {
             throw new IllegalArgumentException(FAILURE_METHOD_ABSENT + ": " + owner + "." + method + descriptor);
         }
@@ -216,8 +212,7 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
             final String descriptor =
                     viewer ? PhysicsViewerTarget.FPS_APPLY_DESCRIPTOR : PhysicsViewerTarget.PARAMETER_MAP_DESCRIPTOR;
             final List<String> expected = viewer ? fpsApplyShape : parameterMapShape;
-            final List<String> actual =
-                    ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, name, method, descriptor);
+            final List<String> actual = ReviewedMethodShape.read(bytes, name, method, descriptor);
             if (actual == null) {
                 failure = FAILURE_METHOD_ABSENT;
                 return null;

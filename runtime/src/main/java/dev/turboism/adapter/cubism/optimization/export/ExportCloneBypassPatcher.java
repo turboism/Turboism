@@ -6,6 +6,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -506,6 +507,12 @@ final class ExportCloneBypassPatcher {
     }
 
     private static MethodVisitor wrapFastSerializeToBytes(final MethodVisitor delegate) {
+        final BytecodeContractTable.MethodContract contract =
+                BytecodeContractTable.load("export-clone-bypass").method("serializeToBytes");
+        final int writableImageSlot = contract.hostSlot("writableImage");
+        final int mapSlot = contract.hostSlot("map");
+        final int flagASlot = contract.hostSlot("flagA");
+        final int flagBSlot = contract.hostSlot("flagB");
         final Object[] entryLocals = new Object[] {
             UU_SERIALIZE_TARGET,
             "java/lang/Object",
@@ -526,13 +533,13 @@ final class ExportCloneBypassPatcher {
                 super.visitJumpInsn(IFEQ, fallback);
                 super.visitVarInsn(ALOAD, 1);
                 super.visitJumpInsn(IFNULL, fallback);
-                super.visitVarInsn(ALOAD, 4);
+                super.visitVarInsn(ALOAD, writableImageSlot);
                 super.visitJumpInsn(IFNONNULL, fallback);
-                super.visitVarInsn(ALOAD, 5);
+                super.visitVarInsn(ALOAD, mapSlot);
                 super.visitJumpInsn(IFNULL, fallback);
-                super.visitVarInsn(ILOAD, 6);
+                super.visitVarInsn(ILOAD, flagASlot);
                 super.visitJumpInsn(IFNE, fallback);
-                super.visitVarInsn(ILOAD, 7);
+                super.visitVarInsn(ILOAD, flagBSlot);
                 super.visitJumpInsn(IFGE, fallback);
 
                 super.visitTypeInsn(NEW, XML_WRITER_INTERNAL);
@@ -540,7 +547,7 @@ final class ExportCloneBypassPatcher {
                 super.visitVarInsn(ILOAD, 2);
                 super.visitInsn(ACONST_NULL);
                 super.visitInsn(ACONST_NULL);
-                super.visitVarInsn(ALOAD, 5);
+                super.visitVarInsn(ALOAD, mapSlot);
                 super.visitIntInsn(BIPUSH, XML_WRITER_DEFAULT_MASK);
                 super.visitInsn(ACONST_NULL);
                 super.visitMethodInsn(

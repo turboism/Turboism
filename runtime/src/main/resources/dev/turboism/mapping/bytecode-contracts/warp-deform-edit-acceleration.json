@@ -67,6 +67,56 @@
         "safetyMargin": 0,
         "names": [ "src", "len", "out", "dx", "dy", "index" ]
       }
+    },
+    "coreUpdate": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "arg1": 1,
+        "arg2": 2,
+        "arg3": 3,
+        "arg4": 4,
+        "arg5": 5
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "overlayHelper": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "arg1": 1,
+        "arg2": 2,
+        "flag1": 3,
+        "flag2": 4,
+        "arg5": 5,
+        "arg6": 6
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "get01ExQuad": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "u": 1,
+        "v": 2,
+        "arg3": 3,
+        "arg4": 4
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
     }
   },
   "metadata": {
