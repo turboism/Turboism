@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderTarget.Generation;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -26,6 +27,12 @@ import org.objectweb.asm.Opcodes;
  * elision, and hidden linked-tab camera deferral.
  */
 public final class AtlasInteractiveRenderTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "atlas-interactive-render";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
+
     private static final String OBJECT_OWNER = "java/lang/Object";
     private static final String BOOLEAN_OWNER = "java/lang/Boolean";
     private static final String INTEGER_OWNER = "java/lang/Integer";
@@ -103,36 +110,43 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
         this.generation = target.generation();
 
         this.drawExeShape = requireShape(
+                "editLayerDrawExe",
                 editLayerReference,
                 AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER,
                 AtlasInteractiveRenderTarget.DRAW_EXE_METHOD,
                 AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR);
         this.canvasPaintShape = requireShape(
+                "canvasPaint",
                 canvasReference,
                 generation.canvasOwner(),
                 AtlasInteractiveRenderTarget.CANVAS_PAINT_METHOD,
                 AtlasInteractiveRenderTarget.CANVAS_PAINT_DESCRIPTOR);
         this.canvasRenderShape = requireShape(
+                "canvasRender",
                 canvasReference,
                 generation.canvasOwner(),
                 AtlasInteractiveRenderTarget.CANVAS_RENDER_METHOD,
                 AtlasInteractiveRenderTarget.CANVAS_RENDER_DESCRIPTOR);
         this.unitLayerUpdatedShape = requireShape(
+                "unitLayerUpdated",
                 unitPanelReference,
                 generation.unitPanelOwner(),
                 AtlasInteractiveRenderTarget.UNIT_LAYER_UPDATED_METHOD,
                 AtlasInteractiveRenderTarget.UNIT_LAYER_UPDATED_DESCRIPTOR);
         this.wheelZoomShape = requireShape(
+                "cameraWheelZoom",
                 cameraReference,
                 generation.cameraOwner(),
                 generation.wheelZoomMethod(),
                 generation.wheelZoomDescriptor());
         this.mouseDraggedShape = requireShape(
+                "scrollDragMouseDragged",
                 scrollDragReference,
                 generation.scrollDragOwner(),
                 AtlasInteractiveRenderTarget.MOUSE_DRAGGED_METHOD,
                 AtlasInteractiveRenderTarget.MOUSE_DRAGGED_DESCRIPTOR);
         this.inspectorSyncShape = requireShape(
+                "inspectorSync",
                 inspectorReference,
                 AtlasInteractiveRenderTarget.INSPECTOR_OWNER,
                 generation.inspectorSyncMethod(),
@@ -207,48 +221,72 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
 
     private boolean matchesExpectedShapes(final String name, final byte[] bytes) {
         if (AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.equals(name)) {
-            return drawExeShape.equals(ReviewedMethodShape.read(
+            return ReviewedMethodShape.matches(
+                    CONTRACT_ID,
+                    "editLayerDrawExe",
+                    drawExeShape,
                     bytes,
                     name,
                     AtlasInteractiveRenderTarget.DRAW_EXE_METHOD,
-                    AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR));
+                    AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR);
         }
         if (generation.canvasOwner().equals(name)) {
-            return canvasPaintShape.equals(ReviewedMethodShape.read(
+            return ReviewedMethodShape.matches(
+                            CONTRACT_ID,
+                            "canvasPaint",
+                            canvasPaintShape,
                             bytes,
                             name,
                             AtlasInteractiveRenderTarget.CANVAS_PAINT_METHOD,
-                            AtlasInteractiveRenderTarget.CANVAS_PAINT_DESCRIPTOR))
-                    && canvasRenderShape.equals(ReviewedMethodShape.read(
+                            AtlasInteractiveRenderTarget.CANVAS_PAINT_DESCRIPTOR)
+                    && ReviewedMethodShape.matches(
+                            CONTRACT_ID,
+                            "canvasRender",
+                            canvasRenderShape,
                             bytes,
                             name,
                             AtlasInteractiveRenderTarget.CANVAS_RENDER_METHOD,
-                            AtlasInteractiveRenderTarget.CANVAS_RENDER_DESCRIPTOR));
+                            AtlasInteractiveRenderTarget.CANVAS_RENDER_DESCRIPTOR);
         }
         if (generation.unitPanelOwner().equals(name)) {
-            return unitLayerUpdatedShape.equals(ReviewedMethodShape.read(
+            return ReviewedMethodShape.matches(
+                    CONTRACT_ID,
+                    "unitLayerUpdated",
+                    unitLayerUpdatedShape,
                     bytes,
                     name,
                     AtlasInteractiveRenderTarget.UNIT_LAYER_UPDATED_METHOD,
-                    AtlasInteractiveRenderTarget.UNIT_LAYER_UPDATED_DESCRIPTOR));
+                    AtlasInteractiveRenderTarget.UNIT_LAYER_UPDATED_DESCRIPTOR);
         }
         if (generation.cameraOwner().equals(name)) {
-            return wheelZoomShape.equals(ReviewedMethodShape.read(
-                    bytes, name, generation.wheelZoomMethod(), generation.wheelZoomDescriptor()));
+            return ReviewedMethodShape.matches(
+                    CONTRACT_ID,
+                    "cameraWheelZoom",
+                    wheelZoomShape,
+                    bytes,
+                    name,
+                    generation.wheelZoomMethod(),
+                    generation.wheelZoomDescriptor());
         }
         if (generation.scrollDragOwner().equals(name)) {
-            return mouseDraggedShape.equals(ReviewedMethodShape.read(
+            return ReviewedMethodShape.matches(
+                    CONTRACT_ID,
+                    "scrollDragMouseDragged",
+                    mouseDraggedShape,
                     bytes,
                     name,
                     AtlasInteractiveRenderTarget.MOUSE_DRAGGED_METHOD,
-                    AtlasInteractiveRenderTarget.MOUSE_DRAGGED_DESCRIPTOR));
+                    AtlasInteractiveRenderTarget.MOUSE_DRAGGED_DESCRIPTOR);
         }
         if (AtlasInteractiveRenderTarget.INSPECTOR_OWNER.equals(name)) {
-            return inspectorSyncShape.equals(ReviewedMethodShape.read(
+            return ReviewedMethodShape.matches(
+                    CONTRACT_ID,
+                    "inspectorSync",
+                    inspectorSyncShape,
                     bytes,
                     name,
                     generation.inspectorSyncMethod(),
-                    AtlasInteractiveRenderTarget.VOID_METHOD_DESCRIPTOR));
+                    AtlasInteractiveRenderTarget.VOID_METHOD_DESCRIPTOR);
         }
         return false;
     }
@@ -1046,9 +1084,14 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     }
 
     private static List<String> requireShape(
-            final byte[] bytes, final String owner, final String method, final String descriptor) {
+            final String methodKey,
+            final byte[] bytes,
+            final String owner,
+            final String method,
+            final String descriptor) {
         Objects.requireNonNull(bytes, owner);
-        final List<String> shape = ReviewedMethodShape.read(bytes, owner, method, descriptor);
+        final List<String> shape =
+                ReviewedMethodShape.resolveExpected(CONTRACT_ID, methodKey, bytes, owner, method, descriptor);
         if (shape == null) {
             throw new IllegalArgumentException(owner + "." + method + descriptor + " absent from reference");
         }

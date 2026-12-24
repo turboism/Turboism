@@ -2,15 +2,81 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "deferred-gl-error-check",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "errorSite": {
+      "owner": "com/live2d/graphics3d/shader/A",
+      "method": "a",
+      "descriptor": "(Lcom/jogamp/opengl/GL;Ljava/lang/String;Z)I",
+      "hostSlots": {
+        "this": 0,
+        "gl": 1,
+        "context": 2,
+        "throwing": 3
+      },
       "scratchSlots": {
-        "budget": 0,
+        "budget": 1,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.01": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.02": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.03": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.04": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.05": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.0.06": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.1.00": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.1.01": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.1.02": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.1.03": {
+          "owner": "com/live2d/graphics3d/shader/w"
+        },
+        "5.2.00": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        },
+        "5.2.01": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        },
+        "5.2.02": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        },
+        "5.2.03": {
+          "owner": "com/live2d/graphics3d/shader/y"
+        }
+      }
+    },
+    "frameReport": {
+      "owner": "com/live2d/cubism/view/gl/SGFramework/g",
+      "method": "render3d",
+      "descriptor": "(Lcom/live2d/graphics3d/a;)V",
+      "hostSlots": {
+        "this": 0,
+        "renderContext": 1
+      },
+      "scratchSlots": {
+        "budget": 3,
         "safetyMargin": 0
       }
     }

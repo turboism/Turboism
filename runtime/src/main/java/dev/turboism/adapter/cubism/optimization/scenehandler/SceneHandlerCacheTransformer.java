@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorHostProfile;
 import dev.turboism.adapter.cubism.warpalt.WarpAltMirrorNativeMethodTransformer;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -24,6 +25,12 @@ import org.objectweb.asm.Opcodes;
  * depth-first mouse-handler lists and selectively invalidate on mouse-handler mutations.
  */
 public final class SceneHandlerCacheTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "scene-handler-cache";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
+
     private static final String FUNCTION = "java/util/function/Function";
     private static final String BIFUNCTION = "java/util/function/BiFunction";
     private static final String CONSUMER = "java/util/function/Consumer";
@@ -81,7 +88,9 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
         Objects.requireNonNull(entitiesReference, "entitiesReference");
         Objects.requireNonNull(componentsReference, "componentsReference");
 
-        inputEventShape = ReviewedMethodShape.read(
+        inputEventShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "inputEvent",
                 viewReference,
                 SceneHandlerCacheTarget.VIEW_CONTEXT_OWNER,
                 SceneHandlerCacheTarget.INPUT_EVENT_METHOD,
@@ -90,37 +99,51 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
                 .map(profile ->
                         WarpAltMirrorNativeMethodTransformer.composedInputIngressShape(profile, viewReference, loader))
                 .orElse(null);
-        entitiesAddShape = ReviewedMethodShape.read(
+        entitiesAddShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "entitiesAdd",
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_ADD_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_ADD_DESCRIPTOR);
-        entitiesRemoveShape = ReviewedMethodShape.read(
+        entitiesRemoveShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "entitiesRemove",
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_DESCRIPTOR);
-        entitiesRemoveAllShape = ReviewedMethodShape.read(
+        entitiesRemoveAllShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "entitiesRemoveAll",
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_DESCRIPTOR);
-        entitiesRemoveAtShape = ReviewedMethodShape.read(
+        entitiesRemoveAtShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "entitiesRemoveAt",
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_AT_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_AT_DESCRIPTOR);
-        entitiesRemoveIfShape = ReviewedMethodShape.read(
+        entitiesRemoveIfShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "entitiesRemoveIf",
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_DESCRIPTOR);
-        componentsAddShape = ReviewedMethodShape.read(
+        componentsAddShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "componentsAdd",
                 componentsReference,
                 SceneHandlerCacheTarget.COMPONENTS_OWNER,
                 SceneHandlerCacheTarget.COMPONENTS_METHOD,
                 SceneHandlerCacheTarget.COMPONENTS_ADD_DESCRIPTOR);
-        componentsRemoveShape = ReviewedMethodShape.read(
+        componentsRemoveShape = ReviewedMethodShape.resolveExpected(
+                CONTRACT_ID,
+                "componentsRemove",
                 componentsReference,
                 SceneHandlerCacheTarget.COMPONENTS_OWNER,
                 SceneHandlerCacheTarget.COMPONENTS_METHOD,
@@ -191,7 +214,9 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
     }
 
     private byte[] rewriteViewContext(final byte[] bytes) {
-        final List<String> observed = ReviewedMethodShape.read(
+        final List<String> observed = ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "inputEvent",
                 bytes,
                 SceneHandlerCacheTarget.VIEW_CONTEXT_OWNER,
                 SceneHandlerCacheTarget.INPUT_EVENT_METHOD,
@@ -334,31 +359,46 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
     }
 
     private byte[] rewriteEntities(final byte[] bytes) {
-        if (!entitiesAddShape.equals(ReviewedMethodShape.read(
+        if (!ReviewedMethodShape.matches(
+                        CONTRACT_ID,
+                        "entitiesAdd",
+                        entitiesAddShape,
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_ADD_METHOD,
-                        SceneHandlerCacheTarget.ENTITIES_ADD_DESCRIPTOR))
-                || !entitiesRemoveShape.equals(ReviewedMethodShape.read(
+                        SceneHandlerCacheTarget.ENTITIES_ADD_DESCRIPTOR)
+                || !ReviewedMethodShape.matches(
+                        CONTRACT_ID,
+                        "entitiesRemove",
+                        entitiesRemoveShape,
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_METHOD,
-                        SceneHandlerCacheTarget.ENTITIES_REMOVE_DESCRIPTOR))
-                || !entitiesRemoveAllShape.equals(ReviewedMethodShape.read(
+                        SceneHandlerCacheTarget.ENTITIES_REMOVE_DESCRIPTOR)
+                || !ReviewedMethodShape.matches(
+                        CONTRACT_ID,
+                        "entitiesRemoveAll",
+                        entitiesRemoveAllShape,
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_METHOD,
-                        SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_DESCRIPTOR))
-                || !entitiesRemoveAtShape.equals(ReviewedMethodShape.read(
+                        SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_DESCRIPTOR)
+                || !ReviewedMethodShape.matches(
+                        CONTRACT_ID,
+                        "entitiesRemoveAt",
+                        entitiesRemoveAtShape,
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_AT_METHOD,
-                        SceneHandlerCacheTarget.ENTITIES_REMOVE_AT_DESCRIPTOR))
-                || !entitiesRemoveIfShape.equals(ReviewedMethodShape.read(
+                        SceneHandlerCacheTarget.ENTITIES_REMOVE_AT_DESCRIPTOR)
+                || !ReviewedMethodShape.matches(
+                        CONTRACT_ID,
+                        "entitiesRemoveIf",
+                        entitiesRemoveIfShape,
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_METHOD,
-                        SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_DESCRIPTOR))) {
+                        SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_DESCRIPTOR)) {
             failure = "Entities method shape mismatch";
             return null;
         }
@@ -410,16 +450,22 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
     }
 
     private byte[] rewriteComponents(final byte[] bytes) {
-        if (!componentsAddShape.equals(ReviewedMethodShape.read(
+        if (!ReviewedMethodShape.matches(
+                        CONTRACT_ID,
+                        "componentsAdd",
+                        componentsAddShape,
                         bytes,
                         SceneHandlerCacheTarget.COMPONENTS_OWNER,
                         SceneHandlerCacheTarget.COMPONENTS_METHOD,
-                        SceneHandlerCacheTarget.COMPONENTS_ADD_DESCRIPTOR))
-                || !componentsRemoveShape.equals(ReviewedMethodShape.read(
+                        SceneHandlerCacheTarget.COMPONENTS_ADD_DESCRIPTOR)
+                || !ReviewedMethodShape.matches(
+                        CONTRACT_ID,
+                        "componentsRemove",
+                        componentsRemoveShape,
                         bytes,
                         SceneHandlerCacheTarget.COMPONENTS_OWNER,
                         SceneHandlerCacheTarget.COMPONENTS_METHOD,
-                        SceneHandlerCacheTarget.COMPONENTS_REMOVE_DESCRIPTOR))) {
+                        SceneHandlerCacheTarget.COMPONENTS_REMOVE_DESCRIPTOR)) {
             failure = "Components method shape mismatch";
             return null;
         }

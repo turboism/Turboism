@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationHookBridge;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -45,6 +46,12 @@ import org.objectweb.asm.Opcodes;
  * the attested reference bytes. Any other shape fails closed.</p>
  */
 public final class DeferredGlErrorCheckTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "deferred-gl-error-check";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
+
     /** Production preference property controlling deferred GL error checks. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.mesaGlThread";
 
@@ -168,8 +175,9 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                         Kind.FRAME_REPORT));
         for (final MethodSpec spec : methods) {
             final byte[] reference = spec.kind() == Kind.ERROR_SITE ? errorReference : frameReference;
-            final List<String> shape =
-                    ReviewedMethodShape.read(reference, spec.owner(), spec.method(), spec.descriptor());
+            final String methodKey = spec.kind() == Kind.ERROR_SITE ? "errorSite" : "frameReport";
+            final List<String> shape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID, methodKey, reference, spec.owner(), spec.method(), spec.descriptor());
             if (shape == null) {
                 throw new IllegalArgumentException("deferred-check method absent: " + spec.owner());
             }
@@ -220,8 +228,9 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             if (!HostCodeSource.matchesArtifact(domain, artifact)) {
                 throw new IllegalArgumentException("deferred-check artifact mismatch");
             }
-            final List<String> observed =
-                    ReviewedMethodShape.read(bytes, spec.owner(), spec.method(), spec.descriptor());
+            final String methodKey = spec.kind() == Kind.ERROR_SITE ? "errorSite" : "frameReport";
+            final List<String> observed = ReviewedMethodShape.readObserved(
+                    CONTRACT_ID, methodKey, bytes, spec.owner(), spec.method(), spec.descriptor());
             if (!officialShapes.get(spec.owner()).equals(observed)
                     && !composedShapes.getOrDefault(spec.owner(), List.of()).equals(observed)) {
                 throw new IllegalArgumentException("deferred-check shape mismatch: " + spec.owner());

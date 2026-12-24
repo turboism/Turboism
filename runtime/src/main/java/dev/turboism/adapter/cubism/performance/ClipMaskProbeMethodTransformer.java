@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.performance;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -41,6 +42,9 @@ import org.objectweb.asm.Opcodes;
 public final class ClipMaskProbeMethodTransformer implements ClassFileTransformer {
     /** Opt-in system property; the probe is off by default and measures nothing when unset. */
     public static final String ENABLE_PROPERTY = "turboism.validation.clipMaskProbe";
+
+    private static final String CONTRACT_ID = "clip-mask-probe-method";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private final ClassLoader loader;
     private final Path artifact;
@@ -129,13 +133,15 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
                 return null;
             }
             for (final ClipMaskProbeTargets.Slot slot : owned) {
-                final List<String> expected =
-                        ReviewedMethodShape.read(reference, name, slot.method(), slot.descriptor());
+                final String methodKey = contractMethodKey(slot);
+                final List<String> expected = ReviewedMethodShape.resolveExpected(
+                        CONTRACT.method(methodKey), reference, name, slot.method(), slot.descriptor());
                 if (expected == null) {
                     failures.put(name, "reviewed selector absent: " + name + "." + slot.method());
                     return null;
                 }
-                if (!expected.equals(ReviewedMethodShape.read(bytes, name, slot.method(), slot.descriptor()))) {
+                if (!expected.equals(ReviewedMethodShape.readObserved(
+                        CONTRACT_ID, methodKey, bytes, name, slot.method(), slot.descriptor()))) {
                     failures.put(name, "selector shape changed: " + name + "." + slot.method());
                     return null;
                 }
@@ -353,6 +359,17 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
             if (valueReturning) visitInsn(Opcodes.LCONST_0);
             visitLabel(done);
         }
+    }
+
+    private static String contractMethodKey(final ClipMaskProbeTargets.Slot slot) {
+        return switch (slot.kind()) {
+            case FRAME -> "frame";
+            case MASK_DISPATCH -> "maskDispatch";
+            case MASK_SET ->
+                ClipMaskProbeTargets.REMOVABLE_MASK_SET_OWNER.equals(slot.owner()) ? "removableMaskSet" : "maskSet";
+            case RENDER_TARGET_BIND -> "bind";
+            case GROUP_RENDER -> "groupRender";
+        };
     }
 
     /**

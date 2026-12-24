@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.instrument.ClassFileTransformer;
@@ -31,6 +32,12 @@ import org.objectweb.asm.Opcodes;
  * return values and failures remain outside the observer's exception guards.
  */
 public final class UniformLocationLifecycleTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "uniform-location-lifecycle";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
+
     /** Reviewed target-class table that owns the per-generation owner names. */
     private static final String TARGET_TABLE_NAME = "uniform-location-lifecycle";
 
@@ -209,7 +216,13 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         this.role = Objects.requireNonNull(role, "role");
         for (var target : role.methods.entrySet()) {
-            List<String> shape = ReviewedMethodShape.read(reference, owner, target.getKey(), target.getValue());
+            List<String> shape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    contractMethodKey(role, target.getKey()),
+                    reference,
+                    owner,
+                    target.getKey(),
+                    target.getValue());
             if (shape == null) throw new IllegalArgumentException("lifecycle method absent: " + target.getKey());
             shapes.put(target.getKey(), shape);
         }
@@ -417,7 +430,13 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
             }
             boolean composed = false;
             for (var target : role.methods.entrySet()) {
-                List<String> observed = ReviewedMethodShape.read(bytes, owner, target.getKey(), target.getValue());
+                List<String> observed = ReviewedMethodShape.readObserved(
+                        CONTRACT_ID,
+                        contractMethodKey(role, target.getKey()),
+                        bytes,
+                        owner,
+                        target.getKey(),
+                        target.getValue());
                 if (!shapes.get(target.getKey()).equals(observed)) {
                     if (!composedShapes.getOrDefault(target.getKey(), List.of()).equals(observed)) {
                         throw new IllegalArgumentException("lifecycle method shape mismatch: " + target.getKey());
@@ -461,6 +480,15 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
             onRejection.run();
             return null;
         }
+    }
+
+    private static String contractMethodKey(Role role, String method) {
+        return switch (role) {
+            case FRAME -> "frameRender3d";
+            case ERROR -> "errorQuery";
+            case MUTATIONS -> "gl4bc" + method.substring(2);
+            case MUTATIONS_ES -> "gles3" + method.substring(2);
+        };
     }
 
     private static boolean errorQuery(int opcode, String owner, String method, String desc, boolean itf) {

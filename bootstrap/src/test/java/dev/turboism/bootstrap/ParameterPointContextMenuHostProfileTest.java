@@ -116,17 +116,22 @@ class ParameterPointContextMenuHostProfileTest {
                     classBytes = in.readAllBytes();
                 }
 
-                final ParameterPointContextMenuNativeMethodTransformer transformerA =
-                        new ParameterPointContextMenuNativeMethodTransformer(
-                                owner, "a", "(" + profile.contextDescriptor() + "II)V", "i", loader);
-                final byte[] transformedA = transformerA.transform(null, loader, owner, null, null, classBytes);
-                assertNotNull(transformedA, "Transform 'a' failed for " + owner + " in " + version);
-
-                final ParameterPointContextMenuNativeMethodTransformer transformerB =
-                        new ParameterPointContextMenuNativeMethodTransformer(
-                                owner, "b", "(" + profile.contextDescriptor() + "II)V", "h", loader);
-                final byte[] transformedB = transformerB.transform(null, loader, owner, null, null, classBytes);
-                assertNotNull(transformedB, "Transform 'b' failed for " + owner + " in " + version);
+                assertEquals(2, profile.bindings().size(), "Expected two Q-menu bindings for " + version);
+                for (final ParameterPointContextMenuHostProfile.Binding binding : profile.bindings()) {
+                    assertEquals(owner, binding.owner(), "Binding owner mismatch in " + version);
+                    final ParameterPointContextMenuNativeMethodTransformer transformer =
+                            new ParameterPointContextMenuNativeMethodTransformer(
+                                    binding.owner(),
+                                    binding.method(),
+                                    binding.descriptor(),
+                                    binding.menuGetter(),
+                                    loader);
+                    final byte[] transformed =
+                            transformer.transform(null, loader, binding.owner(), null, null, classBytes);
+                    assertNotNull(
+                            transformed,
+                            "Transform '" + binding.method() + "' failed for " + binding.owner() + " in " + version);
+                }
             }
         }
     }

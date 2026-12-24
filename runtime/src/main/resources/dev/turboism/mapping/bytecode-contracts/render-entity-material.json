@@ -2,13 +2,169 @@
   "format": "turboism.bytecode.contract",
   "schemaVersion": 1,
   "contractId": "render-entity-material",
-  "status": "DRAFT",
-  "cubismVersion": "5.3.02",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+    "entityGetRenderer": {
+      "owner": "com/live2d/graphics3d/entity/GEntity",
+      "method": "getRenderer",
+      "descriptor": "()Lcom/live2d/graphics3d/component/AGRenderer;",
+      "hostSlots": {
+        "this": 0
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialClearValues": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "clearValues",
+      "descriptor": "(Lkotlin/jvm/functions/Function2;)V",
+      "hostSlots": {
+        "this": 0,
+        "predicate": 1
+      },
+      "scratchSlots": {
+        "budget": 2,
+        "safetyMargin": 0
+      }
+    },
+    "materialGetFloat": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "getFloat",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/Integer;)Ljava/lang/Float;",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialSetFloat": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "setFloat",
+      "descriptor": "(Ljava/lang/String;FLjava/lang/Integer;)V",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 3
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialSetInt": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "setInt",
+      "descriptor": "(Ljava/lang/String;ILjava/lang/Integer;)V",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 3
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialSetColor": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "setColor",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/type/CColor;Ljava/lang/Integer;)V",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 3
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialGetColor": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "getColor",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/Integer;)Lcom/live2d/type/CColor;",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialSetMatrix": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "setMatrix",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GMatrix44;Ljava/lang/Integer;)V",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 3
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialSetVector4": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "setVector4",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector4;Ljava/lang/Integer;)V",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 3
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialGetVector4": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "getVector4",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/Integer;)Lcom/live2d/graphics3d/type/GVector4;",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 2
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialSetVector3": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "setVector3",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector3;Ljava/lang/Integer;)V",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 3
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "materialSetVector2": {
+      "owner": "com/live2d/graphics3d/material/GMaterial",
+      "method": "setVector2",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/graphics3d/type/GVector2;Ljava/lang/Integer;)V",
+      "hostSlots": {
+        "this": 0,
+        "name": 1,
+        "id": 3
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

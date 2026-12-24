@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.inputpath.InputPathElisionTransformer;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -27,6 +28,12 @@ import org.objectweb.asm.Opcodes;
  * deferral with release flush, and same-cursor elision.
  */
 public final class EditDragResponsivenessTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "edit-drag-responsiveness";
+
+    static {
+        BytecodeContractTable.load(CONTRACT_ID);
+    }
+
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
     private static final String INTEGER_OWNER = "java/lang/Integer";
     private static final String INTEGER_VALUE_OF_METHOD = "valueOf";
@@ -94,52 +101,62 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         final byte[] displayRef = requireReference(references, EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER);
 
         this.mousePressedShape = requireShape(
+                "mousePressed",
                 mouseRef,
                 EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER,
                 EditDragResponsivenessTarget.MOUSE_PRESSED_METHOD,
                 EditDragResponsivenessTarget.MOUSE_EVENT_DESCRIPTOR);
         this.mouseDraggedShape = requireShape(
+                "mouseDragged",
                 mouseRef,
                 EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER,
                 EditDragResponsivenessTarget.MOUSE_DRAGGED_METHOD,
                 EditDragResponsivenessTarget.MOUSE_EVENT_DESCRIPTOR);
         this.mouseReleasedShape = requireShape(
+                "mouseReleased",
                 mouseRef,
                 EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER,
                 EditDragResponsivenessTarget.MOUSE_RELEASED_METHOD,
                 EditDragResponsivenessTarget.MOUSE_EVENT_DESCRIPTOR);
         this.cursorOfficialShape = requireShape(
+                "widgetSetCursor",
                 widgetRef,
                 EditDragResponsivenessTarget.WIDGET_OWNER,
                 EditDragResponsivenessTarget.SET_CURSOR_METHOD,
                 EditDragResponsivenessTarget.SET_CURSOR_DESCRIPTOR);
         this.cursorComposedShape = InputPathElisionTransformer.composedCursorShape(widgetRef);
         this.widgetRepaintShape = requireShape(
+                "widgetRepaint",
                 widgetRef,
                 EditDragResponsivenessTarget.WIDGET_OWNER,
                 EditDragResponsivenessTarget.REPAINT_METHOD,
                 EditDragResponsivenessTarget.VOID_DESCRIPTOR);
         this.inspectorCtrlShape = requireShape(
+                "inspectorCtrlUpdate",
                 inspCtrlRef,
                 EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER,
                 EditDragResponsivenessTarget.UPDATE_METHOD,
                 EditDragResponsivenessTarget.UPDATE_DELAY_DESCRIPTOR);
         this.inspectorPanelShape = requireShape(
+                "inspectorInternalApply",
                 inspPanelRef,
                 EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER,
                 EditDragResponsivenessTarget.INSPECTOR_INTERNAL_METHOD,
                 EditDragResponsivenessTarget.INSPECTOR_APPLY_DESCRIPTOR);
         this.deformerSelectorShape = requireShape(
+                "deformerSelectorUpdateWidget",
                 selectorRef,
                 EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER,
                 EditDragResponsivenessTarget.UPDATE_WIDGET_METHOD,
                 EditDragResponsivenessTarget.VOID_DESCRIPTOR);
         this.deformerCtrlShape = requireShape(
+                "deformerCtrlUpdate",
                 defCtrlRef,
                 EditDragResponsivenessTarget.DEFORMER_VIEW_CTRL_OWNER,
                 EditDragResponsivenessTarget.UPDATE_METHOD,
                 EditDragResponsivenessTarget.UPDATE_DEFORMER_DESCRIPTOR);
         this.canvasDisplayShape = requireShape(
+                "canvasDisplay",
                 displayRef,
                 EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
                 EditDragResponsivenessTarget.DISPLAY_METHOD,
@@ -200,7 +217,9 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             return null;
         }
         try {
-            final List<String> displayShape = ReviewedMethodShape.read(
+            final List<String> displayShape = ReviewedMethodShape.resolveExpected(
+                    CONTRACT_ID,
+                    "canvasDisplay",
                     reference,
                     EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
                     EditDragResponsivenessTarget.DISPLAY_METHOD,
@@ -233,7 +252,9 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             if (!applied[0]) {
                 return null;
             }
-            return ReviewedMethodShape.read(
+            return ReviewedMethodShape.readObserved(
+                    CONTRACT_ID,
+                    "canvasDisplay",
                     writer.toByteArray(),
                     EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
                     EditDragResponsivenessTarget.DISPLAY_METHOD,
@@ -267,6 +288,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             }
             if (EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER.equals(name)) {
                 return transformSinglePredicateOwner(
+                        "inspectorCtrlUpdate",
                         bytes,
                         EditDragResponsivenessTarget.INSPECTOR_VIEW_CTRL_OWNER,
                         EditDragResponsivenessTarget.UPDATE_METHOD,
@@ -276,6 +298,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             }
             if (EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER.equals(name)) {
                 return transformSinglePredicateOwner(
+                        "inspectorInternalApply",
                         bytes,
                         EditDragResponsivenessTarget.INSPECTOR_INTERNAL_OWNER,
                         EditDragResponsivenessTarget.INSPECTOR_INTERNAL_METHOD,
@@ -285,6 +308,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             }
             if (EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER.equals(name)) {
                 return transformSinglePredicateOwner(
+                        "deformerSelectorUpdateWidget",
                         bytes,
                         EditDragResponsivenessTarget.DEFORMER_SELECTOR_OWNER,
                         EditDragResponsivenessTarget.UPDATE_WIDGET_METHOD,
@@ -310,18 +334,21 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     private byte[] transformMouseListener(final byte[] bytes) {
         final String owner = EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER;
         if (!matchesShape(
+                        "mousePressed",
                         bytes,
                         owner,
                         EditDragResponsivenessTarget.MOUSE_PRESSED_METHOD,
                         EditDragResponsivenessTarget.MOUSE_EVENT_DESCRIPTOR,
                         mousePressedShape)
                 || !matchesShape(
+                        "mouseDragged",
                         bytes,
                         owner,
                         EditDragResponsivenessTarget.MOUSE_DRAGGED_METHOD,
                         EditDragResponsivenessTarget.MOUSE_EVENT_DESCRIPTOR,
                         mouseDraggedShape)
                 || !matchesShape(
+                        "mouseReleased",
                         bytes,
                         owner,
                         EditDragResponsivenessTarget.MOUSE_RELEASED_METHOD,
@@ -372,7 +399,9 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
     private byte[] transformWidget(final byte[] bytes) {
         final String owner = EditDragResponsivenessTarget.WIDGET_OWNER;
-        final List<String> observed = ReviewedMethodShape.read(
+        final List<String> observed = ReviewedMethodShape.readObserved(
+                CONTRACT_ID,
+                "widgetSetCursor",
                 bytes,
                 owner,
                 EditDragResponsivenessTarget.SET_CURSOR_METHOD,
@@ -380,6 +409,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         final boolean official = cursorOfficialShape.equals(observed);
         final boolean composed = cursorComposedShape != null && cursorComposedShape.equals(observed);
         final boolean repaintValid = matchesShape(
+                "widgetRepaint",
                 bytes,
                 owner,
                 EditDragResponsivenessTarget.REPAINT_METHOD,
@@ -428,6 +458,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     private byte[] transformCanvasDisplay(final byte[] bytes) {
         final String owner = EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER;
         if (!matchesShape(
+                "canvasDisplay",
                 bytes,
                 owner,
                 EditDragResponsivenessTarget.DISPLAY_METHOD,
@@ -512,13 +543,14 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     }
 
     private byte[] transformSinglePredicateOwner(
+            final String methodKey,
             final byte[] bytes,
             final String owner,
             final String targetMethod,
             final String targetDescriptor,
             final List<String> expectedShape,
             final String propertyKey) {
-        if (!matchesShape(bytes, owner, targetMethod, targetDescriptor, expectedShape)) {
+        if (!matchesShape(methodKey, bytes, owner, targetMethod, targetDescriptor, expectedShape)) {
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
@@ -554,6 +586,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     private byte[] transformDeformerCtrl(final byte[] bytes) {
         final String owner = EditDragResponsivenessTarget.DEFORMER_VIEW_CTRL_OWNER;
         if (!matchesShape(
+                "deformerCtrlUpdate",
                 bytes,
                 owner,
                 EditDragResponsivenessTarget.UPDATE_METHOD,
@@ -608,8 +641,13 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     }
 
     private static List<String> requireShape(
-            final byte[] reference, final String owner, final String method, final String descriptor) {
-        final List<String> shape = ReviewedMethodShape.read(reference, owner, method, descriptor);
+            final String methodKey,
+            final byte[] reference,
+            final String owner,
+            final String method,
+            final String descriptor) {
+        final List<String> shape =
+                ReviewedMethodShape.resolveExpected(CONTRACT_ID, methodKey, reference, owner, method, descriptor);
         if (shape == null) {
             throw new IllegalArgumentException("reviewed method absent: " + owner + '.' + method + descriptor);
         }
@@ -617,12 +655,13 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     }
 
     private static boolean matchesShape(
+            final String methodKey,
             final byte[] bytes,
             final String owner,
             final String method,
             final String descriptor,
             final List<String> expected) {
-        return expected.equals(ReviewedMethodShape.read(bytes, owner, method, descriptor));
+        return ReviewedMethodShape.matches(CONTRACT_ID, methodKey, expected, bytes, owner, method, descriptor);
     }
 
     private static void emitPredicateConsult(
