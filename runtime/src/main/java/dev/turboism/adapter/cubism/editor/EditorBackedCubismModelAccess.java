@@ -1281,6 +1281,19 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult>
+                bakePhysicsAsync(final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
+            return NativePhysicsBakeBridge.bakeAsync(
+                    resolver,
+                    EditorBackedCubismModelAccess.this::requireCurrent,
+                    authoringCoordinator,
+                    identity,
+                    source,
+                    model,
+                    request);
+        }
+
+        @Override
         public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
             return documentReadAccess.autoYure(identity, source, model);
         }

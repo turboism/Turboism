@@ -23,6 +23,7 @@ class CompleteCubismModelReadApiContractTest {
                 "autoYure",
                 "bakeMotionSync",
                 "bakePhysics",
+                "bakePhysicsAsync",
                 "canvas",
                 "currentModelInstance",
                 "defaultKeyformLocked",

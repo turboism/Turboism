@@ -202,6 +202,9 @@ class McpAnimationDomainTest {
                         Map.entry("duplicateSceneBackup", true)));
         assertEquals(physicsBake, physicsBakeReplay);
         assertEquals(1, fixture.physicsBakeRequests.size());
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                fixture.catalog.registration(McpAnimationDomain.BAKE).affinity());
 
         // Scene lifecycle & properties
         final var created = fixture.call(
@@ -493,6 +496,109 @@ class McpAnimationDomainTest {
         assertEquals(true, afterDrop.get("ok"));
     }
 
+    @Test
+    void physicsBakeDoesNotBlockUiThreadWhileAsyncStageIsPending() throws Exception {
+        final var uiExecutor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-ui"));
+        final var workerExecutor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-worker"));
+        try {
+            final var bakeStarted = new java.util.concurrent.CountDownLatch(1);
+            final var bakeFuture = new java.util.concurrent.CompletableFuture<PhysicsSettings.PhysicsBakeResult>();
+            final var fixture = new Fixture(uiExecutor, req -> {
+                bakeStarted.countDown();
+                return bakeFuture;
+            });
+
+            final var callFuture = workerExecutor.submit(() -> fixture.call(
+                    McpAnimationDomain.BAKE,
+                    Map.of(
+                            "operationId",
+                            "op-bake-nonblocking",
+                            "mode",
+                            "physics",
+                            "animationName",
+                            "MainAnim",
+                            "sceneGuid",
+                            "scene-1",
+                            "trackGuid",
+                            "track-1")));
+
+            assertTrue(bakeStarted.await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+            // Prove the UI thread is completely responsive while bakePhysicsAsync is pending.
+            final var uiProbe = uiExecutor.submit(() -> "ui-free");
+            assertEquals("ui-free", uiProbe.get(2, java.util.concurrent.TimeUnit.SECONDS));
+
+            bakeFuture.complete(new PhysicsSettings.PhysicsBakeResult(
+                    "MainAnim",
+                    "scene-1",
+                    "track-1",
+                    0,
+                    60,
+                    30.0,
+                    PhysicsSettings.CurveMode.EVERY_FRAME,
+                    Optional.empty(),
+                    7,
+                    Map.of(new ParameterId("ParamHairFront"), 7)));
+
+            final var response = callFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(true, response.get("ok"));
+            assertEquals(7, response.get("affectedCount"));
+        } finally {
+            workerExecutor.shutdownNow();
+            uiExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    void physicsBakePropagatesCancellationAndCancelsUpstreamFuture() throws Exception {
+        final var uiExecutor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-ui"));
+        final var workerExecutor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-worker"));
+        try {
+            final var registry = new McpRequestRegistry();
+            final var bakeStarted = new java.util.concurrent.CountDownLatch(1);
+            final var bakeFuture = new java.util.concurrent.CompletableFuture<PhysicsSettings.PhysicsBakeResult>();
+            final var fixture = new Fixture(uiExecutor, req -> {
+                bakeStarted.countDown();
+                return bakeFuture;
+            });
+
+            final var callFuture = workerExecutor.submit(() -> {
+                try (var ignored = registry.enter("session-cancel", "req-cancel-1")) {
+                    fixture.catalog.call(
+                            McpAnimationDomain.BAKE,
+                            new LinkedHashMap<>(Map.of(
+                                    "operationId",
+                                    "op-bake-cancel",
+                                    "mode",
+                                    "physics",
+                                    "animationName",
+                                    "MainAnim",
+                                    "sceneGuid",
+                                    "scene-1",
+                                    "trackGuid",
+                                    "track-1")));
+                    return null;
+                }
+            });
+
+            assertTrue(bakeStarted.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(registry.cancel("session-cancel", "req-cancel-1"));
+
+            final var ex = assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> callFuture.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertInstanceOf(java.util.concurrent.CancellationException.class, ex.getCause());
+            assertTrue(bakeFuture.isCancelled());
+        } finally {
+            workerExecutor.shutdownNow();
+            uiExecutor.shutdownNow();
+        }
+    }
+
     private static final class Fixture {
         final List<String> calls = new ArrayList<>();
         final List<PhysicsSettings.PhysicsBakeRequest> physicsBakeRequests = new ArrayList<>();
@@ -503,6 +609,15 @@ class McpAnimationDomainTest {
         final McpToolCatalog catalog;
 
         Fixture() {
+            this(null, null);
+        }
+
+        Fixture(
+                final java.util.concurrent.Executor uiExecutor,
+                final java.util.function.Function<
+                                PhysicsSettings.PhysicsBakeRequest,
+                                java.util.concurrent.CompletionStage<PhysicsSettings.PhysicsBakeResult>>
+                        asyncBakeHandler) {
             final AnimationAttribute attr = new AnimationAttribute() {
                 @Override
                 public String id() {
@@ -966,10 +1081,13 @@ class McpAnimationDomainTest {
                         if ("animationDocuments".equals(method.getName())) {
                             return List.of(doc);
                         }
-                        if ("bakePhysics".equals(method.getName())) {
+                        if ("bakePhysics".equals(method.getName()) || "bakePhysicsAsync".equals(method.getName())) {
                             final PhysicsSettings.PhysicsBakeRequest req = (PhysicsSettings.PhysicsBakeRequest) args[0];
                             physicsBakeRequests.add(req);
-                            return new PhysicsSettings.PhysicsBakeResult(
+                            if ("bakePhysicsAsync".equals(method.getName()) && asyncBakeHandler != null) {
+                                return asyncBakeHandler.apply(req);
+                            }
+                            final var result = new PhysicsSettings.PhysicsBakeResult(
                                     req.target().animationName(),
                                     req.target().sceneGuid(),
                                     req.target().trackGuid(),
@@ -980,6 +1098,9 @@ class McpAnimationDomainTest {
                                     req.duplicateSceneBackup() ? Optional.of("scene-copy-1") : Optional.empty(),
                                     12,
                                     Map.of(new ParameterId("ParamHairFront"), 12));
+                            return "bakePhysicsAsync".equals(method.getName())
+                                    ? java.util.concurrent.CompletableFuture.completedFuture(result)
+                                    : result;
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });
@@ -999,8 +1120,27 @@ class McpAnimationDomainTest {
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });
-            this.domain = new McpAnimationDomain(cubism, new McpExecutionBridge(directUiScheduler()));
+            final var scheduler = uiExecutor != null ? executorUiScheduler(uiExecutor) : directUiScheduler();
+            this.domain = new McpAnimationDomain(cubism, new McpExecutionBridge(scheduler));
             this.catalog = domain.tools();
+        }
+
+        private static dev.turboism.sdk.ui.UiScheduler executorUiScheduler(
+                final java.util.concurrent.Executor executor) {
+            return new dev.turboism.sdk.ui.UiScheduler() {
+                @Override
+                public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable work) {
+                    executor.execute(work);
+                    return () -> {};
+                }
+
+                @Override
+                public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                        final Runnable work, final java.time.Duration delay) {
+                    executor.execute(work);
+                    return () -> {};
+                }
+            };
         }
 
         private static dev.turboism.sdk.ui.UiScheduler directUiScheduler() {

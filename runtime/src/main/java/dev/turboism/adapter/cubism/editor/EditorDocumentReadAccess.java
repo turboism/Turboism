@@ -404,7 +404,8 @@ final class EditorDocumentReadAccess {
                         EditorParameterControllerWriteSelectorContract.CAPABILITY_ID,
                         EditorParameterControllerWriteSelectorContract.REQUIRED_ALIASES,
                         "Parameter Controller preview bake");
-                return NativeParameterControllerBridge.previewBake(resolver, modelGuard, identity, source, model);
+                return NativeParameterControllerBridge.previewBake(
+                        resolver, modelGuard, authoringCoordinator, physicsAuthoringRuntime, identity, source, model);
             }
         };
     }
