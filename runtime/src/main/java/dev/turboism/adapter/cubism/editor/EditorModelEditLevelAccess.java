@@ -45,6 +45,11 @@ final class EditorModelEditLevelAccess {
             resolver.invoke(
                     "cubism.editor-model.app-controller.set-edit-level", app, Integer.valueOf(level.ordinal() + 1));
             modelGuard.requireCurrent(expectedIdentity, expectedModel);
+            final ModelEditLevel actual = currentLevel(app);
+            if (actual != level) {
+                throw new IllegalStateException(
+                        "Cubism model edit-level write did not persist: expected " + level + ", actual " + actual);
+            }
             return null;
         });
     }

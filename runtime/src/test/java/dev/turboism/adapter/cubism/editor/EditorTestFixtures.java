@@ -776,6 +776,7 @@ public final class EditorTestFixtures {
         public UpdateManager updateManager = new UpdateManager();
         public boolean updateManagerFails;
         public int editLevel = 1;
+        public boolean ignoreSetEditLevel;
         public int commandCalls;
         public volatile boolean readOnEdt;
         public volatile boolean writeOnEdt;
@@ -797,7 +798,9 @@ public final class EditorTestFixtures {
 
         public void commandSetEditLevel(final int level) {
             writeOnEdt = javax.swing.SwingUtilities.isEventDispatchThread();
-            editLevel = level;
+            if (!ignoreSetEditLevel) {
+                editLevel = level;
+            }
             commandCalls++;
         }
 

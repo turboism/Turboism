@@ -113,6 +113,32 @@ final class EditorModelTargetVersionAccessTest {
         assertEquals(0, host.source.setTargetVersionCalls);
     }
 
+    @Test
+    void silentlyIgnoredTargetVersionWriteFailsReadbackVerification() {
+        final TargetHost host = TargetHost.install(TargetVersionEnum.CUBISM_4_2, TargetVersionEnum.values());
+        host.source.ignoreSetTargetVersion = true;
+        final var model = new EditorBackedCubismModelAccess(resolver(true), "session-a").active();
+
+        final IllegalStateException error =
+                assertThrows(IllegalStateException.class, () -> model.setTargetVersion(ModelTargetVersion.CUBISM_5_0));
+        assertEquals(1, host.source.setTargetVersionCalls);
+        assertTrue(error.getMessage().contains(ModelTargetVersion.CUBISM_5_0.name()));
+        assertTrue(error.getMessage().contains(ModelTargetVersion.CUBISM_4_2.name()));
+    }
+
+    @Test
+    void targetVersionWriteClearedToUnselectedFailsReadbackVerification() {
+        final TargetHost host = TargetHost.install(TargetVersionEnum.CUBISM_4_2, TargetVersionEnum.values());
+        host.source.clearOnSetTargetVersion = true;
+        final var model = new EditorBackedCubismModelAccess(resolver(true), "session-a").active();
+
+        final IllegalStateException error =
+                assertThrows(IllegalStateException.class, () -> model.setTargetVersion(ModelTargetVersion.CUBISM_5_3));
+        assertEquals(1, host.source.setTargetVersionCalls);
+        assertTrue(error.getMessage().contains(ModelTargetVersion.CUBISM_5_3.name()));
+        assertTrue(error.getMessage().contains("UNSELECTED"));
+    }
+
     private static VerifiedMemberResolver resolver(final boolean writeAuthorized) {
         final Set<String> capabilities = writeAuthorized
                 ? Set.of(
@@ -244,6 +270,8 @@ final class EditorModelTargetVersionAccessTest {
         final Id guid = new Id("model-target-a");
         final TargetModel instance = new TargetModel();
         TargetVersionEnum targetVersion;
+        boolean ignoreSetTargetVersion;
+        boolean clearOnSetTargetVersion;
         int setTargetVersionCalls;
         int updateInstancesCalls;
         volatile boolean readOnEdt;
@@ -268,7 +296,11 @@ final class EditorModelTargetVersionAccessTest {
 
         public void setTargetVersion(final TargetVersionEnum next) {
             writeOnEdt = SwingUtilities.isEventDispatchThread();
-            targetVersion = next;
+            if (clearOnSetTargetVersion) {
+                targetVersion = TargetVersionEnum.UNSELECTED;
+            } else if (!ignoreSetTargetVersion) {
+                targetVersion = next;
+            }
             setTargetVersionCalls++;
         }
 
