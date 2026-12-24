@@ -166,6 +166,32 @@ GENERIC_CONTAINER_ARITY: dict[str, int] = {
     "java/util/Map": 2,
 }
 
+GENERIC_CALLBACK_INTERFACE_ARITY: dict[str, int] = {
+    "java/util/function/Supplier": 1,
+    "java/util/function/Consumer": 1,
+    "java/util/function/BiConsumer": 2,
+    "java/util/function/Predicate": 1,
+    "java/util/function/BiPredicate": 2,
+    "java/util/function/Function": 2,
+    "java/util/function/BiFunction": 3,
+    "java/util/function/UnaryOperator": 1,
+    "java/util/function/BinaryOperator": 1,
+    "java/util/function/IntFunction": 1,
+    "java/util/function/LongFunction": 1,
+    "java/util/function/DoubleFunction": 1,
+    "java/util/function/ToIntFunction": 1,
+    "java/util/function/ToLongFunction": 1,
+    "java/util/function/ToDoubleFunction": 1,
+    "java/util/function/ToIntBiFunction": 2,
+    "java/util/function/ToLongBiFunction": 2,
+    "java/util/function/ToDoubleBiFunction": 2,
+    "java/util/function/ObjIntConsumer": 1,
+    "java/util/function/ObjLongConsumer": 1,
+    "java/util/function/ObjDoubleConsumer": 1,
+    "java/util/concurrent/Callable": 1,
+    "java/util/Comparator": 1,
+}
+
 _OBJECT_JVM_TYPE = JvmType("Ljava/lang/Object;", 0, "L", "java/lang/Object")
 
 
@@ -457,16 +483,36 @@ def _jvm_type_for_primitive(kind: str, array_dims: int = 0) -> JvmType:
     return JvmType(f"{prefix}{kind}", array_dims, kind, None)
 
 
+def _expected_generic_arity(
+    internal_name: str,
+    by_name: dict[str, ClassInfo] | None,
+) -> int | None:
+    expected = GENERIC_CONTAINER_ARITY.get(internal_name)
+    if expected is not None:
+        return expected
+    expected = GENERIC_CALLBACK_INTERFACE_ARITY.get(internal_name)
+    if expected is not None:
+        return expected
+    if by_name is not None:
+        cls = by_name.get(internal_name)
+        if cls is not None and (cls.access & ACC_INTERFACE) and cls.attributes.signature:
+            type_params = parse_class_signature(cls.attributes.signature)
+            if type_params:
+                return len(type_params)
+    return None
+
+
 def resolve_sig_type(
     sig_type: SigType,
     type_env: dict[str, SigTypeParam],
     resolving: frozenset[str] = frozenset(),
+    by_name: dict[str, ClassInfo] | None = None,
 ) -> ResolvedTypeDescriptor:
     if isinstance(sig_type, SigPrimitive):
         return ResolvedTypeDescriptor(_jvm_type_for_primitive(sig_type.kind))
     if isinstance(sig_type, SigWildcard):
         if sig_type.indicator == "+" and sig_type.bound is not None:
-            return resolve_sig_type(sig_type.bound, type_env, resolving)
+            return resolve_sig_type(sig_type.bound, type_env, resolving, by_name)
         return _OBJECT_DESCRIPTOR
     if isinstance(sig_type, SigTypeVar):
         if sig_type.name not in type_env:
@@ -479,14 +525,14 @@ def resolve_sig_type(
         )
         if bound is None:
             return _OBJECT_DESCRIPTOR
-        return resolve_sig_type(bound, type_env, resolving | {sig_type.name})
+        return resolve_sig_type(bound, type_env, resolving | {sig_type.name}, by_name)
     if isinstance(sig_type, SigArray):
         dims = 0
         cur: SigType = sig_type
         while isinstance(cur, SigArray):
             dims += 1
             cur = cur.component
-        base = resolve_sig_type(cur, type_env, resolving).raw_type
+        base = resolve_sig_type(cur, type_env, resolving, by_name).raw_type
         total_dims = dims + base.array_dims
         if base.base_kind == "L":
             assert base.internal_name is not None
@@ -494,14 +540,16 @@ def resolve_sig_type(
         return ResolvedTypeDescriptor(_jvm_type_for_primitive(base.base_kind, total_dims))
     assert isinstance(sig_type, SigClass)
     raw_jvm = _jvm_type_for_class(sig_type.internal_name)
-    expected_arity = GENERIC_CONTAINER_ARITY.get(sig_type.internal_name)
+    expected_arity = _expected_generic_arity(sig_type.internal_name, by_name)
     if expected_arity is not None and sig_type.type_args:
         if len(sig_type.type_args) != expected_arity:
             raise ValueError(
-                f"Generic container {sig_type.internal_name} expected {expected_arity} "
+                f"Generic type {sig_type.internal_name} expected {expected_arity} "
                 f"type argument(s), got {len(sig_type.type_args)}"
             )
-        resolved_args = tuple(resolve_sig_type(arg, type_env, resolving) for arg in sig_type.type_args)
+        resolved_args = tuple(
+            resolve_sig_type(arg, type_env, resolving, by_name) for arg in sig_type.type_args
+        )
         return ResolvedTypeDescriptor(raw_jvm, resolved_args)
     return ResolvedTypeDescriptor(raw_jvm)
 
@@ -1150,7 +1198,7 @@ def collect_sdk_model(
                     continue
                 method_type_env = {**class_type_env, **m_tparams}
                 param_type_descriptors = [
-                    resolve_sig_type(sp, method_type_env) for sp in sig_params
+                    resolve_sig_type(sp, method_type_env, by_name=by_name) for sp in sig_params
                 ]
             else:
                 param_type_descriptors = [ResolvedTypeDescriptor(p) for p in params]
@@ -1333,7 +1381,11 @@ def render_java_dispatcher(
         resolved_comps: list[ResolvedTypeDescriptor] = []
         for comp in rc.attributes.record_components:
             if comp.attributes.signature:
-                comp_desc = resolve_sig_type(parse_strict_field_signature(comp.attributes.signature), rc_type_env)
+                comp_desc = resolve_sig_type(
+                    parse_strict_field_signature(comp.attributes.signature),
+                    rc_type_env,
+                    by_name=admitted_by_name,
+                )
             else:
                 t, _ = parse_type(comp.descriptor)
                 comp_desc = ResolvedTypeDescriptor(t)

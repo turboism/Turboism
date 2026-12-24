@@ -25,6 +25,7 @@ from sdk_api_baseline_common import (  # noqa: E402
     ACC_BRIDGE,
     ACC_ENUM,
     ACC_FINAL,
+    ACC_INTERFACE,
     ACC_PUBLIC,
     ACC_STATIC,
     ACC_SYNTHETIC,
@@ -806,6 +807,76 @@ class GeneratePythonSdkTest(unittest.TestCase):
             "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Enum.class))",
         )
 
+        # Parameterized JDK functional interfaces and nested generics
+        _, cb_params, _, _ = gen.parse_strict_method_signature(
+            "(Ljava/util/function/Supplier<Ljava/util/Optional<Ljava/lang/String;>;>;"
+            "Ljava/util/function/Function<Ljava/lang/String;Ljava/util/List<Ljava/lang/Integer;>;>;"
+            "Ljava/util/function/Function<Ljava/lang/String;Ljava/util/Map<Ljava/lang/String;Ljava/lang/Float;>;>;"
+            "Ljava/util/function/Supplier<Ljava/util/Optional<Ljava/util/List<Ljava/lang/Integer;>;>;>;"
+            "Ljava/util/function/UnaryOperator<+Ljava/lang/Number;>;"
+            "Ljava/util/function/Supplier<*>;"
+            "Ljava/util/function/Consumer<-Ljava/lang/String;>;)V"
+        )
+        cb_resolved = [gen.resolve_sig_type(p, {}) for p in cb_params]
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[0]),
+            "SdkTypeDescriptor.of(java.util.function.Supplier.class, "
+            "SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.lang.String.class)))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[1]),
+            "SdkTypeDescriptor.of(java.util.function.Function.class, "
+            "SdkTypeDescriptor.of(java.lang.String.class), "
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Integer.class)))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[2]),
+            "SdkTypeDescriptor.of(java.util.function.Function.class, "
+            "SdkTypeDescriptor.of(java.lang.String.class), "
+            "SdkTypeDescriptor.of(java.util.Map.class, SdkTypeDescriptor.of(java.lang.String.class), SdkTypeDescriptor.of(java.lang.Float.class)))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[3]),
+            "SdkTypeDescriptor.of(java.util.function.Supplier.class, "
+            "SdkTypeDescriptor.of(java.util.Optional.class, "
+            "SdkTypeDescriptor.of(java.util.List.class, SdkTypeDescriptor.of(java.lang.Integer.class))))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[4]),
+            "SdkTypeDescriptor.of(java.util.function.UnaryOperator.class, SdkTypeDescriptor.of(java.lang.Number.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[5]),
+            "SdkTypeDescriptor.of(java.util.function.Supplier.class, SdkTypeDescriptor.of(java.lang.Object.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(cb_resolved[6]),
+            "SdkTypeDescriptor.of(java.util.function.Consumer.class, SdkTypeDescriptor.of(java.lang.Object.class))",
+        )
+
+        # Admitted generic SDK interface (e.g., SettingsBinding<T>)
+        binding_cls = _make_class(
+            "dev/turboism/sdk/ui/settings/SettingsBinding",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+        )
+        binding_cls.attributes.signature = "<T:Ljava/lang/Object;>Ljava/lang/Object;"
+        _, sdk_cb_params, _, _ = gen.parse_strict_method_signature(
+            "(Ldev/turboism/sdk/ui/settings/SettingsBinding<Ljava/lang/Boolean;>;"
+            "Ldev/turboism/sdk/ui/settings/SettingsBinding<Ljava/lang/String;>;)V"
+        )
+        by_name = {binding_cls.name: binding_cls}
+        sdk_cb_resolved = [gen.resolve_sig_type(p, {}, by_name=by_name) for p in sdk_cb_params]
+        self.assertEqual(
+            gen.render_type_descriptor_expr(sdk_cb_resolved[0]),
+            "SdkTypeDescriptor.of(dev.turboism.sdk.ui.settings.SettingsBinding.class, "
+            "SdkTypeDescriptor.of(java.lang.Boolean.class))",
+        )
+        self.assertEqual(
+            gen.render_type_descriptor_expr(sdk_cb_resolved[1]),
+            "SdkTypeDescriptor.of(dev.turboism.sdk.ui.settings.SettingsBinding.class, "
+            "SdkTypeDescriptor.of(java.lang.String.class))",
+        )
+
     def test_malformed_signatures_and_unknown_type_vars_fail_closed(self) -> None:
         for bad_method_sig in (
             "",
@@ -905,6 +976,18 @@ class GeneratePythonSdkTest(unittest.TestCase):
             )
             self.assertIn(
                 "SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.lang.Runnable.class))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(java.util.function.Supplier.class, SdkTypeDescriptor.of(java.util.Optional.class, SdkTypeDescriptor.of(java.lang.String.class)))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(dev.turboism.sdk.ui.settings.SettingsBinding.class, SdkTypeDescriptor.of(java.lang.String.class))",
+                java_src,
+            )
+            self.assertIn(
+                "SdkTypeDescriptor.of(dev.turboism.sdk.ui.settings.SettingsBinding.class, SdkTypeDescriptor.of(java.lang.Boolean.class))",
                 java_src,
             )
 
