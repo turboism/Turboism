@@ -320,6 +320,25 @@ public final class RuntimeScheduler {
     }
 
     /**
+     * Registers a one-shot deadline callback to run once after {@code delay} on the shared timer
+     * thread.
+     *
+     * <p>This is a semantic alias for {@link #schedule(Duration, Runnable)} intended for bounded
+     * single-shot grace windows and timeouts that callers cancel immediately upon normal
+     * completion.
+     *
+     * @param delay how long to wait before the deadline expires; zero is allowed, negative is not
+     * @param callback the body to run if the deadline is not cancelled first
+     * @return an accepted submission with a cancellable handle, or a rejected submission with an
+     *     inert handle when the scheduler is closed or the global 1024-timer budget is exhausted
+     * @throws NullPointerException if either argument is {@code null}
+     * @throws IllegalArgumentException if {@code delay} is negative
+     */
+    public RuntimeTimerSubmission scheduleDeadline(Duration delay, Runnable callback) {
+        return schedule(delay, callback);
+    }
+
+    /**
      * Schedules a callback to run once after {@code delay} on the shared timer thread.
      *
      * <p>The callback runs off the Cubism host thread and outside any cancellation context. Its
