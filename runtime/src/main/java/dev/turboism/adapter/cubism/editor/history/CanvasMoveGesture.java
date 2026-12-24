@@ -1,11 +1,8 @@
 package dev.turboism.adapter.cubism.editor.history;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
-
 import dev.turboism.adapter.cubism.editor.history.decoder.ModelTargetProjection;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
@@ -17,9 +14,6 @@ import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
 import java.awt.event.MouseEvent;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
@@ -30,32 +24,32 @@ final class CanvasMoveGesture {
 
     private static final String CANVAS = "com.jogamp.opengl.awt.GLJPanel";
 
-    private static final String APP = "com.live2d.cubism.CEAppCtrl";
-    private static final String VIEW = "com.live2d.cubism.view.context.CEViewContext";
-    private static final String ACTION_MANAGER = "com.live2d.cubism.view.context.actionManager.CEActionManager";
-    private static final String POINT_HIT = hostSymbol("pointHit");
-    private static final String ROTATION_POINT =
-            "com.live2d.cubism.doc.model.deformer.rotation.RotationDeformerPointRef";
-    private static final String MESH_POINT = "com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef";
-    private static final String DOCUMENT = "com.live2d.cubism.doc.modeling.CModelingDocument";
-    private static final String SELECTOR = "com.live2d.cubism.doc.modeling.CModelingSelector_Main";
-    private static final String ACTION_KIND = hostSymbol("actionKind");
-    private static final String UNDO = "com.live2d.undo.ACUndoable";
-    private static final String APP_INSTANCE = "access$get_instance$cp";
-    private static final String CURRENT_VIEW = "getCurrentViewContext";
-    private static final String VIEW_ACTION_MANAGER = "getActionManager";
-    private static final String CURRENT_ACTION = "getCurAction";
-    private static final String CURRENT_DOCUMENT = "getCurrentDoc";
-    private static final String DOCUMENT_SELECTOR = "getSelector";
-    private static final String SELECTED_OBJECTS = "getSelectedObjects";
-    private static final String ACTION_KIND_FIELD = hostSymbol("actionKindField");
-    private static final String ACTION_UNDO_FIELD = hostSymbol("actionUndoField");
-    private static final String POINT_HIT_FIELD = hostSymbol("pointHitField");
-    private static final String POINT_GETTER = hostSymbol("pointGetter");
-    private static final String POINT_SOURCE = "getSource";
-    private static final String ROTATION_UNDO_FIELD = hostSymbol("rotationUndoField");
-    private static final String MESH_UNDO_FIELD = hostSymbol("meshUndoField");
-    private static final String ACTION_CODE = hostSymbol("actionCode");
+    private static final String APP_INSTANCE = "cubism.editor-model.app-controller.instance";
+    private static final String CURRENT_VIEW = "cubism.editor-model.app-controller.current-view";
+    private static final String CURRENT_DOCUMENT = "cubism.editor-model.app-controller.current-document";
+    private static final String VIEW_ACTION_MANAGER = "cubism.editor-history.gesture.view.action-manager";
+    private static final String CURRENT_ACTION = "cubism.editor-history.gesture.action-manager.current-action";
+    private static final String DOCUMENT_CLASS = "cubism.editor-model.modeling-document.class";
+    private static final String DOCUMENT_SELECTOR = "cubism.editor-model.modeling-document.selector";
+    private static final String SELECTOR_CLASS = "cubism.editor-history.gesture.modeling-selector.class";
+    private static final String SELECTED_OBJECTS = "cubism.editor-model.modeling-selector.selected-objects";
+    private static final String BOX_ACTION_CLASS = "cubism.editor-history.gesture.box-action.class";
+    private static final String BOX_ACTION_KIND = "cubism.editor-history.gesture.box-action.kind";
+    private static final String BOX_ACTION_UNDO = "cubism.editor-history.gesture.box-action.undo";
+    private static final String ACTION_CODE = "cubism.editor-history.gesture.box-action-kind.code";
+    private static final String MESH_POINT_ACTION_CLASS = "cubism.editor-history.gesture.mesh-point-action.class";
+    private static final String MESH_POINT_ACTION_HIT = "cubism.editor-history.gesture.mesh-point-action.hit";
+    private static final String MESH_POINT_ACTION_UNDO = "cubism.editor-history.gesture.mesh-point-action.undo";
+    private static final String ROTATION_POINT_ACTION_CLASS =
+            "cubism.editor-history.gesture.rotation-point-action.class";
+    private static final String ROTATION_POINT_ACTION_HIT = "cubism.editor-history.gesture.rotation-point-action.hit";
+    private static final String ROTATION_POINT_ACTION_UNDO = "cubism.editor-history.gesture.rotation-point-action.undo";
+    private static final String POINT_HIT_POINT = "cubism.editor-history.gesture.point-hit.point";
+    private static final String MESH_POINT_CLASS = "cubism.editor-model.modeling-mesh-point.class";
+    private static final String MESH_POINT_SOURCE = "cubism.editor-history.gesture.mesh-point.source";
+    private static final String ROTATION_POINT_CLASS = "cubism.editor-history.gesture.rotation-point.class";
+    private static final String ROTATION_POINT_SOURCE = "cubism.editor-history.gesture.rotation-point.source";
+
     private static final int MOVE_HANDLE_CODE = 100;
     private static final int FIRST_TARGET = 0;
     private static final String WARP = "WARP_DEFORMER";
@@ -74,6 +68,10 @@ final class CanvasMoveGesture {
     CanvasMoveGesture(final VerifiedMemberResolver resolver) {
         this.resolver = resolver;
         access = Access.forReviewedHost(resolver);
+    }
+
+    boolean isEnabled() {
+        return access != null;
     }
 
     void attach() {
@@ -106,7 +104,7 @@ final class CanvasMoveGesture {
         }
         try {
             gesture = access.currentMove(resolver);
-        } catch (ReflectiveOperationException | RuntimeException ignored) {
+        } catch (RuntimeException ignored) {
             // The undo decoder remains authoritative when the live gesture is unavailable.
         }
     }
@@ -175,142 +173,86 @@ final class CanvasMoveGesture {
         detail.group().ifPresent(group -> group.children().forEach(child -> collectTargets(child, targets)));
     }
 
-    private record Gesture(WeakReference<Object> entry, HistoryTarget target, boolean vertex) {}
-
-    private record Access(
-            Method instance,
-            Method currentView,
-            Method actionManager,
-            Method currentAction,
-            BoxAccess box,
-            PointAccess mesh,
-            PointAccess rotation) {
-
-        static Access forReviewedHost(final VerifiedMemberResolver resolver) {
-            try {
-                final ClassLoader loader = resolver.hostClassLoader();
-                if (loader == null) {
-                    return null;
-                }
-                final Class<?> app = hostType(loader, APP);
-                final Class<?> view = hostType(loader, VIEW);
-                final Class<?> manager = hostType(loader, ACTION_MANAGER);
-                final Method instance = app.getMethod(APP_INSTANCE);
-                if (!Modifier.isStatic(instance.getModifiers()) || !app.isAssignableFrom(instance.getReturnType())) {
-                    return null;
-                }
-                final Method currentView = app.getMethod(CURRENT_VIEW);
-                final Method actionManager = view.getMethod(VIEW_ACTION_MANAGER);
-                final Method currentAction = manager.getMethod(CURRENT_ACTION);
-                if (currentView.getReturnType() == void.class
-                        || actionManager.getReturnType() == void.class
-                        || currentAction.getReturnType() == void.class) {
-                    return null;
-                }
-                final String version = resolver.admittedCubismVersion();
-                final String boxAction =
-                        optionalHostSymbol(version, "boxAction").orElse(null);
-                final String meshPointAction =
-                        optionalHostSymbol(version, "meshPointAction").orElse(null);
-                final String rotationPointAction =
-                        optionalHostSymbol(version, "rotationPointAction").orElse(null);
-                final BoxAccess box = boxAction == null ? null : tryBoxAccess(loader, app, boxAction);
-                final PointAccess mesh = meshPointAction == null
-                        ? null
-                        : tryPointAccess(loader, meshPointAction, MESH_UNDO_FIELD, MESH_POINT, true);
-                final PointAccess rotation = rotationPointAction == null
-                        ? null
-                        : tryPointAccess(loader, rotationPointAction, ROTATION_UNDO_FIELD, ROTATION_POINT, false);
-                if (box == null && mesh == null && rotation == null) {
-                    return null;
-                }
-                return new Access(instance, currentView, actionManager, currentAction, box, mesh, rotation);
-            } catch (ReflectiveOperationException | RuntimeException unavailable) {
-                return null;
+    private static boolean hasAllAliases(final VerifiedMemberResolver resolver, final Set<String> aliases) {
+        for (final String alias : aliases) {
+            if (!resolver.hasAlias(alias)) {
+                return false;
             }
         }
-
-        private static BoxAccess tryBoxAccess(final ClassLoader loader, final Class<?> app, final String boxAction) {
-            try {
-                return BoxAccess.create(loader, app, boxAction);
-            } catch (ReflectiveOperationException | RuntimeException unavailable) {
-                return null;
-            }
-        }
-
-        private static PointAccess tryPointAccess(
-                final ClassLoader loader,
-                final String action,
-                final String undoField,
-                final String referenceType,
-                final boolean vertex) {
-            try {
-                return PointAccess.create(loader, action, undoField, referenceType, vertex);
-            } catch (ReflectiveOperationException | RuntimeException unavailable) {
-                return null;
-            }
-        }
-
-        Gesture currentMove(final VerifiedMemberResolver resolver) throws ReflectiveOperationException {
-            final Object app = instance.invoke(null);
-            if (app == null) return null;
-            final Object view = currentView.invoke(app);
-            if (view == null) return null;
-            final Object action = currentAction.invoke(actionManager.invoke(view));
-            if (action == null) return null;
-            if (box != null && action.getClass() == box.type()) return box.gesture(app, action, resolver);
-            if (mesh != null && action.getClass() == mesh.type()) return mesh.gesture(action, resolver);
-            if (rotation != null && action.getClass() == rotation.type()) return rotation.gesture(action, resolver);
-            return null;
-        }
+        return true;
     }
 
-    private record BoxAccess(
-            Class<?> type,
-            Field kind,
-            Method code,
-            Field undo,
-            Class<?> documentType,
-            Method document,
-            Class<?> selectorType,
-            Method selector,
-            Method selected) {
+    private record Gesture(WeakReference<Object> entry, HistoryTarget target, boolean vertex) {}
 
-        static BoxAccess create(final ClassLoader loader, final Class<?> app, final String boxAction)
-                throws ReflectiveOperationException {
-            final Class<?> type = hostType(loader, boxAction);
-            final Class<?> kind = hostType(loader, ACTION_KIND);
-            final Class<?> document = hostType(loader, DOCUMENT);
-            final Class<?> selector = hostType(loader, SELECTOR);
-            final Class<?> undoType = hostType(loader, UNDO);
-            final Method code = kind.getMethod(ACTION_CODE);
-            if (code.getReturnType() != int.class && code.getReturnType() != Integer.class) {
-                throw new NoSuchMethodException(ACTION_CODE);
+    private record Access(boolean boxEnabled, boolean meshEnabled, boolean rotationEnabled) {
+
+        static Access forReviewedHost(final VerifiedMemberResolver resolver) {
+            if (resolver == null
+                    || !hasAllAliases(resolver, EditorHistorySemanticSelectorContract.GESTURE_BASE_REQUIRED_ALIASES)) {
+                return null;
             }
-            final Method selected = selector.getMethod(SELECTED_OBJECTS);
-            if (!List.class.isAssignableFrom(selected.getReturnType())) {
-                throw new NoSuchMethodException(SELECTED_OBJECTS);
+            final boolean box =
+                    hasAllAliases(resolver, EditorHistorySemanticSelectorContract.GESTURE_BOX_ACTION_ALIASES);
+            final boolean mesh =
+                    hasAllAliases(resolver, EditorHistorySemanticSelectorContract.GESTURE_MESH_POINT_ACTION_ALIASES);
+            final boolean rotation = hasAllAliases(
+                    resolver, EditorHistorySemanticSelectorContract.GESTURE_ROTATION_POINT_ACTION_ALIASES);
+            if (!box && !mesh && !rotation) {
+                return null;
             }
-            return new BoxAccess(
-                    type,
-                    field(type, ACTION_KIND_FIELD, kind),
-                    code,
-                    field(type, ACTION_UNDO_FIELD, undoType),
-                    document,
-                    app.getMethod(CURRENT_DOCUMENT),
-                    selector,
-                    document.getMethod(DOCUMENT_SELECTOR),
-                    selected);
+            return new Access(box, mesh, rotation);
         }
 
-        Gesture gesture(final Object app, final Object action, final VerifiedMemberResolver resolver)
-                throws ReflectiveOperationException {
-            final Object entry = undo.get(action);
-            if (entry == null || !Integer.valueOf(MOVE_HANDLE_CODE).equals(code.invoke(kind.get(action)))) return null;
-            final Object currentDocument = document.invoke(app);
-            final Object currentSelector =
-                    documentType.isInstance(currentDocument) ? selector.invoke(currentDocument) : null;
-            final Object sources = selectorType.isInstance(currentSelector) ? selected.invoke(currentSelector) : null;
+        Gesture currentMove(final VerifiedMemberResolver resolver) {
+            final Object app = resolver.invokeStatic(APP_INSTANCE);
+            if (app == null) return null;
+            final Object view = resolver.invoke(CURRENT_VIEW, app);
+            if (view == null) return null;
+            final Object manager = resolver.invoke(VIEW_ACTION_MANAGER, view);
+            if (manager == null) return null;
+            final Object action = resolver.invoke(CURRENT_ACTION, manager);
+            if (action == null) return null;
+            if (boxEnabled && resolver.isExactInstance(BOX_ACTION_CLASS, action)) {
+                return boxGesture(app, action, resolver);
+            }
+            if (meshEnabled && resolver.isExactInstance(MESH_POINT_ACTION_CLASS, action)) {
+                return pointGesture(
+                        action,
+                        MESH_POINT_ACTION_HIT,
+                        MESH_POINT_ACTION_UNDO,
+                        MESH_POINT_CLASS,
+                        MESH_POINT_SOURCE,
+                        true,
+                        resolver);
+            }
+            if (rotationEnabled && resolver.isExactInstance(ROTATION_POINT_ACTION_CLASS, action)) {
+                return pointGesture(
+                        action,
+                        ROTATION_POINT_ACTION_HIT,
+                        ROTATION_POINT_ACTION_UNDO,
+                        ROTATION_POINT_CLASS,
+                        ROTATION_POINT_SOURCE,
+                        false,
+                        resolver);
+            }
+            return null;
+        }
+
+        private static Gesture boxGesture(
+                final Object app, final Object action, final VerifiedMemberResolver resolver) {
+            final Object entry = resolver.readField(BOX_ACTION_UNDO, action);
+            if (entry == null) return null;
+            final Object kind = resolver.readField(BOX_ACTION_KIND, action);
+            if (kind == null || !Integer.valueOf(MOVE_HANDLE_CODE).equals(resolver.invoke(ACTION_CODE, kind))) {
+                return null;
+            }
+            final Object currentDocument = resolver.invoke(CURRENT_DOCUMENT, app);
+            final Object currentSelector = resolver.isInstance(DOCUMENT_CLASS, currentDocument)
+                    ? resolver.invoke(DOCUMENT_SELECTOR, currentDocument)
+                    : null;
+            final Object sources = resolver.isInstance(SELECTOR_CLASS, currentSelector)
+                    ? resolver.invoke(SELECTED_OBJECTS, currentSelector)
+                    : null;
             if (!(sources instanceof List<?> values) || values.size() != 1) return null;
             return ModelTargetProjection.resolve(resolver, values.get(FIRST_TARGET))
                     .filter(target -> target.id().isPresent())
@@ -318,62 +260,23 @@ final class CanvasMoveGesture {
                     .map(target -> new Gesture(new WeakReference<>(entry), target, false))
                     .orElse(null);
         }
-    }
 
-    private record PointAccess(
-            Class<?> type, Field hit, Field undo, Method point, Class<?> reference, Method source, boolean vertex) {
-
-        static PointAccess create(
-                final ClassLoader loader,
-                final String action,
-                final String undoField,
-                final String referenceType,
-                final boolean vertex)
-                throws ReflectiveOperationException {
-            final Class<?> type = hostType(loader, action);
-            final Class<?> hit = hostType(loader, POINT_HIT);
-            final Class<?> reference = hostType(loader, referenceType);
-            final Class<?> undoType = hostType(loader, UNDO);
-            final Method point = hit.getMethod(POINT_GETTER);
-            final Method source = reference.getMethod(POINT_SOURCE);
-            if (point.getReturnType() == void.class || source.getReturnType() == void.class) {
-                throw new NoSuchMethodException(POINT_GETTER);
-            }
-            return new PointAccess(
-                    type,
-                    field(type, POINT_HIT_FIELD, hit),
-                    field(type, undoField, undoType),
-                    point,
-                    reference,
-                    source,
-                    vertex);
-        }
-
-        Gesture gesture(final Object action, final VerifiedMemberResolver resolver)
-                throws ReflectiveOperationException {
-            final Object entry = undo.get(action);
-            final Object hitResult = hit.get(action);
-            final Object pointRef = hitResult == null ? null : point.invoke(hitResult);
-            if (entry == null || !reference.isInstance(pointRef)) return null;
-            return ModelTargetProjection.resolve(resolver, source.invoke(pointRef))
+        private static Gesture pointGesture(
+                final Object action,
+                final String hitAlias,
+                final String undoAlias,
+                final String referenceClassAlias,
+                final String sourceAlias,
+                final boolean vertex,
+                final VerifiedMemberResolver resolver) {
+            final Object entry = resolver.readField(undoAlias, action);
+            final Object hitResult = resolver.readField(hitAlias, action);
+            final Object pointRef = hitResult == null ? null : resolver.invoke(POINT_HIT_POINT, hitResult);
+            if (entry == null || !resolver.isInstance(referenceClassAlias, pointRef)) return null;
+            return ModelTargetProjection.resolve(resolver, resolver.invoke(sourceAlias, pointRef))
                     .filter(target -> target.id().isPresent())
                     .map(target -> new Gesture(new WeakReference<>(entry), target, vertex))
                     .orElse(null);
         }
-    }
-
-    private static Class<?> hostType(final ClassLoader loader, final String name) throws ClassNotFoundException {
-        final Class<?> type = loader.loadClass(name);
-        if (type.getClassLoader() != loader) {
-            throw new ClassNotFoundException(name);
-        }
-        return type;
-    }
-
-    private static Field field(final Class<?> owner, final String name, final Class<?> type)
-            throws ReflectiveOperationException {
-        final Field field = owner.getDeclaredField(name);
-        if (field.getType() != type) throw new NoSuchFieldException(name);
-        return ReflectAccess.open(field);
     }
 }

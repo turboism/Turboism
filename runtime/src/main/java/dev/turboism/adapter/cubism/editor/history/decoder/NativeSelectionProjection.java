@@ -1,17 +1,13 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
-import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
-
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -24,44 +20,40 @@ import java.util.Set;
 /** Reads the stored selection copies instead of consulting the editor's current selection. */
 final class NativeSelectionProjection {
 
-    private static final String SNAPSHOT = hostSymbol("snapshotClass");
+    private static final String PRE_SELECTION = "cubism.editor-history.semantic.entry.pre-selection";
+    private static final String POST_SELECTION = "cubism.editor-history.semantic.entry.post-selection";
+    private static final String SNAPSHOT_CLASS = "cubism.editor-history.semantic.selection-snapshot.class";
+    private static final String SNAPSHOT_COPY = "cubism.editor-history.semantic.selection-snapshot.copy";
+    private static final String MESH_SELECTION_CLASS = "cubism.editor-history.semantic.art-mesh-selection.class";
+    private static final String MESH_SELECTION_SOURCE = "cubism.editor-history.semantic.art-mesh-selection.source";
+    private static final String MESH_SELECTION_POINT_SELECTOR =
+            "cubism.editor-history.semantic.art-mesh-selection.point-selector";
+    private static final String SELECTED_POINTS = "cubism.editor-model.point-selector.selected-points";
+    private static final String MESH_POINT_CLASS = "cubism.editor-model.modeling-mesh-point.class";
+    private static final String MESH_POINT_INDEX = "cubism.editor-model.modeling-mesh-point.index";
 
-    private static final String UNDO = "com.live2d.undo.ACUndoable";
-    private static final String MESH_SELECTION = "com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshSelection";
-    private static final String MESH_POINT = "com.live2d.cubism.doc.model.drawable.artMesh.MeshPointRef";
-    private static final String POINT_SELECTOR = "com.live2d.doc.selection.PointSelector";
-    private static final String PRE_SELECTION = "getPreSelectionState";
-    private static final String POST_SELECTION = "getPostSelectionState";
-    private static final String SNAPSHOT_COPY_FIELD = hostSymbol("snapshotCopyField");
-    private static final String SOURCE = "getSource";
-    private static final String GET_POINT_SELECTOR = "getPointSelector";
-    private static final String GET_POINTS = "getSelectedPoints";
-    private static final String POINT_INDEX = hostSymbol("pointIndex");
     private static final String OBJECT_SELECTION = "selection";
     private static final String VERTEX_SELECTION = "vertexSelection";
     private static final int MAX_TARGETS = 64;
     private static final int MAX_POINTS = 16_384;
-    private static final ClassValue<Access> ACCESS = new ClassValue<>() {
-        @Override
-        protected Access computeValue(final Class<?> entryType) {
-            return Access.forLoader(entryType.getClassLoader());
-        }
-    };
 
     private NativeSelectionProjection() {}
 
     /** Projects the ArtMeshes whose stored object or vertex selection changed. */
     static Optional<HistoryEntryDetail> decode(
             final VerifiedMemberResolver resolver, final Object entry, final String label) {
-        if (entry.getClass().getClassLoader() != resolver.hostClassLoader()) return Optional.empty();
+        if (entry == null
+                || entry.getClass().getClassLoader() != resolver.hostClassLoader()
+                || !NativeHistoryDecoderRegistry.authorized(
+                        resolver, EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES)) {
+            return Optional.empty();
+        }
         try {
-            final Access access = ACCESS.get(entry.getClass());
-            if (access == null) return Optional.empty();
             return project(
                     label,
-                    access.selected(access.pre().invoke(entry), resolver),
-                    access.selected(access.post().invoke(entry), resolver));
-        } catch (ReflectiveOperationException | RuntimeException unavailable) {
+                    selected(resolver.invoke(PRE_SELECTION, entry), resolver),
+                    selected(resolver.invoke(POST_SELECTION, entry), resolver));
+        } catch (RuntimeException unavailable) {
             return Optional.empty();
         }
     }
@@ -110,98 +102,44 @@ final class NativeSelectionProjection {
                         Optional.empty()));
     }
 
-    private record Access(
-            Class<?> snapshot,
-            Field selectionCopy,
-            Class<?> meshSelection,
-            Class<?> meshPoint,
-            Method pre,
-            Method post,
-            Method source,
-            Method pointSelector,
-            Method points,
-            Method index) {
-
-        static Access forLoader(final ClassLoader loader) {
-            if (loader == null) return null;
-            try {
-                final Class<?> snapshot = hostType(loader, SNAPSHOT);
-                final Class<?> undo = hostType(loader, UNDO);
-                final Class<?> selection = hostType(loader, MESH_SELECTION);
-                final Class<?> point = hostType(loader, MESH_POINT);
-                final Class<?> pointSelectorType = hostType(loader, POINT_SELECTOR);
-                final Field copy = snapshot.getDeclaredField(SNAPSHOT_COPY_FIELD);
-                if (!List.class.isAssignableFrom(copy.getType())) return null;
-                final Method pre = undo.getMethod(PRE_SELECTION);
-                final Method post = undo.getMethod(POST_SELECTION);
-                final Method source = selection.getMethod(SOURCE);
-                final Method pointSelector = selection.getMethod(GET_POINT_SELECTOR);
-                final Method points = pointSelectorType.getMethod(GET_POINTS);
-                final Method index = point.getMethod(POINT_INDEX);
-                if (pre.getReturnType() == void.class
-                        || post.getReturnType() == void.class
-                        || source.getReturnType() == void.class
-                        || pointSelector.getReturnType() == void.class
-                        || !List.class.isAssignableFrom(points.getReturnType())
-                        || (index.getReturnType() != int.class && index.getReturnType() != Integer.class)) {
-                    return null;
-                }
-                return new Access(
-                        snapshot,
-                        ReflectAccess.open(copy),
-                        selection,
-                        point,
-                        pre,
-                        post,
-                        source,
-                        pointSelector,
-                        points,
-                        index);
-            } catch (ReflectiveOperationException | RuntimeException unavailable) {
+    private static Map<HistoryTarget, Set<Integer>> selected(final Object raw, final VerifiedMemberResolver resolver) {
+        if (!(raw instanceof List<?> snapshots) || snapshots.size() > MAX_TARGETS) return null;
+        final Map<HistoryTarget, Set<Integer>> result = new LinkedHashMap<>();
+        int remainingPoints = MAX_POINTS;
+        for (final Object saved : snapshots) {
+            if (!resolver.isExactInstance(SNAPSHOT_CLASS, saved)) continue;
+            if (!(resolver.readField(SNAPSHOT_COPY, saved) instanceof List<?> entries)
+                    || entries.size() > MAX_TARGETS) {
                 return null;
             }
-        }
-
-        private static Class<?> hostType(final ClassLoader loader, final String name) throws ClassNotFoundException {
-            final Class<?> type = loader.loadClass(name);
-            if (type.getClassLoader() != loader) {
-                throw new ClassNotFoundException(name);
+            for (final Object selected : entries) {
+                if (!resolver.isInstance(MESH_SELECTION_CLASS, selected)) continue;
+                if (result.size() >= MAX_TARGETS) return null;
+                final var target = ModelTargetProjection.resolve(
+                                resolver, resolver.invoke(MESH_SELECTION_SOURCE, selected))
+                        .filter(mesh -> mesh.id().isPresent());
+                if (target.isEmpty()) return null;
+                final Set<Integer> indexes = indexes(resolver, selected, remainingPoints);
+                if (indexes == null) return null;
+                remainingPoints -= indexes.size();
+                result.put(target.orElseThrow(), indexes);
             }
-            return type;
         }
+        return result;
+    }
 
-        Map<HistoryTarget, Set<Integer>> selected(final Object raw, final VerifiedMemberResolver resolver)
-                throws ReflectiveOperationException {
-            if (!(raw instanceof List<?> snapshots) || snapshots.size() > MAX_TARGETS) return null;
-            final Map<HistoryTarget, Set<Integer>> result = new LinkedHashMap<>();
-            int remainingPoints = MAX_POINTS;
-            for (final Object saved : snapshots) {
-                if (saved == null || saved.getClass() != snapshot) continue;
-                if (!(selectionCopy.get(saved) instanceof List<?> entries) || entries.size() > MAX_TARGETS) return null;
-                for (final Object selected : entries) {
-                    if (!meshSelection.isInstance(selected)) continue;
-                    if (result.size() >= MAX_TARGETS) return null;
-                    final var target = ModelTargetProjection.resolve(resolver, source.invoke(selected))
-                            .filter(mesh -> mesh.id().isPresent());
-                    if (target.isEmpty()) return null;
-                    final Set<Integer> indexes = indexes(selected, remainingPoints);
-                    if (indexes == null) return null;
-                    remainingPoints -= indexes.size();
-                    result.put(target.orElseThrow(), indexes);
-                }
-            }
-            return result;
+    private static Set<Integer> indexes(
+            final VerifiedMemberResolver resolver, final Object selection, final int limit) {
+        final Object selector = resolver.invoke(MESH_SELECTION_POINT_SELECTOR, selection);
+        if (selector == null) return null;
+        if (!(resolver.invoke(SELECTED_POINTS, selector) instanceof List<?> selected) || selected.size() > limit) {
+            return null;
         }
-
-        private Set<Integer> indexes(final Object selection, final int limit) throws ReflectiveOperationException {
-            if (!(points.invoke(pointSelector.invoke(selection)) instanceof List<?> selected)
-                    || selected.size() > limit) return null;
-            final Set<Integer> result = new HashSet<>();
-            for (final Object point : selected) {
-                if (!meshPoint.isInstance(point)) return null;
-                result.add((Integer) index.invoke(point));
-            }
-            return result;
+        final Set<Integer> result = new HashSet<>();
+        for (final Object point : selected) {
+            if (!resolver.isInstance(MESH_POINT_CLASS, point)) return null;
+            result.add((Integer) resolver.invoke(MESH_POINT_INDEX, point));
         }
+        return result;
     }
 }
