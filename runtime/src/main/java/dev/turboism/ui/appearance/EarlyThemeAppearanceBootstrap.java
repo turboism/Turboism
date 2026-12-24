@@ -23,8 +23,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Properties;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import javax.swing.UIManager;
 import javax.swing.plaf.ColorUIResource;
@@ -106,7 +106,6 @@ public final class EarlyThemeAppearanceBootstrap {
     private static final String SELECTION_INVALID = "EARLY_THEME_SELECTION_VALUE_INVALID";
     private static final String DOCUMENT_UNREADABLE = "EARLY_THEME_SELECTION_DOCUMENT_UNREADABLE";
     private static final long LOOK_AND_FEEL_TIMEOUT_MILLIS = 60_000L;
-    private static final long LOOK_AND_FEEL_POLL_MILLIS = 100L;
 
     private final Path home;
     private final ClassLoader hostClassLoader;
@@ -158,54 +157,55 @@ public final class EarlyThemeAppearanceBootstrap {
     }
 
     /**
-     * Waits for the host to install a FlatLaf look-and-feel. The property-change listener wakes
-     * this wait as soon as {@link UIManager#setLookAndFeel} publishes its change, while the bounded
-     * latch wait still polls for hosts that install the look-and-feel without firing that event.
+     * Waits for the host to install a FlatLaf look-and-feel using pure event notifications.
+     *
+     * <p>Subscribes to {@link UIManager} {@code lookAndFeel} property changes and shares
+     * {@link SwingFlatLafHostOperations#notifyHostDefaultsReady()} wakeups before checking the
+     * initial EDT state, so no periodic EDT polling loop or timer runs while waiting.</p>
      */
     boolean waitForFlatLaf() {
-        final CountDownLatch flatLafInstalled = new CountDownLatch(1);
+        return waitForFlatLafWithTimeout(LOOK_AND_FEEL_TIMEOUT_MILLIS);
+    }
+
+    /** Package-private bounded wait overload for deterministic unit tests. */
+    boolean waitForFlatLafWithTimeout(final long timeoutMillis) {
+        final AtomicBoolean flatLafObserved = new AtomicBoolean();
         final PropertyChangeListener listener = event -> {
             if (!"lookAndFeel".equals(event.getPropertyName())) {
                 return;
             }
             final Object newValue = event.getNewValue();
             if (isFlatLafValue(newValue) || isFlatLafValue(UIManager.getLookAndFeel())) {
-                flatLafInstalled.countDown();
+                flatLafObserved.set(true);
             }
+            SwingFlatLafHostOperations.notifyHostDefaultsReady();
         };
         UIManager.addPropertyChangeListener(listener);
         try {
-            final long deadline = System.currentTimeMillis() + LOOK_AND_FEEL_TIMEOUT_MILLIS;
-            while (System.currentTimeMillis() < deadline) {
-                try {
-                    if (SwingFlatLafHostOperations.onEdt(() -> {
-                        final Object lookAndFeel = UIManager.getLookAndFeel();
-                        return lookAndFeel != null
-                                && FlatLafClasses.isFlatLaf(
-                                        lookAndFeel.getClass().getName());
-                    })) {
-                        return true;
-                    }
-                } catch (RuntimeException ignored) {
-                    // UIManager may not be ready while the host boots.
+            final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(0L, timeoutMillis));
+            for (; ; ) {
+                final long seen = SwingFlatLafHostOperations.hostDefaultsSignalCount();
+                if (flatLafObserved.get() || isFlatLafInstalledOnEdt()) {
+                    return true;
                 }
-                final long remainingMillis = deadline - System.currentTimeMillis();
-                if (remainingMillis <= 0L) {
+                if (Thread.currentThread().isInterrupted()) {
                     return false;
                 }
-                try {
-                    if (flatLafInstalled.await(
-                            Math.min(LOOK_AND_FEEL_POLL_MILLIS, remainingMillis), TimeUnit.MILLISECONDS)) {
-                        return true;
-                    }
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return false;
+                if (!SwingFlatLafHostOperations.awaitHostDefaultsSignal(seen, deadlineNanos)) {
+                    return flatLafObserved.get();
                 }
             }
-            return false;
         } finally {
             UIManager.removePropertyChangeListener(listener);
+        }
+    }
+
+    private static boolean isFlatLafInstalledOnEdt() {
+        try {
+            return SwingFlatLafHostOperations.onEdt(() -> isFlatLafValue(UIManager.getLookAndFeel()));
+        } catch (final RuntimeException ignored) {
+            // UIManager may not be ready while the host boots.
+            return false;
         }
     }
 

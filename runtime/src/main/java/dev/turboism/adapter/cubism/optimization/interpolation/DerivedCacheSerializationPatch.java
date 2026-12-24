@@ -110,7 +110,7 @@ final class DerivedCacheSerializationPatch {
             @Override
             public void visitFieldInsn(int opcode, String owner, String name, String desc) {
                 if (opcode == Opcodes.GETSTATIC
-                        && owner.equals(OptimizationHostNames.DERIVED_CACHE_SERIALIZATION_PATCH_HOST_CLASS)
+                        && owner.equals(OptimizationHostNames.derivedCacheSerializationPatchHostClassDefault())
                         && name.equals(OptimizationHostNames.DERIVED_CACHE_SERIALIZATION_PATCH_METHOD_A)
                         && ++xmlCalls == 2) {
                     Label official = new Label();

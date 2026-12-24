@@ -2,8 +2,9 @@ package dev.turboism.adapter.cubism.partstree;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import java.lang.instrument.ClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.security.ProtectionDomain;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -22,7 +23,7 @@ import org.objectweb.asm.Opcodes;
  * {@link PartsTreeCustomObjectHostProfile} and never conflict with
  * {@code MemoryLeakMitigationTransformer}.</p>
  */
-public final class PartsTreeCustomObjectTransformer implements ClassFileTransformer {
+public final class PartsTreeCustomObjectTransformer implements TargetedClassFileTransformer {
 
     private static final PartsTreeCustomObjectHostProfile DEFAULT_PROFILE =
             PartsTreeCustomObjectHostProfile.defaultProfile();
@@ -78,6 +79,17 @@ public final class PartsTreeCustomObjectTransformer implements ClassFileTransfor
             final ClassLoader hostLoader, final PartsTreeCustomObjectHostProfile profile) {
         this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
         this.profile = Objects.requireNonNull(profile, "profile");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.copyOf(
+                List.of(profile.partsPanelOwner(), profile.partsTableModelOwner(), profile.inspectorCtrlOwner()));
+    }
+
+    @Override
+    public Set<String> targetPackagePrefixes() {
+        return Set.of(profile.partsTreeTablePrefix());
     }
 
     /** Returns internal names of classes actually rewritten by this transformer. */

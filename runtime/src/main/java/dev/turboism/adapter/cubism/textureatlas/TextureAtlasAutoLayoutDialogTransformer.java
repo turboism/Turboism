@@ -2,9 +2,10 @@ package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
+import java.util.Set;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -17,7 +18,7 @@ import org.objectweb.asm.Opcodes;
  * fail open (see {@link TextureAtlasAutoLayoutDialogContributor}), because the injected
  * call site carries no exception handler: a throwing ingress would abort construction.</p>
  */
-public final class TextureAtlasAutoLayoutDialogTransformer implements ClassFileTransformer {
+public final class TextureAtlasAutoLayoutDialogTransformer implements TargetedClassFileTransformer {
 
     private final String ownerInternalName;
     private final String methodName;
@@ -47,6 +48,11 @@ public final class TextureAtlasAutoLayoutDialogTransformer implements ClassFileT
         this.expectedClassLoader = expectedClassLoader;
         this.ingressKey = Requirements.text(ingressKey, "ingressKey");
         this.passArgument = passArgument;
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

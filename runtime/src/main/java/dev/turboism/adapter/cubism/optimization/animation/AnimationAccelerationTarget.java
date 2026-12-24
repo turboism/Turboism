@@ -90,10 +90,10 @@ public record AnimationAccelerationTarget(
     public static final String TRACK_CONTEXT_E_OWNER = OptimizationHostNames.TRACK_CONTEXT_E_OWNER;
 
     /** Internal name of current track evaluation context {@code F}. */
-    public static final String TRACK_CONTEXT_F_OWNER = OptimizationHostNames.TRACK_CONTEXT_F_OWNER;
+    public static final String TRACK_CONTEXT_F_OWNER = OptimizationHostNames.trackContextFOwnerDefault();
 
     /** Internal name of alternate track evaluation context {@code H}. */
-    public static final String TRACK_CONTEXT_H_OWNER = OptimizationHostNames.TRACK_CONTEXT_H_OWNER;
+    public static final String TRACK_CONTEXT_H_OWNER = OptimizationHostNames.trackContextHOwnerDefault();
 
     /** Internal name of legacy timeline palette utilities {@code s}. */
     public static final String TIMELINE_UTILS_S_OWNER = OptimizationHostNames.TIMELINE_UTILS_S_OWNER;

@@ -169,6 +169,76 @@
         "budget": 0,
         "safetyMargin": 0
       }
+    },
+    "paramTrackBySource": {
+      "owner": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_Live2DParameter",
+      "method": "getAttrByParamId",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;)Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;",
+      "hostSlots": {
+        "this": 0,
+        "paramSource": 1
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "cached" ]
+      }
+    },
+    "paramTrackById": {
+      "owner": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_Live2DParameter",
+      "method": "getForID",
+      "descriptor": "(Ljp/noids/framework/ID$Param;)Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;",
+      "hostSlots": {
+        "this": 0,
+        "paramId": 1
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "cached" ]
+      }
+    },
+    "curveBuilderGetAttr": {
+      "owner": "com/live2d/cubism/doc/animation/movie/track/CMvEffectManager",
+      "method": "getAttr",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/id/CAttrId;)Lcom/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr;",
+      "hostSlots": {
+        "this": 0,
+        "attrId": 1
+      },
+      "scratchSlots": {
+        "budget": 1,
+        "safetyMargin": 0,
+        "names": [ "cached" ]
+      }
+    },
+    "paramSetCopyByGuid": {
+      "owner": "com/live2d/cubism/doc/model/param/CParameterSet",
+      "method": "setValue",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSet;)V",
+      "hostSlots": {
+        "this": 0,
+        "source": 1
+      },
+      "scratchSlots": {
+        "budget": 6,
+        "safetyMargin": 0,
+        "names": [ "params", "size", "values", "index", "dirty", "dirtyIndex" ]
+      }
+    },
+    "paramSetCopyById": {
+      "owner": "com/live2d/cubism/doc/model/param/CParameterSet",
+      "method": "setValuesById",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSet;)V",
+      "hostSlots": {
+        "this": 0,
+        "source": 1
+      },
+      "scratchSlots": {
+        "budget": 6,
+        "safetyMargin": 0,
+        "names": [ "params", "size", "values", "index", "dirty", "dirtyIndex" ]
+      }
     }
   },
   "metadata": {

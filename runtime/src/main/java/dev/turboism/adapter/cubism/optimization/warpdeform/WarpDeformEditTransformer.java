@@ -101,7 +101,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;FF)"
                     + "Ljava/lang/Object;";
     private static final String MH_EXT_BICUBIC_EVAL_DESC = "([FIIFF)Ljava/lang/Object;";
-    private static final String EXT_RESULT_J_OWNER = OptimizationHostNames.EXT_RESULT_J_OWNER;
+    private static final String EXT_RESULT_J_OWNER = OptimizationHostNames.extResultJOwnerDefault();
 
     private final ClassLoader loader;
     private final Path artifact;

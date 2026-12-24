@@ -89,7 +89,7 @@ final class PremainLifecycleHookSession implements AutoCloseable {
             bindBridge.run();
             bridgeInstalled = true;
             resetTransformedCount.run();
-            instrumentation.addTransformer(transformer, true);
+            HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, targetInternalNames);
             transformerAdded = true;
             try {
                 VerifiedHookInstallerSupport.retransformAll(instrumentation, targets);

@@ -37,6 +37,7 @@ import java.util.Enumeration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+// ast-grep-ignore: no-java-util-timer (bootstrap splash animation timer)
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.ThreadLocalRandom;
@@ -402,7 +403,9 @@ final class StartupLoadingWindow implements AutoCloseable {
                 loading.closed.set(true);
                 return loading;
             }
+            // ast-grep-ignore: no-repeating-swing-timer (java.util.Timer for bootstrap splash animation)
             loading.timer = new Timer(WINDOW_NAME, true);
+            // ast-grep-ignore: no-fixed-delay-polling (bootstrap splash animation frame tick)
             loading.timer.scheduleAtFixedRate(
                     new TimerTask() {
                         @Override

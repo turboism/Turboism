@@ -12,6 +12,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Opcodes;
 
 /** Offline unit tests for {@link HostTableJarVerifier}. */
 final class HostTableJarVerifierTest {
@@ -27,7 +29,8 @@ final class HostTableJarVerifierTest {
 
         final Path catalog = writeFile("host-class-catalog.json", """
                 {
-                  "schema": "turboism.host-class-catalog/v1",
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
                   "symbols": {
                     "cubism.a": { "default": "com/live2d/cubism/A" },
                     "cubism.newOnly": {
@@ -39,8 +42,9 @@ final class HostTableJarVerifierTest {
                 """);
         final Path hostSymbols = writeFile("host-symbols.json", """
                 {
-                  "schema": "turboism.host-table/v2",
-                  "supportedVersions": ["5.0.00", "5.3.05"],
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "supportedSince": "5.0.00",
                   "default": ["com/live2d/cubism/A"],
                   "values": {
                     "default": {
@@ -57,11 +61,18 @@ final class HostTableJarVerifierTest {
                 """);
         final Path table = writeFile("sample-table.json", """
                 {
-                  "schema": "turboism.host-table/v2",
-                  "supportedVersions": ["5.0.00", "5.3.05"],
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "supportedSince": "5.0.00",
                   "default": ["@cubism.a", "@cubism.newOnly"],
                   "overrides": {
                     "5.0.00": ["@cubism.a", "com/live2d/cubism/OldOnly"]
+                  },
+                  "values": {
+                    "default": {
+                      "classResource": "com/live2d/cubism/A.class",
+                      "packagePrefix": "com.live2d.cubism."
+                    }
                   }
                 }
                 """);
@@ -81,7 +92,8 @@ final class HostTableJarVerifierTest {
 
         final Path catalog = writeFile("host-class-catalog.json", """
                 {
-                  "schema": "turboism.host-class-catalog/v1",
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
                   "symbols": {
                     "cubism.missingCatalog": { "default": "com/live2d/cubism/NoSuchCatalogClass" },
                     "cubism.nullOn5000": {
@@ -93,8 +105,9 @@ final class HostTableJarVerifierTest {
                 """);
         final Path hostSymbols = writeFile("host-symbols.json", """
                 {
-                  "schema": "turboism.host-table/v2",
-                  "supportedVersions": ["5.0.00", "5.3.05"],
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "supportedSince": "5.0.00",
                   "default": ["com/live2d/cubism/A"],
                   "values": {
                     "default": {
@@ -107,9 +120,15 @@ final class HostTableJarVerifierTest {
                 """);
         final Path table = writeFile("drifted-table.json", """
                 {
-                  "schema": "turboism.host-table/v2",
-                  "supportedVersions": ["5.0.00", "5.3.05"],
-                  "default": ["com/live2d/cubism/NoSuchTargetClass", "@cubism.nullOn5000"]
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "supportedSince": "5.0.00",
+                  "default": ["com/live2d/cubism/NoSuchTargetClass", "@cubism.nullOn5000"],
+                  "values": {
+                    "default": {
+                      "driftedTargetValue": "com/live2d/cubism/NoSuchTargetValueClass"
+                    }
+                  }
                 }
                 """);
 
@@ -126,9 +145,151 @@ final class HostTableJarVerifierTest {
         assertTrue(summary.contains("drifted-table.json [classes] -> com/live2d/cubism/NoSuchTargetClass"), summary);
         assertTrue(
                 summary.contains(
+                        "drifted-table.json [values.driftedTargetValue] -> com/live2d/cubism/NoSuchTargetValueClass"),
+                summary);
+        assertTrue(
+                summary.contains(
                         "drifted-table.json [@cubism.nullOn5000] -> <null catalog reference> missing in [5.0.00]"),
                 summary);
         assertTrue(summary.contains("[5.0.00, 5.3.05]"), summary);
+    }
+
+    @Test
+    void honorsSchemaV2SupportedSinceAndSpecialPrefixAndClassResourceFormats() throws Exception {
+        final Map<String, Set<String>> jars = new LinkedHashMap<>();
+        jars.put("5.0.00", Set.of("com/live2d/cubism/A"));
+        jars.put(
+                "5.3.00",
+                Set.of("com/live2d/cubism/A", "com/live2d/cubism/Only53", "com/live2d/cubism/pkg/Nested/Inner"));
+
+        final Path catalog = writeFile("host-class-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path table = writeFile("since-53.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "supportedSince": "5.3.00",
+                  "default": ["com/live2d/cubism/Only53"],
+                  "values": {
+                    "default": {
+                      "resourceClass": "com/live2d/cubism/Only53.class",
+                      "nestedTablePrefix": "com.live2d.cubism.pkg.Nested",
+                      "trailingDotPrefix": "com.live2d.cubism.pkg."
+                    }
+                  }
+                }
+                """);
+
+        final var result = HostTableJarVerifier.verify(jars, catalog, null, List.of(table));
+        assertTrue(result.isSuccess(), result.formatFailureSummary());
+    }
+
+    @Test
+    void verifiesCompoundOwnerFieldTypeAndExplicitOwnerMembersWithAsmBytecode() throws Exception {
+        final byte[] holderBytes = generateClassBytes(
+                "com/live2d/cubism/Holder", Map.of("d", "Lcom/live2d/cubism/Model;"), Map.of("closePanel", "(I)V"));
+        final HostTableJarVerifier.ClassMembers holderMembers = HostTableJarVerifier.parseClassMembers(holderBytes);
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = new LinkedHashMap<>();
+        jars.put(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                        Set.of("com/live2d/cubism/Holder", "com/live2d/cubism/Model"),
+                        Map.of("com/live2d/cubism/Holder", holderMembers)));
+
+        final Path catalog = writeFile("host-class-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path validTable = writeFile("members-valid.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/Holder"],
+                  "values": {
+                    "default": {
+                      "staticHolder.valid": "com/live2d/cubism/Holder#d#com/live2d/cubism/Model",
+                      "panelClose": "closePanel",
+                      "panelClose.owner": "com/live2d/cubism/Holder",
+                      "panelClose.descriptor": "(I)V",
+                      "holderField": "d",
+                      "holderField.owner": "com/live2d/cubism/Holder",
+                      "holderField.memberKind": "field",
+                      "holderField.descriptor": "Lcom/live2d/cubism/Model;"
+                    }
+                  }
+                }
+                """);
+
+        final var validResult = HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(validTable));
+        assertTrue(validResult.isSuccess(), validResult.formatFailureSummary());
+
+        final Path brokenTable = writeFile("members-broken.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/Holder"],
+                  "values": {
+                    "default": {
+                      "staticHolder.wrongField": "com/live2d/cubism/Holder#missingField#com/live2d/cubism/Model",
+                      "staticHolder.wrongType": "com/live2d/cubism/Holder#d#com/live2d/cubism/Holder",
+                      "panelCloseWrongDesc": "closePanel",
+                      "panelCloseWrongDesc.owner": "com/live2d/cubism/Holder",
+                      "panelCloseWrongDesc.descriptor": "()V",
+                      "missingMethod": "noSuchMethod",
+                      "missingMethod.owner": "com/live2d/cubism/Holder",
+                      "missingMethod.memberKind": "method"
+                    }
+                  }
+                }
+                """);
+
+        final var brokenResult = HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(brokenTable));
+        assertFalse(brokenResult.isSuccess());
+        final String summary = brokenResult.formatFailureSummary();
+        assertTrue(
+                summary.contains(
+                        "members-broken.json [values.staticHolder.wrongField] -> com/live2d/cubism/Holder#missingField:Lcom/live2d/cubism/Model;"),
+                summary);
+        assertTrue(
+                summary.contains(
+                        "members-broken.json [values.staticHolder.wrongType] -> com/live2d/cubism/Holder#d:Lcom/live2d/cubism/Holder;"),
+                summary);
+        assertTrue(
+                summary.contains(
+                        "members-broken.json [values.panelCloseWrongDesc] -> com/live2d/cubism/Holder.closePanel()V"),
+                summary);
+        assertTrue(
+                summary.contains(
+                        "members-broken.json [values.missingMethod] -> com/live2d/cubism/Holder.noSuchMethod()"),
+                summary);
+    }
+
+    private static byte[] generateClassBytes(
+            final String internalName, final Map<String, String> fields, final Map<String, String> methods) {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        for (Map.Entry<String, String> field : fields.entrySet()) {
+            writer.visitField(Opcodes.ACC_PUBLIC, field.getKey(), field.getValue(), null, null)
+                    .visitEnd();
+        }
+        for (Map.Entry<String, String> method : methods.entrySet()) {
+            final var mv = writer.visitMethod(Opcodes.ACC_PUBLIC, method.getKey(), method.getValue(), null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 2);
+            mv.visitEnd();
+        }
+        writer.visitEnd();
+        return writer.toByteArray();
     }
 
     private Path writeFile(final String name, final String content) throws Exception {

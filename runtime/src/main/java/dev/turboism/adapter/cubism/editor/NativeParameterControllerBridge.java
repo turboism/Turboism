@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -14,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -66,6 +68,7 @@ final class NativeParameterControllerBridge {
     private static final String CALC_ORDER_REFUSAL_LABEL = "ParameterControllers.setCalculationOrder";
 
     private static final String PREVIEW_BAKE_WRITE_LABEL = "Preview Bake Parameter Controllers";
+    private static final String PREVIEW_BAKE_ACTION_NAME = "Turboism: Preview Bake Parameter Controllers";
 
     private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
     private static final String ALIAS_CURRENT_PROJECT = "cubism.editor-model.app-controller.current-project";
@@ -86,6 +89,7 @@ final class NativeParameterControllerBridge {
     private static final String ALIAS_GUID_VALUE = "cubism.editor-model.guid.value";
     private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
     private static final String ALIAS_PARAMETER_ID_CREATE = "cubism.editor-model.parameter-id.create";
+    private static final String ALIAS_SIMPLE_UNDO_CREATE = "cubism.editor-model.simple-undo.create";
     private static final String ALIAS_UNDO_ADD = "cubism.editor-model.undo.add";
 
     private static final String ALIAS_EFFECT_ATTRS = "cubism.editor-model.effect.attrs";
@@ -209,7 +213,7 @@ final class NativeParameterControllerBridge {
             final ParameterControllerTargetTracking tracking;
             if (assessor != null) {
                 final String targetGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_ASSESSOR_TARGET_GUID, assessor));
-                final float weight = weights.getOrDefault(guid, 100.0).floatValue();
+                final float weight = resolveMarkerWeight(weights, guid);
                 tracking = targetGuid != null ? new ParameterControllerTargetTracking(targetGuid, weight) : null;
             } else {
                 tracking = null;
@@ -246,7 +250,8 @@ final class NativeParameterControllerBridge {
         }
         EditorHostThread.dispatch(UPSERT_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final Object track = requireModelTrack(resolver, modelSource);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object track = st.track();
             final Object groupSet = requireGroupSet(resolver, track);
             final Object existing =
                     spec.controllerGuid() == null ? null : findMarkerByGuid(resolver, groupSet, spec.controllerGuid());
@@ -279,9 +284,7 @@ final class NativeParameterControllerBridge {
                                     marker = spec.kind() == ParameterControllerKind.DIRECTION
                                             ? resolver.construct(ALIAS_PC_LINE_CREATE)
                                             : resolver.construct(ALIAS_PC_SINGLE_CREATE);
-                                    final Object addUndo =
-                                            resolver.invoke(ALIAS_PC_GROUP_SET_ADD_MARKER, groupSet, marker);
-                                    admitUndoIfPresent(resolver, edit, addUndo, transactionLabel);
+                                    addMarkerAndAttrs(resolver, edit, track, groupSet, marker, transactionLabel);
                                 }
                                 activeMarker[0] = marker;
                                 resultGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
@@ -310,10 +313,13 @@ final class NativeParameterControllerBridge {
                                 if (spec.targetTracking() != null && resultGuid[0] != null) {
                                     applyWeightAttribute(
                                             resolver,
+                                            edit,
                                             track,
                                             resultGuid[0],
-                                            spec.targetTracking().weight());
+                                            spec.targetTracking().weight(),
+                                            transactionLabel);
                                 }
+                                refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> resultGuid[0] != null
@@ -344,7 +350,8 @@ final class NativeParameterControllerBridge {
         }
         EditorHostThread.dispatch(REMOVE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
-            final Object track = requireModelTrack(resolver, modelSource);
+            final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
+            final Object track = st.track();
             final Object groupSet = requireGroupSet(resolver, track);
             final Object existing = findMarkerByGuid(resolver, groupSet, markerId);
             if (existing == null) {
@@ -357,9 +364,8 @@ final class NativeParameterControllerBridge {
                             .subject(subjectId)
                             .refusalLabel(REMOVE_REFUSAL_LABEL)
                             .admit((edit, transactionLabel) -> {
-                                final Object undo =
-                                        resolver.invoke(ALIAS_PC_GROUP_SET_REMOVE_MARKER, groupSet, existing);
-                                admitUndoIfPresent(resolver, edit, undo, transactionLabel);
+                                removeMarkerAndAttrs(resolver, edit, track, groupSet, existing, transactionLabel);
+                                refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> findMarkerByGuid(resolver, groupSet, markerId) == null)
@@ -818,6 +824,8 @@ final class NativeParameterControllerBridge {
     static ParameterControllers.PreviewBakeResult previewBake(
             final VerifiedMemberResolver resolver,
             final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
             final Object model) {
@@ -832,6 +840,9 @@ final class NativeParameterControllerBridge {
         }
         return EditorHostThread.dispatch(PREVIEW_BAKE_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
+            if (authoringCoordinator != null) {
+                authoringCoordinator.requireNoAmbientTransaction(PREVIEW_BAKE_WRITE_LABEL);
+            }
             final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
             final Object bakeUtils = resolver.readStaticField(ALIAS_PC_BAKE_UTILS_INSTANCE);
             if (bakeUtils == null) {
@@ -839,6 +850,7 @@ final class NativeParameterControllerBridge {
             }
             final AnimationBakingBridge.SessionToken sessionToken =
                     AnimationBakingBridge.enterBakeSession(st.scene(), AnimationBakingBridge.BakeKind.SCENE_BAKE);
+            final ParameterControllers.PreviewBakeResult result;
             try {
                 final Object rawCalcGroups = resolver.invoke(ALIAS_PC_BAKE_UTILS_GROUPS, bakeUtils, st.scene());
                 final List<Object> groups = new ArrayList<>();
@@ -859,10 +871,15 @@ final class NativeParameterControllerBridge {
                         resolver.invoke(ALIAS_PC_BAKE_UTILS_PREVIEW_BAKE, bakeUtils, st.scene(), groups, Boolean.TRUE);
                 final boolean succeeded = Boolean.TRUE.equals(rawResult);
                 modelGuard.requireCurrent(identity, model);
-                return new ParameterControllers.PreviewBakeResult(groups.size(), headGuids, succeeded);
+                result = new ParameterControllers.PreviewBakeResult(groups.size(), headGuids, succeeded);
             } finally {
                 AnimationBakingBridge.exitBakeSession(sessionToken);
             }
+            if (result.succeeded() && authoringRuntime != null) {
+                authoringRuntime.notifyCommitted(
+                        identity + ":parameter-controller:preview-bake", PREVIEW_BAKE_ACTION_NAME);
+            }
+            return result;
         });
     }
 
@@ -1023,20 +1040,23 @@ final class NativeParameterControllerBridge {
     }
 
     private static void applyWeightAttribute(
-            final VerifiedMemberResolver resolver, final Object track, final String markerGuid, final double weight) {
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final Object track,
+            final String markerGuid,
+            final double weight,
+            final String transactionLabel) {
         final Object effect = resolver.invoke(ALIAS_PC_TRACK_OR_ADD_EFFECT, track);
         if (effect == null) {
             return;
         }
-        final Object rawAttrs = resolver.invoke(ALIAS_EFFECT_ATTRS, effect);
-        if (!(rawAttrs instanceof List<?> attrs)) {
-            return;
-        }
-        for (final Object attr : attrs) {
+        for (final Object attr : asAttributeList(resolver.invoke(ALIAS_EFFECT_ATTRS, effect))) {
             if (attr == null) continue;
             final String attrId = idValue(resolver, resolver.invoke(ALIAS_ATTR_ID, attr));
             if (attrId != null && attrId.contains(markerGuid)) {
-                resolver.invoke(ALIAS_ATTR_SET_VALUE_AUTO, attr, Double.valueOf(weight));
+                final Object attrUndo = resolver.construct(ALIAS_SIMPLE_UNDO_CREATE, transactionLabel, attr, null);
+                admitUndoIfPresent(resolver, edit, attrUndo, transactionLabel);
+                resolver.invoke(ALIAS_ATTR_SET_VALUE_AUTO, attr, 0, Double.valueOf(weight));
                 return;
             }
         }
@@ -1048,19 +1068,38 @@ final class NativeParameterControllerBridge {
         if (effect == null) {
             return weights;
         }
-        final Object rawAttrs = resolver.invoke(ALIAS_EFFECT_ATTRS, effect);
-        if (!(rawAttrs instanceof List<?> attrs)) {
-            return weights;
-        }
-        for (final Object attr : attrs) {
+        for (final Object attr : asAttributeList(resolver.invoke(ALIAS_EFFECT_ATTRS, effect))) {
             if (attr == null) continue;
             final String attrId = idValue(resolver, resolver.invoke(ALIAS_ATTR_ID, attr));
-            final Object rawValue = resolver.invoke(ALIAS_ATTR_VALUE, attr);
+            final Object rawValue = resolver.invoke(ALIAS_ATTR_VALUE, attr, 0);
             if (attrId != null && rawValue instanceof Number n) {
                 weights.put(attrId, n.doubleValue());
             }
         }
         return weights;
+    }
+
+    private static float resolveMarkerWeight(final Map<String, Double> weights, final String markerGuid) {
+        final Double exact = weights.get(markerGuid);
+        if (exact != null) {
+            return exact.floatValue();
+        }
+        for (final Map.Entry<String, Double> entry : weights.entrySet()) {
+            if (entry.getKey().contains(markerGuid)) {
+                return entry.getValue().floatValue();
+            }
+        }
+        return 100.0f;
+    }
+
+    private static List<?> asAttributeList(final Object rawAttrs) {
+        if (rawAttrs instanceof Object[] array) {
+            return Arrays.asList(array);
+        }
+        if (rawAttrs instanceof List<?> list) {
+            return list;
+        }
+        return List.of();
     }
 
     private static Object requireModelTrack(final VerifiedMemberResolver resolver, final Object modelSource) {

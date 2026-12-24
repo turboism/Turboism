@@ -134,7 +134,8 @@ final class HookManifestTest {
                         MirrorSyncHookContributor.class,
                         DeformerColorHookContributor.class,
                         SlidableIntDragHookContributor.class,
-                        ModelingGuideHookContributor.class),
+                        ModelingGuideHookContributor.class,
+                        HostDefaultsReadyHookContributor.class),
                 contributors.stream().map(HookContributor::getClass).toList());
     }
 

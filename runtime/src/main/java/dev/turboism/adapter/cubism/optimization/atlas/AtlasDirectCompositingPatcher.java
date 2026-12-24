@@ -26,10 +26,10 @@ public final class AtlasDirectCompositingPatcher {
     public static final String TEXTURE_ATLAS = "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas";
     public static final String CONFIRM_LOOP = OptimizationHostNames.CONFIRM_LOOP;
     public static final String TEXTURE_UPDATE_LOOP = OptimizationHostNames.TEXTURE_UPDATE_LOOP;
-    private static final Set<String> TILE_HELPER_TARGETS = Set.of(
-            OptimizationHostNames.TILE_HELPER_TARGETS1,
-            OptimizationHostNames.TILE_HELPER_TARGETS2,
-            OptimizationHostNames.TILE_HELPER_TARGETS3);
+    static final Set<String> TILE_HELPER_TARGETS = Set.of(
+            OptimizationHostNames.tileHelperTargets1Default(),
+            OptimizationHostNames.tileHelperTargets2Default(),
+            OptimizationHostNames.tileHelperTargets3Default());
 
     private static final String SETUP_CACHE_NAME = "setupCacheImage$cubism";
     private static final String SETUP_CACHE_DESC = OptimizationHostNames.SETUP_CACHE_DESC;

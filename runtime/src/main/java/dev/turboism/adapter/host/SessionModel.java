@@ -156,6 +156,12 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult>
+            bakePhysicsAsync(final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
+        return host.current(generation, model -> model.bakePhysicsAsync(request), delegate);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         return new SessionAutoYure(host, generation, host.current(generation, CubismModel::autoYure, delegate));
     }

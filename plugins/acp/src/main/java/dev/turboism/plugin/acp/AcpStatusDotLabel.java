@@ -27,6 +27,7 @@ final class AcpStatusDotLabel extends JLabel {
     AcpStatusDotLabel() {
         super(DOT_GLYPH);
         putClientProperty(AcpThemeControls.PRESERVE_FOREGROUND_PROPERTY, Boolean.TRUE);
+        // ast-grep-ignore: no-repeating-swing-timer (pulsing status dot animation timer)
         this.pulseTimer = new Timer(AcpMotion.FRAME_INTERVAL_MS, ignored -> repaint());
         this.pulseTimer.setCoalesce(true);
     }

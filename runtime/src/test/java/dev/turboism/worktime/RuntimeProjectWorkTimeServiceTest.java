@@ -507,6 +507,80 @@ class RuntimeProjectWorkTimeServiceTest {
                 oversized, Files.readAllBytes(stateFile(home)), "a refused load must not rewrite the document");
     }
 
+    @Test
+    void snapshotAndCloseAdvanceForegroundTimeWithoutPeriodicTicks(@TempDir final Path home) throws Exception {
+        scheduler();
+        final MutableSource source = new MutableSource();
+        final AtomicLong nanos = new AtomicLong();
+        source.foreground = true;
+        source.project = project("session-a", "alpha.cmo3");
+        service = newService(source, home, nanos, Duration.ofSeconds(1));
+
+        service.tick(); // baseline
+        nanos.addAndGet(Duration.ofSeconds(45).toNanos());
+
+        final ProjectWorkTimeSnapshot live = service.snapshot();
+        assertEquals(Duration.ofSeconds(45), live.sessionForegroundTime());
+        assertEquals(Duration.ofSeconds(45), project(live, "alpha.cmo3").totalTime());
+
+        nanos.addAndGet(Duration.ofSeconds(15).toNanos());
+        service.close();
+        service = null;
+
+        assertEquals(
+                Duration.ofSeconds(60).toNanos(),
+                persistedProject(home, "alpha.cmo3").path("totalNanos").asLong(),
+                "close must flush final monotonic foreground delta before persisting");
+    }
+
+    @Test
+    void documentLifecycleEventsDriveProjectTransitionsWithoutPeriodicPolling(@TempDir final Path home)
+            throws Exception {
+        scheduler();
+        final MutableSource source = new MutableSource();
+        final AtomicLong nanos = new AtomicLong();
+        source.foreground = true;
+        source.project = project("session-a", "alpha.cmo3");
+        service = newService(source, home, nanos, Duration.ofSeconds(1));
+
+        final List<CubismActivityChangedEvent> events = java.util.Collections.synchronizedList(new ArrayList<>());
+        final CountDownLatch switched = new CountDownLatch(1);
+        final RuntimeEventBroker.Owner owner = serviceBroker().admit("plugin.work-time-lifecycle");
+        serviceBroker().subscribe(owner.key(), CubismActivityChangedEvent.class, event -> {
+            events.add(event);
+            switched.countDown();
+        });
+        owner.activate();
+
+        service.start();
+        final int baselineReads = source.projectIdReads.get();
+        assertEquals(1, baselineReads, "start must perform exactly one baseline observation");
+
+        // No periodic host-read probes should fire while idle on the same project.
+        Thread.sleep(150L);
+        assertEquals(baselineReads, source.projectIdReads.get(), "must perform zero periodic host-read probes");
+
+        source.project = project("session-b", "beta.cmo3");
+        nanos.addAndGet(Duration.ofSeconds(10).toNanos());
+        serviceBroker()
+                .publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                        true,
+                        Optional.of("doc-b"),
+                        Optional.empty()));
+
+        assertTrue(switched.await(5, TimeUnit.SECONDS), "ProjectDocumentLifecycleEvent must trigger observation");
+        assertEquals(
+                "alpha.cmo3",
+                events.get(0).previous().activeProject().orElseThrow().name());
+        assertEquals(
+                "beta.cmo3",
+                events.get(0).current().activeProject().orElseThrow().name());
+        assertEquals(
+                Duration.ofSeconds(10),
+                project(service.snapshot(), "alpha.cmo3").totalTime());
+    }
+
     /**
      * Drives one foreground second for {@code alpha.cmo3} through a service that persists on close,
      * so a test can assert what the save did to a document that was already on disk.
@@ -584,9 +658,12 @@ class RuntimeProjectWorkTimeServiceTest {
         private volatile boolean foreground;
         private volatile Optional<HostSnapshotSource.HostProject> project = Optional.empty();
         private final AtomicBoolean read = new AtomicBoolean();
+        private final java.util.concurrent.atomic.AtomicInteger projectIdReads =
+                new java.util.concurrent.atomic.AtomicInteger();
 
         @Override
         public Optional<String> activeProjectId() {
+            projectIdReads.incrementAndGet();
             return project.map(HostSnapshotSource.HostProject::projectId);
         }
 
