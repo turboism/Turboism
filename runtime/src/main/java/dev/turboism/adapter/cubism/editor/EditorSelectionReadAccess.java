@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.HostSnapshotSource.HostSelection;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorSelectionReadSelectorContract;
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -32,7 +33,9 @@ import java.util.Set;
  * Palette rows must still be attached and their source objects must belong to the active
  * model by reference identity; IDs or GUIDs shared by copied documents are insufficient.
  * Unselected sources still participate in GUID uniqueness checks, but their IDs are not read.
- * Maps live only for this read, so renames, deletions and document switches cannot leave stale IDs.
+ * Cached model, object and parameter source snapshots are held weakly and cleared on document
+ * close or model switch so closed documents are never pinned in heap memory and renames,
+ * deletions and document switches cannot leave stale IDs.
  *
  * <p>{@code HostSelection.active*Id} stays empty: no reviewed selector proves which
  * palette entry is active, and the first selected entry is not a substitute.
@@ -45,11 +48,7 @@ final class EditorSelectionReadAccess {
 
     private final VerifiedMemberResolver resolver;
     private final java.util.function.Supplier<List<Object>> parameterPaletteSelection;
-    private Object cachedModelSource;
-    private Object[] cachedObjectSources;
-    private Map<String, Object> cachedObjectSourcesByGuid;
-    private Object[] cachedParameterSources;
-    private Map<String, Object> cachedParameterSourcesByGuid;
+    private volatile ModelSelectionCache cache;
 
     EditorSelectionReadAccess(final VerifiedMemberResolver resolver) {
         this(resolver, dev.turboism.ui.appearance.control.NativeParameterAppearanceBridge::selectedParameterSources);
@@ -84,6 +83,7 @@ final class EditorSelectionReadAccess {
                 "Editor selection GUID list");
         final List<Object> paletteSources = parameterPaletteSelection.get();
         if (guidElements.isEmpty() && paletteSources.isEmpty()) {
+            validateOrClearCacheOnEmptySelection(app);
             traceProjection(0, 0);
             return HostSelection.empty();
         }
@@ -98,27 +98,36 @@ final class EditorSelectionReadAccess {
             clearCache();
             throw unavailable("Editor model source is unavailable.");
         }
-        if (cachedModelSource != modelSource) {
-            clearCache();
-            cachedModelSource = modelSource;
+        ModelSelectionCache activeCache = cache;
+        if (activeCache == null || activeCache.modelSource.get() != modelSource) {
+            activeCache = new ModelSelectionCache(new WeakReference<>(modelSource), null, null);
+            cache = activeCache;
         }
         final ArrayList<String> selectedGuids = new ArrayList<>(guidElements.size());
         for (Object element : guidElements) selectedGuids.add(guidText(element));
         final Set<String> requestedGuids = new HashSet<>(selectedGuids);
-        final Map<String, Object> objectSourcesByGuid =
-                requestedGuids.isEmpty() ? Map.of() : controllableSourcesByGuid(modelSource);
+        final SourceGuidCache objectCache =
+                requestedGuids.isEmpty() ? null : controllableSourcesByGuid(modelSource, activeCache);
+        if (objectCache != null && objectCache != activeCache.objectSources) {
+            activeCache = activeCache.withObjectSources(objectCache);
+            cache = activeCache;
+        }
         final ArrayList<String> selectedObjectIds = new ArrayList<>(guidElements.size());
-        Map<String, Object> parameterSourcesByGuid = null;
+        SourceGuidCache parameterCache = null;
         List<?> parameterSources = null;
         for (String guid : selectedGuids) {
-            final Object matchedObjectSource = objectSourcesByGuid.get(guid);
+            final Object matchedObjectSource = objectCache == null ? null : objectCache.lookup(guid);
             String id = matchedObjectSource == null ? null : controllableId(matchedObjectSource);
             if (id == null) {
-                if (parameterSourcesByGuid == null) {
+                if (parameterCache == null) {
                     parameterSources = parameterSources(modelSource);
-                    parameterSourcesByGuid = parameterSourcesByGuid(parameterSources);
+                    parameterCache = parameterSourcesByGuid(parameterSources, activeCache);
+                    if (parameterCache != activeCache.parameterSources) {
+                        activeCache = activeCache.withParameterSources(parameterCache);
+                        cache = activeCache;
+                    }
                 }
-                final Object matchedParameterSource = parameterSourcesByGuid.get(guid);
+                final Object matchedParameterSource = parameterCache.lookup(guid);
                 id = matchedParameterSource == null ? null : parameterId(matchedParameterSource);
             }
             if (id != null) {
@@ -152,37 +161,54 @@ final class EditorSelectionReadAccess {
         }
     }
 
-    private void clearCache() {
-        cachedModelSource = null;
-        cachedObjectSources = null;
-        cachedObjectSourcesByGuid = null;
-        cachedParameterSources = null;
-        cachedParameterSourcesByGuid = null;
+    void clearCache() {
+        cache = null;
     }
 
-    private Map<String, Object> controllableSourcesByGuid(final Object modelSource) {
+    private void validateOrClearCacheOnEmptySelection(final Object app) {
+        final ModelSelectionCache existing = cache;
+        if (existing == null) {
+            return;
+        }
+        final Object cachedSource = existing.modelSource.get();
+        if (cachedSource == null) {
+            clearCache();
+            return;
+        }
+        final Object document = resolver.invoke("cubism.editor-model.app-controller.current-document", app);
+        if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document)) {
+            clearCache();
+            return;
+        }
+        final Object modelSource = resolver.invoke("cubism.editor-model.modeling-document.model-source", document);
+        if (modelSource == null || modelSource != cachedSource) {
+            clearCache();
+        }
+    }
+
+    private SourceGuidCache controllableSourcesByGuid(final Object modelSource, final ModelSelectionCache activeCache) {
         final List<?> sources = list(
                 resolver.invoke("cubism.editor-model.model-source.all-objects", modelSource),
                 "Editor object source collection");
-        if (cachedObjectSourcesByGuid != null && matchesSourceIdentity(sources, cachedObjectSources)) {
-            return cachedObjectSourcesByGuid;
+        if (matchesSourceIdentity(sources, activeCache.objectSources)) {
+            return activeCache.objectSources;
         }
         final int size = sources.size();
-        final Object[] snapshot = new Object[size];
-        final HashMap<String, Object> sourcesByGuid = new HashMap<>(Math.max(16, (int) (size / 0.75f) + 1));
+        final WeakReference<?>[] snapshot = new WeakReference<?>[size];
+        final HashMap<String, WeakReference<Object>> sourcesByGuid =
+                new HashMap<>(Math.max(16, (int) (size / 0.75f) + 1));
         for (int index = 0; index < size; index++) {
             final Object source = sources.get(index);
-            snapshot[index] = source;
+            final WeakReference<Object> sourceRef = new WeakReference<>(source);
+            snapshot[index] = sourceRef;
             final Object guid = resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", source);
             final String guidValue =
                     text(resolver.invoke("cubism.editor-model.guid.value", guid), "Editor object GUID");
-            if (sourcesByGuid.put(guidValue, source) != null) {
+            if (sourcesByGuid.put(guidValue, sourceRef) != null) {
                 throw unavailable("Editor object GUIDs are not unique.");
             }
         }
-        cachedObjectSources = snapshot;
-        cachedObjectSourcesByGuid = sourcesByGuid;
-        return sourcesByGuid;
+        return new SourceGuidCache(snapshot, sourcesByGuid);
     }
 
     private String controllableId(final Object source) {
@@ -196,26 +222,26 @@ final class EditorSelectionReadAccess {
                 "Editor parameter source collection");
     }
 
-    private Map<String, Object> parameterSourcesByGuid(final List<?> sources) {
-        if (cachedParameterSourcesByGuid != null && matchesSourceIdentity(sources, cachedParameterSources)) {
-            return cachedParameterSourcesByGuid;
+    private SourceGuidCache parameterSourcesByGuid(final List<?> sources, final ModelSelectionCache activeCache) {
+        if (matchesSourceIdentity(sources, activeCache.parameterSources)) {
+            return activeCache.parameterSources;
         }
         final int size = sources.size();
-        final Object[] snapshot = new Object[size];
-        final HashMap<String, Object> sourcesByGuid = new HashMap<>(Math.max(16, (int) (size / 0.75f) + 1));
+        final WeakReference<?>[] snapshot = new WeakReference<?>[size];
+        final HashMap<String, WeakReference<Object>> sourcesByGuid =
+                new HashMap<>(Math.max(16, (int) (size / 0.75f) + 1));
         for (int index = 0; index < size; index++) {
             final Object source = sources.get(index);
-            snapshot[index] = source;
+            final WeakReference<Object> sourceRef = new WeakReference<>(source);
+            snapshot[index] = sourceRef;
             final Object guid = resolver.invoke("cubism.editor-model.parameter-source.guid", source);
             final String guidValue =
                     text(resolver.invoke("cubism.editor-model.guid.value", guid), "Editor parameter GUID");
-            if (sourcesByGuid.put(guidValue, source) != null) {
+            if (sourcesByGuid.put(guidValue, sourceRef) != null) {
                 throw unavailable("Editor parameter GUIDs are not unique.");
             }
         }
-        cachedParameterSources = snapshot;
-        cachedParameterSourcesByGuid = sourcesByGuid;
-        return sourcesByGuid;
+        return new SourceGuidCache(snapshot, sourcesByGuid);
     }
 
     private String parameterId(final Object source) {
@@ -223,12 +249,17 @@ final class EditorSelectionReadAccess {
         return text(resolver.invoke("cubism.editor-model.id.value", id), "Editor parameter ID");
     }
 
-    private static boolean matchesSourceIdentity(final List<?> sources, final Object[] cachedSnapshot) {
+    private static boolean matchesSourceIdentity(final List<?> sources, final SourceGuidCache cached) {
+        if (cached == null) {
+            return false;
+        }
+        final WeakReference<?>[] cachedSnapshot = cached.snapshot;
         if (cachedSnapshot == null || cachedSnapshot.length != sources.size()) {
             return false;
         }
         for (int index = 0; index < cachedSnapshot.length; index++) {
-            if (cachedSnapshot[index] != sources.get(index)) {
+            final Object expected = cachedSnapshot[index].get();
+            if (expected == null || expected != sources.get(index)) {
                 return false;
             }
         }
@@ -240,5 +271,43 @@ final class EditorSelectionReadAccess {
             return value;
         }
         return text(resolver.invoke("cubism.editor-model.guid.value", element), "Editor selection GUID");
+    }
+
+    private static final class SourceGuidCache {
+        final WeakReference<?>[] snapshot;
+        final Map<String, WeakReference<Object>> byGuid;
+
+        SourceGuidCache(final WeakReference<?>[] snapshot, final Map<String, WeakReference<Object>> byGuid) {
+            this.snapshot = snapshot;
+            this.byGuid = byGuid;
+        }
+
+        Object lookup(final String guid) {
+            final WeakReference<Object> reference = byGuid.get(guid);
+            return reference == null ? null : reference.get();
+        }
+    }
+
+    private static final class ModelSelectionCache {
+        final WeakReference<Object> modelSource;
+        final SourceGuidCache objectSources;
+        final SourceGuidCache parameterSources;
+
+        ModelSelectionCache(
+                final WeakReference<Object> modelSource,
+                final SourceGuidCache objectSources,
+                final SourceGuidCache parameterSources) {
+            this.modelSource = modelSource;
+            this.objectSources = objectSources;
+            this.parameterSources = parameterSources;
+        }
+
+        ModelSelectionCache withObjectSources(final SourceGuidCache nextObjectSources) {
+            return new ModelSelectionCache(modelSource, nextObjectSources, parameterSources);
+        }
+
+        ModelSelectionCache withParameterSources(final SourceGuidCache nextParameterSources) {
+            return new ModelSelectionCache(modelSource, objectSources, nextParameterSources);
+        }
     }
 }
