@@ -3,8 +3,10 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorPhysicsBakeSelectorContract;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import java.util.ArrayList;
@@ -16,6 +18,11 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.SwingUtilities;
 
 /**
  * Non-dialog programmatic physics-to-animation baking bridge over verified Cubism Editor members.
@@ -31,10 +38,12 @@ final class NativePhysicsBakeBridge {
 
     private static final String PARAMETER_ATTRIBUTE_PREFIX = "live2dParam_";
     private static final String PARAM_BREATH_ID = "ParamBreath";
+    private static final String BAKE_LABEL = "Cubism physics bake";
     private static final String UNDO_LABEL = "Turboism: Bake Physics";
     private static final int NON_LOOP_SETTLE_TAIL_FRAMES = 100;
     private static final int MAX_TRACK_DEPTH = 64;
     private static final float STEP_EPSILON = 1e-6f;
+    private static final int BAKE_WORKER_QUEUE_CAPACITY = 16;
 
     private static final String ALIAS_APP_INSTANCE = "cubism.editor-model.app-controller.instance";
     private static final String ALIAS_CURRENT_PROJECT = "cubism.editor-model.app-controller.current-project";
@@ -84,14 +93,19 @@ final class NativePhysicsBakeBridge {
     private static final String ALIAS_ATTR_F_CLASS = "cubism.editor-model.attr-f.class";
     private static final String ALIAS_ATTR_F_VALUE_DATA = "cubism.editor-model.attr-f.value-data";
     private static final String ALIAS_SEQ_CLASS = "cubism.editor-model.mutable-sequence.class";
+    private static final String ALIAS_SEQ_CREATE = "cubism.editor-model.mutable-sequence.create";
     private static final String ALIAS_SEQ_COMPANION = "cubism.editor-model.mutable-sequence.companion";
     private static final String ALIAS_SEQ_OPTIMIZE = "cubism.editor-model.mutable-sequence.optimize-curve";
     private static final String ALIAS_SEQ_CLEAR = "cubism.editor-model.mutable-sequence.clear";
     private static final String ALIAS_SEQ_DOUBLE_VALUE = "cubism.editor-model.mutable-sequence.double-value";
     private static final String ALIAS_SEQ_SET_DOUBLE_AUTO =
             "cubism.editor-model.mutable-sequence.set-double-value-auto";
+    private static final String ALIAS_SEQ_CURVE_TYPE = "cubism.editor-model.mutable-sequence.curve-type";
+    private static final String ALIAS_SEQ_SET_CURVE_TYPE = "cubism.editor-model.mutable-sequence.set-curve-type";
     private static final String ALIAS_SEQ_POINTS = "cubism.editor-model.mutable-sequence.points";
     private static final String ALIAS_SEQ_FORCE_UPDATE = "cubism.editor-model.mutable-sequence.force-update";
+    private static final String ALIAS_BEZIER_PT_POS = "cubism.editor-model.bezier-point.pos";
+    private static final String ALIAS_BEZIER_PT_VALUE = "cubism.editor-model.bezier-point.value";
     private static final String ALIAS_EDIT_BEGIN = "cubism.editor-model.edit-mode-base.begin";
     private static final String ALIAS_EDIT_END = "cubism.editor-model.edit-mode-base.end";
     private static final String ALIAS_SIMPLE_UNDO_CREATE = "cubism.editor-model.simple-undo.create";
@@ -135,7 +149,27 @@ final class NativePhysicsBakeBridge {
     private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
     private static final String ALIAS_GUID_VALUE = "cubism.editor-model.guid.value";
 
+    private static volatile Executor bakeWorkerExecutor;
+
     private NativePhysicsBakeBridge() {}
+
+    private static Executor defaultBakeWorkerExecutor() {
+        Executor executor = bakeWorkerExecutor;
+        if (executor == null) {
+            synchronized (NativePhysicsBakeBridge.class) {
+                executor = bakeWorkerExecutor;
+                if (executor == null) {
+                    executor = RuntimeThreads.serialLane(
+                            BAKE_WORKER_QUEUE_CAPACITY,
+                            RuntimeThreads.daemonThreads(
+                                    RuntimeThreads.THREAD_NAME_PREFIX + "-physics-bake",
+                                    RuntimeThreads.contextClassLoader(NativePhysicsBakeBridge.class)));
+                    bakeWorkerExecutor = executor;
+                }
+            }
+        }
+        return executor;
+    }
 
     static PhysicsSettings.PhysicsBakeResult bake(
             final VerifiedMemberResolver resolver,
@@ -145,12 +179,175 @@ final class NativePhysicsBakeBridge {
             final Object modelSource,
             final Object model,
             final PhysicsSettings.PhysicsBakeRequest request) {
+        return bake(
+                resolver,
+                modelGuard,
+                authoringCoordinator,
+                identity,
+                modelSource,
+                model,
+                request,
+                defaultBakeWorkerExecutor());
+    }
+
+    static PhysicsSettings.PhysicsBakeResult bake(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final PhysicsSettings.PhysicsBakeRequest request,
+            final Executor workerExecutor) {
+        validateBakeArguments(resolver, modelGuard, identity, modelSource, model, request, workerExecutor);
+
+        // Stage 1: brief EDT snapshot of model state, track metadata, playheads, and pre-sampled input curves.
+        final BakeSnapshot snapshot = EditorHostThread.dispatch(
+                BAKE_LABEL,
+                () -> captureBakeSnapshotOnEdt(
+                        resolver, modelGuard, authoringCoordinator, identity, modelSource, model, request));
+
+        boolean finalized = false;
+        try {
+            // Stage 2: run two-pass physics simulation completely off the Swing EDT.
+            final Map<ParameterId, double[]> simulated;
+            if (EditorHostThread.isCurrent()) {
+                try {
+                    simulated = CompletableFuture.supplyAsync(() -> simulateOffEdt(resolver, snapshot), workerExecutor)
+                            .join();
+                } catch (final CompletionException failure) {
+                    throw unwrapCompletionException(failure);
+                }
+            } else {
+                simulated = simulateOffEdt(resolver, snapshot);
+            }
+
+            // Stage 3: re-validate and commit in a single native Undo group on the Swing EDT.
+            final PhysicsSettings.PhysicsBakeResult result = EditorHostThread.dispatch(
+                    BAKE_LABEL,
+                    () -> commitAndCleanupOnEdt(
+                            resolver, modelGuard, authoringCoordinator, identity, model, snapshot, simulated, request));
+            finalized = true;
+            return result;
+        } finally {
+            if (!finalized) {
+                cleanupAfterFailure(resolver, snapshot);
+            }
+        }
+    }
+
+    /**
+     * Strictly event-driven asynchronous physics bake for EDT or background callers: Stage 1
+     * snapshots on the EDT, Stage 2 executes the two-pass simulation on a daemon worker lane, and
+     * Stage 3 commits to the timeline via callback dispatch to the Swing EDT.
+     */
+    static CompletableFuture<PhysicsSettings.PhysicsBakeResult> bakeAsync(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final PhysicsSettings.PhysicsBakeRequest request) {
+        return bakeAsync(
+                resolver,
+                modelGuard,
+                authoringCoordinator,
+                identity,
+                modelSource,
+                model,
+                request,
+                defaultBakeWorkerExecutor());
+    }
+
+    static CompletableFuture<PhysicsSettings.PhysicsBakeResult> bakeAsync(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final PhysicsSettings.PhysicsBakeRequest request,
+            final Executor workerExecutor) {
+        validateBakeArguments(resolver, modelGuard, identity, modelSource, model, request, workerExecutor);
+
+        // Stage 1: brief EDT snapshot (runs inline when already on the EDT, or dispatches once).
+        final BakeSnapshot snapshot = EditorHostThread.dispatch(
+                BAKE_LABEL,
+                () -> captureBakeSnapshotOnEdt(
+                        resolver, modelGuard, authoringCoordinator, identity, modelSource, model, request));
+
+        // Stage 2: off-EDT simulation on the event-driven worker executor.
+        final CompletableFuture<Map<ParameterId, double[]>> simFuture;
+        try {
+            simFuture = CompletableFuture.supplyAsync(() -> simulateOffEdt(resolver, snapshot), workerExecutor);
+        } catch (final Throwable submitFailure) {
+            FatalErrors.rethrowIfFatal(submitFailure);
+            cleanupAfterFailure(resolver, snapshot);
+            throw submitFailure;
+        }
+
+        // Stage 3: deliver commit or cleanup to the Swing EDT via invokeLater callback.
+        final CompletableFuture<PhysicsSettings.PhysicsBakeResult> resultFuture = new CompletableFuture<>();
+        simFuture.whenComplete((simulated, failure) -> {
+            if (failure != null) {
+                final Throwable cause =
+                        failure instanceof CompletionException ce && ce.getCause() != null ? ce.getCause() : failure;
+                SwingUtilities.invokeLater(() -> {
+                    try {
+                        restoreModelParamsOnce(resolver, snapshot);
+                        restorePlayheadsAndExitSession(resolver, snapshot);
+                    } catch (final Throwable cleanupFailure) {
+                        FatalErrors.rethrowIfFatal(cleanupFailure);
+                        cause.addSuppressed(cleanupFailure);
+                    } finally {
+                        exitBakeSessionOnce(snapshot);
+                    }
+                    resultFuture.completeExceptionally(cause);
+                });
+                return;
+            }
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    if (resultFuture.isCancelled()) {
+                        restoreModelParamsOnce(resolver, snapshot);
+                        restorePlayheadsAndExitSession(resolver, snapshot);
+                        return;
+                    }
+                    final PhysicsSettings.PhysicsBakeResult result = commitAndCleanupOnEdt(
+                            resolver, modelGuard, authoringCoordinator, identity, model, snapshot, simulated, request);
+                    resultFuture.complete(result);
+                } catch (final Throwable commitFailure) {
+                    FatalErrors.rethrowIfFatal(commitFailure);
+                    resultFuture.completeExceptionally(commitFailure);
+                } finally {
+                    exitBakeSessionOnce(snapshot);
+                }
+            });
+        });
+        resultFuture.whenComplete((ignored, failure) -> {
+            if (resultFuture.isCancelled()) {
+                simFuture.cancel(false);
+            }
+        });
+        return resultFuture;
+    }
+
+    private static void validateBakeArguments(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final PhysicsSettings.PhysicsBakeRequest request,
+            final Executor workerExecutor) {
         Objects.requireNonNull(resolver, "resolver");
         Objects.requireNonNull(modelGuard, "modelGuard");
         Objects.requireNonNull(identity, "identity");
         Objects.requireNonNull(modelSource, "modelSource");
         Objects.requireNonNull(model, "model");
         Objects.requireNonNull(request, "request");
+        Objects.requireNonNull(workerExecutor, "workerExecutor");
 
         if (!resolver.authorizesFeature(
                 EditorPhysicsBakeSelectorContract.ADAPTER_SLICE_ID,
@@ -159,20 +356,33 @@ final class NativePhysicsBakeBridge {
             throw new UnsupportedOperationException(
                     "Physics-to-animation baking is unavailable on Cubism " + resolver.cubismVersion() + ".");
         }
-
-        return EditorHostThread.dispatch("Cubism physics bake", () -> {
-            modelGuard.requireCurrent(identity, model);
-            if (authoringCoordinator != null) {
-                authoringCoordinator.requireNoAmbientTransaction("Physics bake");
-            }
-            return bakeOnEdt(resolver, modelSource, request);
-        });
     }
 
-    private static PhysicsSettings.PhysicsBakeResult bakeOnEdt(
+    private static RuntimeException unwrapCompletionException(final CompletionException failure) {
+        final Throwable cause = failure.getCause();
+        if (cause instanceof RuntimeException runtime) {
+            return runtime;
+        }
+        if (cause instanceof Error error) {
+            throw error;
+        }
+        return new IllegalStateException("Physics background simulation failed.", cause);
+    }
+
+    private static BakeSnapshot captureBakeSnapshotOnEdt(
             final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final String identity,
             final Object modelSource,
+            final Object model,
             final PhysicsSettings.PhysicsBakeRequest request) {
+        EditorHostThread.requireHostThread(BAKE_LABEL);
+        modelGuard.requireCurrent(identity, model);
+        if (authoringCoordinator != null) {
+            authoringCoordinator.requireNoAmbientTransaction("Physics bake");
+        }
+
         final TargetContext target = resolveTarget(resolver, request.target());
         final Object movieInfo = resolver.invoke(ALIAS_SCENE_MOVIE_INFO, target.sceneSource);
         final int sceneStart = intValue(resolver.invoke(ALIAS_MOVIE_START, movieInfo), "scene start frame");
@@ -206,108 +416,215 @@ final class NativePhysicsBakeBridge {
         final List<PlayheadSnapshot> savedPlayheads = capturePlayheads(resolver, target.sceneSource);
         final AnimationBakingBridge.SessionToken sessionToken = AnimationBakingBridge.enterBakeSession(
                 modelSource, AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        Object simModel = null;
+        Object savedModelParams = null;
         try {
             final Object renderTypeNormal = resolver.readStaticField(ALIAS_RENDER_TYPE_NORMAL);
-            final Object simModel = resolver.invoke(ALIAS_MODEL_SOURCE_CREATE_INSTANCE, modelSource, renderTypeNormal);
+            simModel = resolver.invoke(ALIAS_MODEL_SOURCE_CREATE_INSTANCE, modelSource, renderTypeNormal);
             if (simModel == null) {
                 throw new IllegalStateException("Cubism failed to create an isolated model instance for physics bake.");
             }
+            savedModelParams = resolver.invoke(ALIAS_MODEL_SAVE_PARAMS, simModel, new HashMap<>());
+            final Object paramSet = resolver.invoke(ALIAS_MODEL_PARAM_SET, simModel);
+            final ParamIndex paramIndex = indexParameters(resolver, paramSet);
+            final List<ParameterId> outputParams =
+                    resolveTargetOutputParameters(resolver, physicsSet, paramIndex, trackAttrs, request);
+            final Object gravity = resolver.invoke(ALIAS_PHYSICS_GRAVITY, physicsSet);
+            final Object wind = resolver.invoke(ALIAS_PHYSICS_WIND, physicsSet);
+            final Object physicsCompanion = resolver.readStaticField(ALIAS_PHYSICS_CTRL_COMPANION);
+            final Object noopCallback = resolver.readStaticField(ALIAS_PHYSICS_NOOP_CALLBACK);
+            final List<PreSampledInput> preSampledInputs = preSampleInputCurves(
+                    resolver, paramIndex, trackAttrs, fromFrame, toFrame, !request.includeBreath());
 
-            final Object savedModelParams = resolver.invoke(ALIAS_MODEL_SAVE_PARAMS, simModel, new HashMap<>());
+            return new BakeSnapshot(
+                    target,
+                    trackAttrs,
+                    physicsSet,
+                    simModel,
+                    savedModelParams,
+                    paramSet,
+                    paramIndex,
+                    outputParams,
+                    gravity,
+                    wind,
+                    physicsCompanion,
+                    noopCallback,
+                    preSampledInputs,
+                    savedPlayheads,
+                    sessionToken,
+                    fromFrame,
+                    toFrame,
+                    partialRange,
+                    sceneFps,
+                    effectivePhysicsFps,
+                    loopMotion,
+                    new AtomicBoolean(false),
+                    new AtomicBoolean(false),
+                    new AtomicBoolean(false));
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             try {
-                final Object paramSet = resolver.invoke(ALIAS_MODEL_PARAM_SET, simModel);
-                final ParamIndex paramIndex = indexParameters(resolver, paramSet);
-                final List<ParameterId> outputParams =
-                        resolveTargetOutputParameters(resolver, physicsSet, paramIndex, trackAttrs, request);
-
-                final Map<ParameterId, double[]> simulated = runTwoLoopSimulation(
-                        resolver,
-                        physicsSet,
-                        paramSet,
-                        paramIndex,
-                        trackAttrs,
-                        outputParams,
-                        fromFrame,
-                        toFrame,
-                        sceneFps,
-                        effectivePhysicsFps,
-                        loopMotion,
-                        !request.includeBreath());
-
-                return commitSingleUndo(
-                        resolver,
-                        target,
-                        trackAttrs,
-                        outputParams,
-                        simulated,
-                        fromFrame,
-                        toFrame,
-                        partialRange,
-                        effectivePhysicsFps,
-                        request);
-            } finally {
-                if (savedModelParams != null) {
+                if (simModel != null && savedModelParams != null) {
                     resolver.invoke(ALIAS_MODEL_LOAD_PARAMS, simModel, savedModelParams);
                 }
+            } catch (final Throwable cleanupFailure) {
+                FatalErrors.rethrowIfFatal(cleanupFailure);
+                failure.addSuppressed(cleanupFailure);
             }
-        } finally {
             try {
                 restorePlayheads(resolver, savedPlayheads);
+            } catch (final Throwable cleanupFailure) {
+                FatalErrors.rethrowIfFatal(cleanupFailure);
+                failure.addSuppressed(cleanupFailure);
             } finally {
                 AnimationBakingBridge.exitBakeSession(sessionToken);
             }
+            throw failure;
+        }
+    }
+
+    private static List<PreSampledInput> preSampleInputCurves(
+            final VerifiedMemberResolver resolver,
+            final ParamIndex paramIndex,
+            final Map<ParameterId, FloatAttrBinding> trackAttrs,
+            final int fromFrame,
+            final int toFrame,
+            final boolean excludeBreathParameter) {
+        final int frameCount = toFrame - fromFrame + 1;
+        final List<PreSampledInput> inputs = new ArrayList<>();
+        for (final Map.Entry<ParameterId, Object> entry : paramIndex.byId.entrySet()) {
+            final ParameterId paramId = entry.getKey();
+            final Object nativeParam = entry.getValue();
+            if (excludeBreathParameter && PARAM_BREATH_ID.equals(paramId.value())) {
+                final float defaultVal = paramIndex.defaultsById.getOrDefault(paramId, 0.0f);
+                inputs.add(new PreSampledInput(nativeParam, defaultVal, null));
+                continue;
+            }
+            final FloatAttrBinding binding = trackAttrs.get(paramId);
+            if (binding != null) {
+                final float[] samples = new float[frameCount];
+                for (int i = 0; i < frameCount; i++) {
+                    final double evaluated = doubleValue(
+                            resolver.invoke(ALIAS_SEQ_DOUBLE_VALUE, binding.sequence, fromFrame + i), "param value");
+                    samples[i] = (float) evaluated;
+                }
+                inputs.add(new PreSampledInput(nativeParam, 0.0f, samples));
+            }
+        }
+        return List.copyOf(inputs);
+    }
+
+    private static Map<ParameterId, double[]> simulateOffEdt(
+            final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
+        try {
+            return runTwoLoopSimulation(resolver, snapshot);
+        } finally {
+            restoreModelParamsOnce(resolver, snapshot);
+        }
+    }
+
+    private static PhysicsSettings.PhysicsBakeResult commitAndCleanupOnEdt(
+            final VerifiedMemberResolver resolver,
+            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final String identity,
+            final Object model,
+            final BakeSnapshot snapshot,
+            final Map<ParameterId, double[]> simulated,
+            final PhysicsSettings.PhysicsBakeRequest request) {
+        try {
+            EditorHostThread.requireHostThread(BAKE_LABEL);
+            modelGuard.requireCurrent(identity, model);
+            if (authoringCoordinator != null) {
+                authoringCoordinator.requireNoAmbientTransaction("Physics bake");
+            }
+            return commitSingleUndo(
+                    resolver,
+                    snapshot.target(),
+                    snapshot.trackAttrs(),
+                    snapshot.outputParams(),
+                    simulated,
+                    snapshot.fromFrame(),
+                    snapshot.toFrame(),
+                    snapshot.partialRange(),
+                    snapshot.effectivePhysicsFps(),
+                    request);
+        } finally {
+            restorePlayheadsAndExitSession(resolver, snapshot);
+        }
+    }
+
+    private static void cleanupAfterFailure(final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
+        try {
+            restoreModelParamsOnce(resolver, snapshot);
+            EditorHostThread.dispatch(BAKE_LABEL, () -> {
+                restorePlayheadsAndExitSession(resolver, snapshot);
+                return null;
+            });
+        } finally {
+            exitBakeSessionOnce(snapshot);
+        }
+    }
+
+    private static void restoreModelParamsOnce(final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
+        if (snapshot.savedModelParams() != null
+                && snapshot.modelParamsRestored().compareAndSet(false, true)) {
+            resolver.invoke(ALIAS_MODEL_LOAD_PARAMS, snapshot.simModel(), snapshot.savedModelParams());
+        }
+    }
+
+    private static void restorePlayheadsAndExitSession(
+            final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
+        try {
+            if (snapshot.playheadsRestored().compareAndSet(false, true)) {
+                restorePlayheads(resolver, snapshot.savedPlayheads());
+            }
+        } finally {
+            exitBakeSessionOnce(snapshot);
+        }
+    }
+
+    private static void exitBakeSessionOnce(final BakeSnapshot snapshot) {
+        if (snapshot.sessionExited().compareAndSet(false, true)) {
+            AnimationBakingBridge.exitBakeSession(snapshot.sessionToken());
         }
     }
 
     private static Map<ParameterId, double[]> runTwoLoopSimulation(
-            final VerifiedMemberResolver resolver,
-            final Object physicsSet,
-            final Object paramSet,
-            final ParamIndex paramIndex,
-            final Map<ParameterId, FloatAttrBinding> trackAttrs,
-            final List<ParameterId> outputParams,
-            final int fromFrame,
-            final int toFrame,
-            final double sceneFps,
-            final double physicsFps,
-            final boolean loopMotion,
-            final boolean excludeBreathParameter) {
-        final Object gravity = resolver.invoke(ALIAS_PHYSICS_GRAVITY, physicsSet);
-        final Object wind = resolver.invoke(ALIAS_PHYSICS_WIND, physicsSet);
+            final VerifiedMemberResolver resolver, final BakeSnapshot snapshot) {
         final Object engine = resolver.construct(ALIAS_PHYSICS_ENGINE_CREATE);
-        final Object physicsCompanion = resolver.readStaticField(ALIAS_PHYSICS_CTRL_COMPANION);
-        final Object noopCallback = resolver.readStaticField(ALIAS_PHYSICS_NOOP_CALLBACK);
-
+        final int fromFrame = snapshot.fromFrame();
+        final int toFrame = snapshot.toFrame();
         final int frameCount = toFrame - fromFrame + 1;
         final Map<ParameterId, double[]> recorded = new LinkedHashMap<>();
-        for (final ParameterId outputParam : outputParams) {
+        for (final ParameterId outputParam : snapshot.outputParams()) {
             recorded.put(outputParam, new double[frameCount]);
         }
 
-        final float dtScene = (float) (1.0 / sceneFps);
-        final float dtPhysics = (float) (1.0 / physicsFps);
+        final float dtScene = (float) (1.0 / snapshot.sceneFps());
+        final float dtPhysics = (float) (1.0 / snapshot.effectivePhysicsFps());
         final HashMap<Object, Float> outputMap = new HashMap<>();
 
         // Pass 1: settle pass (matches Cubism Editor native physics baker).
-        final int settleEnd = loopMotion ? toFrame : toFrame + NON_LOOP_SETTLE_TAIL_FRAMES;
+        final int settleEnd = snapshot.loopMotion() ? toFrame : toFrame + NON_LOOP_SETTLE_TAIL_FRAMES;
         float tScene = 0.0f;
         float tPhysics = 0.0f;
         for (int frame = fromFrame; frame <= settleEnd; frame++) {
-            final int sampleFrame = (!loopMotion && frame > toFrame) ? fromFrame : frame;
-            applyFrameInputParameters(resolver, paramIndex, trackAttrs, sampleFrame, excludeBreathParameter);
+            final int sampleOffset = (!snapshot.loopMotion() && frame > toFrame) ? 0 : frame - fromFrame;
+            applyPreSampledInputs(resolver, snapshot.preSampledInputs(), sampleOffset);
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
                 resolver.invoke(
                         ALIAS_PHYSICS_CTRL_STEP,
-                        physicsCompanion,
+                        snapshot.physicsCompanion(),
                         engine,
-                        physicsSet,
-                        paramSet,
-                        gravity,
-                        wind,
+                        snapshot.physicsSet(),
+                        snapshot.paramSet(),
+                        snapshot.gravity(),
+                        snapshot.wind(),
                         dtPhysics,
-                        noopCallback,
+                        snapshot.noopCallback(),
                         Boolean.FALSE,
                         outputMap,
                         null);
@@ -318,27 +635,27 @@ final class NativePhysicsBakeBridge {
         tScene = 0.0f;
         tPhysics = 0.0f;
         for (int frame = fromFrame; frame <= toFrame; frame++) {
-            applyFrameInputParameters(resolver, paramIndex, trackAttrs, frame, excludeBreathParameter);
+            final int index = frame - fromFrame;
+            applyPreSampledInputs(resolver, snapshot.preSampledInputs(), index);
             tScene += dtScene;
             while (tPhysics + dtPhysics <= tScene + STEP_EPSILON) {
                 tPhysics += dtPhysics;
                 resolver.invoke(
                         ALIAS_PHYSICS_CTRL_STEP,
-                        physicsCompanion,
+                        snapshot.physicsCompanion(),
                         engine,
-                        physicsSet,
-                        paramSet,
-                        gravity,
-                        wind,
+                        snapshot.physicsSet(),
+                        snapshot.paramSet(),
+                        snapshot.gravity(),
+                        snapshot.wind(),
                         dtPhysics,
-                        noopCallback,
+                        snapshot.noopCallback(),
                         Boolean.FALSE,
                         outputMap,
                         null);
             }
-            final int index = frame - fromFrame;
-            for (final ParameterId outputParam : outputParams) {
-                final Object nativeParam = paramIndex.byId.get(outputParam);
+            for (final ParameterId outputParam : snapshot.outputParams()) {
+                final Object nativeParam = snapshot.paramIndex().byId.get(outputParam);
                 final double value = nativeParam == null
                         ? 0.0
                         : doubleValue(resolver.invoke(ALIAS_PARAM_VALUE, nativeParam), "physics output value");
@@ -348,26 +665,11 @@ final class NativePhysicsBakeBridge {
         return recorded;
     }
 
-    private static void applyFrameInputParameters(
-            final VerifiedMemberResolver resolver,
-            final ParamIndex paramIndex,
-            final Map<ParameterId, FloatAttrBinding> trackAttrs,
-            final int frame,
-            final boolean excludeBreathParameter) {
-        for (final Map.Entry<ParameterId, Object> entry : paramIndex.byId.entrySet()) {
-            final ParameterId paramId = entry.getKey();
-            final Object nativeParam = entry.getValue();
-            if (excludeBreathParameter && PARAM_BREATH_ID.equals(paramId.value())) {
-                final float defaultVal = paramIndex.defaultsById.getOrDefault(paramId, 0.0f);
-                resolver.invoke(ALIAS_PARAM_SET_VALUE, nativeParam, defaultVal);
-                continue;
-            }
-            final FloatAttrBinding binding = trackAttrs.get(paramId);
-            if (binding != null) {
-                final double evaluated =
-                        doubleValue(resolver.invoke(ALIAS_SEQ_DOUBLE_VALUE, binding.sequence, frame), "param value");
-                resolver.invoke(ALIAS_PARAM_SET_VALUE, nativeParam, (float) evaluated);
-            }
+    private static void applyPreSampledInputs(
+            final VerifiedMemberResolver resolver, final List<PreSampledInput> inputs, final int frameOffset) {
+        for (final PreSampledInput input : inputs) {
+            final float value = input.samples() == null ? input.constantValue() : input.samples()[frameOffset];
+            resolver.invoke(ALIAS_PARAM_SET_VALUE, input.nativeParam(), value);
         }
     }
 
@@ -491,6 +793,9 @@ final class NativePhysicsBakeBridge {
                         resolver.invoke(ALIAS_ATTR_REMOVE_VALUE_AUTO, binding.attr, frame);
                     }
                 }
+                if (curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
+                    return optimizeAndSplicePartialRange(resolver, binding, values, fromFrame, toFrame, seqCompanion);
+                }
                 for (int i = 0; i < values.length; i++) {
                     resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, fromFrame + i, values[i]);
                 }
@@ -508,6 +813,51 @@ final class NativePhysicsBakeBridge {
         resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
         final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, binding.sequence);
         return rawPoints instanceof Object[] array ? array.length : values.length;
+    }
+
+    private static int optimizeAndSplicePartialRange(
+            final VerifiedMemberResolver resolver,
+            final FloatAttrBinding binding,
+            final double[] values,
+            final int fromFrame,
+            final int toFrame,
+            final Object seqCompanion) {
+        final double baseValue = values.length > 0 ? values[0] : 0.0;
+        final Object tempSequence = resolver.construct(ALIAS_SEQ_CREATE, binding.attr, baseValue);
+        for (int i = 0; i < values.length; i++) {
+            resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, tempSequence, fromFrame + i, values[i]);
+        }
+        resolver.invoke(ALIAS_SEQ_OPTIMIZE, seqCompanion, tempSequence, null);
+        final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, tempSequence);
+        int splicedCount = 0;
+        if (rawPoints instanceof Object[] optimizedPoints && optimizedPoints.length > 0) {
+            for (final Object point : optimizedPoints) {
+                if (point == null) {
+                    continue;
+                }
+                final int frame = intValue(resolver.invoke(ALIAS_BEZIER_PT_POS, point), "optimized keyframe frame");
+                if (frame < fromFrame || frame > toFrame) {
+                    continue;
+                }
+                final double value =
+                        doubleValue(resolver.invoke(ALIAS_BEZIER_PT_VALUE, point), "optimized keyframe value");
+                resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, frame, value);
+                if (frame < toFrame) {
+                    final Object curveType = resolver.invoke(ALIAS_SEQ_CURVE_TYPE, tempSequence, frame);
+                    if (curveType != null) {
+                        resolver.invoke(ALIAS_SEQ_SET_CURVE_TYPE, binding.sequence, frame, curveType);
+                    }
+                }
+                splicedCount++;
+            }
+        } else {
+            for (int i = 0; i < values.length; i++) {
+                resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, fromFrame + i, values[i]);
+            }
+            splicedCount = values.length;
+        }
+        resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
+        return splicedCount;
     }
 
     private static int[] existingKeyframeFrames(final VerifiedMemberResolver resolver, final Object attr) {
@@ -843,4 +1193,32 @@ final class NativePhysicsBakeBridge {
             Map<ParameterId, Object> byId, Map<String, ParameterId> byGuid, Map<ParameterId, Float> defaultsById) {}
 
     private record PlayheadSnapshot(Object sceneTime, int frame) {}
+
+    private record PreSampledInput(Object nativeParam, float constantValue, float[] samples) {}
+
+    private record BakeSnapshot(
+            TargetContext target,
+            Map<ParameterId, FloatAttrBinding> trackAttrs,
+            Object physicsSet,
+            Object simModel,
+            Object savedModelParams,
+            Object paramSet,
+            ParamIndex paramIndex,
+            List<ParameterId> outputParams,
+            Object gravity,
+            Object wind,
+            Object physicsCompanion,
+            Object noopCallback,
+            List<PreSampledInput> preSampledInputs,
+            List<PlayheadSnapshot> savedPlayheads,
+            AnimationBakingBridge.SessionToken sessionToken,
+            int fromFrame,
+            int toFrame,
+            boolean partialRange,
+            double sceneFps,
+            double effectivePhysicsFps,
+            boolean loopMotion,
+            AtomicBoolean modelParamsRestored,
+            AtomicBoolean playheadsRestored,
+            AtomicBoolean sessionExited) {}
 }
