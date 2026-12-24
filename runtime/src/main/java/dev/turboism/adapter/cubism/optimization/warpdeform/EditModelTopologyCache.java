@@ -170,6 +170,7 @@ final class EditModelTopologyCache {
         return recorded != null && recorded == current;
     }
 
+    // Java forbids generic array creation; array slots only store WeakReference<Object> entries.
     @SuppressWarnings("unchecked")
     static WeakReference<Object>[] newWeakArray(final int length) {
         return (WeakReference<Object>[]) new WeakReference<?>[length];

@@ -41,7 +41,7 @@ CORE_PRODUCTION_ROOTS = (
 # Recorded ratchet ceilings for core production Java sources.
 # Lower these constants whenever suppressions are removed or documented.
 TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 235
-UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM = 174
+UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM = 172
 
 SUPPRESS_WARNINGS_RE = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\b")
 

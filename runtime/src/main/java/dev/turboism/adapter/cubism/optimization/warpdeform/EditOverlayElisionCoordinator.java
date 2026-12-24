@@ -1425,8 +1425,7 @@ final class EditOverlayElisionCoordinator {
                     count++;
                 }
             }
-            @SuppressWarnings("unchecked")
-            final WeakReference<Object>[] added = (WeakReference<Object>[]) new WeakReference<?>[count];
+            final WeakReference<Object>[] added = EditModelTopologyCache.newWeakArray(count);
             int k = 0;
             for (final Object entity : entities) {
                 if (entity != null && !preWillRender.containsKey(entity)) {
