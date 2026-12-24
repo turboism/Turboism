@@ -386,15 +386,17 @@ final class PythonCallbackProtocolParityTest {
                 permIds.stream().map(PythonCallbackProtocolParityTest::perm).toList();
         final PluginEventBus eventBus =
                 new PluginEventBus(broker, owner.key(), dev.turboism.permissions.PermissionChecker.from(granted));
+        final Path dataDir = home.resolve("data/event-edt-readonly");
         final PluginContext context = FakePluginContext.builder()
                 .disposableScope(scope)
                 .eventBus(eventBus)
+                .paths(dev.turboism.test.plugin.FakePluginPaths.of(dataDir))
                 .permissions(granted)
                 .build();
 
         final Path pluginDir = home.resolve("plugins/event-edt-readonly");
         Files.createDirectories(pluginDir);
-        final Path logFile = pluginDir.resolve("edt-event-log.txt");
+        final Path logFile = dataDir.resolve("edt-event-log.txt");
         final Path entry = pluginDir.resolve("main.py");
         Files.writeString(entry, """
                 from pathlib import Path

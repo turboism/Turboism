@@ -30,7 +30,8 @@ public sealed interface EditorParameterizedRequest
                 EditorFadeSettingRequest,
                 EditorReflectFadeRequest,
                 EditorLipSyncRequest,
-                EditorAddParameterForRotationDeformerRequest {
+                EditorAddParameterForRotationDeformerRequest,
+                EditorParamControllerDisplaySettingsRequest {
 
     /**
      * Returns the parameterized command this request targets.

@@ -2559,6 +2559,448 @@
           "id": "cubism.mapping.v5_3_03.ui_top_menu.typed_file_open-model"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.app-setting-instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting",
+        "memberName": "INSTANCE",
+        "descriptor": "Lcom/live2d/cubism/setting/AppSetting;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_app-setting-instance"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_app-setting-instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.get-tool",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting",
+        "memberName": "getTool",
+        "descriptor": "()Lcom/live2d/cubism/setting/AppSetting$ToolSetting;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_get-tool"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_get-tool"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.get-setting",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ToolSetting",
+        "memberName": "getParamCtrlSetting",
+        "descriptor": "()Lcom/live2d/cubism/setting/AppSetting$ParamCtrlSetting;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_get-setting"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_get-setting"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.is-show-marker-name",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "isShowMarkerName",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-marker-name"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-marker-name"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.set-show-marker-name",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "setShowMarkerName",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-marker-name"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-marker-name"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.is-show-marker-target-link",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "isShowMarkerTargetLink",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-marker-target-link"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-marker-target-link"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.set-show-marker-target-link",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "setShowMarkerTargetLink",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-marker-target-link"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-marker-target-link"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.is-show-move-area",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "isShowMoveArea",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-move-area"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-move-area"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.set-show-move-area",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "setShowMoveArea",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-move-area"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-move-area"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.is-show-when-play-scene",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "isShowWhenPlayScene",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-when-play-scene"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-when-play-scene"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.set-show-when-play-scene",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "setShowWhenPlayScene",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-when-play-scene"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-when-play-scene"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.is-show-when-hide-track",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "isShowWhenHideTrack",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_is-show-when-hide-track"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_is-show-when-hide-track"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.param-ctrl-display.set-show-when-hide-track",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/setting/AppSetting$ParamCtrlSetting",
+        "memberName": "setShowWhenHideTrack",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.02,5.3.00-",
+          "id": "cubism.mapping.v5_3_02.ui_top_menu.typed_param-ctrl-display_set-show-when-hide-track"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.ui_top_menu.typed_param-ctrl-display_set-show-when-hide-track"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -2640,7 +3082,7 @@
       ]
     },
     {
-      "versions": "5.1.00-5.3.02,5.3.04-",
+      "versions": "5.1.00-5.1.03",
       "value": [
         0,
         1,
@@ -2714,6 +3156,96 @@
         69,
         70,
         71
+      ]
+    },
+    {
+      "versions": "5.2.00-5.3.02,5.3.04-",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23,
+        24,
+        25,
+        26,
+        27,
+        28,
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39,
+        40,
+        41,
+        42,
+        43,
+        44,
+        45,
+        46,
+        47,
+        48,
+        49,
+        50,
+        51,
+        52,
+        53,
+        54,
+        55,
+        56,
+        72,
+        58,
+        59,
+        60,
+        61,
+        73,
+        63,
+        64,
+        65,
+        66,
+        67,
+        68,
+        69,
+        70,
+        71,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87
       ]
     },
     {
@@ -2791,7 +3323,20 @@
         69,
         70,
         71,
-        74
+        74,
+        75,
+        76,
+        77,
+        78,
+        79,
+        80,
+        81,
+        82,
+        83,
+        84,
+        85,
+        86,
+        87
       ]
     }
   ],

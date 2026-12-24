@@ -20,6 +20,57 @@ public interface ParameterControllers {
     List<ParameterControllerMarker> controllers();
 
     /**
+     * Returns all Parameter Controller control points on the active animation model track in stable
+     * order.
+     *
+     * @return immutable list of control points
+     * @throws UnsupportedOperationException when Parameter Controller point inspection is unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default List<ParameterControllerPoint> points() {
+        throw new UnsupportedOperationException("Cubism Parameter Controller point inspection is unavailable.");
+    }
+
+    /**
+     * Creates or updates one Parameter Controller control point ({@code ArtMeshParamCtrlPoint} or
+     * {@code InstantDragEditPoint}) inside a single native Editor Undo step.
+     *
+     * @param spec immutable control-point specification
+     * @return normalized GUID of the created or updated control point
+     * @throws UnsupportedOperationException when Parameter Controller point authoring is unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default String upsertPoint(final PointSpec spec) {
+        throw new UnsupportedOperationException("Cubism Parameter Controller point authoring is unavailable.");
+    }
+
+    /**
+     * Moves an existing Parameter Controller control point to a new ArtMesh triangle binding and/or
+     * canvas position inside a single native Editor Undo step.
+     *
+     * @param pointGuid non-blank control point GUID
+     * @param position immutable target position update
+     * @throws UnsupportedOperationException when Parameter Controller point authoring is unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default void movePoint(final String pointGuid, final PointPosition position) {
+        throw new UnsupportedOperationException("Cubism Parameter Controller point authoring is unavailable.");
+    }
+
+    /**
+     * Removes one Parameter Controller control point identified by {@code pointGuid} inside a
+     * single native Editor Undo step. Rejects removal if any active controller marker still
+     * references the point.
+     *
+     * @param pointGuid non-blank control point GUID
+     * @throws UnsupportedOperationException when Parameter Controller point authoring is unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default void removePoint(final String pointGuid) {
+        throw new UnsupportedOperationException("Cubism Parameter Controller point authoring is unavailable.");
+    }
+
+    /**
      * Creates or updates one Parameter Controller (Single-point or Direction), its controlled
      * parameters, and optional tracked target with weight {@code 0–100} inside a single native
      * Editor Undo step.
@@ -231,6 +282,95 @@ public interface ParameterControllers {
     }
 
     /**
+     * Immutable authoring specification for creating or updating one Parameter Controller control
+     * point ({@code ArtMeshParamCtrlPoint} or {@code InstantDragEditPoint}).
+     *
+     * @param pointGuid existing point GUID when updating, or {@code null} to create new
+     * @param kind control point kind ({@link ParameterControllerPointKind#ART_MESH} or
+     *     {@link ParameterControllerPointKind#INSTANT_DRAG})
+     * @param drawableId owning ArtMesh drawable ID (required for {@code ART_MESH}, must be
+     *     {@code null} for {@code INSTANT_DRAG})
+     * @param triangle barycentric triangle binding (required for {@code ART_MESH}, must be
+     *     {@code null} for {@code INSTANT_DRAG})
+     * @param canvasPosition canvas position (required for {@code INSTANT_DRAG}; optional recovery
+     *     position for {@code ART_MESH}, defaulting to {@code (0, 0)} on creation)
+     */
+    @CubismEditor(from = "5.2.00")
+    record PointSpec(
+            String pointGuid,
+            ParameterControllerPointKind kind,
+            String drawableId,
+            ParameterControllerTrianglePoint triangle,
+            Point2 canvasPosition) {
+
+        /**
+         * Validates required fields for the selected control-point kind.
+         *
+         * @param pointGuid existing point GUID or {@code null}
+         * @param kind control point kind
+         * @param drawableId owning ArtMesh drawable ID
+         * @param triangle barycentric triangle binding
+         * @param canvasPosition canvas or recovery position
+         */
+        public PointSpec {
+            if (pointGuid != null && pointGuid.isBlank()) {
+                throw new IllegalArgumentException("pointGuid must not be blank when provided");
+            }
+            Objects.requireNonNull(kind, "kind");
+            switch (kind) {
+                case ART_MESH -> {
+                    if (drawableId == null || drawableId.isBlank()) {
+                        throw new IllegalArgumentException("drawableId must be non-blank for ART_MESH points");
+                    }
+                    Objects.requireNonNull(triangle, "triangle must be non-null for ART_MESH points");
+                }
+                case INSTANT_DRAG -> {
+                    if (drawableId != null) {
+                        throw new IllegalArgumentException("drawableId must be null for INSTANT_DRAG points");
+                    }
+                    if (triangle != null) {
+                        throw new IllegalArgumentException("triangle must be null for INSTANT_DRAG points");
+                    }
+                    Objects.requireNonNull(canvasPosition, "canvasPosition must be non-null for INSTANT_DRAG points");
+                }
+                case OTHER -> throw new IllegalArgumentException("kind must be ART_MESH or INSTANT_DRAG");
+            }
+        }
+    }
+
+    /**
+     * Immutable target position update for {@link #movePoint(String, PointPosition)}.
+     *
+     * @param drawableId optional replacement ArtMesh drawable ID (only valid for {@code ART_MESH}
+     *     points; {@code null} leaves the current drawable unchanged)
+     * @param triangle optional replacement barycentric triangle binding (only valid for
+     *     {@code ART_MESH} points; {@code null} leaves the current triangle unchanged)
+     * @param canvasPosition optional canvas position ({@code getCanvasPos} for {@code INSTANT_DRAG}
+     *     points, or {@code getRecoveryPoint} for {@code ART_MESH} points)
+     */
+    @CubismEditor(from = "5.2.00")
+    record PointPosition(String drawableId, ParameterControllerTrianglePoint triangle, Point2 canvasPosition) {
+
+        /**
+         * Validates that at least one position field is specified and {@code drawableId} is not
+         * blank when provided.
+         *
+         * @param drawableId optional replacement ArtMesh drawable ID
+         * @param triangle optional replacement triangle binding
+         * @param canvasPosition optional canvas or recovery position
+         */
+        public PointPosition {
+            if (drawableId != null && drawableId.isBlank()) {
+                throw new IllegalArgumentException("drawableId must not be blank when provided");
+            }
+            if (drawableId == null && triangle == null && canvasPosition == null) {
+                throw new IllegalArgumentException(
+                        "At least one of drawableId, triangle, or canvasPosition must be provided");
+            }
+        }
+    }
+
+    /**
      * Immutable authoring specification for creating or updating one Parameter Controller.
      *
      * @param controllerGuid existing controller GUID when updating, or {@code null} to create new
@@ -239,6 +379,10 @@ public interface ParameterControllers {
      * @param standAlone whether the controller is standalone
      * @param controlParameterIds controlled parameter IDs
      * @param targetTracking optional tracked target with weight {@code 0–100} (may be {@code null})
+     * @param pointGuids optional existing control-point GUIDs to bind (1 for {@code SINGLE}, 2 for
+     *     {@code LINE}, or empty for unbound/unchanged)
+     * @param points optional inline control-point specs to create/register and bind (1 for
+     *     {@code SINGLE}, 2 for {@code LINE}, or empty)
      */
     @CubismEditor(from = "5.2.00")
     record ControllerSpec(
@@ -247,10 +391,32 @@ public interface ParameterControllers {
             ParameterControllerKind kind,
             boolean standAlone,
             List<ParameterId> controlParameterIds,
-            ParameterControllerTargetTracking targetTracking) {
+            ParameterControllerTargetTracking targetTracking,
+            List<String> pointGuids,
+            List<PointSpec> points) {
 
         /**
-         * Validates required fields and defensively copies the parameter ID list.
+         * Backwards-compatible constructor without explicit point bindings.
+         *
+         * @param controllerGuid existing controller GUID when updating, or {@code null} to create new
+         * @param name non-blank display name
+         * @param kind Single-point or Direction controller kind
+         * @param standAlone whether the controller is standalone
+         * @param controlParameterIds controlled parameter IDs
+         * @param targetTracking optional tracked target with weight {@code 0–100} (may be {@code null})
+         */
+        public ControllerSpec(
+                final String controllerGuid,
+                final String name,
+                final ParameterControllerKind kind,
+                final boolean standAlone,
+                final List<ParameterId> controlParameterIds,
+                final ParameterControllerTargetTracking targetTracking) {
+            this(controllerGuid, name, kind, standAlone, controlParameterIds, targetTracking, List.of(), List.of());
+        }
+
+        /**
+         * Validates required fields and defensively copies collection fields.
          *
          * @param controllerGuid the controllerGuid value
          * @param name the name value
@@ -258,6 +424,8 @@ public interface ParameterControllers {
          * @param standAlone the standAlone value
          * @param controlParameterIds the controlParameterIds value
          * @param targetTracking the targetTracking value
+         * @param pointGuids optional existing control-point GUIDs to bind
+         * @param points optional inline control-point specs to create and bind
          */
         public ControllerSpec {
             if (controllerGuid != null && controllerGuid.isBlank()) {
@@ -269,6 +437,28 @@ public interface ParameterControllers {
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(controlParameterIds, "controlParameterIds");
             controlParameterIds = List.copyOf(controlParameterIds);
+            pointGuids = pointGuids == null ? List.of() : List.copyOf(pointGuids);
+            points = points == null ? List.of() : List.copyOf(points);
+            for (final String pointGuid : pointGuids) {
+                if (pointGuid.isBlank()) {
+                    throw new IllegalArgumentException("pointGuids entries must be non-blank");
+                }
+            }
+            if (!pointGuids.isEmpty() && !points.isEmpty()) {
+                throw new IllegalArgumentException("Specify either pointGuids or points, not both");
+            }
+            final int boundPointCount = !pointGuids.isEmpty() ? pointGuids.size() : points.size();
+            if (boundPointCount > 0) {
+                final int expectedCount =
+                        switch (kind) {
+                            case SINGLE_POINT -> 1;
+                            case DIRECTION -> 2;
+                        };
+                if (boundPointCount != expectedCount) {
+                    throw new IllegalArgumentException("Controller kind " + kind + " requires " + expectedCount
+                            + " bound point(s), got " + boundPointCount);
+                }
+            }
         }
     }
 }
