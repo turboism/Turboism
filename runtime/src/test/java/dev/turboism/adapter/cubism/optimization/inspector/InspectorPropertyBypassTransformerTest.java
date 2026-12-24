@@ -312,6 +312,93 @@ class InspectorPropertyBypassTransformerTest {
         assertNull(secondProps.get(ExternalMutationVersion.PROPERTY));
     }
 
+    @Test
+    void reflectiveHostInvokesDirectAndNestedTargetsAndExactNullShader() {
+        final RecordingDrawable drawable = new RecordingDrawable();
+        final DirectSetter directSetter = new DirectSetter(drawable);
+        final NestedSetter nestedSetter = new NestedSetter(new OuterWrapper(drawable));
+        final InspectorPropertyBypassBridge.ReflectiveHost reflective =
+                new InspectorPropertyBypassBridge.ReflectiveHost();
+
+        try (InspectorPropertyBypassBridge bridge = new InspectorPropertyBypassBridge(reflective)) {
+            bridge.install();
+            InspectorPropertyBypassBridge.setConfiguredDefault(true);
+
+            assertTrue(bridge.shouldBypass(directSetter), "1-step direct getter target must succeed via invokeExact");
+            assertEquals(1, drawable.setups);
+            assertNull(drawable.lastMap, "setupShader must receive exact (Object) null argument");
+            assertEquals(1L, bridge.snapshot().get("bypassed"));
+            assertEquals(0L, bridge.snapshot().get("failures"));
+
+            drawable.lastMap = new Object();
+            assertTrue(
+                    bridge.shouldBypass(nestedSetter),
+                    "2-step outer-field + getter target must succeed via invokeExact");
+            assertEquals(2, drawable.setups);
+            assertNull(drawable.lastMap);
+            assertEquals(2L, bridge.snapshot().get("bypassed"));
+            assertEquals(0L, bridge.snapshot().get("failures"));
+
+            nestedSetter.outer = null;
+            assertFalse(
+                    bridge.shouldBypass(nestedSetter),
+                    "null intermediate outer field must fail closed and fall back to native");
+            assertEquals(2, drawable.setups);
+            assertEquals(1L, bridge.snapshot().get("failures"));
+
+            drawable.fail = true;
+            assertFalse(
+                    bridge.shouldBypass(directSetter),
+                    "non-fatal exception from setupShader must fail closed and fall back to native");
+            assertEquals(2, drawable.setups);
+            assertEquals(2L, bridge.snapshot().get("failures"));
+        }
+    }
+
+    private static final class RecordingDrawable {
+        private int setups;
+        private Object lastMap = new Object();
+        private boolean fail;
+
+        public void setupShader(final Map<?, ?> map) {
+            if (fail) throw new IllegalStateException("shader failed");
+            lastMap = map;
+            setups++;
+        }
+    }
+
+    private static final class DirectSetter {
+        private final RecordingDrawable mesh;
+
+        DirectSetter(final RecordingDrawable mesh) {
+            this.mesh = mesh;
+        }
+
+        public RecordingDrawable getArtMesh() {
+            return mesh;
+        }
+    }
+
+    private static final class OuterWrapper {
+        private final RecordingDrawable drawable;
+
+        OuterWrapper(final RecordingDrawable drawable) {
+            this.drawable = drawable;
+        }
+
+        public RecordingDrawable getObj() {
+            return drawable;
+        }
+    }
+
+    private static final class NestedSetter {
+        private OuterWrapper outer;
+
+        NestedSetter(final OuterWrapper outer) {
+            this.outer = outer;
+        }
+    }
+
     private static final class FakeHost implements InspectorPropertyBypassBridge.Host {
         private Object drawable = new Object();
         private boolean fail;

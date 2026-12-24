@@ -2,9 +2,25 @@ package dev.turboism.adapter.cubism.optimization.modelinstances;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.objectweb.asm.Opcodes.ACC_ABSTRACT;
+import static org.objectweb.asm.Opcodes.ACC_INTERFACE;
+import static org.objectweb.asm.Opcodes.ACC_PUBLIC;
+import static org.objectweb.asm.Opcodes.ALOAD;
+import static org.objectweb.asm.Opcodes.ARETURN;
+import static org.objectweb.asm.Opcodes.ATHROW;
+import static org.objectweb.asm.Opcodes.DUP;
+import static org.objectweb.asm.Opcodes.GETFIELD;
+import static org.objectweb.asm.Opcodes.IFEQ;
+import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
+import static org.objectweb.asm.Opcodes.IRETURN;
+import static org.objectweb.asm.Opcodes.NEW;
+import static org.objectweb.asm.Opcodes.RETURN;
+import static org.objectweb.asm.Opcodes.V17;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -13,6 +29,9 @@ import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.Label;
+import org.objectweb.asm.MethodVisitor;
 
 class ModelInstanceCoalesceBridgeTest {
 
@@ -424,11 +443,311 @@ class ModelInstanceCoalesceBridgeTest {
         }
     }
 
+    @Test
+    void reflectiveHostInvokesAllExactMethodHandlesThroughCoalescingLifecycle() throws Exception {
+        bridge.close();
+        final SyntheticHostFixture fixture = SyntheticHostFixture.create();
+        final ModelInstanceCoalesceBridge.ReflectiveHost reflective =
+                ModelInstanceCoalesceBridge.ReflectiveHost.resolve(fixture.loader);
+
+        assertSame(fixture.document, reflective.document(fixture.source));
+        assertSame(fixture.editMode, reflective.editMode(fixture.document));
+        assertFalse(reflective.editing(fixture.editMode));
+        assertNull(reflective.currentUndo(fixture.editMode));
+        assertSame(fixture.document, reflective.editDocument(fixture.editMode));
+
+        fixture.setEditing(true);
+        fixture.setUndo(fixture.undo, 7);
+        assertTrue(reflective.editing(fixture.editMode));
+        assertSame(fixture.undo, reflective.currentUndo(fixture.editMode));
+        assertEquals(7, reflective.editCount(fixture.undo));
+
+        final ModelInstanceCoalesceBridge scoped = new ModelInstanceCoalesceBridge(reflective, runnable -> {});
+        scoped.install();
+        try {
+            assertFalse(scoped.beforeUpdate(fixture.source));
+            scoped.afterUpdate(fixture.source);
+
+            scoped.beforeCommit(fixture.editMode);
+            scoped.afterCommit(fixture.editMode);
+            fixture.setEditing(false);
+            fixture.setUndo(null, 7);
+
+            assertTrue(
+                    scoped.beforeUpdate(fixture.source),
+                    "ReflectiveHost invokeExact path must coalesce the post-commit duplicate update");
+            assertEquals(1L, scoped.snapshot().get("skipped"));
+            assertEquals(1L, scoped.snapshot().get("committedTokens"));
+            assertEquals(0L, scoped.snapshot().get("failures"));
+        } finally {
+            scoped.close();
+        }
+    }
+
+    @Test
+    void reflectiveHostWrapsNonFatalHostExceptionsAndFallsBackToNative() throws Exception {
+        bridge.close();
+        final SyntheticHostFixture fixture = SyntheticHostFixture.create();
+        final ModelInstanceCoalesceBridge.ReflectiveHost reflective =
+                ModelInstanceCoalesceBridge.ReflectiveHost.resolve(fixture.loader);
+
+        fixture.setFailDocument(true);
+        final IllegalStateException refFailure =
+                assertThrows(IllegalStateException.class, () -> reflective.document(fixture.source));
+        assertInstanceOf(IllegalArgumentException.class, refFailure.getCause());
+
+        fixture.setFailDocument(false);
+        fixture.setFailEditing(true);
+        final IllegalStateException flagFailure =
+                assertThrows(IllegalStateException.class, () -> reflective.editing(fixture.editMode));
+        assertInstanceOf(IllegalArgumentException.class, flagFailure.getCause());
+
+        fixture.setFailEditing(false);
+        fixture.setFailEditCount(true);
+        final IllegalStateException countFailure =
+                assertThrows(IllegalStateException.class, () -> reflective.editCount(fixture.undo));
+        assertInstanceOf(IllegalArgumentException.class, countFailure.getCause());
+
+        final ModelInstanceCoalesceBridge scoped = new ModelInstanceCoalesceBridge(reflective, runnable -> {});
+        scoped.install();
+        try {
+            fixture.setEditing(true);
+            fixture.setUndo(fixture.undo, 4);
+            assertFalse(scoped.beforeUpdate(fixture.source));
+            assertEquals(1L, scoped.snapshot().get("failures"));
+
+            scoped.beforeCommit(fixture.editMode);
+            assertEquals(2L, scoped.snapshot().get("failures"));
+
+            assertFalse(scoped.beforeUpdate(null));
+            assertEquals(3L, scoped.snapshot().get("failures"));
+        } finally {
+            scoped.close();
+        }
+    }
+
     private Undo begin(final int editCount) {
         final Undo undo = new Undo();
         undo.editCount = editCount;
         host.edit.editing = true;
         host.edit.undo = undo;
         return undo;
+    }
+
+    private static final class SyntheticHostFixture {
+        private static final String IDOCUMENT = "com/live2d/cubism/doc/IDocument";
+        private static final String GROUP_UNDO = "com/live2d/undo/GroupUndo";
+        private static final String AC_EDIT_MODE = ModelInstanceCoalesceTarget.EDIT_MODE_OWNER;
+        private static final String EDIT_MODE_BASE = "com/live2d/cubism/doc/modeling/CModelingEditMode_Base";
+        private static final String DOCUMENT_TYPE = "com/live2d/cubism/doc/modeling/CModelingDocument";
+        private static final String SOURCE_TYPE = ModelInstanceCoalesceTarget.SOURCE_OWNER;
+
+        private final ChildLoader loader;
+        private final Object source;
+        private final Object document;
+        private final Object editMode;
+        private final Object undo;
+
+        private SyntheticHostFixture(
+                final ChildLoader loader,
+                final Object source,
+                final Object document,
+                final Object editMode,
+                final Object undo) {
+            this.loader = loader;
+            this.source = source;
+            this.document = document;
+            this.editMode = editMode;
+            this.undo = undo;
+        }
+
+        static SyntheticHostFixture create() throws Exception {
+            final ChildLoader loader = new ChildLoader();
+            loader.define(IDOCUMENT, interfaceBytes(IDOCUMENT));
+            final Class<?> undoClass = loader.define(GROUP_UNDO, groupUndoBytes());
+            final Class<?> editModeClass = loader.define(AC_EDIT_MODE, acEditModeBytes());
+            final Class<?> editModeBaseClass =
+                    loader.define(EDIT_MODE_BASE, subclassBytes(EDIT_MODE_BASE, AC_EDIT_MODE));
+            final Class<?> documentClass = loader.define(DOCUMENT_TYPE, documentBytes());
+            final Class<?> sourceClass = loader.define(SOURCE_TYPE, sourceBytes());
+
+            final Object undo = undoClass.getDeclaredConstructor().newInstance();
+            final Object editMode = editModeBaseClass.getDeclaredConstructor().newInstance();
+            final Object document = documentClass.getDeclaredConstructor().newInstance();
+            final Object source = sourceClass.getDeclaredConstructor().newInstance();
+
+            editModeClass.getField("doc").set(editMode, document);
+            documentClass.getField("editMode").set(document, editMode);
+            sourceClass.getField("doc").set(source, document);
+
+            return new SyntheticHostFixture(loader, source, document, editMode, undo);
+        }
+
+        void setEditing(final boolean value) throws Exception {
+            editMode.getClass().getField("editing").setBoolean(editMode, value);
+        }
+
+        void setUndo(final Object undoValue, final int count) throws Exception {
+            editMode.getClass().getField("undo").set(editMode, undoValue);
+            undo.getClass().getField("editCount").setInt(undo, count);
+        }
+
+        void setFailDocument(final boolean fail) throws Exception {
+            source.getClass().getField("fail").setBoolean(source, fail);
+        }
+
+        void setFailEditing(final boolean fail) throws Exception {
+            editMode.getClass().getField("failEditing").setBoolean(editMode, fail);
+        }
+
+        void setFailEditCount(final boolean fail) throws Exception {
+            undo.getClass().getField("fail").setBoolean(undo, fail);
+        }
+
+        private static byte[] interfaceBytes(final String name) {
+            final ClassWriter writer = new ClassWriter(0);
+            writer.visit(V17, ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT, name, null, "java/lang/Object", null);
+            writer.visitEnd();
+            return writer.toByteArray();
+        }
+
+        private static byte[] subclassBytes(final String name, final String superName) {
+            final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            writer.visit(V17, ACC_PUBLIC, name, null, superName, null);
+            addDefaultConstructor(writer, superName);
+            writer.visitEnd();
+            return writer.toByteArray();
+        }
+
+        private static byte[] groupUndoBytes() {
+            final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            writer.visit(V17, ACC_PUBLIC, GROUP_UNDO, null, "java/lang/Object", null);
+            writer.visitField(ACC_PUBLIC, "editCount", "I", null, null).visitEnd();
+            writer.visitField(ACC_PUBLIC, "fail", "Z", null, null).visitEnd();
+            addDefaultConstructor(writer, "java/lang/Object");
+            addGuardedGetter(writer, GROUP_UNDO, "getEditCount", "()I", "fail", "editCount", "I", IRETURN);
+            writer.visitEnd();
+            return writer.toByteArray();
+        }
+
+        private static byte[] acEditModeBytes() {
+            final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            writer.visit(V17, ACC_PUBLIC, AC_EDIT_MODE, null, "java/lang/Object", null);
+            writer.visitField(ACC_PUBLIC, "editing", "Z", null, null).visitEnd();
+            writer.visitField(ACC_PUBLIC, "failEditing", "Z", null, null).visitEnd();
+            writer.visitField(ACC_PUBLIC, "undo", "L" + GROUP_UNDO + ";", null, null)
+                    .visitEnd();
+            writer.visitField(ACC_PUBLIC, "doc", "L" + IDOCUMENT + ";", null, null)
+                    .visitEnd();
+            addDefaultConstructor(writer, "java/lang/Object");
+            addGuardedGetter(writer, AC_EDIT_MODE, "isEditing", "()Z", "failEditing", "editing", "Z", IRETURN);
+            addSimpleGetter(
+                    writer, AC_EDIT_MODE, "getCurrentUndo", "()L" + GROUP_UNDO + ";", "undo", "L" + GROUP_UNDO + ";");
+            addSimpleGetter(writer, AC_EDIT_MODE, "getDoc", "()L" + IDOCUMENT + ";", "doc", "L" + IDOCUMENT + ";");
+            writer.visitEnd();
+            return writer.toByteArray();
+        }
+
+        private static byte[] documentBytes() {
+            final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            writer.visit(V17, ACC_PUBLIC, DOCUMENT_TYPE, null, "java/lang/Object", new String[] {IDOCUMENT});
+            writer.visitField(ACC_PUBLIC, "editMode", "L" + EDIT_MODE_BASE + ";", null, null)
+                    .visitEnd();
+            addDefaultConstructor(writer, "java/lang/Object");
+            addSimpleGetter(
+                    writer,
+                    DOCUMENT_TYPE,
+                    "getCurrentEditMode",
+                    "()L" + EDIT_MODE_BASE + ";",
+                    "editMode",
+                    "L" + EDIT_MODE_BASE + ";");
+            writer.visitEnd();
+            return writer.toByteArray();
+        }
+
+        private static byte[] sourceBytes() {
+            final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            writer.visit(V17, ACC_PUBLIC, SOURCE_TYPE, null, "java/lang/Object", null);
+            writer.visitField(ACC_PUBLIC, "doc", "L" + DOCUMENT_TYPE + ";", null, null)
+                    .visitEnd();
+            writer.visitField(ACC_PUBLIC, "fail", "Z", null, null).visitEnd();
+            addDefaultConstructor(writer, "java/lang/Object");
+            addGuardedGetter(
+                    writer,
+                    SOURCE_TYPE,
+                    "getDocument",
+                    "()L" + DOCUMENT_TYPE + ";",
+                    "fail",
+                    "doc",
+                    "L" + DOCUMENT_TYPE + ";",
+                    ARETURN);
+            writer.visitEnd();
+            return writer.toByteArray();
+        }
+
+        private static void addDefaultConstructor(final ClassWriter writer, final String superName) {
+            final MethodVisitor init = writer.visitMethod(ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(ALOAD, 0);
+            init.visitMethodInsn(INVOKESPECIAL, superName, "<init>", "()V", false);
+            init.visitInsn(RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+        }
+
+        private static void addSimpleGetter(
+                final ClassWriter writer,
+                final String owner,
+                final String name,
+                final String descriptor,
+                final String fieldName,
+                final String fieldDescriptor) {
+            final MethodVisitor mv = writer.visitMethod(ACC_PUBLIC, name, descriptor, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitFieldInsn(GETFIELD, owner, fieldName, fieldDescriptor);
+            mv.visitInsn(ARETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+
+        private static void addGuardedGetter(
+                final ClassWriter writer,
+                final String owner,
+                final String name,
+                final String descriptor,
+                final String failField,
+                final String valueField,
+                final String valueDescriptor,
+                final int returnOpcode) {
+            final MethodVisitor mv = writer.visitMethod(ACC_PUBLIC, name, descriptor, null, null);
+            mv.visitCode();
+            final Label ok = new Label();
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitFieldInsn(GETFIELD, owner, failField, "Z");
+            mv.visitJumpInsn(IFEQ, ok);
+            mv.visitTypeInsn(NEW, "java/lang/IllegalArgumentException");
+            mv.visitInsn(DUP);
+            mv.visitLdcInsn(name + " failed");
+            mv.visitMethodInsn(
+                    INVOKESPECIAL, "java/lang/IllegalArgumentException", "<init>", "(Ljava/lang/String;)V", false);
+            mv.visitInsn(ATHROW);
+            mv.visitLabel(ok);
+            mv.visitVarInsn(ALOAD, 0);
+            mv.visitFieldInsn(GETFIELD, owner, valueField, valueDescriptor);
+            mv.visitInsn(returnOpcode);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+
+        private static final class ChildLoader extends ClassLoader {
+            ChildLoader() {
+                super(ModelInstanceCoalesceBridgeTest.class.getClassLoader());
+            }
+
+            Class<?> define(final String internalName, final byte[] bytes) {
+                return defineClass(internalName.replace('/', '.'), bytes, 0, bytes.length);
+            }
+        }
     }
 }

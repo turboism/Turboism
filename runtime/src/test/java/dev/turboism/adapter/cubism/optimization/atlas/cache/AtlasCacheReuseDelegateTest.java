@@ -582,4 +582,238 @@ final class AtlasCacheReuseDelegateTest {
                 pixelHash(atlas.getCachedAtlasImage().getImage().getJBufferedImage()),
                 pixelHash(copy.getCachedAtlasImage().getImage().getJBufferedImage()));
     }
+
+    /** BufferedImage subclass counting raster scans initiated by AtlasCacheReuseDelegate. */
+    private static final class CountingBufferedImage extends BufferedImage {
+        private final java.util.concurrent.atomic.AtomicInteger delegateScans =
+                new java.util.concurrent.atomic.AtomicInteger();
+        private final int delayMillis;
+
+        private CountingBufferedImage(final int width, final int height, final int argb, final int delayMillis) {
+            super(width, height, BufferedImage.TYPE_INT_ARGB);
+            this.delayMillis = delayMillis;
+            for (int y = 0; y < height; y++) {
+                for (int x = 0; x < width; x++) {
+                    setRGB(x, y, argb);
+                }
+            }
+        }
+
+        @Override
+        public WritableRaster getRaster() {
+            for (final StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+                if (frame.getClassName().endsWith("AtlasCacheReuseDelegate")) {
+                    delegateScans.incrementAndGet();
+                    if (delayMillis > 0) {
+                        try {
+                            Thread.sleep(delayMillis);
+                        } catch (final InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    break;
+                }
+            }
+            return super.getRaster();
+        }
+
+        int delegateScans() {
+            return delegateScans.get();
+        }
+    }
+
+    @Test
+    void hostAccessAndSideHandlesUseMethodHandlesWithoutRawReflectionFields() throws Exception {
+        assertNull(AtlasCacheReuseDelegate.verifyHostAccess(AtlasCacheReuseDelegateTest.class.getClassLoader()));
+        for (final String nested : new String[] {
+            "dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate$HostAccess",
+            "dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate$SideHandles"
+        }) {
+            final Class<?> holder = Class.forName(nested);
+            int methodHandleCount = 0;
+            for (final java.lang.reflect.Field f : holder.getDeclaredFields()) {
+                final Class<?> type = f.getType();
+                assertNotEquals(
+                        java.lang.reflect.Field.class, type, nested + "." + f.getName() + " must not retain Field");
+                assertNotEquals(
+                        java.lang.reflect.Method.class, type, nested + "." + f.getName() + " must not retain Method");
+                assertNotEquals(
+                        java.lang.reflect.Constructor.class,
+                        type,
+                        nested + "." + f.getName() + " must not retain Constructor");
+                if (java.lang.invoke.MethodHandle.class.equals(type)) {
+                    methodHandleCount++;
+                }
+            }
+            assertTrue(methodHandleCount >= 11, nested + " must store MethodHandle fields");
+        }
+    }
+
+    @Test
+    void batchDigestCacheDeduplicatesConcurrentWorkersSingleFlight() throws Exception {
+        final CountingBufferedImage shared = new CountingBufferedImage(16, 16, 0xFF335577, 15);
+        final CModelImage sharedImage = imageOf(shared);
+        final int threads = 6;
+        final java.util.List<CTextureAtlas> pages = new java.util.ArrayList<>(threads);
+        for (int i = 0; i < threads; i++) {
+            final CTextureAtlas page = new CTextureAtlas(source, 64, 64);
+            page.addEntry(sharedImage.getGuid(), new CAffine(AffineTransform.getTranslateInstance(i * 4, 0)));
+            pages.add(page);
+        }
+
+        final AtlasCacheReuseDelegate.BatchDigestCache cache = AtlasCacheReuseDelegate.newBatchDigestCache();
+        final java.util.concurrent.CyclicBarrier barrier = new java.util.concurrent.CyclicBarrier(threads);
+        final java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+        try {
+            final java.util.List<java.util.concurrent.Future<AtlasCacheReuseDelegate.PreparedPageReuse>> futures =
+                    new java.util.ArrayList<>(threads);
+            for (int i = 0; i < threads; i++) {
+                final CTextureAtlas page = pages.get(i);
+                futures.add(pool.submit(() -> {
+                    barrier.await();
+                    return AtlasCacheReuseDelegate.prepareReuseOffEdt(CTextureAtlas.class, page, true, cache);
+                }));
+            }
+            for (final java.util.concurrent.Future<AtlasCacheReuseDelegate.PreparedPageReuse> f : futures) {
+                final AtlasCacheReuseDelegate.PreparedPageReuse plan = f.get();
+                assertNotNull(plan);
+                assertFalse(plan.isReuse());
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+        assertEquals(
+                1,
+                shared.delegateScans(),
+                "Concurrent workers sharing a BufferedImage must scan pixels exactly once via single-flight computeIfAbsent");
+    }
+
+    @Test
+    void postEdgeFillDigestCacheAndEntrySnapshotEliminateDuplicateScansAndModelImageRetraversal() {
+        final CountingBufferedImage shared = new CountingBufferedImage(16, 16, 0xFF446688, 0);
+        final CModelImage sharedImage = imageOf(shared);
+        final int pageCount = 4;
+        final java.util.List<CTextureAtlas> pages = new java.util.ArrayList<>(pageCount);
+        for (int p = 0; p < pageCount; p++) {
+            final CTextureAtlas page = new CTextureAtlas(source, 64, 64);
+            for (int e = 0; e < 4; e++) {
+                page.addEntry(sharedImage.getGuid(), new CAffine(AffineTransform.getTranslateInstance(e * 4, p * 4)));
+            }
+            pages.add(page);
+        }
+
+        final AtlasCacheReuseDelegate.BatchDigestCache preCache = AtlasCacheReuseDelegate.newBatchDigestCache();
+        final java.util.List<AtlasCacheReuseDelegate.PreparedPageReuse> plans = new java.util.ArrayList<>(pageCount);
+        for (final CTextureAtlas page : pages) {
+            final AtlasCacheReuseDelegate.PreparedPageReuse plan =
+                    AtlasCacheReuseDelegate.prepareReuseOffEdt(CTextureAtlas.class, page, true, preCache);
+            assertNotNull(plan);
+            assertFalse(plan.isReuse());
+            plans.add(plan);
+        }
+        assertEquals(1, shared.delegateScans(), "Pre-bake batch cache must scan shared source image once");
+
+        // Simulate in-place edge fill modifying source pixels during Phase-2 bake.
+        shared.setRGB(0, 0, 0x00446688);
+        final AtlasCacheReuseDelegate.BatchDigestCache postCache = AtlasCacheReuseDelegate.newBatchDigestCache();
+        for (int p = 0; p < pageCount; p++) {
+            final CTextureAtlas page = pages.get(p);
+            page.setupCacheImage$cubism(true, null);
+            final Object bakedWritable = page.getCachedAtlasImage().getImage();
+            // Clear modelImages temporarily to prove prepareBakedOutputOffEdt refreshes from EntrySnapshot,
+            // never re-traversing atlas.modelImages.
+            final java.util.List<CTextureAtlas.ModelImageEntry> savedEntries =
+                    new java.util.ArrayList<>(page.getModelImages());
+            page.getModelImages().clear();
+            try {
+                AtlasCacheReuseDelegate.prepareBakedOutputOffEdt(
+                        CTextureAtlas.class, plans.get(p), bakedWritable, postCache);
+            } finally {
+                page.getModelImages().addAll(savedEntries);
+            }
+            AtlasCacheReuseDelegate.beginPreparedCommit(plans.get(p));
+            try {
+                assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page, true));
+                AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page, true);
+            } finally {
+                AtlasCacheReuseDelegate.endPreparedCommit();
+            }
+        }
+        assertEquals(
+                2,
+                shared.delegateScans(),
+                "Post-edge-fill batch cache must scan shared source image at most once across all pages and entries");
+
+        // Pass 2 must hit with the post-edge-fill signature recorded from EntrySnapshot.
+        final AtlasCacheReuseDelegate.BatchDigestCache verifyCache = AtlasCacheReuseDelegate.newBatchDigestCache();
+        for (final CTextureAtlas page : pages) {
+            final AtlasCacheReuseDelegate.PreparedPageReuse hit =
+                    AtlasCacheReuseDelegate.prepareReuseOffEdt(CTextureAtlas.class, page, true, verifyCache);
+            assertNotNull(hit);
+            assertTrue(hit.isReuse(), "Pass 2 must hit recorded post-edge-fill signature");
+        }
+    }
+
+    @Test
+    void singlePageTryReuseAndRebuiltAvoidDuplicateHashingAndCleanThreadLocal() {
+        final CountingBufferedImage shared = new CountingBufferedImage(16, 16, 0xFF112233, 0);
+        final CModelImage sharedImage = imageOf(shared);
+        final CTextureAtlas page = new CTextureAtlas(source, 64, 64);
+        for (int e = 0; e < 4; e++) {
+            page.addEntry(sharedImage.getGuid(), new CAffine(AffineTransform.getTranslateInstance(e * 4, 0)));
+        }
+
+        // privatePath == false: zero duplicate hashing on rebuilt.
+        assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page, false));
+        assertEquals(1, shared.delegateScans(), "tryReuse must deduplicate repeated source images within the page");
+        assertTrue(AtlasCacheReuseDelegate.hasPendingSinglePage(), "miss must bind pending single-page snapshot");
+        page.setupCacheImage$cubism(false, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, page, false);
+        assertFalse(AtlasCacheReuseDelegate.hasPendingSinglePage(), "rebuilt must immediately clear ThreadLocal");
+        assertEquals(
+                1,
+                shared.delegateScans(),
+                "privatePath == false rebuilt must reuse signature with zero duplicate pixel scans");
+        assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, page, false));
+        assertFalse(AtlasCacheReuseDelegate.hasPendingSinglePage(), "cache hit must not leave ThreadLocal bound");
+
+        // privatePath == true: tryReuse scans once, rebuilt refreshes once (deduplicated across 4 entries).
+        AtlasCacheReuseDelegate.clearRecords();
+        final CountingBufferedImage sharedEdge = new CountingBufferedImage(16, 16, 0xFF556677, 0);
+        final CModelImage sharedEdgeImage = imageOf(sharedEdge);
+        final CTextureAtlas edgePage = new CTextureAtlas(source, 64, 64);
+        for (int e = 0; e < 4; e++) {
+            edgePage.addEntry(sharedEdgeImage.getGuid(), new CAffine(AffineTransform.getTranslateInstance(e * 4, 8)));
+        }
+        assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, edgePage, true));
+        assertEquals(1, sharedEdge.delegateScans());
+        assertTrue(AtlasCacheReuseDelegate.hasPendingSinglePage());
+        sharedEdge.setRGB(0, 0, 0x00556677);
+        edgePage.setupCacheImage$cubism(true, null);
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, edgePage, true);
+        assertFalse(
+                AtlasCacheReuseDelegate.hasPendingSinglePage(), "rebuilt must clear ThreadLocal on privatePath=true");
+        assertEquals(
+                2,
+                sharedEdge.delegateScans(),
+                "privatePath == true must hash shared source once in tryReuse and once in rebuilt");
+        assertTrue(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, edgePage, true));
+        assertFalse(AtlasCacheReuseDelegate.hasPendingSinglePage());
+
+        // Exception & unreadable paths must never leak ThreadLocal.
+        assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, new Object(), true));
+        assertFalse(AtlasCacheReuseDelegate.hasPendingSinglePage(), "exception path must not leak ThreadLocal");
+        final CModelImage broken = new CModelImage(() -> new CImageResource(new CWritableImage((BufferedImage) null)));
+        source.getTextureManager().put(broken);
+        final CTextureAtlas brokenAtlas = atlasOver(broken);
+        assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, brokenAtlas, true));
+        assertFalse(AtlasCacheReuseDelegate.hasPendingSinglePage(), "unreadable path must not leak ThreadLocal");
+        // Even if rebuilt exits early (cache == null), ThreadLocal is cleared.
+        final CTextureAtlas noCacheAtlas = new CTextureAtlas(source, 64, 64);
+        noCacheAtlas.addEntry(sharedEdgeImage.getGuid(), new CAffine());
+        assertFalse(AtlasCacheReuseDelegate.tryReuse(CTextureAtlas.class, noCacheAtlas, false));
+        assertTrue(AtlasCacheReuseDelegate.hasPendingSinglePage());
+        AtlasCacheReuseDelegate.rebuilt(CTextureAtlas.class, noCacheAtlas, false);
+        assertFalse(AtlasCacheReuseDelegate.hasPendingSinglePage(), "early-exit rebuilt must still clear ThreadLocal");
+    }
 }

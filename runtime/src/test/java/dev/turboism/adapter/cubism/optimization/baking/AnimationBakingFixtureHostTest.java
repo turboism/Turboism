@@ -36,6 +36,10 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
  * End-to-end bytecode weaving, IEEE-754 parity, repaint suppression, cancellation safety,
@@ -466,8 +470,8 @@ final class AnimationBakingFixtureHostTest {
             assertEquals(15L, AnimationBakingBridge.snapshot().get("trackCacheHits"));
             assertEquals(5L, AnimationBakingBridge.snapshot().get("curveCacheHits"));
 
-            // 2. Dirty-parameter diffing on CParameterSet.setValue (by GUID):
-            // Frame 0: first frame -> full fallback (all 3 params written).
+            // 2. In-place raw-bit comparison on CParameterSet.setValue (by GUID) and setValuesById:
+            // Frame 0: destination values (0.0f) differ from source (1.0f, -0.0f, NaN) -> all 3 written.
             setValueByGuid.invoke(dstSet, srcSet);
             assertEquals(1, setCallsField.getInt(dst0));
             assertEquals(1, setCallsField.getInt(dst1));
@@ -475,12 +479,12 @@ final class AnimationBakingFixtureHostTest {
             assertEquals(Float.floatToRawIntBits(-0.0f), Float.floatToRawIntBits((float) paramGetValue.invoke(dst1)));
             assertTrue(Float.isNaN((float) paramGetValue.invoke(dst2)));
 
-            // Frame 1: identical raw bits -> dirtyFastPaths increments, 0 setValue calls!
+            // Frame 1: identical raw bits -> 0 setValue calls, zero bridge dirtyFastPaths lock/allocations!
             setValueByGuid.invoke(dstSet, srcSet);
             assertEquals(1, setCallsField.getInt(dst0));
             assertEquals(1, setCallsField.getInt(dst1));
             assertEquals(1, setCallsField.getInt(dst2));
-            assertEquals(1L, AnimationBakingBridge.snapshot().get("dirtyFastPaths"));
+            assertEquals(0L, AnimationBakingBridge.snapshot().get("dirtyFastPaths"));
 
             // Frame 2: only dst1 changes from -0.0f to +0.0f (IEEE-754 sign-bit change).
             paramSetValue.invoke(src1, +0.0f);
@@ -489,18 +493,16 @@ final class AnimationBakingFixtureHostTest {
             assertEquals(2, setCallsField.getInt(dst1));
             assertEquals(1, setCallsField.getInt(dst2));
             assertEquals(Float.floatToRawIntBits(+0.0f), Float.floatToRawIntBits((float) paramGetValue.invoke(dst1)));
-            assertEquals(2L, AnimationBakingBridge.snapshot().get("dirtyFastPaths"));
+            assertEquals(0L, AnimationBakingBridge.snapshot().get("dirtyFastPaths"));
 
-            // 3. Form-animation hook invalidates all active frame states and lookup caches.
+            // 3. Form-animation hook invalidates lookup caches while in-place comparison stays exact.
             groupClass.getDeclaredMethod("updateTrackInstance_testImpl_forFA").invoke(groupTrack);
-            final long fallbacksBefore = AnimationBakingBridge.snapshot().get("fullFallbacks");
             setValueByGuid.invoke(dstSet, srcSet);
-            assertEquals(fallbacksBefore + 1, AnimationBakingBridge.snapshot().get("fullFallbacks"));
-            assertEquals(2, setCallsField.getInt(dst0));
-            assertEquals(3, setCallsField.getInt(dst1));
-            assertEquals(2, setCallsField.getInt(dst2));
+            assertEquals(1, setCallsField.getInt(dst0));
+            assertEquals(2, setCallsField.getInt(dst1));
+            assertEquals(1, setCallsField.getInt(dst2));
 
-            // Lookup cache was also invalidated by form animation -> re-scans once.
+            // Lookup cache was invalidated by form animation -> re-scans once.
             assertEquals(expectedAttr, managerGetAttr.invoke(manager, attrIdKey));
             assertEquals(2, managerClass.getField("attrScanCount").getInt(manager));
         } finally {
@@ -508,6 +510,331 @@ final class AnimationBakingFixtureHostTest {
         }
 
         assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
+    }
+
+    @Test
+    void externalTargetMutationBetweenIdenticalSourceFramesMatchesStockValuesAndTailVersion() throws Exception {
+        final ProtectionDomain domain =
+                new ProtectionDomain(new CodeSource(fakeHostJar.toUri().toURL(), (Certificate[]) null), null);
+        final AnimationBakingTarget target =
+                AnimationBakingTarget.forReviewedVersion("5.3.03").orElseThrow();
+        final MemoryClassLoader stockLoader = new MemoryClassLoader(compiledHostClasses, null, domain);
+        final MemoryClassLoader wovenLoader = new MemoryClassLoader(compiledHostClasses, null, domain);
+        wovenLoader.setTransformer(
+                new AnimationBakingTransformer(wovenLoader, fakeHostJar, compiledHostClasses, target));
+
+        final Object[] stockState = createParameterSetPair(stockLoader);
+        final Object[] wovenState = createParameterSetPair(wovenLoader);
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession("external-mutation", AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        try {
+            // Frame 0: copy by GUID from identical source sets.
+            invokeCopy(stockLoader, stockState[0], stockState[1], true);
+            invokeCopy(wovenLoader, wovenState[0], wovenState[1], true);
+            assertParameterSetsBitIdentical(stockLoader, stockState[0], wovenLoader, wovenState[0], 1);
+
+            // External physics/plugin write mutates dst1 directly between two identical source frames.
+            setParamValue(stockLoader, stockState[3], 42.5f);
+            setParamValue(wovenLoader, wovenState[3], 42.5f);
+
+            // Frame 1 (by GUID): source values are unchanged from Frame 0, but dst1 was mutated externally.
+            // Woven path must restore dst1 to source value and execute tail version bump identically to stock.
+            invokeCopy(stockLoader, stockState[0], stockState[1], true);
+            invokeCopy(wovenLoader, wovenState[0], wovenState[1], true);
+            assertParameterSetsBitIdentical(stockLoader, stockState[0], wovenLoader, wovenState[0], 2);
+
+            // External write mutates dst2 before a setValuesById copy with identical source frame.
+            setParamValue(stockLoader, stockState[4], -99.25f);
+            setParamValue(wovenLoader, wovenState[4], -99.25f);
+
+            // Frame 2 (by ID): woven must restore dst2 and increment tailVersion identically to stock.
+            invokeCopy(stockLoader, stockState[0], stockState[1], false);
+            invokeCopy(wovenLoader, wovenState[0], wovenState[1], false);
+            assertParameterSetsBitIdentical(stockLoader, stockState[0], wovenLoader, wovenState[0], 3);
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
+    }
+
+    @Test
+    void inPlaceBitComparisonHandlesSignedZeroNanPayloadChangesAndInactiveBypass() throws Exception {
+        final ProtectionDomain domain =
+                new ProtectionDomain(new CodeSource(fakeHostJar.toUri().toURL(), (Certificate[]) null), null);
+        final AnimationBakingTarget target =
+                AnimationBakingTarget.forReviewedVersion("5.3.03").orElseThrow();
+        final MemoryClassLoader loader = new MemoryClassLoader(compiledHostClasses, null, domain);
+        loader.setTransformer(new AnimationBakingTransformer(loader, fakeHostJar, compiledHostClasses, target));
+
+        final Class<?> paramClass = loader.loadClass("com.live2d.cubism.doc.model.param.CParameter");
+        final Class<?> paramSetClass = loader.loadClass("com.live2d.cubism.doc.model.param.CParameterSet");
+        final Method setValueByGuid = paramSetClass.getDeclaredMethod("setValue", paramSetClass);
+        final Method setValuesById = paramSetClass.getDeclaredMethod("setValuesById", paramSetClass);
+        final Method paramSetValue = paramClass.getDeclaredMethod("setValue", float.class);
+        final Method paramGetValue = paramClass.getDeclaredMethod("getValue");
+        final Field setCallsField = paramClass.getField("setValueCalls");
+        final Field tailVersionField = paramSetClass.getField("tailVersion");
+
+        final Object[] state = createParameterSetPair(loader);
+        final Object dstSet = state[0];
+        final Object srcSet = state[1];
+        final Object dst0 = state[2];
+        final Object dst1 = state[3];
+        final Object dst2 = state[4];
+        final Object src1 = state[6];
+        final Object src2 = state[7];
+
+        final float nanPayloadA = Float.intBitsToFloat(0x7fc00001);
+        final float nanPayloadB = Float.intBitsToFloat(0x7fc00002);
+        paramSetValue.invoke(src1, -0.0f);
+        paramSetValue.invoke(src2, nanPayloadA);
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession("ieee754-bits", AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        try {
+            // Initial copy writes all 3 parameters.
+            setValueByGuid.invoke(dstSet, srcSet);
+            assertEquals(1, setCallsField.getInt(dst0));
+            assertEquals(1, setCallsField.getInt(dst1));
+            assertEquals(1, setCallsField.getInt(dst2));
+            assertEquals(Float.floatToRawIntBits(-0.0f), Float.floatToRawIntBits((float) paramGetValue.invoke(dst1)));
+            assertEquals(
+                    Float.floatToRawIntBits(nanPayloadA), Float.floatToRawIntBits((float) paramGetValue.invoke(dst2)));
+            assertEquals(1, tailVersionField.getInt(dstSet));
+
+            // Identical raw bits (including -0.0f and nanPayloadA) skip all redundant writes while bumping tailVersion.
+            setValueByGuid.invoke(dstSet, srcSet);
+            assertEquals(1, setCallsField.getInt(dst0));
+            assertEquals(1, setCallsField.getInt(dst1));
+            assertEquals(1, setCallsField.getInt(dst2));
+            assertEquals(2, tailVersionField.getInt(dstSet));
+
+            // Switching -0.0f -> +0.0f and nanPayloadA -> nanPayloadB must trigger writes on dst1 and dst2 only.
+            paramSetValue.invoke(src1, +0.0f);
+            paramSetValue.invoke(src2, nanPayloadB);
+            setValuesById.invoke(dstSet, srcSet);
+            assertEquals(1, setCallsField.getInt(dst0));
+            assertEquals(2, setCallsField.getInt(dst1));
+            assertEquals(2, setCallsField.getInt(dst2));
+            assertEquals(Float.floatToRawIntBits(+0.0f), Float.floatToRawIntBits((float) paramGetValue.invoke(dst1)));
+            assertEquals(
+                    Float.floatToRawIntBits(nanPayloadB), Float.floatToRawIntBits((float) paramGetValue.invoke(dst2)));
+            assertEquals(3, tailVersionField.getInt(dstSet));
+
+            // Identical raw bits again -> 0 writes, tailVersion still increments.
+            setValuesById.invoke(dstSet, srcSet);
+            assertEquals(1, setCallsField.getInt(dst0));
+            assertEquals(2, setCallsField.getInt(dst1));
+            assertEquals(2, setCallsField.getInt(dst2));
+            assertEquals(4, tailVersionField.getInt(dstSet));
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+
+        // Outside baking: native path always invokes dst.setValue(float) even for identical bits.
+        setValueByGuid.invoke(dstSet, srcSet);
+        assertEquals(2, setCallsField.getInt(dst0));
+        assertEquals(3, setCallsField.getInt(dst1));
+        assertEquals(3, setCallsField.getInt(dst2));
+        assertEquals(5, tailVersionField.getInt(dstSet));
+    }
+
+    @Test
+    void wovenParameterSetContainsNoFloatArrayAllocationNoDirtyBridgeCallAndNoEarlyReturn() throws Exception {
+        final AnimationBakingTarget target =
+                AnimationBakingTarget.forReviewedVersion("5.3.03").orElseThrow();
+        final ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {};
+        final ProtectionDomain domain =
+                new ProtectionDomain(new CodeSource(fakeHostJar.toUri().toURL(), (Certificate[]) null), null);
+        final AnimationBakingTransformer transformer =
+                new AnimationBakingTransformer(loader, fakeHostJar, compiledHostClasses, target);
+
+        final String owner = AnimationBakingTarget.PARAMETER_SET_OWNER;
+        final byte[] original = compiledHostClasses.get(owner);
+        final byte[] patched = transformer.transform(loader, owner, null, domain, original);
+        assertNotNull(patched);
+        assertEquals(AnimationBakingTransformer.Outcome.PATCHED, transformer.outcome());
+
+        final Map<String, Integer> returnCounts = new LinkedHashMap<>();
+        final Map<String, Integer> rawBitsCalls = new LinkedHashMap<>();
+        final boolean[] sawFloatNewArray = {false};
+        final boolean[] sawDirtyBridgeSlot = {false};
+
+        new ClassReader(patched)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                if (!AnimationBakingTarget.PARAM_SET_COPY_DESCRIPTOR.equals(descriptor)
+                                        || (!AnimationBakingTarget.PARAM_SET_COPY_BY_GUID_METHOD.equals(name)
+                                                && !AnimationBakingTarget.PARAM_SET_COPY_BY_ID_METHOD.equals(name))) {
+                                    return null;
+                                }
+                                returnCounts.put(name, 0);
+                                rawBitsCalls.put(name, 0);
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitIntInsn(final int opcode, final int operand) {
+                                        if (opcode == Opcodes.NEWARRAY && operand == Opcodes.T_FLOAT) {
+                                            sawFloatNewArray[0] = true;
+                                        }
+                                    }
+
+                                    @Override
+                                    public void visitLdcInsn(final Object value) {
+                                        if (AnimationBakingBridge.SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS.equals(value)
+                                                || (value instanceof org.objectweb.asm.ConstantDynamic condy
+                                                        && condy.getName().contains("computeDirtyFloatParameters"))) {
+                                            sawDirtyBridgeSlot[0] = true;
+                                        }
+                                    }
+
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String callOwner,
+                                            final String callName,
+                                            final String callDesc,
+                                            final boolean isInterface) {
+                                        if (opcode == Opcodes.INVOKESTATIC
+                                                && "java/lang/Float".equals(callOwner)
+                                                && "floatToRawIntBits".equals(callName)
+                                                && "(F)I".equals(callDesc)) {
+                                            rawBitsCalls.merge(name, 1, Integer::sum);
+                                        }
+                                    }
+
+                                    @Override
+                                    public void visitInsn(final int opcode) {
+                                        if (opcode == Opcodes.RETURN) {
+                                            returnCounts.merge(name, 1, Integer::sum);
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+
+        assertFalse(sawFloatNewArray[0], "Woven CParameterSet must not emit NEWARRAY T_FLOAT");
+        assertFalse(
+                sawDirtyBridgeSlot[0], "Woven CParameterSet must not reference SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS");
+        assertEquals(
+                1,
+                returnCounts.get(AnimationBakingTarget.PARAM_SET_COPY_BY_GUID_METHOD),
+                "setValue must retain a single native tail RETURN with no early head RETURN");
+        assertEquals(
+                1,
+                returnCounts.get(AnimationBakingTarget.PARAM_SET_COPY_BY_ID_METHOD),
+                "setValuesById must retain a single native tail RETURN with no early head RETURN");
+        assertEquals(2, rawBitsCalls.get(AnimationBakingTarget.PARAM_SET_COPY_BY_GUID_METHOD));
+        assertEquals(2, rawBitsCalls.get(AnimationBakingTarget.PARAM_SET_COPY_BY_ID_METHOD));
+    }
+
+    @Test
+    void failClosedWhenParameterSetLacksParameterSetValueCallSite() throws Exception {
+        final Map<String, byte[]> brokenParamSetClasses = compileSyntheticParameterSetWithoutWriteCallSite(
+                sharedTempDir.resolve("src-broken-paramset"), sharedTempDir.resolve("out-broken-paramset"));
+        final String owner = AnimationBakingTarget.PARAMETER_SET_OWNER;
+        final byte[] brokenBytes = brokenParamSetClasses.get(owner);
+        assertNotNull(brokenBytes);
+
+        final ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {};
+        final ProtectionDomain validDomain =
+                new ProtectionDomain(new CodeSource(fakeHostJar.toUri().toURL(), (Certificate[]) null), null);
+        final AnimationBakingTarget target =
+                AnimationBakingTarget.forReviewedVersion("5.3.03").orElseThrow();
+        final AnimationBakingTransformer transformer =
+                new AnimationBakingTransformer(loader, fakeHostJar, brokenParamSetClasses, target);
+
+        assertNull(transformer.transform(loader, owner, null, validDomain, brokenBytes));
+        assertEquals(AnimationBakingTransformer.Outcome.SHAPE_REJECTED, transformer.outcome());
+    }
+
+    private static Object[] createParameterSetPair(final ClassLoader loader) throws Exception {
+        final Class<?> guidClass = loader.loadClass("com.live2d.type.CParameterGuid");
+        final Class<?> idClass = loader.loadClass("com.live2d.cubism.doc.model.id.CParameterId");
+        final Class<?> paramClass = loader.loadClass("com.live2d.cubism.doc.model.param.CParameter");
+        final Class<?> paramSetClass = loader.loadClass("com.live2d.cubism.doc.model.param.CParameterSet");
+
+        final Object dstSet = paramSetClass.getDeclaredConstructor().newInstance();
+        final Object srcSet = paramSetClass.getDeclaredConstructor().newInstance();
+        final Object g0 = guidClass.getDeclaredConstructor(String.class).newInstance("G0");
+        final Object g1 = guidClass.getDeclaredConstructor(String.class).newInstance("G1");
+        final Object g2 = guidClass.getDeclaredConstructor(String.class).newInstance("G2");
+        final Object i0 = idClass.getDeclaredConstructor(String.class).newInstance("P0");
+        final Object i1 = idClass.getDeclaredConstructor(String.class).newInstance("P1");
+        final Object i2 = idClass.getDeclaredConstructor(String.class).newInstance("P2");
+
+        final Constructor<?> paramCtor = paramClass.getDeclaredConstructor(guidClass, idClass, float.class);
+        final Object dst0 = paramCtor.newInstance(g0, i0, 0.0f);
+        final Object dst1 = paramCtor.newInstance(g1, i1, 0.0f);
+        final Object dst2 = paramCtor.newInstance(g2, i2, 0.0f);
+        final Object src0 = paramCtor.newInstance(g0, i0, 1.25f);
+        final Object src1 = paramCtor.newInstance(g1, i1, -3.5f);
+        final Object src2 = paramCtor.newInstance(g2, i2, 7.75f);
+
+        final Method addParam = paramSetClass.getDeclaredMethod("add", paramClass);
+        addParam.invoke(dstSet, dst0);
+        addParam.invoke(dstSet, dst1);
+        addParam.invoke(dstSet, dst2);
+        addParam.invoke(srcSet, src0);
+        addParam.invoke(srcSet, src1);
+        addParam.invoke(srcSet, src2);
+        return new Object[] {dstSet, srcSet, dst0, dst1, dst2, src0, src1, src2};
+    }
+
+    private static void invokeCopy(
+            final ClassLoader loader, final Object dstSet, final Object srcSet, final boolean byGuid) throws Exception {
+        final Class<?> paramSetClass = loader.loadClass("com.live2d.cubism.doc.model.param.CParameterSet");
+        final Method copyMethod = paramSetClass.getDeclaredMethod(byGuid ? "setValue" : "setValuesById", paramSetClass);
+        copyMethod.invoke(dstSet, srcSet);
+    }
+
+    private static void setParamValue(final ClassLoader loader, final Object param, final float value)
+            throws Exception {
+        final Class<?> paramClass = loader.loadClass("com.live2d.cubism.doc.model.param.CParameter");
+        paramClass.getDeclaredMethod("setValue", float.class).invoke(param, value);
+    }
+
+    private static void assertParameterSetsBitIdentical(
+            final ClassLoader stockLoader,
+            final Object stockDstSet,
+            final ClassLoader wovenLoader,
+            final Object wovenDstSet,
+            final int expectedTailVersion)
+            throws Exception {
+        final Class<?> stockSetClass = stockLoader.loadClass("com.live2d.cubism.doc.model.param.CParameterSet");
+        final Class<?> wovenSetClass = wovenLoader.loadClass("com.live2d.cubism.doc.model.param.CParameterSet");
+        final Class<?> stockParamClass = stockLoader.loadClass("com.live2d.cubism.doc.model.param.CParameter");
+        final Class<?> wovenParamClass = wovenLoader.loadClass("com.live2d.cubism.doc.model.param.CParameter");
+
+        final int stockTail = stockSetClass.getField("tailVersion").getInt(stockDstSet);
+        final int wovenTail = wovenSetClass.getField("tailVersion").getInt(wovenDstSet);
+        assertEquals(expectedTailVersion, stockTail);
+        assertEquals(stockTail, wovenTail, "Woven CParameterSet must preserve native tail version increments");
+
+        final List<?> stockParams =
+                (List<?>) stockSetClass.getDeclaredMethod("getParameters").invoke(stockDstSet);
+        final List<?> wovenParams =
+                (List<?>) wovenSetClass.getDeclaredMethod("getParameters").invoke(wovenDstSet);
+        assertEquals(stockParams.size(), wovenParams.size());
+        final Method stockGet = stockParamClass.getDeclaredMethod("getValue");
+        final Method wovenGet = wovenParamClass.getDeclaredMethod("getValue");
+        for (int i = 0; i < stockParams.size(); i++) {
+            final float stockVal = (float) stockGet.invoke(stockParams.get(i));
+            final float wovenVal = (float) wovenGet.invoke(wovenParams.get(i));
+            assertEquals(
+                    Float.floatToRawIntBits(stockVal),
+                    Float.floatToRawIntBits(wovenVal),
+                    "Bitwise float mismatch at parameter index " + i);
+        }
     }
 
     private record BakeOutput(
@@ -854,6 +1181,7 @@ final class AnimationBakingFixtureHostTest {
                     private final List<CParameter> params = new ArrayList<>();
                     private final Map<CParameterGuid, CParameter> byGuid = new HashMap<>();
                     private final Map<CParameterId, CParameter> byId = new HashMap<>();
+                    public int tailVersion;
                     public void add(CParameter p) {
                         params.add(p);
                         byGuid.put(p.getGuid(), p);
@@ -869,6 +1197,7 @@ final class AnimationBakingFixtureHostTest {
                                 dst.setValue(src.getValue());
                             }
                         }
+                        tailVersion++;
                     }
                     public void setValuesById(CParameterSet source) {
                         for (CParameter dst : getParameters()) {
@@ -877,6 +1206,7 @@ final class AnimationBakingFixtureHostTest {
                                 dst.setValue(src.getValue());
                             }
                         }
+                        tailVersion++;
                     }
                 }
                 """);
@@ -1089,6 +1419,49 @@ final class AnimationBakingFixtureHostTest {
                             fileManager.getJavaFileObjectsFromPaths(List.of(file)))
                     .call();
             assertTrue(Boolean.TRUE.equals(compiled), "Synthetic broken viewport class must compile cleanly");
+        }
+
+        final Map<String, byte[]> classes = new HashMap<>();
+        try (var stream = Files.walk(outDir)) {
+            for (final Path path :
+                    stream.filter(p -> p.toString().endsWith(".class")).toList()) {
+                final String rel = outDir.relativize(path).toString().replace('\\', '/');
+                final String internal = rel.substring(0, rel.length() - ".class".length());
+                classes.put(internal, Files.readAllBytes(path));
+            }
+        }
+        return Map.copyOf(classes);
+    }
+
+    private static Map<String, byte[]> compileSyntheticParameterSetWithoutWriteCallSite(
+            final Path srcDir, final Path outDir) throws IOException {
+        Files.createDirectories(srcDir);
+        Files.createDirectories(outDir);
+
+        final Path file = srcDir.resolve("com/live2d/cubism/doc/model/param/CParameterSet.java");
+        Files.createDirectories(file.getParent());
+        Files.writeString(file, """
+                package com.live2d.cubism.doc.model.param;
+                public final class CParameterSet {
+                    public void setValue(CParameterSet source) {}
+                    public void setValuesById(CParameterSet source) {}
+                }
+                """, StandardCharsets.UTF_8);
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "JDK compiler must be available for fixture-host tests");
+        try (StandardJavaFileManager fileManager =
+                compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
+            final List<String> options = List.of("-d", outDir.toString(), "--release", "17");
+            final Boolean compiled = compiler.getTask(
+                            null,
+                            fileManager,
+                            null,
+                            options,
+                            null,
+                            fileManager.getJavaFileObjectsFromPaths(List.of(file)))
+                    .call();
+            assertTrue(Boolean.TRUE.equals(compiled), "Synthetic broken CParameterSet must compile cleanly");
         }
 
         final Map<String, byte[]> classes = new HashMap<>();

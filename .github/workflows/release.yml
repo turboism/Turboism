@@ -853,3 +853,129 @@ jobs:
         run: >-
           ./gradlew --no-daemon :runtime:hostTableArtifactTest checkCubismVersionCoverage
           -PturboismRequireCubismJars=true --console=plain
+
+  notify-scheduled-failure:
+    needs: [preflight, allocate-build, build, windows-release-verification, host-table-jar-verification, publish-nightly]
+    if: >-
+      github.event_name == 'schedule' &&
+      github.repository == 'turboism/Turboism' &&
+      github.ref == 'refs/heads/main' &&
+      failure() && !cancelled()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Record scheduled nightly failure and maintain an incident issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SOURCE_SHA: ${{ github.sha }}
+          RESULT_PREFLIGHT: ${{ needs.preflight.result }}
+          RESULT_ALLOCATE_BUILD: ${{ needs.allocate-build.result }}
+          RESULT_BUILD: ${{ needs.build.result }}
+          RESULT_WINDOWS_VERIFICATION: ${{ needs.windows-release-verification.result }}
+          RESULT_HOST_TABLE_VERIFICATION: ${{ needs.host-table-jar-verification.result }}
+          RESULT_PUBLISH_NIGHTLY: ${{ needs.publish-nightly.result }}
+          ALERT_RECIPIENT: ${{ vars.RELEASE_MONITOR_RECIPIENT }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.request
+          from pathlib import Path
+
+          marker = "<!-- turboism-nightly-failure:v1 -->"
+          repo = os.environ["REPOSITORY"]
+          run_id = os.environ["RUN_ID"]
+          attempt = os.environ["RUN_ATTEMPT"]
+          sha = os.environ["SOURCE_SHA"]
+          run_url = f"{os.environ['SERVER_URL']}/{repo}/actions/runs/{run_id}/attempts/{attempt}"
+          results = [
+              ("preflight", os.environ["RESULT_PREFLIGHT"]),
+              ("allocate-build", os.environ["RESULT_ALLOCATE_BUILD"]),
+              ("build", os.environ["RESULT_BUILD"]),
+              ("windows-release-verification", os.environ["RESULT_WINDOWS_VERIFICATION"]),
+              ("host-table-jar-verification", os.environ["RESULT_HOST_TABLE_VERIFICATION"]),
+              ("publish-nightly", os.environ["RESULT_PUBLISH_NIGHTLY"]),
+          ]
+          failed_jobs = [name for name, status in results if status == "failure"]
+          failed_text = ", ".join(failed_jobs) if failed_jobs else "unknown"
+          print(f"::error::Scheduled nightly release failed ({failed_text}): {run_url}")
+
+          table_lines = [
+              "## Scheduled nightly release failed",
+              "",
+              f"- Run: [{run_id} (attempt {attempt})]({run_url})",
+              f"- Source: `{sha}`",
+              f"- Failed jobs: `{failed_text}`",
+              "",
+              "| Job | Result |",
+              "| --- | --- |",
+              *(f"| `{name}` | `{status}` |" for name, status in results),
+              "",
+          ]
+          summary_text = "\n".join(table_lines)
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with Path(summary_path).open("a", encoding="utf-8") as handle:
+                  handle.write(summary_text)
+
+          recipient = os.environ.get("ALERT_RECIPIENT", "").strip()
+          if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", recipient):
+              recipient = ""
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          opener = urllib.request.build_opener(NoRedirect())
+          headers = {
+              "Accept": "application/vnd.github+json",
+              "Authorization": "Bearer " + os.environ["GH_TOKEN"],
+              "User-Agent": "Turboism-Nightly-Alert",
+              "X-GitHub-Api-Version": "2022-11-28",
+          }
+
+          def api(method, path, data=None):
+              body = None if data is None else json.dumps(data).encode("utf-8")
+              req_headers = dict(headers)
+              if body is not None:
+                  req_headers["Content-Type"] = "application/json"
+              req = urllib.request.Request(
+                  f"https://api.github.com/repos/{repo}{path}",
+                  data=body,
+                  headers=req_headers,
+                  method=method,
+              )
+              with opener.open(req, timeout=15) as resp:
+                  return json.loads(resp.read().decode("utf-8"))
+
+          open_issues = api("GET", "/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100")
+          existing = [
+              item for item in open_issues
+              if "pull_request" not in item
+              and item.get("user", {}).get("login") == "github-actions[bot]"
+              and str(item.get("body") or "").startswith(marker)
+          ]
+          mention = f"@{recipient} " if recipient else ""
+          if existing:
+              issue_number = existing[0]["number"]
+              api(
+                  "POST",
+                  f"/issues/{issue_number}/comments",
+                  {"body": f"{mention}Scheduled nightly run failed again.\n\n{summary_text}"},
+              )
+          else:
+              payload = {
+                  "title": "[Nightly release] Scheduled nightly workflow failed",
+                  "body": f"{marker}\n{mention}Scheduled nightly release workflow failed.\n\n{summary_text}",
+              }
+              if recipient:
+                  payload["assignees"] = [recipient]
+              api("POST", "/issues", payload)
+          PY

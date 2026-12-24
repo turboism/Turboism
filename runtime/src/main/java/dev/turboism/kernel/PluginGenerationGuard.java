@@ -11,7 +11,9 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -84,6 +86,9 @@ final class PluginGenerationGuard {
     private final String pluginId;
     private final AtomicBoolean open = new AtomicBoolean(true);
     private final AtomicInteger inFlight = new AtomicInteger();
+    private final Object drainLock = new Object();
+    private final List<Runnable> drainCallbacks = new ArrayList<>();
+    private volatile boolean hasDrainCallbacks;
     // Both sides must be weak: a strongly cached proxy retains its delegate through Handler,
     // and a strong map would retain every SDK handle ever returned for the plugin's lifetime.
     private final ReferenceQueue<Object> collectedDelegates = new ReferenceQueue<>();
@@ -126,13 +131,37 @@ final class PluginGenerationGuard {
         return inFlight.get();
     }
 
+    /**
+     * Registers a one-shot callback invoked when no admitted SDK calls remain in flight.
+     * If {@link #drained()} is already {@code true}, the callback runs immediately after
+     * releasing internal state locks.
+     */
+    void onDrained(final Runnable callback) {
+        Objects.requireNonNull(callback, "callback");
+        final List<Runnable> readyCallbacks;
+        synchronized (drainLock) {
+            drainCallbacks.add(callback);
+            hasDrainCallbacks = true;
+            if (inFlight.get() == 0) {
+                readyCallbacks = new ArrayList<>(drainCallbacks);
+                drainCallbacks.clear();
+                hasDrainCallbacks = false;
+            } else {
+                readyCallbacks = List.of();
+            }
+        }
+        for (Runnable ready : readyCallbacks) {
+            ready.run();
+        }
+    }
+
     private void enter() {
         if (!open.get()) {
             throw fenced();
         }
         inFlight.incrementAndGet();
         if (!open.get()) {
-            inFlight.decrementAndGet();
+            releaseInFlight();
             throw fenced();
         }
     }
@@ -142,7 +171,28 @@ final class PluginGenerationGuard {
     }
 
     private void exit() {
-        inFlight.decrementAndGet();
+        releaseInFlight();
+    }
+
+    private void releaseInFlight() {
+        if (inFlight.decrementAndGet() == 0 && hasDrainCallbacks) {
+            notifyDrained();
+        }
+    }
+
+    private void notifyDrained() {
+        final List<Runnable> readyCallbacks;
+        synchronized (drainLock) {
+            if (drainCallbacks.isEmpty() || inFlight.get() != 0) {
+                return;
+            }
+            readyCallbacks = new ArrayList<>(drainCallbacks);
+            drainCallbacks.clear();
+            hasDrainCallbacks = false;
+        }
+        for (Runnable ready : readyCallbacks) {
+            ready.run();
+        }
     }
 
     private IllegalStateException fenced() {

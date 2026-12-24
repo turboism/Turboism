@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
@@ -50,10 +51,7 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
     }
 
     private static final String CONTRACT_ID = "animation-baking";
-
-    static {
-        BytecodeContractTable.load(CONTRACT_ID);
-    }
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
     private static final String CONSUMER_OWNER = "java/util/function/Consumer";
@@ -67,12 +65,9 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
     private static final String LOOKUP_MH_DESC =
             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;";
     private static final String CACHE_MH_DESC = "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V";
-    private static final String DIRTY_FLOAT_MH_DESC = "(Ljava/lang/Object;[FJZ)[I";
-    private static final String LIST_OWNER = "java/util/List";
-    private static final String LIST_SIZE = "size";
-    private static final String LIST_SIZE_DESC = "()I";
-    private static final String LIST_GET = "get";
-    private static final String LIST_GET_DESC = "(I)Ljava/lang/Object;";
+    private static final String FLOAT_OWNER = "java/lang/Float";
+    private static final String FLOAT_TO_RAW_INT_BITS = "floatToRawIntBits";
+    private static final String FLOAT_TO_RAW_INT_BITS_DESC = "(F)I";
 
     private final ClassLoader permittedLoader;
     private final Path permittedArtifact;
@@ -300,6 +295,10 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             if (expectedShape == null || actualShape == null) {
                 return false;
             }
+            if (AnimationBakingTarget.PARAMETER_SET_OWNER.equals(owner)
+                    && !hasParameterSetValueCallSite(candidateBytes, entry.getKey(), entry.getValue())) {
+                return false;
+            }
             if (expectedShape.equals(actualShape)) {
                 continue;
             }
@@ -366,6 +365,54 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                 },
                 ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return found[0];
+    }
+
+    private static boolean hasParameterSetValueCallSite(
+            final byte[] classBytes, final String methodName, final String methodDescriptor) {
+        final boolean[] found = {false};
+        final ClassReader reader = HostClassWriters.newClassReader(classBytes);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        if (!methodName.equals(name) || !methodDescriptor.equals(descriptor)) {
+                            return null;
+                        }
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String callName,
+                                    final String callDescriptor,
+                                    final boolean isInterface) {
+                                if (isParameterSetValueCall(opcode, owner, callName, callDescriptor, isInterface)) {
+                                    found[0] = true;
+                                }
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return found[0];
+    }
+
+    private static boolean isParameterSetValueCall(
+            final int opcode,
+            final String owner,
+            final String name,
+            final String descriptor,
+            final boolean isInterface) {
+        return opcode == Opcodes.INVOKEVIRTUAL
+                && !isInterface
+                && AnimationBakingTarget.PARAMETER_OWNER.equals(owner)
+                && AnimationBakingTarget.PARAM_SET_VALUE_METHOD.equals(name)
+                && AnimationBakingTarget.PARAM_SET_VALUE_DESCRIPTOR.equals(descriptor);
     }
 
     private Map<String, String> expectedMethodsFor(final String owner, final byte[] referenceBytes) {
@@ -505,10 +552,12 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                 }
                 if (isParameterSetCopyMethod(owner, name, descriptor)) {
                     sites[0]++;
-                    return new DirtyParameterSetVisitor(
-                            AnimationBakingTarget.PARAM_SET_COPY_BY_GUID_METHOD.equals(name),
-                            findNextLocalSlot(bytes, name, descriptor),
-                            delegate);
+                    final String methodKey = contractMethodKey(owner, name);
+                    final BytecodeContractTable.MethodContract contract = CONTRACT.method(methodKey, target.version());
+                    final int hostMaxLocals = DynamicLocalAllocator.scanMaxLocals(bytes, name, descriptor);
+                    final DynamicLocalAllocator allocator =
+                            DynamicLocalAllocator.above(hostMaxLocals, contract.scratchSlots());
+                    return new DirtyParameterSetVisitor(allocator, delegate);
                 }
                 return delegate;
             }
@@ -877,200 +926,95 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
     }
 
     /**
-     * Prepends a bake-active dirty-parameter fast path to {@code CParameterSet.setValue} /
-     * {@code setValuesById}, falling back to the unmodified host body on first frame, count change,
-     * structural/form-animation invalidation, missing source parameter, or bridge error.
+     * Guards {@code CParameter.setValue(float)} call sites inside {@code CParameterSet.setValue}
+     * and {@code setValuesById} with an in-place IEEE-754 raw-bit comparison when baking is active.
+     *
+     * <p>Reads {@link AnimationBakingBridge#SLOT_IS_BAKING_ACTIVE} once at method entry, skips only
+     * writes where the destination parameter already holds the exact raw IEEE-754 float bit pattern
+     * of the incoming value, and leaves the native loop structure, null handling, and method tail
+     * semantics completely intact with zero heap allocation and zero lock acquisition.</p>
      */
     private static final class DirtyParameterSetVisitor extends MethodVisitor {
-        private final boolean byGuid;
-        private final int paramsLocal;
-        private final int sizeLocal;
-        private final int valuesLocal;
-        private final int indexLocal;
-        private final int dirtyLocal;
-        private final int dirtyIdxLocal;
+        private final int bakingActiveLocal;
+        private final int dstParamLocal;
+        private final int newValueLocal;
 
-        DirtyParameterSetVisitor(final boolean byGuid, final int nextLocal, final MethodVisitor mv) {
+        DirtyParameterSetVisitor(final DynamicLocalAllocator allocator, final MethodVisitor mv) {
             super(Opcodes.ASM9, mv);
-            this.byGuid = byGuid;
-            this.paramsLocal = nextLocal;
-            this.sizeLocal = nextLocal + 1;
-            this.valuesLocal = nextLocal + 2;
-            this.indexLocal = nextLocal + 3;
-            this.dirtyLocal = nextLocal + 4;
-            this.dirtyIdxLocal = nextLocal + 5;
+            this.bakingActiveLocal = allocator.allocateInt();
+            this.dstParamLocal = allocator.allocateRef();
+            this.newValueLocal = allocator.allocateFloat();
         }
 
         @Override
         public void visitCode() {
             super.visitCode();
             final Label activeFallback = new Label();
-            final Label mhFallback = new Label();
-            final Label hostFallback = new Label();
-            final Label extractLoop = new Label();
-            final Label extractDone = new Label();
-            final Label applyLoop = new Label();
-            final Label applyDone = new Label();
+            final Label entryDone = new Label();
 
-            // if (source == null) goto hostFallback;
-            mv.visitVarInsn(Opcodes.ALOAD, 1);
-            mv.visitJumpInsn(Opcodes.IFNULL, hostFallback);
+            // boolean bakingActive = false;
+            mv.visitInsn(Opcodes.ICONST_0);
+            mv.visitVarInsn(Opcodes.ISTORE, bakingActiveLocal);
 
-            // Fast zero-allocation exit outside active bake sessions.
+            // Cache baking-active state once per copy call; zero allocation and lock-free.
             SlotBridgeEmitter.emitTypedConsult(
                     mv, AnimationBakingBridge.SLOT_IS_BAKING_ACTIVE, BOOLEAN_SUPPLIER_OWNER, activeFallback);
             mv.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, BOOLEAN_SUPPLIER_OWNER, GET_AS_BOOLEAN, GET_AS_BOOLEAN_DESC, true);
-            mv.visitJumpInsn(Opcodes.IFEQ, hostFallback);
+            mv.visitVarInsn(Opcodes.ISTORE, bakingActiveLocal);
+            mv.visitJumpInsn(Opcodes.GOTO, entryDone);
 
-            // List params = this.getParameters();
-            mv.visitVarInsn(Opcodes.ALOAD, 0);
-            mv.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    AnimationBakingTarget.PARAMETER_SET_OWNER,
-                    AnimationBakingTarget.PARAM_SET_GET_PARAMETERS_METHOD,
-                    AnimationBakingTarget.PARAM_SET_GET_PARAMETERS_DESCRIPTOR,
-                    false);
-            mv.visitInsn(Opcodes.DUP);
-            mv.visitVarInsn(Opcodes.ASTORE, paramsLocal);
-            mv.visitJumpInsn(Opcodes.IFNULL, hostFallback);
-
-            // int size = params.size(); if (size <= 0) goto hostFallback;
-            mv.visitVarInsn(Opcodes.ALOAD, paramsLocal);
-            mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_SIZE, LIST_SIZE_DESC, true);
-            mv.visitInsn(Opcodes.DUP);
-            mv.visitVarInsn(Opcodes.ISTORE, sizeLocal);
-            mv.visitJumpInsn(Opcodes.IFLE, hostFallback);
-
-            // float[] values = new float[size];
-            mv.visitVarInsn(Opcodes.ILOAD, sizeLocal);
-            mv.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_FLOAT);
-            mv.visitVarInsn(Opcodes.ASTORE, valuesLocal);
-
-            // Extract incoming parameter values in canonical order.
-            mv.visitInsn(Opcodes.ICONST_0);
-            mv.visitVarInsn(Opcodes.ISTORE, indexLocal);
-            mv.visitLabel(extractLoop);
-            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
-            mv.visitVarInsn(Opcodes.ILOAD, sizeLocal);
-            mv.visitJumpInsn(Opcodes.IF_ICMPGE, extractDone);
-
-            mv.visitVarInsn(Opcodes.ALOAD, paramsLocal);
-            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
-            mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_GET, LIST_GET_DESC, true);
-            mv.visitTypeInsn(Opcodes.CHECKCAST, AnimationBakingTarget.PARAMETER_OWNER);
-            mv.visitInsn(Opcodes.DUP);
-            final Label dstNonNull = new Label();
-            mv.visitJumpInsn(Opcodes.IFNONNULL, dstNonNull);
+            mv.visitLabel(activeFallback);
             mv.visitInsn(Opcodes.POP);
-            mv.visitJumpInsn(Opcodes.GOTO, hostFallback);
 
-            mv.visitLabel(dstNonNull);
-            mv.visitVarInsn(Opcodes.ALOAD, 1);
-            mv.visitInsn(Opcodes.SWAP);
-            if (byGuid) {
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        AnimationBakingTarget.PARAMETER_OWNER,
-                        AnimationBakingTarget.PARAM_GET_GUID_METHOD,
-                        AnimationBakingTarget.PARAM_GET_GUID_DESCRIPTOR,
-                        false);
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        AnimationBakingTarget.PARAMETER_SET_OWNER,
-                        AnimationBakingTarget.PARAM_SET_GET_BY_GUID_METHOD,
-                        AnimationBakingTarget.PARAM_SET_GET_BY_GUID_DESCRIPTOR,
-                        false);
-            } else {
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        AnimationBakingTarget.PARAMETER_OWNER,
-                        AnimationBakingTarget.PARAM_GET_ID_METHOD,
-                        AnimationBakingTarget.PARAM_GET_ID_DESCRIPTOR,
-                        false);
-                mv.visitMethodInsn(
-                        Opcodes.INVOKEVIRTUAL,
-                        AnimationBakingTarget.PARAMETER_SET_OWNER,
-                        AnimationBakingTarget.PARAM_SET_GET_BY_ID_METHOD,
-                        AnimationBakingTarget.PARAM_SET_GET_BY_ID_DESCRIPTOR,
-                        false);
+            mv.visitLabel(entryDone);
+        }
+
+        @Override
+        public void visitMethodInsn(
+                final int opcode,
+                final String owner,
+                final String name,
+                final String descriptor,
+                final boolean isInterface) {
+            if (!isParameterSetValueCall(opcode, owner, name, descriptor, isInterface)) {
+                super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
+                return;
             }
-            mv.visitInsn(Opcodes.DUP);
-            final Label srcNonNull = new Label();
-            mv.visitJumpInsn(Opcodes.IFNONNULL, srcNonNull);
-            mv.visitInsn(Opcodes.POP);
-            mv.visitJumpInsn(Opcodes.GOTO, hostFallback);
 
-            mv.visitLabel(srcNonNull);
+            final Label invokeNative = new Label();
+            final Label afterSet = new Label();
+
+            // Stack: [..., dst (CParameter), newVal (float)]
+            mv.visitVarInsn(Opcodes.ILOAD, bakingActiveLocal);
+            mv.visitJumpInsn(Opcodes.IFEQ, invokeNative);
+
+            mv.visitVarInsn(Opcodes.FSTORE, newValueLocal);
+            mv.visitVarInsn(Opcodes.ASTORE, dstParamLocal);
+
+            // Compare Float.floatToRawIntBits(dst.getValue()) == Float.floatToRawIntBits(newVal).
+            mv.visitVarInsn(Opcodes.ALOAD, dstParamLocal);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     AnimationBakingTarget.PARAMETER_OWNER,
                     AnimationBakingTarget.PARAM_GET_VALUE_METHOD,
                     AnimationBakingTarget.PARAM_GET_VALUE_DESCRIPTOR,
                     false);
-            mv.visitVarInsn(Opcodes.ALOAD, valuesLocal);
-            mv.visitInsn(Opcodes.SWAP);
-            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
-            mv.visitInsn(Opcodes.SWAP);
-            mv.visitInsn(Opcodes.FASTORE);
-
-            mv.visitIincInsn(indexLocal, 1);
-            mv.visitJumpInsn(Opcodes.GOTO, extractLoop);
-
-            mv.visitLabel(extractDone);
-            SlotBridgeEmitter.emitMethodHandleConsult(
-                    mv, AnimationBakingBridge.SLOT_COMPUTE_DIRTY_FLOAT_PARAMETERS, mhFallback);
-            mv.visitVarInsn(Opcodes.ALOAD, 0);
-            mv.visitVarInsn(Opcodes.ALOAD, valuesLocal);
-            mv.visitInsn(Opcodes.LCONST_0);
-            mv.visitInsn(Opcodes.ICONST_0);
-            mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT, DIRTY_FLOAT_MH_DESC, false);
-            mv.visitInsn(Opcodes.DUP);
-            mv.visitVarInsn(Opcodes.ASTORE, dirtyLocal);
-            mv.visitJumpInsn(Opcodes.IFNULL, hostFallback);
-
-            // Apply only dirty parameter indices; unchanged parameters are skipped cleanly.
-            mv.visitInsn(Opcodes.ICONST_0);
-            mv.visitVarInsn(Opcodes.ISTORE, indexLocal);
-            mv.visitLabel(applyLoop);
-            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
-            mv.visitVarInsn(Opcodes.ALOAD, dirtyLocal);
-            mv.visitInsn(Opcodes.ARRAYLENGTH);
-            mv.visitJumpInsn(Opcodes.IF_ICMPGE, applyDone);
-
-            mv.visitVarInsn(Opcodes.ALOAD, dirtyLocal);
-            mv.visitVarInsn(Opcodes.ILOAD, indexLocal);
-            mv.visitInsn(Opcodes.IALOAD);
-            mv.visitVarInsn(Opcodes.ISTORE, dirtyIdxLocal);
-
-            mv.visitVarInsn(Opcodes.ALOAD, paramsLocal);
-            mv.visitVarInsn(Opcodes.ILOAD, dirtyIdxLocal);
-            mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, LIST_OWNER, LIST_GET, LIST_GET_DESC, true);
-            mv.visitTypeInsn(Opcodes.CHECKCAST, AnimationBakingTarget.PARAMETER_OWNER);
-            mv.visitVarInsn(Opcodes.ALOAD, valuesLocal);
-            mv.visitVarInsn(Opcodes.ILOAD, dirtyIdxLocal);
-            mv.visitInsn(Opcodes.FALOAD);
             mv.visitMethodInsn(
-                    Opcodes.INVOKEVIRTUAL,
-                    AnimationBakingTarget.PARAMETER_OWNER,
-                    AnimationBakingTarget.PARAM_SET_VALUE_METHOD,
-                    AnimationBakingTarget.PARAM_SET_VALUE_DESCRIPTOR,
-                    false);
+                    Opcodes.INVOKESTATIC, FLOAT_OWNER, FLOAT_TO_RAW_INT_BITS, FLOAT_TO_RAW_INT_BITS_DESC, false);
+            mv.visitVarInsn(Opcodes.FLOAD, newValueLocal);
+            mv.visitMethodInsn(
+                    Opcodes.INVOKESTATIC, FLOAT_OWNER, FLOAT_TO_RAW_INT_BITS, FLOAT_TO_RAW_INT_BITS_DESC, false);
+            mv.visitJumpInsn(Opcodes.IF_ICMPEQ, afterSet);
 
-            mv.visitIincInsn(indexLocal, 1);
-            mv.visitJumpInsn(Opcodes.GOTO, applyLoop);
+            // Raw bits differ: restore [..., dst, newVal] and execute native dst.setValue(newVal).
+            mv.visitVarInsn(Opcodes.ALOAD, dstParamLocal);
+            mv.visitVarInsn(Opcodes.FLOAD, newValueLocal);
 
-            mv.visitLabel(applyDone);
-            mv.visitInsn(Opcodes.RETURN);
+            mv.visitLabel(invokeNative);
+            super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
 
-            mv.visitLabel(activeFallback);
-            mv.visitInsn(Opcodes.POP);
-            mv.visitJumpInsn(Opcodes.GOTO, hostFallback);
-
-            mv.visitLabel(mhFallback);
-            mv.visitInsn(Opcodes.POP);
-
-            mv.visitLabel(hostFallback);
+            mv.visitLabel(afterSet);
         }
     }
 }

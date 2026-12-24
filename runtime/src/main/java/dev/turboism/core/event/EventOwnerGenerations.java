@@ -7,6 +7,8 @@ import dev.turboism.core.runtime.work.PluginExecutorSet;
 import dev.turboism.sdk.event.EventBus;
 import java.time.Duration;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -168,6 +170,7 @@ final class EventOwnerGenerations {
         if (mailbox == null) {
             return false;
         }
+        final List<Runnable> listeners;
         synchronized (mailbox.monitor()) {
             final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
             if (current == RuntimeEventBroker.OwnerLifecycle.CLOSING
@@ -177,8 +180,36 @@ final class EventOwnerGenerations {
             }
             mailbox.lifecycle(RuntimeEventBroker.OwnerLifecycle.CLOSING);
             mailbox.cancelPending();
+            listeners = mailbox.takeQuiesceListenersIfReady();
         }
+        OwnerMailbox.runQuiesceListeners(listeners);
         return true;
+    }
+
+    /**
+     * Registers a non-blocking callback invoked once the generation is quiescent in
+     * {@code CLOSING}, or has entered {@code QUIESCED} / {@code CLOSED}.
+     */
+    void whenQuiesced(final PluginEventOwnerKey owner, final Runnable callback) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(callback, "callback");
+        final OwnerMailbox mailbox = owners.get(owner);
+        if (mailbox == null) {
+            callback.run();
+            return;
+        }
+        final boolean fireNow;
+        synchronized (mailbox.monitor()) {
+            if (mailbox.isQuiescedOrClosed()) {
+                fireNow = true;
+            } else {
+                mailbox.addQuiesceListener(callback);
+                fireNow = false;
+            }
+        }
+        if (fireNow) {
+            callback.run();
+        }
     }
 
     /**
@@ -198,6 +229,7 @@ final class EventOwnerGenerations {
         }
         final long deadline = System.nanoTime() + timeout.toNanos();
         boolean interrupted = false;
+        final List<Runnable> listeners;
         synchronized (mailbox.monitor()) {
             final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
             if (current != RuntimeEventBroker.OwnerLifecycle.CLOSING
@@ -214,6 +246,7 @@ final class EventOwnerGenerations {
                     return false;
                 }
                 try {
+                    // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded quiescence wait)
                     mailbox.monitor().wait(remaining / NANOS_PER_MILLI, (int) (remaining % NANOS_PER_MILLI));
                 } catch (InterruptedException ignored) {
                     interrupted = true;
@@ -222,7 +255,9 @@ final class EventOwnerGenerations {
             if (mailbox.lifecycle() == RuntimeEventBroker.OwnerLifecycle.CLOSING) {
                 mailbox.lifecycle(RuntimeEventBroker.OwnerLifecycle.QUIESCED);
             }
+            listeners = mailbox.takeQuiesceListenersIfReady();
         }
+        OwnerMailbox.runQuiesceListeners(listeners);
         if (interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -240,6 +275,7 @@ final class EventOwnerGenerations {
         if (mailbox == null) {
             return false;
         }
+        final List<Runnable> listeners;
         synchronized (mailbox.monitor()) {
             final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
             if (current != RuntimeEventBroker.OwnerLifecycle.QUIESCED
@@ -248,7 +284,9 @@ final class EventOwnerGenerations {
                         "Plugin event owner must quiesce before close: " + owner + " state=" + current);
             }
             mailbox.lifecycle(RuntimeEventBroker.OwnerLifecycle.CLOSED);
+            listeners = mailbox.takeQuiesceListenersIfReady();
         }
+        OwnerMailbox.runQuiesceListeners(listeners);
         owners.remove(owner, mailbox);
         return true;
     }
@@ -334,6 +372,7 @@ final class EventOwnerGenerations {
         private final int mailboxCapacity;
         private final Object monitor = new Object();
         private final ArrayDeque<EventDelivery> mailbox = new ArrayDeque<>();
+        private final List<Runnable> quiesceListeners = new ArrayList<>();
         private volatile RuntimeEventBroker.OwnerLifecycle lifecycle;
         private RuntimeCancellationToken drainToken = new RuntimeCancellationToken();
         private boolean drainScheduled;
@@ -451,10 +490,13 @@ final class EventOwnerGenerations {
         }
 
         void deliveryFinished() {
+            final List<Runnable> listeners;
             synchronized (monitor) {
                 runningDeliveries--;
                 monitor.notifyAll();
+                listeners = takeQuiesceListenersIfReady();
             }
+            runQuiesceListeners(listeners);
         }
 
         /**
@@ -462,6 +504,7 @@ final class EventOwnerGenerations {
          * delivery enqueued during the last callback is never stranded.
          */
         boolean drainFinished() {
+            final List<Runnable> listeners;
             synchronized (monitor) {
                 drainScheduled = false;
                 if ((lifecycle == RuntimeEventBroker.OwnerLifecycle.ACTIVE
@@ -473,18 +516,23 @@ final class EventOwnerGenerations {
                     return true;
                 }
                 monitor.notifyAll();
-                return false;
+                listeners = takeQuiesceListenersIfReady();
             }
+            runQuiesceListeners(listeners);
+            return false;
         }
 
         /** Drops the backlog after the scheduler refused the drain task. */
         void rejectDrain() {
+            final List<Runnable> listeners;
             synchronized (monitor) {
                 droppedDeliveries += mailbox.size();
                 mailbox.clear();
                 drainScheduled = false;
                 monitor.notifyAll();
+                listeners = takeQuiesceListenersIfReady();
             }
+            runQuiesceListeners(listeners);
         }
 
         void cancelPending() {
@@ -496,6 +544,31 @@ final class EventOwnerGenerations {
 
         boolean quiescent() {
             return !drainScheduled && runningDeliveries == 0;
+        }
+
+        boolean isQuiescedOrClosed() {
+            return lifecycle == RuntimeEventBroker.OwnerLifecycle.QUIESCED
+                    || lifecycle == RuntimeEventBroker.OwnerLifecycle.CLOSED
+                    || (lifecycle == RuntimeEventBroker.OwnerLifecycle.CLOSING && quiescent());
+        }
+
+        void addQuiesceListener(final Runnable callback) {
+            quiesceListeners.add(callback);
+        }
+
+        List<Runnable> takeQuiesceListenersIfReady() {
+            if (quiesceListeners.isEmpty() || !isQuiescedOrClosed()) {
+                return List.of();
+            }
+            final List<Runnable> snapshot = new ArrayList<>(quiesceListeners);
+            quiesceListeners.clear();
+            return snapshot;
+        }
+
+        static void runQuiesceListeners(final List<Runnable> listeners) {
+            for (Runnable listener : listeners) {
+                listener.run();
+            }
         }
 
         long droppedDeliveries() {
