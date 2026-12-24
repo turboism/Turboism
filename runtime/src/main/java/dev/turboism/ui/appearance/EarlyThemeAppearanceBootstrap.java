@@ -8,7 +8,12 @@ import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.StrictUtf8;
 import dev.turboism.persistence.config.StoredDocument;
 import dev.turboism.persistence.config.TypedConfigDocumentCodec;
+import java.awt.AWTEvent;
 import java.awt.Color;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
+import java.awt.event.WindowEvent;
 import java.beans.PropertyChangeListener;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -106,7 +111,6 @@ public final class EarlyThemeAppearanceBootstrap {
     private static final String SELECTION_INVALID = "EARLY_THEME_SELECTION_VALUE_INVALID";
     private static final String DOCUMENT_UNREADABLE = "EARLY_THEME_SELECTION_DOCUMENT_UNREADABLE";
     private static final long LOOK_AND_FEEL_TIMEOUT_MILLIS = 60_000L;
-    private static final long LOOK_AND_FEEL_POLL_MILLIS = 100L;
 
     private final Path home;
     private final ClassLoader hostClassLoader;
@@ -158,9 +162,9 @@ public final class EarlyThemeAppearanceBootstrap {
     }
 
     /**
-     * Waits for the host to install a FlatLaf look-and-feel. The property-change listener wakes
-     * this wait as soon as {@link UIManager#setLookAndFeel} publishes its change, while the bounded
-     * latch wait still polls for hosts that install the look-and-feel without firing that event.
+     * Waits for the host to install a FlatLaf look-and-feel. Performs one initial EDT check and
+     * then blocks on a single bounded latch wait woken by {@link UIManager#setLookAndFeel}
+     * property changes or initial window open events.
      */
     boolean waitForFlatLaf() {
         final CountDownLatch flatLafInstalled = new CountDownLatch(1);
@@ -173,39 +177,40 @@ public final class EarlyThemeAppearanceBootstrap {
                 flatLafInstalled.countDown();
             }
         };
-        UIManager.addPropertyChangeListener(listener);
-        try {
-            final long deadline = System.currentTimeMillis() + LOOK_AND_FEEL_TIMEOUT_MILLIS;
-            while (System.currentTimeMillis() < deadline) {
-                try {
-                    if (SwingFlatLafHostOperations.onEdt(() -> {
-                        final Object lookAndFeel = UIManager.getLookAndFeel();
-                        return lookAndFeel != null
-                                && FlatLafClasses.isFlatLaf(
-                                        lookAndFeel.getClass().getName());
-                    })) {
-                        return true;
-                    }
-                } catch (RuntimeException ignored) {
-                    // UIManager may not be ready while the host boots.
-                }
-                final long remainingMillis = deadline - System.currentTimeMillis();
-                if (remainingMillis <= 0L) {
-                    return false;
-                }
-                try {
-                    if (flatLafInstalled.await(
-                            Math.min(LOOK_AND_FEEL_POLL_MILLIS, remainingMillis), TimeUnit.MILLISECONDS)) {
-                        return true;
-                    }
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return false;
-                }
+        final AWTEventListener windowListener = event -> {
+            if (event.getID() == WindowEvent.WINDOW_OPENED && isFlatLafValue(UIManager.getLookAndFeel())) {
+                flatLafInstalled.countDown();
             }
-            return false;
+        };
+        UIManager.addPropertyChangeListener(listener);
+        final boolean awtRegistered = !GraphicsEnvironment.isHeadless();
+        if (awtRegistered) {
+            Toolkit.getDefaultToolkit().addAWTEventListener(windowListener, AWTEvent.WINDOW_EVENT_MASK);
+        }
+        try {
+            if (isFlatLafInstalledOnEdt()) {
+                return true;
+            }
+            try {
+                return flatLafInstalled.await(LOOK_AND_FEEL_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
         } finally {
             UIManager.removePropertyChangeListener(listener);
+            if (awtRegistered) {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(windowListener);
+            }
+        }
+    }
+
+    private static boolean isFlatLafInstalledOnEdt() {
+        try {
+            return SwingFlatLafHostOperations.onEdt(() -> isFlatLafValue(UIManager.getLookAndFeel()));
+        } catch (RuntimeException ignored) {
+            // UIManager may not be ready while the host boots.
+            return false;
         }
     }
 

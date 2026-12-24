@@ -245,11 +245,6 @@
       "category": "runtime-infrastructure",
       "max_matches": 1,
       "rationale": "Periodic background framework update check schedule."
-    },
-    "runtime/src/main/java/dev/turboism/worktime/RuntimeProjectWorkTimeService.java": {
-      "category": "telemetry-sampling",
-      "max_matches": 1,
-      "rationale": "Coalesced work-time tick schedule for project session tracking."
     }
   }
 }
