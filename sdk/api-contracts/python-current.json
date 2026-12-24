@@ -4218,6 +4218,14 @@
                 "return_annotation": "_sdk_cubism_edit.EditSessionService"
               }
             ],
+            "expression_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_expressionpose.NativeExpressionPoseService"
+              }
+            ],
             "has_active_animation": [
               {
                 "is_async": false,
@@ -5387,6 +5395,7 @@
         "edit",
         "event",
         "export",
+        "expressionpose",
         "filechooser",
         "guide",
         "history",
@@ -8825,6 +8834,57 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "EditorParamControllerDisplaySettingsRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "show_marker_name": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "show_marker_target_link": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "show_move_area": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "show_when_hide_track": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "show_when_play_scene": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorParameterizedCommand": {
           "bases": [
             "SdkEnum"
@@ -9659,6 +9719,7 @@
         "EditorMotionExportOptions",
         "EditorNewAnimationRequest",
         "EditorOverwritePolicy",
+        "EditorParamControllerDisplaySettingsRequest",
         "EditorParameterizedCommand",
         "EditorParameterizedRequest",
         "EditorPngSequenceExportOptions",
@@ -19853,6 +19914,710 @@
       ],
       "functions": {}
     },
+    "turboism.cubism.expressionpose": {
+      "classes": {
+        "NativeExpressionPoseService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "list_expressions": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[NativeExpressionPoseService.ExpressionSnapshot]"
+              }
+            ],
+            "pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "preview_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "save_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "save_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "sync_pose_preview": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService"
+              }
+            ],
+            "update_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "NativeExpressionPoseService.ExpressionUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "update_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "NativeExpressionPoseService.PoseUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "window_state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ]
+          }
+        },
+        "NativeExpressionPoseService.BlendMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ADD": {
+              "annotation": "NativeExpressionPoseService.BlendMode",
+              "has_default": false,
+              "order": 0
+            },
+            "MULTIPLY": {
+              "annotation": "NativeExpressionPoseService.BlendMode",
+              "has_default": false,
+              "order": 1
+            },
+            "OVERWRITE": {
+              "annotation": "NativeExpressionPoseService.BlendMode",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "exp3_name": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "from_exp3_name": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.BlendMode"
+              }
+            ]
+          }
+        },
+        "NativeExpressionPoseService.ExpressionParameterSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_mode": {
+              "annotation": "NativeExpressionPoseService.BlendMode",
+              "has_default": true,
+              "order": 2
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "NativeExpressionPoseService.ExpressionParameterUpdate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_mode": {
+              "annotation": "NativeExpressionPoseService.BlendMode",
+              "has_default": true,
+              "order": 2
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "NativeExpressionPoseService.ExpressionSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "dirty": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "fade_in_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "fade_out_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "file_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "parameters": {
+              "annotation": "list[NativeExpressionPoseService.ExpressionParameterSnapshot]",
+              "has_default": true,
+              "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "NativeExpressionPoseService.ExpressionUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "clear_fade_in_ms": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "clear_fade_out_ms": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "expression_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "fade_in_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "fade_out_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "parameters": {
+              "annotation": "list[NativeExpressionPoseService.ExpressionParameterUpdate]",
+              "has_default": true,
+              "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "NativeExpressionPoseService.PoseGroupSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "group_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "parts": {
+              "annotation": "list[NativeExpressionPoseService.PosePartRowSnapshot]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "NativeExpressionPoseService.PosePartRowSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "group_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "link_part_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "part_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "NativeExpressionPoseService.PoseRowUpdate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "group_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "link_part_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "part_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "NativeExpressionPoseService.PoseSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "dirty": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "fade_in_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "file_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "groups": {
+              "annotation": "list[NativeExpressionPoseService.PoseGroupSnapshot]",
+              "has_default": true,
+              "order": 6
+            },
+            "rows": {
+              "annotation": "list[NativeExpressionPoseService.PosePartRowSnapshot]",
+              "has_default": true,
+              "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "NativeExpressionPoseService.PoseUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "fade_in_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "rows": {
+              "annotation": "list[NativeExpressionPoseService.PoseRowUpdate]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "NativeExpressionPoseService.Unavailable": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "INSTANCE": {
+              "annotation": "NativeExpressionPoseService.Unavailable",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "list_expressions": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[NativeExpressionPoseService.ExpressionSnapshot]"
+              }
+            ],
+            "pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "preview_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "save_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "save_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "sync_pose_preview": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ],
+            "update_expression": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "NativeExpressionPoseService.ExpressionUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ExpressionSnapshot"
+              }
+            ],
+            "update_pose": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "NativeExpressionPoseService.PoseUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.PoseSnapshot"
+              }
+            ],
+            "window_state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ]
+          }
+        },
+        "NativeExpressionPoseService.ViewerWindowState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "active_expression_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
+            },
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "expression_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "open": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "pose_loaded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            },
+            "project_loaded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "project_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "closed": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeExpressionPoseService.ViewerWindowState"
+              }
+            ]
+          }
+        }
+      },
+      "constants": {
+        "BlendMode": {
+          "annotation": null
+        },
+        "ExpressionParameterSnapshot": {
+          "annotation": null
+        },
+        "ExpressionParameterUpdate": {
+          "annotation": null
+        },
+        "ExpressionSnapshot": {
+          "annotation": null
+        },
+        "ExpressionUpdateRequest": {
+          "annotation": null
+        },
+        "PoseGroupSnapshot": {
+          "annotation": null
+        },
+        "PosePartRowSnapshot": {
+          "annotation": null
+        },
+        "PoseRowUpdate": {
+          "annotation": null
+        },
+        "PoseSnapshot": {
+          "annotation": null
+        },
+        "PoseUpdateRequest": {
+          "annotation": null
+        },
+        "ViewerWindowState": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "BlendMode",
+        "ExpressionParameterSnapshot",
+        "ExpressionParameterUpdate",
+        "ExpressionSnapshot",
+        "ExpressionUpdateRequest",
+        "NativeExpressionPoseService",
+        "PoseGroupSnapshot",
+        "PosePartRowSnapshot",
+        "PoseRowUpdate",
+        "PoseSnapshot",
+        "PoseUpdateRequest",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "ViewerWindowState"
+      ],
+      "functions": {}
+    },
     "turboism.cubism.filechooser": {
       "classes": {
         "FileChooserHistoryService": {
@@ -21372,10 +22137,229 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "HistoryVocabulary": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "RESOURCE_PATH": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "degradation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.DegradationEntry | None"
+              }
+            ],
+            "degradations": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.DegradationEntry]"
+              }
+            ],
+            "properties": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.PropertyEntry]"
+              }
+            ],
+            "property": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.PropertyEntry | None"
+              }
+            ],
+            "required_i18n_keys": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "set[str] | list[str]"
+              }
+            ],
+            "standard": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "HistoryVocabulary"
+              }
+            ],
+            "target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.TargetEntry | None"
+              }
+            ],
+            "targets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.TargetEntry]"
+              }
+            ]
+          }
+        },
+        "HistoryVocabulary.DegradationEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "category": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "code": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "group_behavior": {
+              "annotation": "HistoryVocabulary.GroupFallbackBehavior",
+              "has_default": true,
+              "order": 3
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "prefer_domain_target": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HistoryVocabulary.GroupFallbackBehavior": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "GROUP_IF_GROUPED": {
+              "annotation": "HistoryVocabulary.GroupFallbackBehavior",
+              "has_default": false,
+              "order": 2
+            },
+            "GROUP_OR_TRUNCATED": {
+              "annotation": "HistoryVocabulary.GroupFallbackBehavior",
+              "has_default": false,
+              "order": 1
+            },
+            "NONE": {
+              "annotation": "HistoryVocabulary.GroupFallbackBehavior",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "HistoryVocabulary.PropertyEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "category": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "operations": {
+              "annotation": "set[HistoryChange.Operation] | list[HistoryChange.Operation]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HistoryVocabulary.TargetEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "category": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "operations": {
+              "annotation": "set[HistoryChange.Operation] | list[HistoryChange.Operation]",
+              "has_default": true,
+              "order": 2
+            },
+            "type": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {
         "Availability": {
+          "annotation": null
+        },
+        "DegradationEntry": {
           "annotation": null
         },
         "DetailLevel": {
@@ -21384,21 +22368,32 @@
         "Endpoint": {
           "annotation": null
         },
+        "GroupFallbackBehavior": {
+          "annotation": null
+        },
         "Operation": {
           "annotation": null
         },
         "Outcome": {
           "annotation": null
         },
+        "PropertyEntry": {
+          "annotation": null
+        },
         "State": {
+          "annotation": null
+        },
+        "TargetEntry": {
           "annotation": null
         }
       },
       "exports": [
         "Availability",
         "CubismHistory",
+        "DegradationEntry",
         "DetailLevel",
         "Endpoint",
+        "GroupFallbackBehavior",
         "HistoryAction",
         "HistoryChange",
         "HistoryEditContext",
@@ -21412,13 +22407,16 @@
         "HistoryRelationChange",
         "HistorySnapshot",
         "HistoryTarget",
+        "HistoryVocabulary",
         "Operation",
         "Outcome",
+        "PropertyEntry",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
-        "State"
+        "State",
+        "TargetEntry"
       ],
       "functions": {}
     },
@@ -34092,6 +35090,19 @@
                   }
                 ],
                 "return_annotation": "str"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_expressionpose.NativeExpressionPoseService.ExpressionSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "str"
               }
             ],
             "export_moc": [
@@ -34125,6 +35136,19 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "str"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_expressionpose.NativeExpressionPoseService.PoseSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
                   }
                 ],
                 "return_annotation": "str"
@@ -40619,6 +41643,69 @@
             ]
           }
         },
+        "ParameterControllerPoint": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "can_use_effector": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "canvas_position": {
+              "annotation": "Point2",
+              "has_default": true,
+              "order": 5
+            },
+            "drawable_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "kind": {
+              "annotation": "ParameterControllerPointKind",
+              "has_default": true,
+              "order": 1
+            },
+            "point_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "triangle": {
+              "annotation": "ParameterControllerTrianglePoint",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterControllerPointKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ART_MESH": {
+              "annotation": "ParameterControllerPointKind",
+              "has_default": false,
+              "order": 0
+            },
+            "INSTANT_DRAG": {
+              "annotation": "ParameterControllerPointKind",
+              "has_default": false,
+              "order": 1
+            },
+            "OTHER": {
+              "annotation": "ParameterControllerPointKind",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ParameterControllerTargetTracking": {
           "bases": [
             "SdkRecord"
@@ -40633,6 +41720,45 @@
               "annotation": "float",
               "has_default": true,
               "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterControllerTrianglePoint": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "vertex_index1": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "vertex_index2": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "vertex_index3": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "weight1": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "weight2": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "weight3": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -40705,6 +41831,35 @@
                 "return_annotation": "None"
               }
             ],
+            "move_point": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "ParameterControllers.PointPosition",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterControllerPoint]"
+              }
+            ],
             "preview_bake": [
               {
                 "is_async": false,
@@ -40714,6 +41869,21 @@
               }
             ],
             "remove_controller": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "remove_point": [
               {
                 "is_async": false,
                 "kind": "method",
@@ -40786,6 +41956,21 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "upsert_point": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ParameterControllers.PointSpec",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "str"
               }
             ]
           }
@@ -40863,6 +42048,16 @@
               "has_default": true,
               "order": 1
             },
+            "point_guids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 6
+            },
+            "points": {
+              "annotation": "list[ParameterControllers.PointSpec]",
+              "has_default": true,
+              "order": 7
+            },
             "stand_alone": {
               "annotation": "bool",
               "has_default": true,
@@ -40872,6 +42067,64 @@
               "annotation": "ParameterControllerTargetTracking",
               "has_default": true,
               "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterControllers.PointPosition": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "canvas_position": {
+              "annotation": "Point2",
+              "has_default": true,
+              "order": 2
+            },
+            "drawable_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "triangle": {
+              "annotation": "ParameterControllerTrianglePoint",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterControllers.PointSpec": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "canvas_position": {
+              "annotation": "Point2",
+              "has_default": true,
+              "order": 4
+            },
+            "drawable_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "kind": {
+              "annotation": "ParameterControllerPointKind",
+              "has_default": true,
+              "order": 1
+            },
+            "point_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "triangle": {
+              "annotation": "ParameterControllerTrianglePoint",
+              "has_default": true,
+              "order": 3
             }
           },
           "is_dataclass": true,
@@ -45688,6 +46941,12 @@
         "PhysicsBakeTarget": {
           "annotation": null
         },
+        "PointPosition": {
+          "annotation": null
+        },
+        "PointSpec": {
+          "annotation": null
+        },
         "PostProcessing": {
           "annotation": null
         },
@@ -45890,7 +47149,10 @@
         "ParameterBindingTransferPlan",
         "ParameterControllerKind",
         "ParameterControllerMarker",
+        "ParameterControllerPoint",
+        "ParameterControllerPointKind",
         "ParameterControllerTargetTracking",
+        "ParameterControllerTrianglePoint",
         "ParameterControllers",
         "ParameterDefinition",
         "ParameterDefinitions",
@@ -45916,6 +47178,8 @@
         "PhysicsSettings",
         "PhysicsSettingsSource",
         "Point2",
+        "PointPosition",
+        "PointSpec",
         "PostProcessing",
         "PreviewBakeResult",
         "RawImageDetails",

@@ -54,7 +54,7 @@ public interface EventBus {
      * @param eventId stable lowercase event identifier declared in this plugin's {@code eventExports}
      * @param payload immutable pure-data payload map (or {@code null} for an empty payload)
      */
-    default void publishCustom(final String eventId, final Map<String, Object> payload) {
+    default void publishCustom(final String eventId, final Map<String, ?> payload) {
         throw new UnsupportedOperationException("Custom envelope events are not supported by this EventBus");
     }
 

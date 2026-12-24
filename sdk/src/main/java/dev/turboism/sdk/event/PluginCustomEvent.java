@@ -25,7 +25,7 @@ import java.util.Objects;
  * @param contractVersion semantic {@code MAJOR.MINOR.PATCH} version of the exported event contract
  * @param payload immutable pure-data payload map delivered to authorized subscribers
  */
-public record PluginCustomEvent(String providerId, String eventId, String contractVersion, Map<String, Object> payload)
+public record PluginCustomEvent(String providerId, String eventId, String contractVersion, Map<String, ?> payload)
         implements TurboismEvent {
 
     /** Maximum permitted container nesting depth for {@link #payload()}. */
@@ -63,7 +63,7 @@ public record PluginCustomEvent(String providerId, String eventId, String contra
      * @return deeply immutable copy of {@code payload}
      * @throws IllegalArgumentException if any key, value type, depth, entry count, or byte budget is invalid
      */
-    public static Map<String, Object> sanitizePayload(final Map<String, Object> payload) {
+    public static Map<String, ?> sanitizePayload(final Map<String, ?> payload) {
         return sanitizeRootPayload(payload);
     }
 
@@ -75,7 +75,7 @@ public record PluginCustomEvent(String providerId, String eventId, String contra
         return value;
     }
 
-    private static Map<String, Object> sanitizeRootPayload(final Map<String, Object> payload) {
+    private static Map<String, ?> sanitizeRootPayload(final Map<String, ?> payload) {
         if (payload == null || payload.isEmpty()) {
             return Map.of();
         }

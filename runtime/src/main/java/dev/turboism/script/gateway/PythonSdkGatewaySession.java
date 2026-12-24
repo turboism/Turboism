@@ -611,7 +611,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (receiver instanceof EventBus bus && "publishCustom".equals(member) && args.length == 2) {
             return withCapabilityScope(callScope, () -> {
                 final String eventId = fromWire(args[0], String.class);
-                final Map<String, Object> payload = decodeCustomEventPayload(args[1]);
+                final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
                 bus.publishCustom(eventId, payload);
                 return null;
             });
@@ -746,7 +746,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
             return withCapabilityScope(callScope, () -> {
                 final String eventId = fromWire(args[0], String.class);
-                final Map<String, Object> payload = decodeCustomEventPayload(args[1]);
+                final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
                 bus.publishCustom(eventId, payload);
                 return null;
             });
@@ -1920,11 +1920,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             throw new IllegalArgumentException(
                     "PluginCustomEvent requires String providerId, eventId, and contractVersion");
         }
-        final Map<String, Object> payload = decodeCustomEventPayload(fields.get("payload"));
+        final Map<String, ?> payload = decodeCustomEventPayload(fields.get("payload"));
         return new PluginCustomEvent(p, e, v, payload);
     }
 
-    private static Map<String, Object> decodeCustomEventPayload(final Object wireValue) {
+    private static Map<String, ?> decodeCustomEventPayload(final Object wireValue) {
         if (wireValue == null) {
             return Map.of();
         }

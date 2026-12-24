@@ -539,8 +539,7 @@ public final class RuntimeEventBroker {
      * @param eventId stable lowercase event identifier declared in {@code eventExports}
      * @param payload pure-data payload map (or {@code null} for an empty payload)
      */
-    public void publishCustom(
-            final PluginEventOwnerKey publisher, final String eventId, final Map<String, Object> payload) {
+    public void publishCustom(final PluginEventOwnerKey publisher, final String eventId, final Map<String, ?> payload) {
         generations.requireActive(publisher, "publish");
         final String id = Requirements.text(eventId, "eventId");
         final String contractVersion = publicRoutes.resolveCustomExport(publisher, id);

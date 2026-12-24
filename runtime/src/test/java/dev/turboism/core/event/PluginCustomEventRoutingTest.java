@@ -80,7 +80,7 @@ final class PluginCustomEventRoutingTest {
         assertEquals(3, ((List<?>) event.payload().get("list")).size());
         assertEquals(true, ((Map<?, ?>) event.payload().get("nested")).get("flag"));
         assertFalse(event.payload().containsKey("extra"));
-        assertThrows(UnsupportedOperationException.class, () -> event.payload().put("x", 1));
+        assertThrows(UnsupportedOperationException.class, () -> event.payload().remove("str"));
 
         // Reject forbidden types (Path, arbitrary Java objects, non-String keys).
         assertThrows(

@@ -77,7 +77,7 @@ public final class PluginEventBus implements EventBus {
     }
 
     @Override
-    public void publishCustom(final String eventId, final Map<String, Object> payload) {
+    public void publishCustom(final String eventId, final Map<String, ?> payload) {
         permissionChecker.check(PermissionIds.TURBOISM_EVENT_PUBLISH, "event.publish");
         broker.publishCustom(owner, eventId, payload);
     }

@@ -17,6 +17,7 @@ import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.test.plugin.FakePluginContext;
+import dev.turboism.test.plugin.FakePluginPaths;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -109,9 +110,10 @@ final class PythonCustomEventIntegrationTest {
             javaReceivedLatch.countDown();
         });
 
-        final Path pyConsumerOut = home.resolve("plugins/py-consumer/received.txt");
-        Files.createDirectories(pyConsumerOut.getParent());
-        final Path pyConsumerEntry = pyConsumerOut.getParent().resolve("main.py");
+        final Path pyConsumerDir = Files.createDirectories(home.resolve("plugins/py-consumer"));
+        final Path pyConsumerDataDir = Files.createDirectories(home.resolve("data/py-consumer"));
+        final Path pyConsumerOut = pyConsumerDataDir.resolve("received.txt");
+        final Path pyConsumerEntry = pyConsumerDir.resolve("main.py");
         Files.writeString(
                 pyConsumerEntry, """
                 import json
@@ -214,6 +216,7 @@ final class PythonCustomEventIntegrationTest {
                 .descriptor(pyConsumerDesc)
                 .disposableScope(consumerScope)
                 .eventBus(pyConsumerBus)
+                .paths(FakePluginPaths.of(pyConsumerDataDir))
                 .permissions(eventPerms)
                 .build();
 
@@ -324,9 +327,10 @@ final class PythonCustomEventIntegrationTest {
         final PluginEventBus pyConsumerBus =
                 new PluginEventBus(broker, pyConsumerOwner.key(), PermissionChecker.from(eventPerms));
 
-        final Path pyOut = home.resolve("plugins/java-to-py-consumer/received.txt");
-        Files.createDirectories(pyOut.getParent());
-        final Path pyEntry = pyOut.getParent().resolve("main.py");
+        final Path pyPluginDir = Files.createDirectories(home.resolve("plugins/java-to-py-consumer"));
+        final Path pyDataDir = Files.createDirectories(home.resolve("data/java-to-py-consumer"));
+        final Path pyOut = pyDataDir.resolve("received.txt");
+        final Path pyEntry = pyPluginDir.resolve("main.py");
         Files.writeString(pyEntry, """
                 import json
                 from pathlib import Path
@@ -368,6 +372,7 @@ final class PythonCustomEventIntegrationTest {
                 .descriptor(pyConsumerDesc)
                 .disposableScope(consumerScope)
                 .eventBus(pyConsumerBus)
+                .paths(FakePluginPaths.of(pyDataDir))
                 .permissions(eventPerms)
                 .build();
 
