@@ -1,7 +1,6 @@
 package dev.turboism.mapping.verification;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringReadSelectorContract;
@@ -18,10 +17,18 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** Exact-version authorization guard for the Cubism 5.1+ ArtPath read/write slice. */
+/** Exact-version authorization guard for the Cubism 5.0+ ArtPath read/write slice. */
 final class EditorArtPathCrossVersionContractTest {
 
     private static final List<VersionCase> SUPPORTED_VERSIONS = List.of(
+            new VersionCase(
+                    "5.0.00",
+                    ReviewedHostArtifacts.CUBISM_5_0_00,
+                    "build/generated/verification/cubism-5.0.00-editor-model.json"),
+            new VersionCase(
+                    "5.0.06",
+                    ReviewedHostArtifacts.CUBISM_5_0_06,
+                    "build/generated/verification/cubism-5.0.06-editor-model.json"),
             new VersionCase(
                     "5.1.00",
                     ReviewedHostArtifacts.CUBISM_5_1_00,
@@ -47,18 +54,8 @@ final class EditorArtPathCrossVersionContractTest {
                     ReviewedHostArtifacts.CUBISM_5_3_05,
                     "build/generated/verification/cubism-5.3.05-editor-model.json"));
 
-    private static final List<VersionCase> PRE_ART_PATH_VERSIONS = List.of(
-            new VersionCase(
-                    "5.0.00",
-                    ReviewedHostArtifacts.CUBISM_5_0_00,
-                    "build/generated/verification/cubism-5.0.00-editor-model.json"),
-            new VersionCase(
-                    "5.0.06",
-                    ReviewedHostArtifacts.CUBISM_5_0_06,
-                    "build/generated/verification/cubism-5.0.06-editor-model.json"));
-
     @Test
-    void eachCubism51PlusManifestRequiresTheCompleteArtPathContract() {
+    void eachCubism50PlusManifestRequiresTheCompleteArtPathContract() {
         for (VersionCase version : SUPPORTED_VERSIONS) {
             final PinnedVerifiedResolverWorkflow.Manifest manifest =
                     EditorModelVerificationManifest.forArtifact(version.artifact());
@@ -100,30 +97,7 @@ final class EditorArtPathCrossVersionContractTest {
     }
 
     @Test
-    void pre51ManifestsFailClosedWithoutArtPathCapability() {
-        for (VersionCase version : PRE_ART_PATH_VERSIONS) {
-            final PinnedVerifiedResolverWorkflow.Manifest manifest =
-                    EditorModelVerificationManifest.forArtifact(version.artifact());
-
-            assertFalse(
-                    manifest.capabilityIds().contains(EditorArtPathSelectorContract.CAPABILITY_ID),
-                    version.version() + " must not admit the ArtPath capability");
-            assertFalse(
-                    manifest.capabilityIds().contains(EditorArtPathAuthoringSelectorContract.CAPABILITY_ID),
-                    version.version() + " must not admit the ArtPath authoring capability");
-            assertFalse(
-                    manifest.capabilityIds()
-                            .contains(EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID),
-                    version.version() + " must not admit the ArtPath parameter-bindings capability");
-            assertFalse(
-                    manifest.capabilityIds()
-                            .contains(EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID),
-                    version.version() + " must not admit the ArtPath parameter-interpolation capability");
-        }
-    }
-
-    @Test
-    void eachCommittedCubism51PlusRecordContainsTheCompleteArtPathContract() throws Exception {
+    void eachCommittedCubism50PlusRecordContainsTheCompleteArtPathContract() throws Exception {
         for (VersionCase version : SUPPORTED_VERSIONS) {
             final Path path = projectRoot().resolve(version.recordPath());
             final StaticVerificationRecord record =
@@ -166,44 +140,6 @@ final class EditorArtPathCrossVersionContractTest {
             assertTrue(
                     aliases.containsAll(EditorArtPathKeyformSelectorContract.REQUIRED_ALIASES),
                     path + " must contain every exact ArtPath keyform write selector alias");
-        }
-    }
-
-    @Test
-    void eachCommittedPre51RecordExcludesArtPathCapabilitiesAndAuthoringAliases() throws Exception {
-        for (VersionCase version : PRE_ART_PATH_VERSIONS) {
-            final Path path = projectRoot().resolve(version.recordPath());
-            final StaticVerificationRecord record =
-                    new StaticVerificationRecordLoader().load(path).record();
-            final Set<String> aliases = new HashSet<>();
-            for (StaticSelector selector : record.selectors()) {
-                aliases.add(selector.alias());
-            }
-
-            assertFalse(
-                    record.capabilityIds().contains(EditorArtPathSelectorContract.CAPABILITY_ID),
-                    path + " must not declare the ArtPath capability");
-            assertFalse(
-                    record.capabilityIds().contains(EditorArtPathAuthoringSelectorContract.CAPABILITY_ID),
-                    path + " must not declare the ArtPath authoring capability");
-            assertFalse(
-                    record.capabilityIds().contains(EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID),
-                    path + " must not declare the ArtPath parameter-bindings capability");
-            assertFalse(
-                    record.capabilityIds()
-                            .contains(EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID),
-                    path + " must not declare the ArtPath parameter-interpolation capability");
-            for (String alias : EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES) {
-                if (alias.contains("art-path")) {
-                    assertFalse(aliases.contains(alias), path + " must not contain pre-5.1 art-path alias " + alias);
-                }
-            }
-            for (String alias : EditorArtPathBrushCatalogSelectorContract.REQUIRED_ALIASES) {
-                if (alias.contains("art-path")) {
-                    assertFalse(
-                            aliases.contains(alias), path + " must not contain pre-5.1 art-path brush alias " + alias);
-                }
-            }
         }
     }
 

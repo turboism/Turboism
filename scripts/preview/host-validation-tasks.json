@@ -1469,9 +1469,9 @@
       }
     },
     "cubism5-art-path": {
-      "description": "Cubism 5 ArtPath real-host probe: CubismModel.artPaths() inspection and provider verification on Cubism 5.1+.",
+      "description": "Cubism 5 ArtPath real-host probe: CubismModel.artPaths() inspection and provider verification on Cubism 5.0+.",
       "command": "scripts/preview/run-cubism5-art-path-host-validation.sh",
-      "versions": [ "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
+      "versions": [ "5000", "5001", "5002", "5003", "5004", "5005", "5006", "5100", "5101", "5102", "5103", "5200", "5201", "5202", "5203", "5300", "5301", "5302", "5303", "5304", "5305" ],
       "resources": {
         "host-slot": 1
       },

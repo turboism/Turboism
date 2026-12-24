@@ -1366,7 +1366,11 @@ public final class EditorModelVerificationManifest {
             "cubism.texture-atlas.dialog-injection",
             "cubism.texture-atlas.layout.write",
             "cubism.texture-atlas.native-layout-invocation",
-            "ui.object-context-menu.contribute"
+            "ui.object-context-menu.contribute",
+            "cubism.editor-model.art-path-inspector.write",
+            EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
+            EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID,
+            EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID
         );
     }
 
@@ -1396,10 +1400,6 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_1_00Capabilities() {
         return union(cubism5_0_00Capabilities(), Set.of(
-            "cubism.editor-model.art-path-inspector.write",
-            EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
-            EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID,
-            EditorParameterInterpolationSelectorContract.ART_PATH_CAPABILITY_ID,
             "cubism.editor-model.auto-yure.read",
             "cubism.editor-model.auto-yure.write",
             "cubism.editor-model.motion-sync.bake",
@@ -2722,41 +2722,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.track-sound.replace-resource",
             "cubism.editor-model.track-text.set-text-layer",
             "cubism.editor-model.track-text.text-layer",
-            "cubism.editor-model.vector2.create"
-        );
-    }
-
-    private static Set<String> cubism5_0_01Aliases() {
-        return union(cubism5_0_00Aliases(), Set.of(
-            "cubism.editor-model.morph-target.set-parameter",
-            "cubism.editor-model.morph-target.set-parameter-and-key-value"
-        ));
-    }
-
-    private static Set<String> cubism5_0_02Aliases() {
-        return cubism5_0_01Aliases();
-    }
-
-    private static Set<String> cubism5_0_03Aliases() {
-        return union(cubism5_0_01Aliases(), Set.of(
-            "cubism.editor-model.official-export.set-extend-edge"
-        ));
-    }
-
-    private static Set<String> cubism5_0_04Aliases() {
-        return cubism5_0_03Aliases();
-    }
-
-    private static Set<String> cubism5_0_05Aliases() {
-        return cubism5_0_03Aliases();
-    }
-
-    private static Set<String> cubism5_0_06Aliases() {
-        return cubism5_0_05Aliases();
-    }
-
-    private static Set<String> cubism5_1_00Aliases() {
-        return union(cubism5_0_05Aliases(), Set.of(
+            "cubism.editor-model.vector2.create",
             "cubism.editor-model.art-path-form.class",
             "cubism.editor-model.art-path-form.create",
             "cubism.editor-model.art-path-form.positions",
@@ -2798,7 +2764,41 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.model-source.all-art-paths",
             "cubism.editor-model.model-source.art-path-brushes-setting",
             "cubism.editor-model.spline-curve-point.point",
-            "cubism.editor-model.spline-curve-point.set-point",
+            "cubism.editor-model.spline-curve-point.set-point"
+        );
+    }
+
+    private static Set<String> cubism5_0_01Aliases() {
+        return union(cubism5_0_00Aliases(), Set.of(
+            "cubism.editor-model.morph-target.set-parameter",
+            "cubism.editor-model.morph-target.set-parameter-and-key-value"
+        ));
+    }
+
+    private static Set<String> cubism5_0_02Aliases() {
+        return cubism5_0_01Aliases();
+    }
+
+    private static Set<String> cubism5_0_03Aliases() {
+        return union(cubism5_0_01Aliases(), Set.of(
+            "cubism.editor-model.official-export.set-extend-edge"
+        ));
+    }
+
+    private static Set<String> cubism5_0_04Aliases() {
+        return cubism5_0_03Aliases();
+    }
+
+    private static Set<String> cubism5_0_05Aliases() {
+        return cubism5_0_03Aliases();
+    }
+
+    private static Set<String> cubism5_0_06Aliases() {
+        return cubism5_0_05Aliases();
+    }
+
+    private static Set<String> cubism5_1_00Aliases() {
+        return union(cubism5_0_05Aliases(), Set.of(
             "cubism.editor-model.auto-yure-config-extension.add-config",
             "cubism.editor-model.auto-yure-config-extension.class",
             "cubism.editor-model.auto-yure-config-extension.create",
