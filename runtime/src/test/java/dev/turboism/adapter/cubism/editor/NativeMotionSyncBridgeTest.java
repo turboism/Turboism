@@ -1310,6 +1310,7 @@ final class NativeMotionSyncBridgeTest {
                     FakeGroupUndo.class,
                     "add",
                     "(L" + internal(FakeUndo.class) + ";Z)Z"));
+            selectors.add(method("cubism.editor-model.undo.group-undo", FakeGroupUndo.class, "undo", "()V"));
             selectors.add(method(
                     "cubism.editor-model.undo.add-listener",
                     FakeUndo.class,
@@ -1326,6 +1327,8 @@ final class NativeMotionSyncBridgeTest {
                     "cubism.editor-model.complete-pack.repaint-canvas", FakeCompletePack.class, "repaint", "(Z)V"));
             selectors.add(method(
                     "cubism.editor-model.track-source.set-duration", FakeTrackSource.class, "setDuration", "(I)V"));
+            selectors.add(
+                    method("cubism.editor-model.track-source.duration", FakeTrackSource.class, "duration", "()I"));
             selectors.add(StaticSelector.classSelector("cubism.editor-model.attr.class", internal(FakeAttr.class)));
             selectors.add(method(
                     "cubism.editor-model.attr.track",
@@ -1334,6 +1337,8 @@ final class NativeMotionSyncBridgeTest {
                     "()L" + internal(FakeTrackSource.class) + ";"));
             selectors.add(method("cubism.editor-model.attr.editable", FakeAttr.class, "editable", "()Z"));
             selectors.add(method("cubism.editor-model.attr-f.read-only", FakeAttr.class, "readOnly", "()Z"));
+            selectors.add(method("cubism.editor-model.attr.key-frames", FakeAttr.class, "keyFrames", "()[I"));
+            selectors.add(method("cubism.editor-model.attr.value", FakeAttr.class, "value", "(I)Ljava/lang/Object;"));
             selectors.add(method(
                     "cubism.editor-model.attr.set-value-auto",
                     FakeAttr.class,
@@ -1820,6 +1825,10 @@ final class NativeMotionSyncBridgeTest {
     public static final class FakeTrackSource {
         int duration = 120;
 
+        public int duration() {
+            return duration;
+        }
+
         public void setDuration(final int duration) {
             this.duration = duration;
         }
@@ -1845,6 +1854,14 @@ final class NativeMotionSyncBridgeTest {
 
         public boolean readOnly() {
             return false;
+        }
+
+        public int[] keyFrames() {
+            return values.keySet().stream().mapToInt(Integer::intValue).toArray();
+        }
+
+        public Object value(final int frame) {
+            return values.get(frame);
         }
 
         public void setValueAuto(final int frame, final Object value) {

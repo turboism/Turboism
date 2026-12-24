@@ -137,7 +137,8 @@ final class McpAnimationSchemas {
                                 "setInHandle",
                                 "setOutHandle",
                                 "record",
-                                "setAttributeProperties")));
+                                "setAttributeProperties",
+                                "setFade")));
         input.put("sceneGuid", text(256));
         input.put("trackGuid", text(256));
         input.put("attributeGuid", text(256));
@@ -158,13 +159,15 @@ final class McpAnimationSchemas {
         input.put("outHandle", handleSchema());
         input.put("active", Map.of("type", "boolean"));
         input.put("editable", Map.of("type", "boolean"));
+        input.put("fadeInMillis", nullable(integer(0, Integer.MAX_VALUE)));
+        input.put("fadeOutMillis", nullable(integer(0, Integer.MAX_VALUE)));
         return Map.of(
                 "name",
                 McpAnimationDomain.KEYFRAME_WRITE,
                 "title",
-                "Write animation keyframes and Bezier handles",
+                "Write animation keyframes, Bezier handles, and native fades",
                 "description",
-                "Sets, removes, transforms, copies, records, or adjusts curve types and Bezier handles on animation attribute keyframes inside a native Undo envelope.",
+                "Sets, removes, transforms, copies, records, or adjusts curve types, Bezier handles, properties, and native per-attribute fade durations on animation attributes inside a native Undo envelope.",
                 "inputSchema",
                 object(input, List.of("operationId", "action", "attributeGuid")),
                 "outputSchema",
@@ -225,7 +228,7 @@ final class McpAnimationSchemas {
                 "title",
                 "Bake evaluated or physics animation curves",
                 "description",
-                "Runs animation baking in one native Undo step. Default mode 'evaluated' (5.2.00-5.3.05) samples a single attribute across [fromFrame, toFrame] and restores playhead. Mode 'physics' (5.0.00-5.3.05) runs non-dialog native multi-output physics simulation with two-loop settle pass, optional optimal Bezier curve fitting, ParamBreath exclusion, and optional _COPY scene backup.",
+                "Runs animation baking in one native Undo step. Default mode 'evaluated' (5.0.00-5.3.05) samples a single attribute across [fromFrame, toFrame] and restores playhead. Mode 'physics' (5.0.00-5.3.05) runs non-dialog native multi-output physics simulation with two-loop settle pass, optional optimal Bezier curve fitting, ParamBreath exclusion, and optional _COPY scene backup.",
                 "inputSchema",
                 object(input, List.of("operationId")),
                 "outputSchema",
@@ -292,6 +295,169 @@ final class McpAnimationSchemas {
                 object(input, List.of("operationId", "action", "trackGuid", "objectGuid", "scope", "frame")),
                 "outputSchema",
                 oneOfSuccessOrError(writeSuccessSchema()),
+                "annotations",
+                annotations(false, false, true));
+    }
+
+    static Map<String, Object> effectsReadDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("sceneGuid", text(256));
+        input.put("trackGuid", text(256));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("sceneGuid", text(256));
+        success.put("trackGuid", text(256));
+        success.put("eyeBlinkEffect", nullable(eyeBlinkEffectSchema()));
+        success.put("lipSyncEffect", nullable(lipSyncEffectSchema()));
+        return Map.of(
+                "name",
+                McpAnimationDomain.EFFECTS_READ,
+                "title",
+                "Read timeline EyeBlink and LipSync effects",
+                "description",
+                "Reads the native timeline EyeBlink and LipSync effect configurations attached to a Live2D model track.",
+                "inputSchema",
+                object(input, List.of("trackGuid")),
+                "outputSchema",
+                oneOfSuccessOrError(object(success)),
+                "annotations",
+                annotations(true, false, true));
+    }
+
+    static Map<String, Object> effectsWriteDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("operationId", text(128));
+        input.put("action", Map.of("enum", List.of("setEyeBlink", "setLipSync")));
+        input.put("sceneGuid", text(256));
+        input.put("trackGuid", text(256));
+        input.put("active", Map.of("type", "boolean"));
+        input.put("name", text(256));
+        input.put("targetParameterIds", Map.of("type", "array", "items", text(256), "maxItems", 256));
+        input.put("syncTrackGuid", nullable(text(256)));
+        input.put("invert", Map.of("type", "boolean"));
+        input.put("relative", Map.of("type", "boolean"));
+        return Map.of(
+                "name",
+                McpAnimationDomain.EFFECTS_WRITE,
+                "title",
+                "Write timeline EyeBlink or LipSync effect",
+                "description",
+                "Updates the native timeline EyeBlink or LipSync effect configuration on a Live2D model track inside a single native Undo step.",
+                "inputSchema",
+                object(
+                        input,
+                        List.of(
+                                "operationId",
+                                "action",
+                                "trackGuid",
+                                "active",
+                                "name",
+                                "targetParameterIds",
+                                "invert",
+                                "relative")),
+                "outputSchema",
+                oneOfSuccessOrError(writeSuccessSchema()),
+                "annotations",
+                annotations(false, false, true));
+    }
+
+    static Map<String, Object> templateReadDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("sceneGuid", text(256));
+        input.put("trackGuid", text(256));
+        input.put("startFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        input.put("endFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("sceneGuid", text(256));
+        success.put("trackGuid", text(256));
+        success.put("startFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        success.put("endFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        success.put("rows", Map.of("type", "array", "items", templateRowSchema()));
+        return Map.of(
+                "name",
+                McpAnimationDomain.TEMPLATE_READ,
+                "title",
+                "Capture animation template from track",
+                "description",
+                "Captures a frame-range animation template (backed by native AnimationTemplateData and SelectedAttrRowInfo) from a track.",
+                "inputSchema",
+                object(input, List.of("trackGuid", "startFrame", "endFrame")),
+                "outputSchema",
+                oneOfSuccessOrError(object(success)),
+                "annotations",
+                annotations(true, false, true));
+    }
+
+    private static Map<String, Object> eyeBlinkEffectSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("active", Map.of("type", "boolean"));
+        props.put("name", text(256));
+        props.put("targetParameterIds", Map.of("type", "array", "items", text(256)));
+        props.put("invert", Map.of("type", "boolean"));
+        props.put("relative", Map.of("type", "boolean"));
+        return object(props);
+    }
+
+    private static Map<String, Object> lipSyncEffectSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("active", Map.of("type", "boolean"));
+        props.put("name", text(256));
+        props.put("targetParameterIds", Map.of("type", "array", "items", text(256)));
+        props.put("syncTrackGuid", nullable(text(256)));
+        props.put("invert", Map.of("type", "boolean"));
+        props.put("relative", Map.of("type", "boolean"));
+        return object(props);
+    }
+
+    private static Map<String, Object> templateRowSchema() {
+        var ptProps = new LinkedHashMap<String, Object>();
+        ptProps.put("x", Map.of("type", "number"));
+        ptProps.put("y", Map.of("type", "number"));
+        var kfProps = new LinkedHashMap<String, Object>();
+        kfProps.put("frame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        kfProps.put("value", nullable(Map.of("type", "number")));
+        kfProps.put("pointValue", nullable(object(ptProps)));
+        kfProps.put("curveType", nullable(Map.of("enum", CURVE_TYPES)));
+        kfProps.put("inHandle", nullable(handleSchema()));
+        kfProps.put("outHandle", nullable(handleSchema()));
+        var props = new LinkedHashMap<String, Object>();
+        props.put("attributeId", text(256));
+        props.put("keyframes", Map.of("type", "array", "items", object(kfProps, List.of("frame"))));
+        props.put("rangeMin", nullable(Map.of("type", "number")));
+        props.put("rangeMax", nullable(Map.of("type", "number")));
+        props.put("orderNumber", nullable(integer(Integer.MIN_VALUE, Integer.MAX_VALUE)));
+        return object(props);
+    }
+
+    static Map<String, Object> templateApplyDefinition() {
+        var input = new LinkedHashMap<String, Object>();
+        input.put("operationId", text(128));
+        input.put("sceneGuid", text(256));
+        input.put("targetTrackGuid", text(256));
+        input.put("targetStartFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        input.put("replaceExisting", Map.of("type", "boolean"));
+        input.put("template", Map.of("type", "object"));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("operationId", text(128));
+        success.put("action", text(64));
+        success.put("affectedCount", nullable(integer(0, Integer.MAX_VALUE)));
+        success.put("createdGuid", nullable(text(256)));
+        success.put("matchedAttributes", integer(0, Integer.MAX_VALUE));
+        success.put("writtenKeyframes", integer(0, Integer.MAX_VALUE));
+        success.put("unmatchedAttributeIds", Map.of("type", "array", "items", text(256)));
+        return Map.of(
+                "name",
+                McpAnimationDomain.TEMPLATE_APPLY,
+                "title",
+                "Apply animation template to track",
+                "description",
+                "Applies a captured or constructed animation template onto a target track starting at targetStartFrame inside a single native Undo step.",
+                "inputSchema",
+                object(input, List.of("operationId", "targetTrackGuid", "targetStartFrame", "template")),
+                "outputSchema",
+                oneOfSuccessOrError(object(success, List.of("ok", "operationId", "action"))),
                 "annotations",
                 annotations(false, false, true));
     }

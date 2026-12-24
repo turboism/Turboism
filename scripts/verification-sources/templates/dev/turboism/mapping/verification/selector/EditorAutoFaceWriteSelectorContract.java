@@ -51,7 +51,11 @@ public final class EditorAutoFaceWriteSelectorContract {
         "cubism.editor-model.auto-face-motion-slot.value-of",
         "cubism.editor-model.auto-face-motion-context.create",
         "cubism.editor-model.auto-face-motion-generator.create",
-        "cubism.editor-model.auto-face-motion-generator.apply"
+        "cubism.editor-model.auto-face-motion-generator.apply",
+        "cubism.editor-model.parameter-controllable.keyform-grid",
+        "cubism.editor-model.keyform-grid.bindings",
+        "cubism.editor-model.keyform-binding.parameter-id",
+        "cubism.editor-model.keyform-binding.keys"
     );
 
     private EditorAutoFaceWriteSelectorContract() {

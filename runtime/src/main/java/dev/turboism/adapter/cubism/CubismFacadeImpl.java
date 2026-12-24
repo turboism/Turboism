@@ -1330,6 +1330,20 @@ public final class CubismFacadeImpl implements CubismFacade {
                         confirmedPredicate);
     }
 
+    <T> java.util.concurrent.CompletionStage<T> runSemanticAsyncWithOutcome(
+            final CubismOperation operation,
+            final String subjectId,
+            final Supplier<? extends java.util.concurrent.CompletionStage<T>> invocation) {
+        return editorObjectLifecycle
+                .semantic()
+                .runAsyncWithOutcome(
+                        operation,
+                        CubismOperationOrigin.TURBOISM_API,
+                        optionalSubjectId(subjectId),
+                        invocation,
+                        result -> true);
+    }
+
     private static Optional<String> optionalSubjectId(final String subjectId) {
         return subjectId == null || subjectId.isBlank() ? Optional.empty() : Optional.of(subjectId);
     }

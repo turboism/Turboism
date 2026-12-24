@@ -470,6 +470,24 @@ public class EditorInspectorDrawableWriteTest {
         assertEquals(1, fixture.document.editMode.edits.size());
     }
 
+    @Test
+    void setUserDataRollsBackViaCoordinatorWhenHostSilentlyDropsWrite() {
+        final Fixture fixture = new Fixture();
+        fixture.meshSource.dropUserDataWrite = true;
+        Host.document = fixture.document;
+        final var mesh = new EditorBackedCubismModelAccess(resolver("5.3.02", true), "session-a")
+                .active()
+                .drawables()
+                .find(new ArtMeshId("ArtMeshFace"));
+
+        final IllegalStateException failure =
+                assertThrows(IllegalStateException.class, () -> mesh.setUserData("eyebrow"));
+        assertTrue(failure.getMessage().contains("ROLLED_BACK"), "Expected ROLLED_BACK, got: " + failure.getMessage());
+        assertEquals(0, fixture.document.editMode.edits.size(), "aborted edit must not stay committed");
+        assertEquals(1, GroupUndo.undoCount, "native group undo must be invoked on postcondition rollback");
+        assertFalse(fixture.document.dirty, "document must not be marked dirty on rollback");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"5.2.03", "5.3.02"})
     void inspectorWritesRequireTheDedicatedCapability(final String version) {
@@ -673,7 +691,6 @@ public class EditorInspectorDrawableWriteTest {
                         "clipGuids",
                         "()Ljava/util/List;"),
                 method("cubism.editor-model.art-mesh-source.inverted-mask", ArtMeshSource.class, "invertedMask", "()Z"),
-                method("cubism.editor-model.art-mesh-source.user-data", ArtMeshSource.class, "id", desc(Id.class)),
                 method("cubism.editor-model.art-mesh-source.culling", ArtMeshSource.class, "culling", "()Z"),
                 method(
                         "cubism.editor-model.parameter-controllable-source.id",
@@ -801,8 +818,8 @@ public class EditorInspectorDrawableWriteTest {
                 method(
                         EditorObjectReadAccess.COLOR_COMPOSITION,
                         ArtMeshSource.class,
-                        "getColorComposition",
-                        desc(ColorCompositionHost.class)),
+                        "5.2.03".equals(version) ? "getColorComposition52" : "getColorComposition",
+                        "()" + colorCompositionType(version)),
                 method(
                         "cubism.editor-model.art-mesh-source.set-color-composition",
                         ArtMeshSource.class,
@@ -817,10 +834,16 @@ public class EditorInspectorDrawableWriteTest {
                 method("cubism.editor-model.art-mesh-source.set-culling", ArtMeshSource.class, "setCulling", "(Z)V"),
                 method("cubism.editor-model.art-mesh.setup-shader", ArtMesh.class, "setupShader", "(Ljava/util/Map;)V"),
                 method(
+                        "cubism.editor-model.art-mesh-source.user-data",
+                        ArtMeshSource.class,
+                        "userData",
+                        "()Ljava/lang/String;"),
+                method(
                         "cubism.editor-model.art-mesh-source.set-user-data",
                         ArtMeshSource.class,
                         "setUserData",
                         "(Ljava/lang/String;)V"),
+                method("cubism.editor-model.undo.group-undo", GroupUndo.class, "undo", "()V"),
                 method(
                         "cubism.editor-model.complete-pack.update-part-palette",
                         CompletePack.class,
@@ -879,8 +902,8 @@ public class EditorInspectorDrawableWriteTest {
                 method(
                         "cubism.editor-model.parameter-controllable-source.target-deformer-source",
                         ObjectSource.class,
-                        "id",
-                        desc(Id.class)),
+                        "targetDeformerSource",
+                        desc(ObjectSource.class)),
                 method("cubism.editor-model.drawable-form.opacity", Form.class, "drawOrder", "()I"),
                 method("cubism.editor-model.art-mesh-form.positions", Form.class, "drawOrder", "()I"),
                 method("cubism.editor-model.art-mesh-source.positions", ArtMeshSource.class, "id", desc(Id.class)),
@@ -920,6 +943,11 @@ public class EditorInspectorDrawableWriteTest {
                     "values",
                     "()[" + alphaCompositionType(),
                     StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC));
+            selectors.add(method(
+                    "cubism.editor-model.art-mesh-source.alpha-composition",
+                    ArtMeshSource.class,
+                    "getAlphaComposition",
+                    "()" + alphaCompositionType()));
             selectors.add(method(
                     "cubism.editor-model.art-mesh-source.set-alpha-composition",
                     ArtMeshSource.class,
@@ -1022,8 +1050,14 @@ public class EditorInspectorDrawableWriteTest {
     }
 
     public static final class GroupUndo extends Undo {
+        static int undoCount;
+
         public boolean add(final Undo undo, final boolean merge) {
             return undo != null;
+        }
+
+        public void undo() {
+            undoCount++;
         }
     }
 
@@ -1231,13 +1265,15 @@ public class EditorInspectorDrawableWriteTest {
     }
 
     public static class ObjectSource {
-        final Id id;
-        final Handler handler = new Handler();
+        Id id;
+        final Handler handler;
         Guid guid;
+        ObjectSource targetDeformerSource;
 
         ObjectSource(final String id) {
             this.id = new Id(id);
             this.guid = new Guid("guid:" + id);
+            this.handler = new Handler(this);
         }
 
         public Id id() {
@@ -1250,6 +1286,10 @@ public class EditorInspectorDrawableWriteTest {
 
         public Guid guid() {
             return guid;
+        }
+
+        public ObjectSource targetDeformerSource() {
+            return targetDeformerSource;
         }
     }
 
@@ -1287,6 +1327,7 @@ public class EditorInspectorDrawableWriteTest {
         int cullingCalls;
         boolean cullingValue = true;
         String userDataValue;
+        boolean dropUserDataWrite;
         String colorCompositionValue;
         String alphaCompositionValue;
         boolean invertedMask;
@@ -1314,6 +1355,7 @@ public class EditorInspectorDrawableWriteTest {
             failures.setter();
             idCalls++;
             idValue = id.value();
+            this.id = new Id(id.value());
         }
 
         public void setInvertClippingMask(final boolean value) {
@@ -1329,15 +1371,27 @@ public class EditorInspectorDrawableWriteTest {
             cullingValue = value;
         }
 
+        public String userData() {
+            return userDataValue == null ? "" : userDataValue;
+        }
+
         public void setUserData(final String value) {
             failures.setter();
-            userDataValue = value;
+            if (!dropUserDataWrite) {
+                userDataValue = value;
+            }
         }
 
         public ColorCompositionHost getColorComposition() {
             return colorCompositionValue == null
                     ? ColorCompositionHost.NORMAL
                     : ColorCompositionHost.valueOf(colorCompositionValue);
+        }
+
+        public ColorCompositionHost52 getColorComposition52() {
+            return colorCompositionValue == null
+                    ? ColorCompositionHost52.NORMAL
+                    : ColorCompositionHost52.valueOf(colorCompositionValue);
         }
 
         public void setColorComposition(final ColorCompositionHost value) {
@@ -1348,6 +1402,12 @@ public class EditorInspectorDrawableWriteTest {
         public void setColorComposition(final ColorCompositionHost52 value) {
             failures.setter();
             colorCompositionValue = value.name();
+        }
+
+        public AlphaCompositionHost getAlphaComposition() {
+            return alphaCompositionValue == null
+                    ? AlphaCompositionHost.OVER
+                    : AlphaCompositionHost.valueOf(alphaCompositionValue);
         }
 
         public void setAlphaComposition(final AlphaCompositionHost value) {
@@ -1457,6 +1517,7 @@ public class EditorInspectorDrawableWriteTest {
     }
 
     public static final class Handler {
+        final ObjectSource owner;
         int basicSettingUndoCount;
         int keyformUndoCount;
         int rootGuidCalls;
@@ -1464,6 +1525,10 @@ public class EditorInspectorDrawableWriteTest {
         String lastTargetDeformerId;
         Undo lastUndo;
         final Failures failures = new Failures();
+
+        Handler(final ObjectSource owner) {
+            this.owner = owner;
+        }
 
         public Undo undo(final String action) {
             return createUndoForBasicSetting(action);
@@ -1487,13 +1552,25 @@ public class EditorInspectorDrawableWriteTest {
         public GroupUndo changeTargetDeformer(final Model model, final Id deformerId) {
             failures.setter();
             lastTargetDeformerId = deformerId.value;
+            owner.targetDeformerSource = Host.document.source.deformerSources.stream()
+                    .filter(d -> deformerId.value.equals(d.id().value()))
+                    .findFirst()
+                    .orElse(null);
             return new GroupUndo();
         }
 
         public GroupUndo changeTargetDeformer(final Model model, final Guid guid, final boolean update) {
             failures.setter();
             rootGuidCalls++;
-            if ("root".equals(guid.value)) lastRootTargetCalls++;
+            if ("root".equals(guid.value)) {
+                lastRootTargetCalls++;
+                owner.targetDeformerSource = null;
+            } else {
+                owner.targetDeformerSource = Host.document.source.deformerSources.stream()
+                        .filter(d -> guid.equals(d.guid()))
+                        .findFirst()
+                        .orElse(null);
+            }
             return new GroupUndo();
         }
     }
@@ -1536,6 +1613,7 @@ public class EditorInspectorDrawableWriteTest {
         final Handler handler;
 
         Fixture() {
+            GroupUndo.undoCount = 0;
             current = this;
             final ArtMeshSource maskSource = new ArtMeshSource("ArtMeshMask", failures);
             meshSource = new ArtMeshSource("ArtMeshFace", failures);

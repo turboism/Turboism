@@ -3,11 +3,14 @@ package dev.turboism.adapter.cubism.optimization.export;
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter.PatchStep;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.save.BufferedRandomAccessPatcher;
 import dev.turboism.adapter.cubism.optimization.save.PrimitiveArraySerializerPatcher;
 import dev.turboism.adapter.cubism.optimization.save.StreamingXmlArchivePatcher;
 import dev.turboism.adapter.cubism.optimization.save.UtImagePngPatcher;
 import java.security.ProtectionDomain;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * Coordinates JVMTI/agent bytecode acceleration for Cubism runtime file export.
@@ -21,7 +24,8 @@ import java.security.ProtectionDomain;
  * exclusively; the tail route hands every remaining class to the ordered patcher chain, so one host
  * class still reaches every patcher that applies to it.</p>
  */
-public final class RuntimeExportAccelerationTransformer implements ModuleClassFileTransformer {
+public final class RuntimeExportAccelerationTransformer
+        implements ModuleClassFileTransformer, TargetedClassFileTransformer {
 
     /**
      * Dispatches one class to its reviewed runtime-export patchers.
@@ -74,8 +78,56 @@ public final class RuntimeExportAccelerationTransformer implements ModuleClassFi
                                     MotionExportPatcher.patch(internalName, classfileBuffer)))
             .build();
 
+    private static final String EXPORTER_PACKAGE_PREFIX = "com/live2d/cubism/doc/model/exporter/";
+    private static final Set<String> TARGET_INTERNAL_NAMES = buildTargetInternalNames();
+    private static final Set<String> TARGET_PACKAGE_PREFIXES = buildTargetPackagePrefixes();
+
+    private static Set<String> buildTargetInternalNames() {
+        final Set<String> names = new LinkedHashSet<>(ROUTER.exactInternalNames());
+        names.add(AtlasParallelPatcher.TARGET);
+        names.add(AtlasParallelPatcher.TEXTURE_MANAGER_TARGET);
+        names.add(PngExportPatcher.TARGET);
+        names.add(PngExportPatcher.MODEL_EXPORTER_TARGET);
+        names.add(ExportCloneBypassPatcher.IMAGE_RESOURCE_TARGET);
+        names.add(ExportCloneBypassPatcher.WRITABLE_IMAGE_TARGET);
+        names.add(ExportCloneBypassPatcher.TEXTURE_ATLAS_TARGET);
+        names.add(ExportCloneBypassPatcher.UU_SERIALIZE_TARGET);
+        names.add(ExportCloneBypassPatcher.FLOAT_ARRAY_SERIALIZER_TARGET);
+        names.add(ExportCloneBypassPatcher.INT_ARRAY_SERIALIZER_TARGET);
+        names.add(ExportCloneBypassPatcher.DOUBLE_ARRAY_SERIALIZER_TARGET);
+        names.add(ExportCloneBypassPatcher.BOOLEAN_ARRAY_SERIALIZER_TARGET);
+        names.add(ExportCloneBypassPatcher.DEFORMER_REPARENT_TARGET);
+        names.addAll(PrimitiveArraySerializerPatcher.targetInternalNames());
+        names.add(StreamingXmlArchivePatcher.TARGET);
+        names.add(EdgeAndDownscalePatcher.EDGE_EXTEND_TARGET);
+        names.add(EdgeAndDownscalePatcher.EDGE_CLEAN_TARGET);
+        names.add(EdgeAndDownscalePatcher.EDGE_CLEAN_UTIL_C);
+        names.add(EdgeAndDownscalePatcher.EDGE_CLEAN_UTIL_D);
+        names.add(MocBuilderPatcher.UTIL_BYTE_STREAM_TARGET);
+        return Set.copyOf(names);
+    }
+
+    private static Set<String> buildTargetPackagePrefixes() {
+        final Set<String> prefixes = new LinkedHashSet<>(ROUTER.prefixInternalNames());
+        prefixes.add(EXPORTER_PACKAGE_PREFIX);
+        prefixes.add(EdgeAndDownscalePatcher.UTIL_PACKAGE_PREFIX);
+        prefixes.add(MotionExportPatcher.ANIMATION_IO_PREFIX);
+        prefixes.add(MotionExportPatcher.PHYSICS_IO_PREFIX);
+        return Set.copyOf(prefixes);
+    }
+
     /** Constructs the runtime export acceleration transformer. */
     public RuntimeExportAccelerationTransformer() {}
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return TARGET_INTERNAL_NAMES;
+    }
+
+    @Override
+    public Set<String> targetPackagePrefixes() {
+        return TARGET_PACKAGE_PREFIXES;
+    }
 
     @Override
     public byte[] transform(

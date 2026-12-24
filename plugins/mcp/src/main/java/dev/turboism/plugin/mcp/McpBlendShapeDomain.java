@@ -33,6 +33,7 @@ final class McpBlendShapeDomain {
     private static final String ACTION_DELETE_KEY = "delete_key";
     private static final String ACTION_UNBIND = "unbind";
     private static final String ACTION_MOVE_KEY = "move_key";
+    private static final String ACTION_BAKE_EXTENDED_INTERPOLATION = "bake_extended_interpolation";
 
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
@@ -202,7 +203,8 @@ final class McpBlendShapeDomain {
         }
         final String action = McpDomainSupport.text(op.get("action"), 32);
         return switch (action) {
-            case ACTION_UPSERT, ACTION_DELETE_KEY, ACTION_UNBIND, ACTION_MOVE_KEY -> action;
+            case ACTION_UPSERT, ACTION_DELETE_KEY, ACTION_UNBIND, ACTION_MOVE_KEY, ACTION_BAKE_EXTENDED_INTERPOLATION ->
+                action;
             default -> throw new IllegalArgumentException("Unsupported BlendShape action: " + action);
         };
     }
@@ -237,6 +239,10 @@ final class McpBlendShapeDomain {
                 throw new IllegalArgumentException("move_key requires fromKey and toKey");
             }
             blend.moveKey(McpBlendShapeValues.number(op.get("fromKey")), McpBlendShapeValues.number(op.get("toKey")));
+            return;
+        }
+        if (ACTION_BAKE_EXTENDED_INTERPOLATION.equals(action)) {
+            blend.bakeExtendedInterpolation();
             return;
         }
 
@@ -382,17 +388,26 @@ final class McpBlendShapeDomain {
         }
 
         final List<Map<String, Object>> rows = new ArrayList<>();
+        boolean anyExtendedEnabled = false;
+        boolean anyExtendedIllegal = false;
         for (Parameter param : blendParams) {
             final List<Key> boundKeys = keysByParamGuid.getOrDefault(param.guid(), List.of());
             if (!includeUnbound && boundKeys.isEmpty()) {
                 continue;
             }
-            final List<WeightLimit> limits = boundKeys.isEmpty()
-                    ? List.of()
-                    : model.parameterBindings(param.id())
-                            .blendShapes(target)
-                            .snapshot()
-                            .weightLimits();
+            final BlendShapeOperations paramOps =
+                    model.parameterBindings(param.id()).blendShapes(target);
+            final List<WeightLimit> limits =
+                    boundKeys.isEmpty() ? List.of() : paramOps.snapshot().weightLimits();
+            final Optional<ParameterInterpolationDiagnostics> diag = safeInterpolationDiagnostics(paramOps);
+            if (diag.isPresent()) {
+                if (diag.get().enabled()) {
+                    anyExtendedEnabled = true;
+                }
+                if (diag.get().containsIllegal() || diag.get().illegal()) {
+                    anyExtendedIllegal = true;
+                }
+            }
             final List<Map<String, Object>> keyRows = new ArrayList<>(boundKeys.size());
             for (Key k : boundKeys) {
                 final String formGuid = k.form().formGuid();
@@ -423,15 +438,33 @@ final class McpBlendShapeDomain {
             row.put("value", param.getValue());
             row.put("keys", List.copyOf(keyRows));
             row.put("weightLimits", McpBlendShapeValues.limits(limits));
+            if (diag.isPresent()) {
+                row.put("extendedInterpolationEnabled", diag.get().enabled());
+                row.put(
+                        "extendedInterpolationMethod",
+                        diag.get().settings().method().name());
+                row.put("extendedInterpolationIllegal", diag.get().illegal());
+            }
             rows.add(row);
         }
         final LinkedHashMap<String, Object> objectRow = new LinkedHashMap<>();
         objectRow.put("kind", kindName(target.type()));
         objectRow.put("objectId", target.id());
         objectRow.put("sourceGuid", shared.sourceGuid());
+        objectRow.put("extendedInterpolationEnabled", anyExtendedEnabled);
+        objectRow.put("extendedInterpolationContainsIllegal", anyExtendedIllegal);
         objectRow.put("base", baseMap);
         objectRow.put("parameters", List.copyOf(rows));
         return objectRow;
+    }
+
+    private static Optional<ParameterInterpolationDiagnostics> safeInterpolationDiagnostics(
+            final BlendShapeOperations ops) {
+        try {
+            return Optional.of(ops.interpolationDiagnostics());
+        } catch (RuntimeException ignored) {
+            return Optional.empty();
+        }
     }
 
     private static Map<String, Float> safeOpacities(final BlendShapeOperations ops) {

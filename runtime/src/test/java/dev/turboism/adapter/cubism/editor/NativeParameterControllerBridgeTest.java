@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.editor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -9,6 +11,7 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -130,6 +133,1046 @@ final class NativeParameterControllerBridgeTest {
                         resolver51, (id, m) -> {}, null, "m1", doc, src, List.of()));
         assertThrows(
                 UnsupportedOperationException.class,
-                () -> NativeParameterControllerBridge.previewBake(resolver51, (id, m) -> {}, null, "m1", doc));
+                () -> NativeParameterControllerBridge.previewBake(
+                        resolver51, (id, m) -> {}, null, null, "m1", doc, src));
+    }
+
+    @Test
+    void upsertControllerCreatesEffectAttrsPersistsWeightAdmitsUndoAndReadsBackNormalizedGuid() {
+        final FakeParamCtrlHost host = new FakeParamCtrlHost();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final List<String> commits = new ArrayList<>();
+        final PhysicsAuthoringRuntime runtime = host.authoringRuntime(resolver, commits);
+
+        final var targetSpec = new ParameterControllers.ControllerSpec(
+                null,
+                "TargetCtrl",
+                ParameterControllerKind.SINGLE_POINT,
+                false,
+                List.of(new ParameterId("ParamAngleX")),
+                null);
+        NativeParameterControllerBridge.upsertController(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model, targetSpec);
+
+        assertEquals(1, host.groupSet.markers.size());
+        final String targetGuid = host.groupSet.markers.get(0).guid.value;
+        assertEquals(1, host.groupEffect.attrs.size());
+        assertEquals(1, host.calcOrderSet.refreshCalls);
+
+        // Create second controller tracking target with custom weight 42.5
+        final var followerSpec = new ParameterControllers.ControllerSpec(
+                null,
+                "FollowerCtrl",
+                ParameterControllerKind.SINGLE_POINT,
+                true,
+                List.of(new ParameterId("ParamAngleY")),
+                new ParameterControllerTargetTracking(targetGuid, 42.5f));
+        NativeParameterControllerBridge.upsertController(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model, followerSpec);
+
+        assertEquals(2, host.groupSet.markers.size());
+        final String followerGuid = host.groupSet.markers.get(1).guid.value;
+        assertEquals(2, host.groupEffect.attrs.size());
+        assertEquals(2, host.calcOrderSet.refreshCalls);
+
+        // Verify weight was written to the prefixed group-effect attribute with SimpleUndo admitted
+        final FakeAttr followerAttr = host.groupEffect.findAttrContaining(followerGuid);
+        assertEquals(42.5, followerAttr.value);
+        assertEquals(0, followerAttr.lastFrame);
+        assertTrue(host.lastEdit.undos.stream()
+                .anyMatch(u -> u instanceof FakeSimpleUndo su && su.target == followerAttr));
+
+        // Verify listControllers reads back 42.5 despite attrId being prefixed ("ParamCtrlGroupBlend_" + guid)
+        final var listed = NativeParameterControllerBridge.listControllers(resolver, host.modelSource);
+        assertEquals(2, listed.size());
+        final var followerMarker = listed.stream()
+                .filter(m -> followerGuid.equals(m.guid()))
+                .findFirst()
+                .orElseThrow();
+        assertTrue(followerMarker.targetTracking().isPresent());
+        assertEquals(targetGuid, followerMarker.targetTracking().get().targetControllerGuid());
+        assertEquals(42.5f, followerMarker.targetTracking().get().weight());
+
+        // Update weight to 77.0 and verify SimpleUndo is admitted and read back
+        final var updateSpec = new ParameterControllers.ControllerSpec(
+                followerGuid,
+                "FollowerCtrl",
+                ParameterControllerKind.SINGLE_POINT,
+                true,
+                List.of(new ParameterId("ParamAngleY")),
+                new ParameterControllerTargetTracking(targetGuid, 77.0f));
+        NativeParameterControllerBridge.upsertController(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model, updateSpec);
+
+        assertEquals(77.0, followerAttr.value);
+        assertTrue(host.lastEdit.undos.stream()
+                .anyMatch(u -> u instanceof FakeSimpleUndo su && su.target == followerAttr));
+        final var afterUpdate = NativeParameterControllerBridge.listControllers(resolver, host.modelSource);
+        final var updatedFollower = afterUpdate.stream()
+                .filter(m -> followerGuid.equals(m.guid()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(77.0f, updatedFollower.targetTracking().orElseThrow().weight());
+    }
+
+    @Test
+    void removeControllerCleansUpEffectAttrsAndRefreshesCalculationOrder() {
+        final FakeParamCtrlHost host = new FakeParamCtrlHost();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final List<String> commits = new ArrayList<>();
+        final PhysicsAuthoringRuntime runtime = host.authoringRuntime(resolver, commits);
+
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null, "Removable", ParameterControllerKind.SINGLE_POINT, false, List.of(), null));
+
+        final String guid = host.groupSet.markers.get(0).guid.value;
+        assertEquals(1, host.groupEffect.attrs.size());
+        final int refreshesBeforeRemove = host.calcOrderSet.refreshCalls;
+
+        NativeParameterControllerBridge.removeController(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model, guid);
+
+        assertTrue(host.groupSet.markers.isEmpty());
+        assertTrue(host.groupEffect.attrs.isEmpty());
+        assertEquals(refreshesBeforeRemove + 1, host.calcOrderSet.refreshCalls);
+        assertEquals(1, host.groupEffect.removeAttrCalls);
+    }
+
+    @Test
+    void previewBakeRejectsAmbientTransactionAndNotifiesCommittedOnSuccess() throws Exception {
+        final FakeParamCtrlHost host = new FakeParamCtrlHost();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final List<String> commits = new ArrayList<>();
+        final PhysicsAuthoringRuntime runtime = host.authoringRuntime(resolver, commits);
+        final var coordinator =
+                new dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator(
+                        new dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                                .Host() {
+                            @Override
+                            public boolean isCurrent(
+                                    final dev.turboism.adapter.cubism.editor.transaction
+                                                    .EditorAuthoringTransactionCoordinator.Binding
+                                            binding) {
+                                return true;
+                            }
+
+                            @Override
+                            public dev.turboism.sdk.cubism.history.HistorySnapshot history(
+                                    final dev.turboism.adapter.cubism.editor.transaction
+                                                    .EditorAuthoringTransactionCoordinator.Binding
+                                            binding) {
+                                return new dev.turboism.sdk.cubism.history.HistorySnapshot(
+                                        dev.turboism.sdk.cubism.history.HistorySnapshot.Availability.AVAILABLE,
+                                        1L,
+                                        0L,
+                                        0,
+                                        List.of(),
+                                        false,
+                                        false);
+                            }
+
+                            @Override
+                            public Object beginEdit(
+                                    final dev.turboism.adapter.cubism.editor.transaction
+                                                    .EditorAuthoringTransactionCoordinator.Binding
+                                            binding,
+                                    final String label) {
+                                return new FakeUndoEdit();
+                            }
+
+                            @Override
+                            public void endEdit(
+                                    final dev.turboism.adapter.cubism.editor.transaction
+                                                    .EditorAuthoringTransactionCoordinator.Binding
+                                            binding,
+                                    final Object edit,
+                                    final boolean abort) {}
+
+                            @Override
+                            public void undoEditGroup(
+                                    final dev.turboism.adapter.cubism.editor.transaction
+                                                    .EditorAuthoringTransactionCoordinator.Binding
+                                            binding,
+                                    final Object edit) {}
+
+                            @Override
+                            public void refresh(
+                                    final dev.turboism.adapter.cubism.editor.transaction
+                                                    .EditorAuthoringTransactionCoordinator.Binding
+                                            binding,
+                                    final Set<dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement>
+                                            requirements) {}
+
+                            @Override
+                            public java.util.Optional<String> committedHistoryEntryId(
+                                    final dev.turboism.adapter.cubism.editor.transaction
+                                                    .EditorAuthoringTransactionCoordinator.Binding
+                                            binding,
+                                    final dev.turboism.sdk.cubism.history.HistorySnapshot before,
+                                    final dev.turboism.sdk.cubism.history.HistorySnapshot after,
+                                    final String transactionId,
+                                    final String label) {
+                                return java.util.Optional.empty();
+                            }
+
+                            @Override
+                            public String diagnosticId(final String code, final Throwable failure) {
+                                return code;
+                            }
+                        });
+
+        // Active ambient transaction on the host thread must reject previewBake before touching native bake utils
+        final var rejected = new java.util.concurrent.atomic.AtomicBoolean(false);
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            final var binding =
+                    new dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator.Binding(
+                            "test-plugin", "doc-1", 1L, "model-1", 1L, Thread.currentThread());
+            coordinator.execute(
+                    binding, dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions.of("ambient-tx"), () -> {
+                        assertThrows(
+                                dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection.class,
+                                () -> NativeParameterControllerBridge.previewBake(
+                                        resolver,
+                                        (id, m) -> {},
+                                        coordinator,
+                                        runtime,
+                                        "model-1",
+                                        host.modelSource,
+                                        host.model));
+                        rejected.set(true);
+                        return null;
+                    });
+        });
+        assertTrue(rejected.get());
+        assertEquals(0, host.bakeUtils.previewBakeCalls);
+        assertTrue(commits.isEmpty());
+
+        // Outside ambient transaction, failed bake does not emit commit notice
+        host.bakeUtils.nextResult = false;
+        final var failedResult = NativeParameterControllerBridge.previewBake(
+                resolver, (id, m) -> {}, coordinator, runtime, "model-1", host.modelSource, host.model);
+        assertFalse(failedResult.succeeded());
+        assertEquals(1, host.bakeUtils.previewBakeCalls);
+        assertTrue(commits.isEmpty());
+
+        // Successful bake emits commit notice
+        host.bakeUtils.nextResult = true;
+        final var okResult = NativeParameterControllerBridge.previewBake(
+                resolver, (id, m) -> {}, coordinator, runtime, "model-1", host.modelSource, host.model);
+        assertTrue(okResult.succeeded());
+        assertEquals(1, okResult.bakedGroupCount());
+        assertEquals(List.of("head-guid-1"), okResult.bakedHeadControllerGuids());
+        assertEquals(1, commits.size());
+        assertTrue(commits.get(0).contains("model-1:parameter-controller:preview-bake"));
+    }
+
+    private static final class FakeParamCtrlHost {
+        final FakeModelSource modelSource = new FakeModelSource();
+        final Object model = new Object();
+        final FakeGroupSet groupSet = new FakeGroupSet();
+        final FakeGroupEffect groupEffect = new FakeGroupEffect();
+        final FakeCalcOrderSet calcOrderSet = new FakeCalcOrderSet();
+        final FakeBakeUtils bakeUtils = new FakeBakeUtils();
+        final FakeTrackModel track = new FakeTrackModel(modelSource, groupSet, groupEffect);
+        final FakeScene scene = new FakeScene(track, calcOrderSet);
+        final FakeAnimation animation = new FakeAnimation(scene);
+        final FakeAnimFileContent animFileContent = new FakeAnimFileContent(animation);
+        final FakeProject project = new FakeProject(animFileContent);
+        final FakeAppController app = new FakeAppController(project);
+        FakeUndoEdit lastEdit = new FakeUndoEdit();
+
+        FakeParamCtrlHost() {
+            FakeAppController.INSTANCE = app;
+            FakeBakeUtils.INSTANCE = bakeUtils;
+        }
+
+        PhysicsAuthoringRuntime authoringRuntime(final VerifiedMemberResolver resolver, final List<String> commits) {
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter writer = write -> {
+                lastEdit = new FakeUndoEdit();
+                final var contribution = write.contribution(() -> true);
+                contribution.undoAdmission().admit(lastEdit, contribution.standaloneLabel());
+                contribution.mutation().run();
+                if (!contribution.applied().getAsBoolean()) {
+                    throw new AssertionError("applied returned false for " + write.operationId());
+                }
+                contribution.afterCommit().run();
+            };
+            return new PhysicsAuthoringRuntime(
+                    writer, resolver, (subject, label) -> commits.add(subject + "|" + label));
+        }
+
+        VerifiedMemberResolver resolver() {
+            final List<dev.turboism.mapping.verification.StaticSelector> selectors = new ArrayList<>();
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.staticMethod(
+                    "cubism.editor-model.app-controller.instance",
+                    EditorTestFixtures.internal(FakeAppController.class),
+                    "instance",
+                    "()L" + EditorTestFixtures.internal(FakeAppController.class) + ";",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
+                            | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.app-controller.current-project",
+                    FakeAppController.class,
+                    "currentProject",
+                    "()L" + EditorTestFixtures.internal(FakeProject.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.app-controller.current-document",
+                    FakeAppController.class,
+                    "currentProject",
+                    "()L" + EditorTestFixtures.internal(FakeProject.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.project.class", EditorTestFixtures.internal(FakeProject.class)));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.project.children", FakeProject.class, "children", "()Ljava/util/List;"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.animation-file-content.class",
+                    EditorTestFixtures.internal(FakeAnimFileContent.class)));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.animation-file-content.animation",
+                    FakeAnimFileContent.class,
+                    "animation",
+                    "()L" + EditorTestFixtures.internal(FakeAnimation.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.animation.scenes", FakeAnimation.class, "scenes", "()Ljava/util/List;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-source.scene-name", FakeScene.class, "name", "()Ljava/lang/String;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-source.root-track",
+                    FakeScene.class,
+                    "rootTrack",
+                    "()L" + EditorTestFixtures.internal(FakeTrackModel.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.track-group.class", EditorTestFixtures.internal(FakeTrackGroup.class)));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.track-group.children",
+                    FakeTrackGroup.class,
+                    "children",
+                    "()Ljava/util/List;"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.track-model.class", EditorTestFixtures.internal(FakeTrackModel.class)));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.track-model.model",
+                    FakeTrackModel.class,
+                    "model",
+                    "()L" + EditorTestFixtures.internal(FakeModelSource.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.track-model.resource-ref",
+                    FakeTrackModel.class,
+                    "resourceRef",
+                    "()Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.resource-file.src-file",
+                    FakeModelSource.class,
+                    "file",
+                    "()Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.file-content.file", FakeModelSource.class, "file", "()Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.model-source.guid",
+                    FakeModelSource.class,
+                    "guid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.guid.value", FakeGuid.class, "value", "()Ljava/lang/String;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.id.value", FakeId.class, "value", "()Ljava/lang/String;"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.parameter-id.create",
+                    EditorTestFixtures.internal(FakeId.class),
+                    "(Ljava/lang/String;)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.simple-undo.create",
+                    EditorTestFixtures.internal(FakeSimpleUndo.class),
+                    "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.undo.add", FakeUndoEdit.class, "add", "(Ljava/lang/Object;Z)Z"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.undo-listener.class", EditorTestFixtures.internal(FakeUndoListener.class)));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.undo.add-listener",
+                    FakeSimpleUndo.class,
+                    "addListener",
+                    "(L" + EditorTestFixtures.internal(FakeUndoListener.class) + ";)Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.effect.attrs",
+                    FakeGroupEffect.class,
+                    "attrArray",
+                    "()[L" + EditorTestFixtures.internal(FakeAttr.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.attr.id",
+                    FakeAttr.class,
+                    "id",
+                    "()L" + EditorTestFixtures.internal(FakeId.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.attr.value", FakeAttr.class, "getValue", "(I)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.attr.set-value-auto",
+                    FakeAttr.class,
+                    "setValueAuto",
+                    "(ILjava/lang/Object;)V"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.param-ctrl-track-source.class",
+                    EditorTestFixtures.internal(FakeTrackModel.class)));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-track-source.group-set",
+                    FakeTrackModel.class,
+                    "groupSet",
+                    "()L" + EditorTestFixtures.internal(FakeGroupSet.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-track-source.group-effect",
+                    FakeTrackModel.class,
+                    "groupEffect",
+                    "()L" + EditorTestFixtures.internal(FakeGroupEffect.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-track-source.or-add-group-effect",
+                    FakeTrackModel.class,
+                    "groupEffect",
+                    "()L" + EditorTestFixtures.internal(FakeGroupEffect.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.param-ctrl-group-set.class", EditorTestFixtures.internal(FakeGroupSet.class)));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-set.markers",
+                    FakeGroupSet.class,
+                    "markers",
+                    "()Ljava/util/List;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-set.add-marker",
+                    FakeGroupSet.class,
+                    "addMarker",
+                    "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-set.remove-marker",
+                    FakeGroupSet.class,
+                    "removeMarker",
+                    "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-set.point",
+                    FakeGroupSet.class,
+                    "point",
+                    "(Ljava/lang/Object;)Ljava/lang/Object;"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.param-ctrl-marker.class", EditorTestFixtures.internal(FakeMarker.class)));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.guid",
+                    FakeMarker.class,
+                    "guid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.name", FakeMarker.class, "name", "()Ljava/lang/String;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.set-name",
+                    FakeMarker.class,
+                    "setName",
+                    "(Ljava/lang/String;)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.stand-alone", FakeMarker.class, "standAlone", "()Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.set-stand-alone",
+                    FakeMarker.class,
+                    "setStandAlone",
+                    "(Z)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.control-param-ids",
+                    FakeMarker.class,
+                    "controlParamIds",
+                    "()Ljava/util/List;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.add-or-remove-control-param",
+                    FakeMarker.class,
+                    "addOrRemoveControlParam",
+                    "(L" + EditorTestFixtures.internal(FakeId.class) + ";Z)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.point-guids",
+                    FakeMarker.class,
+                    "pointGuids",
+                    "()Ljava/util/List;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.target-assessor",
+                    FakeMarker.class,
+                    "assessor",
+                    "()L" + EditorTestFixtures.internal(FakeAssessor.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.set-target-assessor",
+                    FakeMarker.class,
+                    "setAssessor",
+                    "(L" + EditorTestFixtures.internal(FakeAssessor.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.track-guid",
+                    FakeMarker.class,
+                    "guid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.param-ctrl-single-marker.class",
+                    EditorTestFixtures.internal(FakeSingleMarker.class)));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.param-ctrl-single-marker.create",
+                    EditorTestFixtures.internal(FakeSingleMarker.class),
+                    "()V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.param-ctrl-single-marker.create-with-point",
+                    EditorTestFixtures.internal(FakeSingleMarker.class),
+                    "()V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-single-marker.point-guid",
+                    FakeSingleMarker.class,
+                    "guid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.param-ctrl-line-marker.class",
+                    EditorTestFixtures.internal(FakeLineMarker.class)));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.param-ctrl-line-marker.create",
+                    EditorTestFixtures.internal(FakeLineMarker.class),
+                    "()V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.param-ctrl-line-marker.create-with-points",
+                    EditorTestFixtures.internal(FakeLineMarker.class),
+                    "()V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-line-marker.start-point-guid",
+                    FakeLineMarker.class,
+                    "guid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-line-marker.end-point-guid",
+                    FakeLineMarker.class,
+                    "guid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
+                    FakeAssessor.class,
+                    "targetGuid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.param-ctrl-single-assessor.create",
+                    EditorTestFixtures.internal(FakeAssessor.class),
+                    "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";L"
+                            + EditorTestFixtures.internal(FakeMarker.class) + ";)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.param-ctrl-direction-assessor.create",
+                    EditorTestFixtures.internal(FakeAssessor.class),
+                    "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";L"
+                            + EditorTestFixtures.internal(FakeMarker.class) + ";)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.c-array-list.create",
+                    EditorTestFixtures.internal(ArrayList.class),
+                    "()V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs",
+                    FakeGroupEffect.class,
+                    "addMarkerAttrs",
+                    "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs",
+                    FakeGroupEffect.class,
+                    "removeMarkerAttrs",
+                    "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";)Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
+                    FakeScene.class,
+                    "calcOrderSet",
+                    "()L" + EditorTestFixtures.internal(FakeCalcOrderSet.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-calc-order-set.list",
+                    FakeCalcOrderSet.class,
+                    "list",
+                    "()Ljava/util/List;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-calc-order-set.set-list",
+                    FakeCalcOrderSet.class,
+                    "setList",
+                    "(Ljava/util/List;)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-calc-order-set.refresh",
+                    FakeCalcOrderSet.class,
+                    "refresh",
+                    "(L" + EditorTestFixtures.internal(FakeScene.class) + ";)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-calc-order-set.undo",
+                    FakeCalcOrderSet.class,
+                    "undo",
+                    "()Ljava/lang/Object;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-calc-group-info.track-guid",
+                    FakeCalcGroupInfo.class,
+                    "trackGuid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-calc-group-info.enabled",
+                    FakeCalcGroupInfo.class,
+                    "enabled",
+                    "()Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-calc-group-info.set-enabled",
+                    FakeCalcGroupInfo.class,
+                    "setEnabled",
+                    "(Z)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-calc-group-info.group-from-scene",
+                    FakeCalcGroupInfo.class,
+                    "groupFromScene",
+                    "(L" + EditorTestFixtures.internal(FakeScene.class) + ";)L"
+                            + EditorTestFixtures.internal(FakeGroup.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group.head-guid",
+                    FakeGroup.class,
+                    "headGuid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-group.markers", FakeGroup.class, "markers", "()Ljava/util/List;"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.field(
+                    "cubism.editor-model.param-ctrl-bake-utils.instance",
+                    EditorTestFixtures.internal(FakeBakeUtils.class),
+                    "INSTANCE",
+                    "L" + EditorTestFixtures.internal(FakeBakeUtils.class) + ";",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
+                            | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-bake-utils.bake-groups",
+                    FakeBakeUtils.class,
+                    "bakeGroups",
+                    "(L" + EditorTestFixtures.internal(FakeScene.class) + ";)Ljava/util/List;"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-bake-utils.preview-bake",
+                    FakeBakeUtils.class,
+                    "previewBake",
+                    "(L" + EditorTestFixtures.internal(FakeScene.class) + ";Ljava/util/List;Z)Z"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.field(
+                    "cubism.editor-model.param-ctrl-json-serializer.companion",
+                    EditorTestFixtures.internal(FakeBakeUtils.class),
+                    "INSTANCE",
+                    "L" + EditorTestFixtures.internal(FakeBakeUtils.class) + ";",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC
+                            | dev.turboism.mapping.verification.StaticSelector.ACCESS_STATIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-json-serializer.import",
+                    FakeBakeUtils.class,
+                    "importJson",
+                    "(Ljava/lang/Object;Ljava/lang/String;)Ljava/lang/Object;"));
+
+            final List<String> allAliases = selectors.stream()
+                    .map(dev.turboism.mapping.verification.StaticSelector::alias)
+                    .toList();
+            return TestVerifiedResolvers.create(
+                    "5.3.05",
+                    dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                            .ADAPTER_SLICE_ID,
+                    Set.of(
+                            dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                                    .CAPABILITY_ID,
+                            dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                                    .CAPABILITY_ID),
+                    Map.of(
+                            dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                                    .CAPABILITY_ID,
+                            allAliases,
+                            dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                                    .CAPABILITY_ID,
+                            allAliases),
+                    selectors,
+                    NativeParameterControllerBridgeTest.class.getClassLoader());
+        }
+    }
+
+    public static final class FakeAppController {
+        public static FakeAppController INSTANCE;
+        final FakeProject project;
+
+        FakeAppController(final FakeProject project) {
+            this.project = project;
+        }
+
+        public static FakeAppController instance() {
+            return INSTANCE;
+        }
+
+        public FakeProject currentProject() {
+            return project;
+        }
+    }
+
+    public static final class FakeProject {
+        final List<Object> children;
+
+        FakeProject(final FakeAnimFileContent content) {
+            this.children = List.of(content);
+        }
+
+        public List<Object> children() {
+            return children;
+        }
+    }
+
+    public static final class FakeAnimFileContent {
+        final FakeAnimation animation;
+
+        FakeAnimFileContent(final FakeAnimation animation) {
+            this.animation = animation;
+        }
+
+        public FakeAnimation animation() {
+            return animation;
+        }
+    }
+
+    public static final class FakeAnimation {
+        final List<FakeScene> scenes;
+
+        FakeAnimation(final FakeScene scene) {
+            this.scenes = List.of(scene);
+        }
+
+        public List<FakeScene> scenes() {
+            return scenes;
+        }
+    }
+
+    public static final class FakeScene {
+        final FakeTrackModel root;
+        final FakeCalcOrderSet calcOrderSet;
+
+        FakeScene(final FakeTrackModel root, final FakeCalcOrderSet calcOrderSet) {
+            this.root = root;
+            this.calcOrderSet = calcOrderSet;
+        }
+
+        public String name() {
+            return "Scene1";
+        }
+
+        public FakeTrackModel rootTrack() {
+            return root;
+        }
+
+        public FakeCalcOrderSet calcOrderSet() {
+            return calcOrderSet;
+        }
+    }
+
+    public static final class FakeTrackGroup {
+        public List<Object> children() {
+            return List.of();
+        }
+    }
+
+    public static final class FakeTrackModel {
+        final FakeModelSource model;
+        final FakeGroupSet groupSet;
+        final FakeGroupEffect groupEffect;
+
+        FakeTrackModel(final FakeModelSource model, final FakeGroupSet groupSet, final FakeGroupEffect groupEffect) {
+            this.model = model;
+            this.groupSet = groupSet;
+            this.groupEffect = groupEffect;
+        }
+
+        public FakeModelSource model() {
+            return model;
+        }
+
+        public Object resourceRef() {
+            return null;
+        }
+
+        public FakeGroupSet groupSet() {
+            return groupSet;
+        }
+
+        public FakeGroupEffect groupEffect() {
+            return groupEffect;
+        }
+    }
+
+    public static final class FakeModelSource {
+        final FakeGuid guid = new FakeGuid("model-guid-1");
+
+        public FakeGuid guid() {
+            return guid;
+        }
+
+        public Object file() {
+            return null;
+        }
+    }
+
+    public static final class FakeGuid {
+        final String value;
+
+        FakeGuid(final String value) {
+            this.value = value;
+        }
+
+        public String value() {
+            return value;
+        }
+    }
+
+    public static final class FakeId {
+        final String value;
+
+        public FakeId(final String value) {
+            this.value = value;
+        }
+
+        public String value() {
+            return value;
+        }
+    }
+
+    public static final class FakeUndoEdit {
+        final List<Object> undos = new ArrayList<>();
+
+        public boolean add(final Object undo, final boolean merge) {
+            undos.add(undo);
+            return true;
+        }
+    }
+
+    @FunctionalInterface
+    public interface FakeUndoListener {
+        void onUndo(Object event);
+    }
+
+    public static final class FakeSimpleUndo {
+        final String label;
+        final Object target;
+
+        public FakeSimpleUndo(final String label, final Object target, final Object unused) {
+            this.label = label;
+            this.target = target;
+        }
+
+        public boolean addListener(final FakeUndoListener listener) {
+            return true;
+        }
+    }
+
+    public static final class FakeAttr {
+        final FakeId id;
+        double value = 100.0;
+        int lastFrame = -1;
+
+        FakeAttr(final String attrId) {
+            this.id = new FakeId(attrId);
+        }
+
+        public FakeId id() {
+            return id;
+        }
+
+        public Object getValue(final int frame) {
+            return value;
+        }
+
+        public void setValueAuto(final int frame, final Object newValue) {
+            this.lastFrame = frame;
+            this.value = ((Number) newValue).doubleValue();
+        }
+    }
+
+    public static final class FakeGroupEffect {
+        final List<FakeAttr> attrs = new ArrayList<>();
+        int removeAttrCalls;
+
+        public FakeAttr[] attrArray() {
+            return attrs.toArray(new FakeAttr[0]);
+        }
+
+        public Object addMarkerAttrs(final FakeMarker marker) {
+            attrs.add(new FakeAttr("ParamCtrlGroupBlend_" + marker.guid.value));
+            return "add-attr-undo:" + marker.guid.value;
+        }
+
+        public Object removeMarkerAttrs(final FakeMarker marker) {
+            removeAttrCalls++;
+            attrs.removeIf(a -> a.id.value.contains(marker.guid.value));
+            return "remove-attr-undo:" + marker.guid.value;
+        }
+
+        FakeAttr findAttrContaining(final String guid) {
+            return attrs.stream()
+                    .filter(a -> a.id.value.contains(guid))
+                    .findFirst()
+                    .orElseThrow();
+        }
+    }
+
+    public static final class FakeGroupSet {
+        final List<FakeMarker> markers = new ArrayList<>();
+
+        public List<FakeMarker> markers() {
+            return markers;
+        }
+
+        public Object addMarker(final FakeMarker marker) {
+            markers.add(marker);
+            return "add-marker-undo:" + marker.guid.value;
+        }
+
+        public Object removeMarker(final FakeMarker marker) {
+            markers.remove(marker);
+            return "remove-marker-undo:" + marker.guid.value;
+        }
+
+        public Object point(final Object guid) {
+            return null;
+        }
+    }
+
+    public abstract static class FakeMarker {
+        private static int nextId = 1;
+        final FakeGuid guid = new FakeGuid("marker-guid-" + (nextId++));
+        String name = "";
+        boolean standAlone;
+        final List<FakeId> controlParams = new ArrayList<>();
+        FakeAssessor assessor;
+
+        public FakeGuid guid() {
+            return guid;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public void setName(final String name) {
+            this.name = name;
+        }
+
+        public boolean standAlone() {
+            return standAlone;
+        }
+
+        public Object setStandAlone(final boolean standAlone) {
+            this.standAlone = standAlone;
+            return "standalone-undo";
+        }
+
+        public List<FakeId> controlParamIds() {
+            return controlParams;
+        }
+
+        public Object addOrRemoveControlParam(final FakeId id, final boolean add) {
+            if (add) {
+                controlParams.add(id);
+            } else {
+                controlParams.removeIf(existing -> existing.value.equals(id.value));
+            }
+            return "param-undo";
+        }
+
+        public List<FakeGuid> pointGuids() {
+            return List.of();
+        }
+
+        public FakeAssessor assessor() {
+            return assessor;
+        }
+
+        public Object setAssessor(final FakeAssessor assessor) {
+            this.assessor = assessor;
+            return "assessor-undo";
+        }
+    }
+
+    public static final class FakeSingleMarker extends FakeMarker {
+        public FakeSingleMarker() {}
+    }
+
+    public static final class FakeLineMarker extends FakeMarker {
+        public FakeLineMarker() {}
+    }
+
+    public static final class FakeAssessor {
+        final FakeGuid targetGuid;
+
+        public FakeAssessor(final FakeMarker owner, final FakeMarker target) {
+            this.targetGuid = target.guid;
+        }
+
+        public FakeGuid targetGuid() {
+            return targetGuid;
+        }
+    }
+
+    public static final class FakeCalcOrderSet {
+        int refreshCalls;
+
+        public List<Object> list() {
+            return List.of();
+        }
+
+        public void setList(final List<Object> list) {}
+
+        public void refresh(final FakeScene scene) {
+            refreshCalls++;
+        }
+
+        public Object undo() {
+            return "calc-order-undo";
+        }
+    }
+
+    public static final class FakeCalcGroupInfo {
+        final FakeGroup group = new FakeGroup();
+
+        public FakeGuid trackGuid() {
+            return new FakeGuid("track-guid-1");
+        }
+
+        public boolean enabled() {
+            return true;
+        }
+
+        public void setEnabled(final boolean enabled) {}
+
+        public FakeGroup groupFromScene(final FakeScene scene) {
+            return group;
+        }
+    }
+
+    public static final class FakeGroup {
+        public FakeGuid headGuid() {
+            return new FakeGuid("head-guid-1");
+        }
+
+        public List<FakeMarker> markers() {
+            return List.of();
+        }
+    }
+
+    public static final class FakeBakeUtils {
+        public static FakeBakeUtils INSTANCE;
+        int previewBakeCalls;
+        boolean nextResult = true;
+
+        public List<FakeCalcGroupInfo> bakeGroups(final FakeScene scene) {
+            return List.of(new FakeCalcGroupInfo());
+        }
+
+        public boolean previewBake(final FakeScene scene, final List<Object> groups, final boolean apply) {
+            previewBakeCalls++;
+            return nextResult;
+        }
+
+        public Object importJson(final Object groupSet, final String json) {
+            return null;
+        }
     }
 }

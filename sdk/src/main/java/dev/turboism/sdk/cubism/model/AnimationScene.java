@@ -433,4 +433,53 @@ public interface AnimationScene {
         throw new UnsupportedOperationException(
                 "Animation scene track management is unavailable without exact verified host evidence.");
     }
+
+    /**
+     * Captures a reusable {@link AnimationTemplate} backed by Cubism's {@code AnimationTemplateData}
+     * over the inclusive frame range {@code [startFrame, endFrame]}.
+     *
+     * @param trackGuid optional track guid to scope capture to one track subtree, or {@code null} for all tracks in this scene
+     * @param startFrame inclusive start frame of the template range
+     * @param endFrame inclusive end frame of the template range ({@code >= startFrame})
+     * @return captured animation template payload
+     * @throws IllegalArgumentException when {@code startFrame > endFrame} or {@code trackGuid} is blank
+     * @throws UnsupportedOperationException when animation template reads lack exact verified host evidence
+     */
+    default AnimationTemplate captureTemplate(final String trackGuid, final int startFrame, final int endFrame) {
+        if (trackGuid != null && trackGuid.isBlank()) {
+            throw new IllegalArgumentException("trackGuid must be non-blank when provided");
+        }
+        if (startFrame > endFrame) {
+            throw new IllegalArgumentException("startFrame must be <= endFrame");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene template capture is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Applies an {@link AnimationTemplate} backed by Cubism's {@code AnimationTemplateData} onto
+     * matching attributes in this scene (or one track subtree) starting at {@code targetStartFrame}
+     * inside a single native undo step.
+     *
+     * @param template non-null animation template to apply
+     * @param targetTrackGuid optional track guid to scope application to one track subtree, or {@code null} for all tracks in this scene
+     * @param targetStartFrame timeline frame where {@code template.startFrame()} lands
+     * @param replaceExisting when {@code true}, clears existing keyframes on matched attributes before writing template keys
+     * @return summary of matched attributes, written keyframes, and unmatched attribute ids
+     * @throws NullPointerException when {@code template} is {@code null}
+     * @throws IllegalArgumentException when {@code targetTrackGuid} is blank
+     * @throws UnsupportedOperationException when animation template writes lack exact verified host evidence
+     */
+    default AnimationTemplateApplyResult applyTemplate(
+            final AnimationTemplate template,
+            final String targetTrackGuid,
+            final int targetStartFrame,
+            final boolean replaceExisting) {
+        java.util.Objects.requireNonNull(template, "template");
+        if (targetTrackGuid != null && targetTrackGuid.isBlank()) {
+            throw new IllegalArgumentException("targetTrackGuid must be non-blank when provided");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene template application is unavailable without exact verified host evidence.");
+    }
 }

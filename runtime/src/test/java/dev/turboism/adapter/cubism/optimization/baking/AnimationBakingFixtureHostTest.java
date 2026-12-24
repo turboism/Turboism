@@ -362,6 +362,154 @@ final class AnimationBakingFixtureHostTest {
         assertEquals(exitedBefore, AnimationBakingBridge.snapshot().get("sessionsExited"));
     }
 
+    @Test
+    void wovenLookupCachesAndDirtyParameterSetPreserveIeee754BitsAndInvalidateOnFormAnimation() throws Exception {
+        final AnimationBakingTarget target =
+                AnimationBakingTarget.forReviewedVersion("5.3.03").orElseThrow();
+        final ProtectionDomain domain =
+                new ProtectionDomain(new CodeSource(fakeHostJar.toUri().toURL(), (Certificate[]) null), null);
+        final MemoryClassLoader loader = new MemoryClassLoader(compiledHostClasses, null, domain);
+        final AnimationBakingTransformer transformer =
+                new AnimationBakingTransformer(loader, fakeHostJar, compiledHostClasses, target);
+        loader.setTransformer(transformer);
+
+        final Class<?> guidClass = loader.loadClass("com.live2d.type.CParameterGuid");
+        final Class<?> idClass = loader.loadClass("com.live2d.cubism.doc.model.id.CParameterId");
+        final Class<?> attrIdClass = loader.loadClass("com.live2d.cubism.doc.model.id.CAttrId");
+        final Class<?> paramSourceClass = loader.loadClass("com.live2d.cubism.doc.model.param.CParameterSource");
+        final Class<?> paramClass = loader.loadClass("com.live2d.cubism.doc.model.param.CParameter");
+        final Class<?> paramSetClass = loader.loadClass("com.live2d.cubism.doc.model.param.CParameterSet");
+        final Class<?> noidsParamClass = loader.loadClass("jp.noids.framework.ID$Param");
+        final Class<?> attrFClass = loader.loadClass("com.live2d.cubism.doc.animation.movie.effect.attr.CMvAttrF");
+        final Class<?> effectClass =
+                loader.loadClass("com.live2d.cubism.doc.animation.movie.effect.CMvEffect_Live2DParameter");
+        final Class<?> managerClass = loader.loadClass("com.live2d.cubism.doc.animation.movie.track.CMvEffectManager");
+        final Class<?> groupClass =
+                loader.loadClass("com.live2d.cubism.doc.animation.movie.track.CMvTrack_Group_Instance");
+
+        final Object groupTrack = groupClass.getDeclaredConstructor().newInstance();
+
+        // Build lookup targets.
+        final Object srcKey =
+                paramSourceClass.getDeclaredConstructor(String.class).newInstance("ParamHair");
+        final Object idKey =
+                noidsParamClass.getDeclaredConstructor(String.class).newInstance("ParamHair");
+        final Object missingIdKey =
+                noidsParamClass.getDeclaredConstructor(String.class).newInstance("Missing");
+        final Object attrIdKey =
+                attrIdClass.getDeclaredConstructor(String.class).newInstance("AttrHair");
+        final Object expectedAttr =
+                attrFClass.getDeclaredConstructor(String.class).newInstance("AttrHair");
+
+        final Object effect = effectClass.getDeclaredConstructor().newInstance();
+        effectClass
+                .getDeclaredMethod("register", paramSourceClass, noidsParamClass, attrFClass)
+                .invoke(effect, srcKey, idKey, expectedAttr);
+        final Object manager = managerClass.getDeclaredConstructor().newInstance();
+        managerClass.getDeclaredMethod("register", attrIdClass, attrFClass).invoke(manager, attrIdKey, expectedAttr);
+
+        final Method getAttrByParamId = effectClass.getDeclaredMethod("getAttrByParamId", paramSourceClass);
+        final Method getForId = effectClass.getDeclaredMethod("getForID", noidsParamClass);
+        final Method managerGetAttr = managerClass.getDeclaredMethod("getAttr", attrIdClass);
+
+        // Outside baking: lookups always execute stock scan and do not populate cache.
+        assertEquals(expectedAttr, getAttrByParamId.invoke(effect, srcKey));
+        assertEquals(expectedAttr, getAttrByParamId.invoke(effect, srcKey));
+        assertEquals(2, effectClass.getField("sourceScanCount").getInt(effect));
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("trackCacheHits"));
+
+        // Build source & destination CParameterSet instances.
+        final Object dstSet = paramSetClass.getDeclaredConstructor().newInstance();
+        final Object srcSet = paramSetClass.getDeclaredConstructor().newInstance();
+        final Object g0 = guidClass.getDeclaredConstructor(String.class).newInstance("G0");
+        final Object g1 = guidClass.getDeclaredConstructor(String.class).newInstance("G1");
+        final Object g2 = guidClass.getDeclaredConstructor(String.class).newInstance("G2");
+        final Object i0 = idClass.getDeclaredConstructor(String.class).newInstance("P0");
+        final Object i1 = idClass.getDeclaredConstructor(String.class).newInstance("P1");
+        final Object i2 = idClass.getDeclaredConstructor(String.class).newInstance("P2");
+
+        final Constructor<?> paramCtor = paramClass.getDeclaredConstructor(guidClass, idClass, float.class);
+        final Object dst0 = paramCtor.newInstance(g0, i0, 0.0f);
+        final Object dst1 = paramCtor.newInstance(g1, i1, 0.0f);
+        final Object dst2 = paramCtor.newInstance(g2, i2, 0.0f);
+        final Object src0 = paramCtor.newInstance(g0, i0, 1.0f);
+        final Object src1 = paramCtor.newInstance(g1, i1, -0.0f);
+        final Object src2 = paramCtor.newInstance(g2, i2, Float.NaN);
+
+        final Method addParam = paramSetClass.getDeclaredMethod("add", paramClass);
+        addParam.invoke(dstSet, dst0);
+        addParam.invoke(dstSet, dst1);
+        addParam.invoke(dstSet, dst2);
+        addParam.invoke(srcSet, src0);
+        addParam.invoke(srcSet, src1);
+        addParam.invoke(srcSet, src2);
+
+        final Method setValueByGuid = paramSetClass.getDeclaredMethod("setValue", paramSetClass);
+        final Method setValuesById = paramSetClass.getDeclaredMethod("setValuesById", paramSetClass);
+        final Method paramSetValue = paramClass.getDeclaredMethod("setValue", float.class);
+        final Method paramGetValue = paramClass.getDeclaredMethod("getValue");
+        final Field setCallsField = paramClass.getField("setValueCalls");
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(groupTrack, AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        try {
+            // 1. Lookup caches: 1 miss + 5 hits each (including caching null return for missingIdKey).
+            for (int i = 0; i < 6; i++) {
+                assertEquals(expectedAttr, getAttrByParamId.invoke(effect, srcKey));
+                assertEquals(expectedAttr, getForId.invoke(effect, idKey));
+                assertNull(getForId.invoke(effect, missingIdKey));
+                assertEquals(expectedAttr, managerGetAttr.invoke(manager, attrIdKey));
+            }
+            assertEquals(3, effectClass.getField("sourceScanCount").getInt(effect)); // 2 before + 1 miss
+            assertEquals(2, effectClass.getField("idScanCount").getInt(effect)); // 1 hit key miss + 1 null key miss
+            assertEquals(1, managerClass.getField("attrScanCount").getInt(manager));
+            assertEquals(15L, AnimationBakingBridge.snapshot().get("trackCacheHits"));
+            assertEquals(5L, AnimationBakingBridge.snapshot().get("curveCacheHits"));
+
+            // 2. Dirty-parameter diffing on CParameterSet.setValue (by GUID):
+            // Frame 0: first frame -> full fallback (all 3 params written).
+            setValueByGuid.invoke(dstSet, srcSet);
+            assertEquals(1, setCallsField.getInt(dst0));
+            assertEquals(1, setCallsField.getInt(dst1));
+            assertEquals(1, setCallsField.getInt(dst2));
+            assertEquals(Float.floatToRawIntBits(-0.0f), Float.floatToRawIntBits((float) paramGetValue.invoke(dst1)));
+            assertTrue(Float.isNaN((float) paramGetValue.invoke(dst2)));
+
+            // Frame 1: identical raw bits -> dirtyFastPaths increments, 0 setValue calls!
+            setValueByGuid.invoke(dstSet, srcSet);
+            assertEquals(1, setCallsField.getInt(dst0));
+            assertEquals(1, setCallsField.getInt(dst1));
+            assertEquals(1, setCallsField.getInt(dst2));
+            assertEquals(1L, AnimationBakingBridge.snapshot().get("dirtyFastPaths"));
+
+            // Frame 2: only dst1 changes from -0.0f to +0.0f (IEEE-754 sign-bit change).
+            paramSetValue.invoke(src1, +0.0f);
+            setValuesById.invoke(dstSet, srcSet);
+            assertEquals(1, setCallsField.getInt(dst0));
+            assertEquals(2, setCallsField.getInt(dst1));
+            assertEquals(1, setCallsField.getInt(dst2));
+            assertEquals(Float.floatToRawIntBits(+0.0f), Float.floatToRawIntBits((float) paramGetValue.invoke(dst1)));
+            assertEquals(2L, AnimationBakingBridge.snapshot().get("dirtyFastPaths"));
+
+            // 3. Form-animation hook invalidates all active frame states and lookup caches.
+            groupClass.getDeclaredMethod("updateTrackInstance_testImpl_forFA").invoke(groupTrack);
+            final long fallbacksBefore = AnimationBakingBridge.snapshot().get("fullFallbacks");
+            setValueByGuid.invoke(dstSet, srcSet);
+            assertEquals(fallbacksBefore + 1, AnimationBakingBridge.snapshot().get("fullFallbacks"));
+            assertEquals(2, setCallsField.getInt(dst0));
+            assertEquals(3, setCallsField.getInt(dst1));
+            assertEquals(2, setCallsField.getInt(dst2));
+
+            // Lookup cache was also invalidated by form animation -> re-scans once.
+            assertEquals(expectedAttr, managerGetAttr.invoke(manager, attrIdKey));
+            assertEquals(2, managerClass.getField("attrScanCount").getInt(manager));
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+
+        assertEquals(0L, AnimationBakingBridge.snapshot().get("bridgeFailures"));
+    }
+
     private record BakeOutput(
             double[] keyframes,
             int headerPaints,
@@ -640,6 +788,160 @@ final class AnimationBakingFixtureHostTest {
                     public int formAnimCount;
                     public void updateTrackInstance_testImpl_forFA() {
                         formAnimCount++;
+                    }
+                }
+                """);
+        sources.put("com/live2d/type/CParameterGuid.java", """
+                package com.live2d.type;
+                public final class CParameterGuid {
+                    public final String value;
+                    public CParameterGuid(String value) { this.value = value; }
+                }
+                """);
+        sources.put("com/live2d/cubism/doc/model/id/CParameterId.java", """
+                package com.live2d.cubism.doc.model.id;
+                public final class CParameterId {
+                    public final String value;
+                    public CParameterId(String value) { this.value = value; }
+                }
+                """);
+        sources.put("com/live2d/cubism/doc/model/id/CAttrId.java", """
+                package com.live2d.cubism.doc.model.id;
+                public final class CAttrId {
+                    public final String value;
+                    public CAttrId(String value) { this.value = value; }
+                }
+                """);
+        sources.put("com/live2d/cubism/doc/model/param/CParameterSource.java", """
+                package com.live2d.cubism.doc.model.param;
+                public final class CParameterSource {
+                    public final String id;
+                    public CParameterSource(String id) { this.id = id; }
+                }
+                """);
+        sources.put("com/live2d/cubism/doc/model/param/CParameter.java", """
+                package com.live2d.cubism.doc.model.param;
+                import com.live2d.cubism.doc.model.id.CParameterId;
+                import com.live2d.type.CParameterGuid;
+                public final class CParameter {
+                    private final CParameterGuid guid;
+                    private final CParameterId id;
+                    private float value;
+                    public int setValueCalls;
+                    public CParameter(CParameterGuid guid, CParameterId id, float value) {
+                        this.guid = guid;
+                        this.id = id;
+                        this.value = value;
+                    }
+                    public CParameterGuid getGuid() { return guid; }
+                    public CParameterId getId() { return id; }
+                    public float getValue() { return value; }
+                    public void setValue(float v) {
+                        this.value = v;
+                        this.setValueCalls++;
+                    }
+                }
+                """);
+        sources.put("com/live2d/cubism/doc/model/param/CParameterSet.java", """
+                package com.live2d.cubism.doc.model.param;
+                import com.live2d.cubism.doc.model.id.CParameterId;
+                import com.live2d.type.CParameterGuid;
+                import java.util.ArrayList;
+                import java.util.HashMap;
+                import java.util.List;
+                import java.util.Map;
+                public final class CParameterSet {
+                    private final List<CParameter> params = new ArrayList<>();
+                    private final Map<CParameterGuid, CParameter> byGuid = new HashMap<>();
+                    private final Map<CParameterId, CParameter> byId = new HashMap<>();
+                    public void add(CParameter p) {
+                        params.add(p);
+                        byGuid.put(p.getGuid(), p);
+                        byId.put(p.getId(), p);
+                    }
+                    public List<CParameter> getParameters() { return params; }
+                    public CParameter get(CParameterGuid guid) { return byGuid.get(guid); }
+                    public CParameter get(CParameterId id) { return byId.get(id); }
+                    public void setValue(CParameterSet source) {
+                        for (CParameter dst : getParameters()) {
+                            CParameter src = source.get(dst.getGuid());
+                            if (src != null) {
+                                dst.setValue(src.getValue());
+                            }
+                        }
+                    }
+                    public void setValuesById(CParameterSet source) {
+                        for (CParameter dst : getParameters()) {
+                            CParameter src = source.get(dst.getId());
+                            if (src != null) {
+                                dst.setValue(src.getValue());
+                            }
+                        }
+                    }
+                }
+                """);
+        sources.put("jp/noids/framework/ID.java", """
+                package jp.noids.framework;
+                public final class ID {
+                    public static final class Param {
+                        public final String value;
+                        public Param(String value) { this.value = value; }
+                    }
+                }
+                """);
+        sources.put("com/live2d/cubism/doc/animation/movie/effect/attr/ICMvAttr.java", """
+                package com.live2d.cubism.doc.animation.movie.effect.attr;
+                public interface ICMvAttr {}
+                """);
+        sources.put("com/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF.java", """
+                package com.live2d.cubism.doc.animation.movie.effect.attr;
+                public final class CMvAttrF implements ICMvAttr {
+                    public final String name;
+                    public CMvAttrF(String name) { this.name = name; }
+                }
+                """);
+        sources.put("com/live2d/cubism/doc/animation/movie/effect/CMvEffect_Live2DParameter.java", """
+                package com.live2d.cubism.doc.animation.movie.effect;
+                import com.live2d.cubism.doc.animation.movie.effect.attr.CMvAttrF;
+                import com.live2d.cubism.doc.model.param.CParameterSource;
+                import java.util.HashMap;
+                import java.util.Map;
+                import jp.noids.framework.ID;
+                public final class CMvEffect_Live2DParameter {
+                    private final Map<CParameterSource, CMvAttrF> bySource = new HashMap<>();
+                    private final Map<ID.Param, CMvAttrF> byId = new HashMap<>();
+                    public int sourceScanCount;
+                    public int idScanCount;
+                    public void register(CParameterSource src, ID.Param id, CMvAttrF attr) {
+                        bySource.put(src, attr);
+                        byId.put(id, attr);
+                    }
+                    public CMvAttrF getAttrByParamId(CParameterSource src) {
+                        sourceScanCount++;
+                        return bySource.get(src);
+                    }
+                    public CMvAttrF getForID(ID.Param id) {
+                        idScanCount++;
+                        return byId.get(id);
+                    }
+                }
+                """);
+        sources.put("com/live2d/cubism/doc/animation/movie/track/CMvEffectManager.java", """
+                package com.live2d.cubism.doc.animation.movie.track;
+                import com.live2d.cubism.doc.animation.movie.effect.attr.CMvAttrF;
+                import com.live2d.cubism.doc.animation.movie.effect.attr.ICMvAttr;
+                import com.live2d.cubism.doc.model.id.CAttrId;
+                import java.util.HashMap;
+                import java.util.Map;
+                public final class CMvEffectManager {
+                    private final Map<CAttrId, ICMvAttr> attrs = new HashMap<>();
+                    public int attrScanCount;
+                    public void register(CAttrId id, CMvAttrF attr) {
+                        attrs.put(id, attr);
+                    }
+                    public ICMvAttr getAttr(CAttrId id) {
+                        attrScanCount++;
+                        return attrs.get(id);
                     }
                 }
                 """);

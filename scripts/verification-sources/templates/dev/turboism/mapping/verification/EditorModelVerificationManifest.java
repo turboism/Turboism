@@ -1004,6 +1004,26 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-history.semantic.keyform-grid-undo.class",
         "cubism.editor-history.semantic.keyform-grid-undo.target",
         "cubism.editor-history.semantic.selection.class",
+        "cubism.editor-model.controller-extension.class",
+        "cubism.editor-history.semantic.add-remove-extension.class",
+        "cubism.editor-history.semantic.add-remove-extension.source",
+        "cubism.editor-history.semantic.add-remove-extension.item",
+        "cubism.editor-history.semantic.add-morph-target.class",
+        "cubism.editor-history.semantic.add-morph-target.obj",
+        "cubism.editor-history.semantic.add-morph-target.is-add",
+        "cubism.editor-history.semantic.change-morph-target-param.class",
+        "cubism.editor-history.semantic.change-morph-target-param.morph-target",
+        "cubism.editor-history.semantic.auto-yure-undoable.class",
+        "cubism.editor-history.semantic.auto-yure-undoable.target-extensions",
+        "cubism.editor-history.semantic.scene-basic-data.class",
+        "cubism.editor-history.semantic.scene-basic-data.original",
+        "cubism.editor-history.semantic.track-basic-data.class",
+        "cubism.editor-history.semantic.track-basic-data.original",
+        "cubism.editor-history.semantic.add-remove-track.class",
+        "cubism.editor-history.semantic.add-remove-track.child",
+        "cubism.editor-history.semantic.form-animation-undo.class",
+        "cubism.editor-history.semantic.form-animation-undo.selected-objects",
+        "cubism.editor-history.semantic.form-animation-undo-all.class",
         "object-context-menu.parameter.group-row.class",
         "object-context-menu.parameter.group-row.source",
         "object-context-menu.parameter.row-parameters",
@@ -1376,6 +1396,7 @@ public final class EditorModelVerificationManifest {
             "cubism.texture-atlas.layout.write",
             "cubism.texture-atlas.native-layout-invocation",
             "ui.object-context-menu.contribute",
+            "cubism.editor-model.animation-eval",
             "cubism.editor-model.art-path-inspector.write",
             EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
             EditorParameterBindingWriteSelectorContract.ART_PATH_CAPABILITY_ID,
@@ -1435,7 +1456,6 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_2_00Capabilities() {
         return union(cubism5_1_02Capabilities(), Set.of(
-            "cubism.editor-model.animation-eval",
             "cubism.editor-model.parameter-controller.read",
             "cubism.editor-model.parameter-controller.write"
         ));
@@ -1466,6 +1486,52 @@ public final class EditorModelVerificationManifest {
 
     private static Set<String> cubism5_0_00Aliases() {
         return union(SIMPLE_UNDO_50_ALIASES, Set.of(
+            "cubism.editor-model.track-model-instance.model-instance",
+            "cubism.editor-model.track-model.eye-blink",
+            "cubism.editor-model.track-model.lip-sync",
+            "cubism.editor-model.effect.active",
+            "cubism.editor-model.effect.set-active",
+            "cubism.editor-model.effect-eye-blink.class",
+            "cubism.editor-model.effect-eye-blink.name",
+            "cubism.editor-model.effect-eye-blink.set-name",
+            "cubism.editor-model.effect-eye-blink.param-attr-ids",
+            "cubism.editor-model.effect-eye-blink.set-param-attr-ids",
+            "cubism.editor-model.effect-eye-blink.invert",
+            "cubism.editor-model.effect-eye-blink.relative",
+            "cubism.editor-model.effect-lip-sync.class",
+            "cubism.editor-model.effect-lip-sync.name",
+            "cubism.editor-model.effect-lip-sync.set-name",
+            "cubism.editor-model.effect-lip-sync.param-attr-ids",
+            "cubism.editor-model.effect-lip-sync.set-param-attr-ids",
+            "cubism.editor-model.effect-lip-sync.invert",
+            "cubism.editor-model.effect-lip-sync.set-invert",
+            "cubism.editor-model.effect-lip-sync.relative",
+            "cubism.editor-model.effect-lip-sync.set-relative",
+            "cubism.editor-model.effect-lip-sync.sync-track-guid",
+            "cubism.editor-model.attr-id.create",
+            "cubism.editor-model.carray-list.create",
+            "cubism.editor-model.track-guid.from-uuid",
+            "cubism.editor-model.attr.get-option-param",
+            "cubism.editor-model.attr.set-option-param",
+            "cubism.editor-model.attr.option-param",
+            "cubism.editor-model.attr.option-key-fade-in-msec",
+            "cubism.editor-model.attr.option-key-fade-out-msec",
+            "cubism.editor-model.animation-template-data.class",
+            "cubism.editor-model.animation-template-data.create",
+            "cubism.editor-model.animation-template-data.rows",
+            "cubism.editor-model.animation-template-data.start",
+            "cubism.editor-model.animation-template-data.end",
+            "cubism.editor-model.selected-attr-row-info.class",
+            "cubism.editor-model.selected-attr-row-info.create",
+            "cubism.editor-model.selected-attr-row-info.attr-id",
+            "cubism.editor-model.selected-attr-row-info.keyframes",
+            "cubism.editor-model.selected-attr-row-info.values",
+            "cubism.editor-model.selected-attr-row-info.points",
+            "cubism.editor-model.selected-attr-row-info.types",
+            "cubism.editor-model.selected-attr-row-info.bezier-handles",
+            "cubism.editor-model.selected-attr-row-info.range-min",
+            "cubism.editor-model.selected-attr-row-info.range-max",
+            "cubism.editor-model.selected-attr-row-info.order-number",
             "cubism.editor-command.canvas.edit-mode",
             "cubism.editor-command.canvas.is-editing",
             "cubism.editor-history.document.undo-manager",
@@ -1763,9 +1829,25 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.extended-interpolation.enabled",
             "cubism.editor-model.extended-interpolation.forms",
             "cubism.editor-model.extended-interpolation.grid",
+            "cubism.editor-model.extended-interpolation.morph-forms",
+            "cubism.editor-model.extended-interpolation.morph-set",
             "cubism.editor-model.extended-interpolation.owner",
             "cubism.editor-model.extended-interpolation.setup-forms",
             "cubism.editor-model.extended-interpolation.update-forms",
+            "cubism.editor-model.extended-morph-set.bake",
+            "cubism.editor-model.extended-morph-set.class",
+            "cubism.editor-model.extended-morph-set.contains-illegal",
+            "cubism.editor-model.extended-morph-set.enabled",
+            "cubism.editor-model.extended-morph-set.extended-keys",
+            "cubism.editor-model.extended-morph-set.needs-setup",
+            "cubism.editor-model.extended-morph-set.remove-setting",
+            "cubism.editor-model.extended-morph-set.set-setting",
+            "cubism.editor-model.extended-morph-set.setting",
+            "cubism.editor-model.extended-morph-setting.class",
+            "cubism.editor-model.extended-morph-setting.illegal",
+            "cubism.editor-model.extended-morph-setting.insert-count",
+            "cubism.editor-model.extended-morph-setting.scale",
+            "cubism.editor-model.extended-morph-setting.type",
             "cubism.editor-model.extended-type.ellipse",
             "cubism.editor-model.extended-type.linear",
             "cubism.editor-model.extended-type.sns-curve",
@@ -2773,7 +2855,25 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.model-source.all-art-paths",
             "cubism.editor-model.model-source.art-path-brushes-setting",
             "cubism.editor-model.spline-curve-point.point",
-            "cubism.editor-model.spline-curve-point.set-point"
+            "cubism.editor-model.spline-curve-point.set-point",
+            "cubism.editor-model.controller-extension.class",
+            "cubism.editor-history.semantic.add-remove-extension.class",
+            "cubism.editor-history.semantic.add-remove-extension.source",
+            "cubism.editor-history.semantic.add-remove-extension.item",
+            "cubism.editor-history.semantic.add-morph-target.class",
+            "cubism.editor-history.semantic.add-morph-target.obj",
+            "cubism.editor-history.semantic.add-morph-target.is-add",
+            "cubism.editor-history.semantic.change-morph-target-param.class",
+            "cubism.editor-history.semantic.change-morph-target-param.morph-target",
+            "cubism.editor-history.semantic.scene-basic-data.class",
+            "cubism.editor-history.semantic.scene-basic-data.original",
+            "cubism.editor-history.semantic.track-basic-data.class",
+            "cubism.editor-history.semantic.track-basic-data.original",
+            "cubism.editor-history.semantic.add-remove-track.class",
+            "cubism.editor-history.semantic.add-remove-track.child",
+            "cubism.editor-history.semantic.form-animation-undo.class",
+            "cubism.editor-history.semantic.form-animation-undo.selected-objects",
+            "cubism.editor-history.semantic.form-animation-undo-all.class"
         ));
     }
 
@@ -2979,11 +3079,14 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_1_01Aliases() {
-        return cubism5_1_00Aliases();
+        return union(cubism5_1_00Aliases(), Set.of(
+            "cubism.editor-history.semantic.auto-yure-undoable.class",
+            "cubism.editor-history.semantic.auto-yure-undoable.target-extensions"
+        ));
     }
 
     private static Set<String> cubism5_1_02Aliases() {
-        return cubism5_1_00Aliases();
+        return cubism5_1_01Aliases();
     }
 
     private static Set<String> cubism5_1_03Aliases() {
@@ -3047,7 +3150,6 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.param-ctrl-track-source.group-set",
             "cubism.editor-model.param-ctrl-track-source.or-add-group-effect",
             "cubism.editor-model.scene-source.param-ctrl-calc-order-set",
-            "cubism.editor-model.track-model-instance.parameter-set",
             "cubism.texture-atlas.statistics.data-model.current-page",
             "cubism.texture-atlas.statistics.page-state.atlas"
         ));
@@ -3365,6 +3467,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
         values.add(EditorMocExportSelectorContract.MODEL_JSON_SET_EFFECT_GROUPS_ALIAS);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
+        values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
         return Set.copyOf(values);
@@ -3417,6 +3520,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
         values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
+        values.addAll(dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES);
         return Set.copyOf(values);
     }
 
@@ -3850,7 +3954,10 @@ public final class EditorModelVerificationManifest {
                     union(
                         union(
                             EditorRenderPixelsSelectorContract.NEW_ALIASES,
-                            dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES
+                            union(
+                                dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES,
+                                dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES
+                            )
                         ),
                         Set.of(
                             "cubism.editor-model.model-source.all-parameters",

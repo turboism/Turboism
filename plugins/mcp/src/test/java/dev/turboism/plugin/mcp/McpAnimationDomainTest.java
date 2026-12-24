@@ -148,8 +148,8 @@ class McpAnimationDomainTest {
                         .filter(op -> "animation_curve_bake".equals(op.operation()))
                         .findFirst()
                         .orElseThrow();
-        assertFalse(curveBakeSubCap.supportedVersions().contains("5.0.00"));
-        assertFalse(curveBakeSubCap.supportedVersions().contains("5.1.03"));
+        assertTrue(curveBakeSubCap.supportedVersions().contains("5.0.00"));
+        assertTrue(curveBakeSubCap.supportedVersions().contains("5.1.03"));
         assertTrue(curveBakeSubCap.supportedVersions().contains("5.2.00"));
         assertTrue(curveBakeSubCap.supportedVersions().contains("5.3.05"));
 
@@ -202,6 +202,9 @@ class McpAnimationDomainTest {
                         Map.entry("duplicateSceneBackup", true)));
         assertEquals(physicsBake, physicsBakeReplay);
         assertEquals(1, fixture.physicsBakeRequests.size());
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                fixture.catalog.registration(McpAnimationDomain.BAKE).affinity());
 
         // Scene lifecycle & properties
         final var created = fixture.call(
@@ -493,6 +496,231 @@ class McpAnimationDomainTest {
         assertEquals(true, afterDrop.get("ok"));
     }
 
+    @Test
+    void readsAndWritesEffectsNativeFadesAndAnimationTemplates() {
+        final var fixture = new Fixture();
+
+        // Read effects
+        final var effectsRead =
+                fixture.call(McpAnimationDomain.EFFECTS_READ, Map.of("sceneGuid", "scene-1", "trackGuid", "track-1"));
+        assertEquals(true, effectsRead.get("ok"));
+        assertEquals(true, ((Map<?, ?>) effectsRead.get("eyeBlinkEffect")).get("active"));
+        assertEquals(true, ((Map<?, ?>) effectsRead.get("lipSyncEffect")).get("active"));
+
+        // Write EyeBlink & LipSync effects
+        final var eyeBlinkWrite = fixture.call(
+                McpAnimationDomain.EFFECTS_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-effects-eb",
+                        "action",
+                        "setEyeBlink",
+                        "trackGuid",
+                        "track-1",
+                        "active",
+                        true,
+                        "name",
+                        "EyeBlink",
+                        "targetParameterIds",
+                        List.of("ParamEyeLOpen", "ParamEyeROpen"),
+                        "invert",
+                        false,
+                        "relative",
+                        false));
+        assertEquals(true, eyeBlinkWrite.get("ok"));
+        assertTrue(fixture.calls.contains("track.setEyeBlinkEffect:true:EyeBlink:false"));
+
+        final var lipSyncWrite = fixture.call(
+                McpAnimationDomain.EFFECTS_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-effects-ls",
+                        "action",
+                        "setLipSync",
+                        "trackGuid",
+                        "track-1",
+                        "active",
+                        false,
+                        "name",
+                        "LipSync",
+                        "targetParameterIds",
+                        List.of("ParamMouthOpenY"),
+                        "syncTrackGuid",
+                        "audio-1",
+                        "invert",
+                        false,
+                        "relative",
+                        true));
+        assertEquals(true, lipSyncWrite.get("ok"));
+        assertTrue(fixture.calls.contains("track.setLipSyncEffect:false:LipSync:true"));
+
+        // Native fade write & clear via keyframe.write setFade
+        final var fadeWrite = fixture.call(
+                McpAnimationDomain.KEYFRAME_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-fade-1",
+                        "action",
+                        "setFade",
+                        "attributeGuid",
+                        "attr-1",
+                        "fadeInMillis",
+                        250,
+                        "fadeOutMillis",
+                        500));
+        assertEquals(true, fadeWrite.get("ok"));
+        assertTrue(fixture.calls.contains("attr.setFadeMillis:250:500"));
+
+        final var clearArgs = new java.util.LinkedHashMap<String, Object>();
+        clearArgs.put("operationId", "op-fade-clear");
+        clearArgs.put("action", "setFade");
+        clearArgs.put("attributeGuid", "attr-1");
+        clearArgs.put("fadeInMillis", null);
+        clearArgs.put("fadeOutMillis", null);
+        final var fadeClear = fixture.call(McpAnimationDomain.KEYFRAME_WRITE, clearArgs);
+        assertEquals(true, fadeClear.get("ok"));
+        assertTrue(fixture.calls.contains("attr.setFadeMillis:clear:clear"));
+
+        // Capture & apply animation template
+        final var templateRead = fixture.call(
+                McpAnimationDomain.TEMPLATE_READ,
+                Map.of("sceneGuid", "scene-1", "trackGuid", "track-1", "startFrame", 0, "endFrame", 10));
+        assertEquals(true, templateRead.get("ok"));
+        assertEquals(1, ((List<?>) templateRead.get("rows")).size());
+
+        final var templateApply = fixture.call(
+                McpAnimationDomain.TEMPLATE_APPLY,
+                Map.of(
+                        "operationId",
+                        "op-tpl-1",
+                        "sceneGuid",
+                        "scene-1",
+                        "targetTrackGuid",
+                        "track-1",
+                        "targetStartFrame",
+                        15,
+                        "replaceExisting",
+                        false,
+                        "template",
+                        Map.of(
+                                "startFrame",
+                                0,
+                                "endFrame",
+                                10,
+                                "rows",
+                                List.of(Map.of(
+                                        "attributeId",
+                                        "ParamAngleX",
+                                        "keyframes",
+                                        List.of(Map.of("frame", 0, "value", 1.5)))))));
+        assertEquals(true, templateApply.get("ok"));
+        assertEquals(1, templateApply.get("matchedAttributes"));
+        assertTrue(fixture.calls.contains("scene.applyTemplate:track-1:15:false"));
+    }
+
+    @Test
+    void physicsBakeDoesNotBlockUiThreadWhileAsyncStageIsPending() throws Exception {
+        final var uiExecutor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-ui"));
+        final var workerExecutor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-worker"));
+        try {
+            final var bakeStarted = new java.util.concurrent.CountDownLatch(1);
+            final var bakeFuture = new java.util.concurrent.CompletableFuture<PhysicsSettings.PhysicsBakeResult>();
+            final var fixture = new Fixture(uiExecutor, req -> {
+                bakeStarted.countDown();
+                return bakeFuture;
+            });
+
+            final var callFuture = workerExecutor.submit(() -> fixture.call(
+                    McpAnimationDomain.BAKE,
+                    Map.of(
+                            "operationId",
+                            "op-bake-nonblocking",
+                            "mode",
+                            "physics",
+                            "animationName",
+                            "MainAnim",
+                            "sceneGuid",
+                            "scene-1",
+                            "trackGuid",
+                            "track-1")));
+
+            assertTrue(bakeStarted.await(5, java.util.concurrent.TimeUnit.SECONDS));
+
+            // Prove the UI thread is completely responsive while bakePhysicsAsync is pending.
+            final var uiProbe = uiExecutor.submit(() -> "ui-free");
+            assertEquals("ui-free", uiProbe.get(2, java.util.concurrent.TimeUnit.SECONDS));
+
+            bakeFuture.complete(new PhysicsSettings.PhysicsBakeResult(
+                    "MainAnim",
+                    "scene-1",
+                    "track-1",
+                    0,
+                    60,
+                    30.0,
+                    PhysicsSettings.CurveMode.EVERY_FRAME,
+                    Optional.empty(),
+                    7,
+                    Map.of(new ParameterId("ParamHairFront"), 7)));
+
+            final var response = callFuture.get(5, java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals(true, response.get("ok"));
+            assertEquals(7, response.get("affectedCount"));
+        } finally {
+            workerExecutor.shutdownNow();
+            uiExecutor.shutdownNow();
+        }
+    }
+
+    @Test
+    void physicsBakePropagatesCancellationAndCancelsUpstreamFuture() throws Exception {
+        final var uiExecutor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-ui"));
+        final var workerExecutor =
+                java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "mcp-test-worker"));
+        try {
+            final var registry = new McpRequestRegistry();
+            final var bakeStarted = new java.util.concurrent.CountDownLatch(1);
+            final var bakeFuture = new java.util.concurrent.CompletableFuture<PhysicsSettings.PhysicsBakeResult>();
+            final var fixture = new Fixture(uiExecutor, req -> {
+                bakeStarted.countDown();
+                return bakeFuture;
+            });
+
+            final var callFuture = workerExecutor.submit(() -> {
+                try (var ignored = registry.enter("session-cancel", "req-cancel-1")) {
+                    fixture.catalog.call(
+                            McpAnimationDomain.BAKE,
+                            new LinkedHashMap<>(Map.of(
+                                    "operationId",
+                                    "op-bake-cancel",
+                                    "mode",
+                                    "physics",
+                                    "animationName",
+                                    "MainAnim",
+                                    "sceneGuid",
+                                    "scene-1",
+                                    "trackGuid",
+                                    "track-1")));
+                    return null;
+                }
+            });
+
+            assertTrue(bakeStarted.await(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertTrue(registry.cancel("session-cancel", "req-cancel-1"));
+
+            final var ex = assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> callFuture.get(5, java.util.concurrent.TimeUnit.SECONDS));
+            assertInstanceOf(java.util.concurrent.CancellationException.class, ex.getCause());
+            assertTrue(bakeFuture.isCancelled());
+        } finally {
+            workerExecutor.shutdownNow();
+            uiExecutor.shutdownNow();
+        }
+    }
+
     private static final class Fixture {
         final List<String> calls = new ArrayList<>();
         final List<PhysicsSettings.PhysicsBakeRequest> physicsBakeRequests = new ArrayList<>();
@@ -503,6 +731,15 @@ class McpAnimationDomainTest {
         final McpToolCatalog catalog;
 
         Fixture() {
+            this(null, null);
+        }
+
+        Fixture(
+                final java.util.concurrent.Executor uiExecutor,
+                final java.util.function.Function<
+                                PhysicsSettings.PhysicsBakeRequest,
+                                java.util.concurrent.CompletionStage<PhysicsSettings.PhysicsBakeResult>>
+                        asyncBakeHandler) {
             final AnimationAttribute attr = new AnimationAttribute() {
                 @Override
                 public String id() {
@@ -615,6 +852,36 @@ class McpAnimationDomainTest {
                 @Override
                 public void setEditable(final boolean editable) {
                     calls.add("attr.setEditable:" + editable);
+                }
+
+                @Override
+                public java.util.OptionalInt fadeInMillis() {
+                    return java.util.OptionalInt.of(250);
+                }
+
+                @Override
+                public java.util.OptionalInt fadeOutMillis() {
+                    return java.util.OptionalInt.of(500);
+                }
+
+                @Override
+                public void setFadeMillis(
+                        final java.util.OptionalInt fadeInMillis, final java.util.OptionalInt fadeOutMillis) {
+                    calls.add("attr.setFadeMillis:"
+                            + (fadeInMillis.isPresent() ? fadeInMillis.getAsInt() : "clear")
+                            + ":"
+                            + (fadeOutMillis.isPresent() ? fadeOutMillis.getAsInt() : "clear"));
+                }
+
+                @Override
+                public void setFadeInMillis(final java.util.OptionalInt fadeInMillis) {
+                    calls.add("attr.setFadeInMillis:" + (fadeInMillis.isPresent() ? fadeInMillis.getAsInt() : "clear"));
+                }
+
+                @Override
+                public void setFadeOutMillis(final java.util.OptionalInt fadeOutMillis) {
+                    calls.add("attr.setFadeOutMillis:"
+                            + (fadeOutMillis.isPresent() ? fadeOutMillis.getAsInt() : "clear"));
                 }
             };
             final AnimationTrack track = new AnimationTrack() {
@@ -753,6 +1020,35 @@ class McpAnimationDomainTest {
                 @Override
                 public void removeChild(final String childTrackGuid) {
                     calls.add("track.removeChild:" + childTrackGuid);
+                }
+
+                @Override
+                public Optional<AnimationEyeBlinkEffect> eyeBlinkEffect() {
+                    return Optional.of(new AnimationEyeBlinkEffect(
+                            true, "EyeBlink", List.of(new ParameterId("ParamEyeLOpen")), false, false));
+                }
+
+                @Override
+                public void setEyeBlinkEffect(final AnimationEyeBlinkEffect effect) {
+                    calls.add(
+                            "track.setEyeBlinkEffect:" + effect.active() + ":" + effect.name() + ":" + effect.invert());
+                }
+
+                @Override
+                public Optional<AnimationLipSyncEffect> lipSyncEffect() {
+                    return Optional.of(new AnimationLipSyncEffect(
+                            true,
+                            "LipSync",
+                            List.of(new ParameterId("ParamMouthOpenY")),
+                            Optional.empty(),
+                            false,
+                            true));
+                }
+
+                @Override
+                public void setLipSyncEffect(final AnimationLipSyncEffect effect) {
+                    calls.add("track.setLipSyncEffect:" + effect.active() + ":" + effect.name() + ":"
+                            + effect.relative());
                 }
             };
             final AnimationScene scene = new AnimationScene() {
@@ -912,6 +1208,33 @@ class McpAnimationDomainTest {
                 public void reorderTrack(final String trackGuid, final int targetIndex) {
                     calls.add("scene.reorderTrack:" + trackGuid + ":" + targetIndex);
                 }
+
+                @Override
+                public AnimationTemplate captureTemplate(
+                        final String trackGuid, final int startFrame, final int endFrame) {
+                    calls.add("scene.captureTemplate:" + trackGuid + ":" + startFrame + ":" + endFrame);
+                    return new AnimationTemplate(
+                            startFrame,
+                            endFrame,
+                            List.of(new AnimationTemplateRow(
+                                    "live2dParam_ParamAngleX",
+                                    List.of(AnimationKeyframe.scalar(0, 10.0)),
+                                    java.util.OptionalDouble.empty(),
+                                    java.util.OptionalDouble.empty(),
+                                    java.util.OptionalInt.of(0))));
+                }
+
+                @Override
+                public AnimationTemplateApplyResult applyTemplate(
+                        final AnimationTemplate template,
+                        final String targetTrackGuid,
+                        final int targetStartFrame,
+                        final boolean replaceExisting) {
+                    calls.add(
+                            "scene.applyTemplate:" + targetTrackGuid + ":" + targetStartFrame + ":" + replaceExisting);
+                    return new AnimationTemplateApplyResult(
+                            template.rows().size(), template.rows().size(), List.of());
+                }
             };
             final AnimationDocument doc = new AnimationDocument() {
                 @Override
@@ -966,10 +1289,13 @@ class McpAnimationDomainTest {
                         if ("animationDocuments".equals(method.getName())) {
                             return List.of(doc);
                         }
-                        if ("bakePhysics".equals(method.getName())) {
+                        if ("bakePhysics".equals(method.getName()) || "bakePhysicsAsync".equals(method.getName())) {
                             final PhysicsSettings.PhysicsBakeRequest req = (PhysicsSettings.PhysicsBakeRequest) args[0];
                             physicsBakeRequests.add(req);
-                            return new PhysicsSettings.PhysicsBakeResult(
+                            if ("bakePhysicsAsync".equals(method.getName()) && asyncBakeHandler != null) {
+                                return asyncBakeHandler.apply(req);
+                            }
+                            final var result = new PhysicsSettings.PhysicsBakeResult(
                                     req.target().animationName(),
                                     req.target().sceneGuid(),
                                     req.target().trackGuid(),
@@ -980,6 +1306,9 @@ class McpAnimationDomainTest {
                                     req.duplicateSceneBackup() ? Optional.of("scene-copy-1") : Optional.empty(),
                                     12,
                                     Map.of(new ParameterId("ParamHairFront"), 12));
+                            return "bakePhysicsAsync".equals(method.getName())
+                                    ? java.util.concurrent.CompletableFuture.completedFuture(result)
+                                    : result;
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });
@@ -999,8 +1328,27 @@ class McpAnimationDomainTest {
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });
-            this.domain = new McpAnimationDomain(cubism, new McpExecutionBridge(directUiScheduler()));
+            final var scheduler = uiExecutor != null ? executorUiScheduler(uiExecutor) : directUiScheduler();
+            this.domain = new McpAnimationDomain(cubism, new McpExecutionBridge(scheduler));
             this.catalog = domain.tools();
+        }
+
+        private static dev.turboism.sdk.ui.UiScheduler executorUiScheduler(
+                final java.util.concurrent.Executor executor) {
+            return new dev.turboism.sdk.ui.UiScheduler() {
+                @Override
+                public dev.turboism.sdk.plugin.Registration runOnUiThread(final Runnable work) {
+                    executor.execute(work);
+                    return () -> {};
+                }
+
+                @Override
+                public dev.turboism.sdk.plugin.Registration runOnUiThreadLater(
+                        final Runnable work, final java.time.Duration delay) {
+                    executor.execute(work);
+                    return () -> {};
+                }
+            };
         }
 
         private static dev.turboism.sdk.ui.UiScheduler directUiScheduler() {
