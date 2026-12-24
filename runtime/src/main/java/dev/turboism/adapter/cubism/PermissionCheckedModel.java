@@ -43,6 +43,12 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public ReadScope openReadScope() {
+        facade.requireModelRead("model.openReadScope");
+        return delegate.openReadScope();
+    }
+
+    @Override
     public String name() {
         facade.requireModelRead("model.name");
         return delegate.name();
