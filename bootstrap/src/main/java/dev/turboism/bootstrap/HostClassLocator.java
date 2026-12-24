@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.net.URI;
@@ -9,6 +10,7 @@ import java.security.ProtectionDomain;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -28,8 +30,19 @@ final class HostClassLocator {
             return immediate;
         }
         final String hostInternalName = hostClassName.replace('.', '/');
+        final Set<String> targetNames = Set.of(hostInternalName);
         final CountDownLatch hostClassDefined = new CountDownLatch(1);
-        final ClassFileTransformer observer = new ClassFileTransformer() {
+        final ClassFileTransformer observer = new TargetedClassFileTransformer() {
+            @Override
+            public Set<String> targetInternalNames() {
+                return targetNames;
+            }
+
+            @Override
+            public boolean matchesExpectedLoader(final ClassLoader loader) {
+                return loader != null;
+            }
+
             @Override
             public byte[] transform(
                     final Module module,

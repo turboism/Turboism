@@ -8,10 +8,13 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.test.Stubs;
 import java.lang.instrument.Instrumentation;
+import java.lang.instrument.UnmodifiableClassException;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 class VerifiedTextureAtlasAutoLayoutHookInstallerTest {
@@ -46,13 +49,9 @@ class VerifiedTextureAtlasAutoLayoutHookInstallerTest {
                         "add:true",
                         "add:true",
                         "retransform:" + Target.class.getName(),
-                        "retransform:" + Target.class.getName(),
-                        "retransform:" + Target.class.getName(),
                         "remove",
                         "remove",
                         "remove",
-                        "retransform:" + Target.class.getName(),
-                        "retransform:" + Target.class.getName(),
                         "retransform:" + Target.class.getName()),
                 calls);
     }
@@ -76,18 +75,137 @@ class VerifiedTextureAtlasAutoLayoutHookInstallerTest {
             installer.install();
         }
 
+        final String batched =
+                Target.class.getName() + "," + DialogTarget.class.getName() + "," + StatisticsTarget.class.getName();
         assertEquals(
                 List.of(
                         "add:true",
                         "add:true",
                         "add:true",
+                        "retransform:" + batched,
+                        "remove",
+                        "remove",
+                        "remove",
+                        "retransform:" + batched),
+                calls);
+    }
+
+    @Test
+    void fallsBackIndividuallyOnBatchInstallFailurePreservingFailOpenDialogAndStatistics() throws Exception {
+        final List<String> calls = new ArrayList<>();
+        final Instrumentation instrumentation = instrumentationWithFailures(
+                calls,
+                new Class<?>[][] {{Target.class, DialogTarget.class, StatisticsTarget.class}},
+                Set.of(DialogTarget.class),
+                Set.of());
+
+        try (VerifiedTextureAtlasAutoLayoutHookInstaller installer =
+                VerifiedTextureAtlasAutoLayoutHookInstaller.fromVerifiedResolver(
+                        instrumentation,
+                        resolver(
+                                "5.3.03",
+                                VerifiedTextureAtlasSelectorContract.ADAPTER_SLICE_ID,
+                                Set.of(VerifiedTextureAtlasAutoLayoutHookInstaller.CAPABILITY_ID),
+                                DialogTarget.class.getName().replace('.', '/'),
+                                StatisticsTarget.class.getName().replace('.', '/')),
+                        Target.class.getClassLoader())) {
+            assertEquals(VerifiedTextureAtlasAutoLayoutHookInstaller.Installation.RETRANSFORMED, installer.install());
+        }
+
+        assertEquals(
+                List.of(
+                        "add:true",
+                        "add:true",
+                        "add:true",
+                        "retransform-fail:"
+                                + Target.class.getName()
+                                + ","
+                                + DialogTarget.class.getName()
+                                + ","
+                                + StatisticsTarget.class.getName(),
                         "retransform:" + Target.class.getName(),
-                        "retransform:" + DialogTarget.class.getName(),
+                        "retransform-fail:" + DialogTarget.class.getName(),
                         "retransform:" + StatisticsTarget.class.getName(),
                         "remove",
                         "remove",
                         "remove",
-                        "retransform:" + Target.class.getName(),
+                        "retransform:" + Target.class.getName() + "," + StatisticsTarget.class.getName()),
+                calls);
+    }
+
+    @Test
+    void fallsBackIndividuallyOnBatchInstallFailureClosingCoreOnCoreFailure() {
+        final List<String> calls = new ArrayList<>();
+        final Instrumentation instrumentation = instrumentationWithFailures(
+                calls,
+                new Class<?>[][] {{Target.class, DialogTarget.class, StatisticsTarget.class}},
+                Set.of(Target.class),
+                Set.of());
+
+        final VerifiedTextureAtlasAutoLayoutHookInstaller installer =
+                VerifiedTextureAtlasAutoLayoutHookInstaller.fromVerifiedResolver(
+                        instrumentation,
+                        resolver(
+                                "5.3.03",
+                                VerifiedTextureAtlasSelectorContract.ADAPTER_SLICE_ID,
+                                Set.of(VerifiedTextureAtlasAutoLayoutHookInstaller.CAPABILITY_ID),
+                                DialogTarget.class.getName().replace('.', '/'),
+                                StatisticsTarget.class.getName().replace('.', '/')),
+                        Target.class.getClassLoader());
+        assertThrows(UnmodifiableClassException.class, installer::install);
+        assertEquals(
+                List.of(
+                        "add:true",
+                        "add:true",
+                        "add:true",
+                        "retransform-fail:"
+                                + Target.class.getName()
+                                + ","
+                                + DialogTarget.class.getName()
+                                + ","
+                                + StatisticsTarget.class.getName(),
+                        "retransform-fail:" + Target.class.getName(),
+                        "remove",
+                        "remove",
+                        "remove"),
+                calls);
+    }
+
+    @Test
+    void fallsBackIndividuallyOnBatchCloseFailureSoSiblingClassesStillRestore() throws Exception {
+        final List<String> calls = new ArrayList<>();
+        final Instrumentation instrumentation = instrumentationWithFailures(
+                calls,
+                new Class<?>[][] {{Target.class, DialogTarget.class, StatisticsTarget.class}},
+                Set.of(),
+                Set.of(Target.class));
+
+        final VerifiedTextureAtlasAutoLayoutHookInstaller installer =
+                VerifiedTextureAtlasAutoLayoutHookInstaller.fromVerifiedResolver(
+                        instrumentation,
+                        resolver(
+                                "5.3.03",
+                                VerifiedTextureAtlasSelectorContract.ADAPTER_SLICE_ID,
+                                Set.of(VerifiedTextureAtlasAutoLayoutHookInstaller.CAPABILITY_ID),
+                                DialogTarget.class.getName().replace('.', '/'),
+                                StatisticsTarget.class.getName().replace('.', '/')),
+                        Target.class.getClassLoader());
+        installer.install();
+        assertThrows(IllegalStateException.class, installer::close);
+
+        final String batched =
+                Target.class.getName() + "," + DialogTarget.class.getName() + "," + StatisticsTarget.class.getName();
+        assertEquals(
+                List.of(
+                        "add:true",
+                        "add:true",
+                        "add:true",
+                        "retransform:" + batched,
+                        "remove",
+                        "remove",
+                        "remove",
+                        "retransform-fail:" + batched,
+                        "retransform-fail:" + Target.class.getName(),
                         "retransform:" + DialogTarget.class.getName(),
                         "retransform:" + StatisticsTarget.class.getName()),
                 calls);
@@ -250,6 +368,15 @@ class VerifiedTextureAtlasAutoLayoutHookInstallerTest {
     }
 
     private Instrumentation instrumentation(final List<String> calls, final Class<?>[][] loaded) {
+        return instrumentationWithFailures(calls, loaded, Set.of(), Set.of());
+    }
+
+    private Instrumentation instrumentationWithFailures(
+            final List<String> calls,
+            final Class<?>[][] loaded,
+            final Set<Class<?>> failOnInstall,
+            final Set<Class<?>> failOnClose) {
+        final boolean[] closing = {false};
         return (Instrumentation) Proxy.newProxyInstance(
                 getClass().getClassLoader(),
                 new Class<?>[] {Instrumentation.class},
@@ -262,10 +389,20 @@ class VerifiedTextureAtlasAutoLayoutHookInstallerTest {
                     case "getAllLoadedClasses" -> loaded[0];
                     case "isModifiableClass" -> true;
                     case "retransformClasses" -> {
-                        calls.add("retransform:" + ((Class<?>[]) arguments[0])[0].getName());
+                        final Class<?>[] targets = (Class<?>[]) arguments[0];
+                        final String names =
+                                Arrays.stream(targets).map(Class::getName).collect(Collectors.joining(","));
+                        final Set<Class<?>> failing = closing[0] ? failOnClose : failOnInstall;
+                        final boolean shouldFail = Arrays.stream(targets).anyMatch(failing::contains);
+                        if (shouldFail) {
+                            calls.add("retransform-fail:" + names);
+                            throw new UnmodifiableClassException("simulated failure for " + names);
+                        }
+                        calls.add("retransform:" + names);
                         yield null;
                     }
                     case "removeTransformer" -> {
+                        closing[0] = true;
                         calls.add("remove");
                         yield true;
                     }

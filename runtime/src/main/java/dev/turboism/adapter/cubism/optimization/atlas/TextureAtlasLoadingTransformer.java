@@ -2,8 +2,10 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import java.lang.instrument.ClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.security.ProtectionDomain;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -16,7 +18,7 @@ import org.objectweb.asm.Type;
  * Coordinates atlas editor initialization progress, drawable-group deduplication, off-EDT mesh
  * solving, parallel preview scaling, and non-mesh atlas UI/confirm speedups.
  */
-public final class TextureAtlasLoadingTransformer implements ClassFileTransformer {
+public final class TextureAtlasLoadingTransformer implements TargetedClassFileTransformer {
 
     private static final String ATLAS_PACKAGE = "com/live2d/cubism/doc/modeling/ui/atlasEditor/";
     private static final String LAYER_PACKAGE = ATLAS_PACKAGE + "impl/";
@@ -39,10 +41,37 @@ public final class TextureAtlasLoadingTransformer implements ClassFileTransforme
     private static final String DRAWABLE_GROUPS_DESC =
             "(Lcom/live2d/cubism/doc/model/CModelSource;)Ljava/util/HashMap;";
 
+    private static final Set<String> SERIAL_TARGETS = Set.of(MODEL);
+    private static final Set<String> PARALLEL_TARGETS = buildParallelTargets();
+
+    private static Set<String> buildParallelTargets() {
+        final Set<String> targets = new LinkedHashSet<>();
+        targets.add(MODEL);
+        targets.add(TextureAtlasMeshApplyTransformer.MESH);
+        targets.add(TextureAtlasMeshApplyTransformer.MESH_OPS);
+        targets.add(TextureAtlasMeshApplyTransformer.NON_DELAUNAY_SOLVER);
+        targets.add(TextureAtlasUiListTransformer.EDIT_LAYER_MODEL_IMAGE);
+        targets.add(TextureAtlasUiListTransformer.MODEL_IMAGE_LIST);
+        targets.add(TextureAtlasUiListTransformer.PATH_WRAPPER);
+        targets.add(TextureAtlasUiListTransformer.CONFIRM_TASK);
+        targets.add(TextureAtlasUiListTransformer.CONFIRM_BRIDGE);
+        targets.add(TextureAtlasEdgeFillTransformer.TARGET);
+        targets.add(AtlasDirectCompositingPatcher.TEXTURE_ATLAS);
+        targets.add(AtlasDirectCompositingPatcher.CONFIRM_LOOP);
+        targets.add(AtlasDirectCompositingPatcher.TEXTURE_UPDATE_LOOP);
+        targets.addAll(AtlasDirectCompositingPatcher.TILE_HELPER_TARGETS);
+        return Set.copyOf(targets);
+    }
+
     private final boolean parallel;
 
     public TextureAtlasLoadingTransformer(final boolean parallel) {
         this.parallel = parallel;
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return parallel ? PARALLEL_TARGETS : SERIAL_TARGETS;
     }
 
     @Override

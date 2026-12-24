@@ -40,6 +40,7 @@ dev.turboism.bootstrap.VerifiedWarpPositionProjectionInstallerTest.* # exact ref
 dev.turboism.bootstrap.VerifiedMemoryLeakMitigationInstallerTest.* # requires local reviewed Cubism reference JARs; offline runs skip by design
 dev.turboism.bootstrap.VerifiedPsdPassThroughBlendInstallerTest.admitsAvailableReviewedCubismArtifacts() # requires local reviewed Cubism reference JARs; offline runs skip by design
 dev.turboism.bootstrap.VerifiedCondyRollbackTest.deferredCameraAndMeshSetupInstallersPublishBeforeRetransformAndRestoreAcrossCycles() # requires local Cubism 5.3.05 reference JAR or -Dturboism.test.cubism5305Jar; offline CI runs skip by design
+dev.turboism.bootstrap.HookRoutingArchitectureTest.staticMultiVersionVerificationProvesZeroMissedTargetsAcrossAllCubismJars() # requires TURBOISM_CUBISM_REF with local reviewed Cubism reference JARs; offline CI runs skip by design
 # Registered per the lane-C contract (commit 16809b349): the Robot screen tier needs
 # a visible X11 desktop. Under Wayland the capture blocks on the screen-share portal
 # and hangs the suite, so the case skips there instead of failing. The real-host
