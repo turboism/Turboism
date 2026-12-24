@@ -1445,13 +1445,79 @@ def self_test_affected_selector() -> None:
     settings_text = (ROOT / 'settings.gradle.kts').read_text(encoding='utf-8')
     dir_to_project = select_affected_tests.parse_subprojects(settings_text)
     all_tasks = select_affected_tests.all_module_test_tasks(dir_to_project)
+    reverse_deps, external_src_dirs = select_affected_tests.build_project_graph(ROOT, dir_to_project)
+
+    def select(paths: list[str]) -> list[str]:
+        return select_affected_tests.select_test_tasks(
+            paths,
+            dir_to_project,
+            root=ROOT,
+            reverse_deps=reverse_deps,
+            external_src_dirs=external_src_dirs,
+        )
+
     assert ':plugins:demo:test' in all_tasks and ':runtime:test' in all_tasks and ':core-contract:test' in all_tasks
-    assert select_affected_tests.select_test_tasks(
-        ['plugins/demo/src/main/java/Demo.java'], dir_to_project) == [':plugins:demo:test']
-    assert select_affected_tests.select_test_tasks(
-        ['plugins/demo/README.md', 'runtime/src/main/java/App.java'], dir_to_project,
-    ) == [':plugins:demo:test', ':runtime:test']
-    assert select_affected_tests.select_test_tasks(['docs/README.md'], dir_to_project) == []
+    # Leaf plugin with no reverse dependents stays narrowly scoped.
+    assert select(['plugins/paste-in-place/src/main/java/Paste.java']) == [':plugins:paste-in-place:test']
+    # Direct + reverse dependent resolution.
+    assert select(['plugins/demo/src/main/java/Demo.java']) == [
+        ':plugins:demo:test',
+        ':testing:integration-tests:test',
+    ]
+    assert select(['runtime/src/main/java/App.java']) == [
+        ':bootstrap:test',
+        ':runtime:test',
+        ':testing:integration-tests:test',
+    ]
+    assert select(['plugins/demo/README.md', 'runtime/src/main/java/App.java']) == [
+        ':bootstrap:test',
+        ':plugins:demo:test',
+        ':runtime:test',
+        ':testing:integration-tests:test',
+    ]
+    # Multi-hop reverse plugin dependencies: atlas-maxrects-bssf -> atlas-bitmask-nesting -> atlas-folder-layout (+ integration-tests).
+    assert select(['plugins/atlas-maxrects-bssf/src/main/java/Packer.java']) == [
+        ':plugins:atlas-bitmask-nesting:test',
+        ':plugins:atlas-folder-layout:test',
+        ':plugins:atlas-maxrects-bssf:test',
+        ':testing:integration-tests:test',
+    ]
+    # Shared plugin source trees under plugins/shared/ map to all compiling plugins + reverse dependents.
+    assert select(['plugins/shared/psd/src/main/java/Foo.java']) == [
+        ':plugins:mcp:test',
+        ':plugins:psd-clip-mask-import:test',
+        ':testing:integration-tests:test',
+    ]
+    assert select(['plugins/shared/declarative-mesh/src/main/java/Bar.java']) == [
+        ':plugins:mcp:test',
+        ':plugins:turbo-mesh:test',
+        ':testing:integration-tests:test',
+    ]
+    assert select(['plugins/shared/settings-binding/src/main/java/Baz.java']) == [
+        ':plugins:protected-export:test',
+        ':plugins:webdav-backup:test',
+    ]
+    # External rootProject.file(...) java.srcDir consumer.
+    assert select(['validation/shared/src/dev/turboism/validation/shared/Foo.java']) == [
+        ':testing:integration-tests:test',
+    ]
+    # testing/test-support fans out via buildSrc plugin conventions + direct dependents.
+    test_support_tasks = set(select(['testing/test-support/src/main/java/Support.java']))
+    assert {
+        ':testing:test-support:test',
+        ':bootstrap:test',
+        ':runtime:test',
+        ':testing:integration-tests:test',
+        ':plugins:demo:test',
+        ':plugins:mcp:test',
+        ':plugins:paste-in-place:test',
+    }.issubset(test_support_tasks)
+    assert ':sdk:test' not in test_support_tasks and ':core-contract:test' not in test_support_tasks
+
+    # Non-code docs outside module directories remain fast (no module tests).
+    assert select(['docs/README.md']) == []
+
+    # Shared build inputs and unmapped plugins/shared/ paths fail closed to all module tests.
     for fallback_path in (
         'build.gradle.kts',
         'settings.gradle.kts',
@@ -1462,8 +1528,10 @@ def self_test_affected_selector() -> None:
         'sdk/src/main/java/dev/turboism/sdk/Plugin.java',
         'core/contract/src/main/java/dev/turboism/core/Contract.java',
         'core/persistence/src/main/java/dev/turboism/core/Persistence.java',
+        'plugins/build.gradle.kts',
+        'plugins/shared/new-helper/Foo.java',
     ):
-        assert select_affected_tests.select_test_tasks([fallback_path], dir_to_project) == all_tasks, \
+        assert select([fallback_path]) == all_tasks, \
             f'{fallback_path} must fall back to all module tests'
     assert select_affected_tests.git_changed_paths(ROOT, '', 'HEAD') is None
 

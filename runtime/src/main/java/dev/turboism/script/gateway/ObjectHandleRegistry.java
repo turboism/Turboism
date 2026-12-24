@@ -1,11 +1,15 @@
 package dev.turboism.script.gateway;
 
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.DisposableScope;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -203,7 +207,38 @@ public final class ObjectHandleRegistry {
         }
         bucket.handleIds.clear();
         bucket.liveCount.set(0);
+        final List<Runnable> hooks = new ArrayList<>(bucket.releaseHooks);
+        bucket.releaseHooks.clear();
+        for (Runnable hook : hooks) {
+            try {
+                hook.run();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
         return count;
+    }
+
+    /**
+     * Registers a cleanup callback invoked when {@code ownerId}'s bucket is released.
+     *
+     * <p>If the bucket is already closed or unknown, {@code hook} is invoked immediately.</p>
+     *
+     * @param ownerId owner bucket identifier
+     * @param hook cleanup action to run on owner release
+     */
+    void registerReleaseHook(final String ownerId, final Runnable hook) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        Objects.requireNonNull(hook, "hook");
+        final OwnerBucket bucket = owners.get(ownerId);
+        if (bucket == null || bucket.closed.get()) {
+            hook.run();
+            return;
+        }
+        bucket.releaseHooks.add(hook);
+        if (bucket.closed.get() && bucket.releaseHooks.remove(hook)) {
+            hook.run();
+        }
     }
 
     /**
@@ -222,6 +257,7 @@ public final class ObjectHandleRegistry {
     public static final class OwnerBucket {
         private final String ownerId;
         private final Set<Long> handleIds = ConcurrentHashMap.newKeySet();
+        private final CopyOnWriteArrayList<Runnable> releaseHooks = new CopyOnWriteArrayList<>();
         private final AtomicInteger liveCount = new AtomicInteger(0);
         private final AtomicBoolean closed = new AtomicBoolean(false);
 

@@ -23,7 +23,11 @@
       "robotMoveMethod": "a",
       "robotMoveDescriptor": "(IILjava/lang/Float;)V",
       "hiDpiRobotHelper": "true",
-      "staticOverlayColors": "false"
+      "staticOverlayColors": "false",
+      "editLayerShapeRebuildMethod": "setupEditLayer",
+      "editLayerShapeRebuildDescriptor": "()V",
+      "editLayerShapeSetterMethod": "setDrawDataShapes$cubism",
+      "editLayerShapeSetterDescriptor": "(Ljava/util/ArrayList;)V"
     },
     "overrides": {
       "5.0.00..5.0.04": {

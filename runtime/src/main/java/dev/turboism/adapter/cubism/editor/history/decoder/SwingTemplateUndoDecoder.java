@@ -36,6 +36,18 @@ final class SwingTemplateUndoDecoder {
             EditorSwingHistorySliceLoader.TEMPLATE_AFFINE_M11_ALIAS,
             EditorSwingHistorySliceLoader.TEMPLATE_AFFINE_M12_ALIAS);
 
+    static Set<String> declaredTargetTypes() {
+        return Set.of("TEMPLATE_TRANSFORM");
+    }
+
+    static Set<String> declaredProperties() {
+        return Set.of("affineMatrix");
+    }
+
+    static Set<String> declaredDiagnosticCodes() {
+        return Set.of("history.swing.template.transform-partial");
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (!authorized(resolver, REQUIRED_ALIASES)
                 || !isExactInstance(

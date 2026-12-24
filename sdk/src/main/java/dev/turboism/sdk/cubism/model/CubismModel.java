@@ -267,6 +267,43 @@ public interface CubismModel {
     }
 
     /**
+     * Exports a validated Cubism Expression3 ({@code .exp3.json}) document from a native
+     * {@link dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.ExpressionSnapshot},
+     * preserving only enabled parameters, their explicit blend modes ({@code Add}/{@code Multiply}/
+     * {@code Overwrite}), and fade timings without dumping all model parameters.
+     *
+     * @param expression native expression snapshot
+     * @return validated {@code .exp3.json} document text
+     */
+    @CubismEditor
+    default String exportExpressionJson(
+            final dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.ExpressionSnapshot expression) {
+        java.util.Objects.requireNonNull(expression, "expression");
+        final double fadeInSec = expression.fadeInMs() == null ? 0.0 : expression.fadeInMs() / 1000.0;
+        final double fadeOutSec = expression.fadeOutMs() == null ? 0.0 : expression.fadeOutMs() / 1000.0;
+        final List<dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings.ExpressionParameter> enabledParams =
+                expression.parameters().stream()
+                        .filter(
+                                dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService
+                                                .ExpressionParameterSnapshot::enabled)
+                        .map(param ->
+                                new dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings.ExpressionParameter(
+                                        param.parameterId(),
+                                        param.value(),
+                                        param.blendMode().exp3Name()))
+                        .toList();
+        final var settings = new dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings(
+                expression.name(),
+                java.util.Set.of(dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind.EXP3),
+                fadeInSec,
+                fadeOutSec,
+                enabledParams,
+                List.of(),
+                List.of());
+        return dev.turboism.sdk.cubism.export.RuntimeAnimationExporter.exportExp3Json((CubismModel) null, settings);
+    }
+
+    /**
      * Exports a validated Cubism Pose3 ({@code .pose3.json}) document directly from this model
      * without requiring an {@link AnimationScene}.
      *
@@ -290,6 +327,40 @@ public interface CubismModel {
                 poseGroups,
                 List.of());
         return dev.turboism.sdk.cubism.export.RuntimeAnimationExporter.exportPose3Json(this, settings);
+    }
+
+    /**
+     * Exports a validated Cubism Pose3 ({@code .pose3.json}) document from a native
+     * {@link dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.PoseSnapshot},
+     * preserving explicit mutually exclusive groups and cross-hierarchy {@code Link} parts without
+     * falling back to parent/child sibling heuristics.
+     *
+     * @param pose native pose snapshot
+     * @return validated {@code .pose3.json} document text
+     */
+    @CubismEditor
+    default String exportPoseJson(
+            final dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService.PoseSnapshot pose) {
+        java.util.Objects.requireNonNull(pose, "pose");
+        final double fadeInSec = pose.fadeInMs() == null ? 0.0 : pose.fadeInMs() / 1000.0;
+        final List<List<dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings.PosePart>> groups =
+                pose.groups().stream()
+                        .map(group -> group.parts().stream()
+                                .map(row -> new dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings.PosePart(
+                                        row.partId(),
+                                        row.linkPartId().isEmpty() ? List.of() : List.of(row.linkPartId())))
+                                .toList())
+                        .filter(group -> !group.isEmpty())
+                        .toList();
+        final var settings = new dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings(
+                "pose",
+                java.util.Set.of(dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind.POSE3),
+                fadeInSec,
+                0.0,
+                List.of(),
+                groups,
+                List.of());
+        return dev.turboism.sdk.cubism.export.RuntimeAnimationExporter.exportPose3Json((CubismModel) null, settings);
     }
 
     /**

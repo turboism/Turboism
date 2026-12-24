@@ -110,8 +110,8 @@ final class DeclarativeHooks {
                                 new VerifiedModelInstanceCoalesceInstaller(
                                         context.instrumentation(), context.artifact(), context.hostLoader());
                         installer.install();
-                        reporter.info("installation=COMPLETE version=" + installer.sourceVersion() + " stats="
-                                + installer.snapshot());
+                        reporter.infoAfterWeave(() -> "installation=COMPLETE version=" + installer.sourceVersion()
+                                + " stats=" + installer.snapshot());
                         return Outcome.installed(installer);
                     })
                     .withPreference(NativeOptimizationPolicy::modelInstanceCoalesceEnabled),
@@ -255,10 +255,11 @@ final class DeclarativeHooks {
                         return Outcome.installed(() -> {
                             try {
                                 installer.close();
-                                RuntimeDiagnostics.info(
-                                        "bootstrap",
-                                        "TURBOISM_UNIFORM_LOCATION restoration="
-                                                + (installer.restored() ? "COMPLETE" : "UNVERIFIED"));
+                                dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(
+                                        () -> RuntimeDiagnostics.info(
+                                                "bootstrap",
+                                                "TURBOISM_UNIFORM_LOCATION restoration="
+                                                        + (installer.restored() ? "COMPLETE" : "UNVERIFIED")));
                             } catch (final Throwable failure) {
                                 FatalErrors.rethrowIfFatal(failure);
                                 RuntimeDiagnostics.warn(
@@ -325,10 +326,11 @@ final class DeclarativeHooks {
                             }
                             try {
                                 installer.close();
-                                RuntimeDiagnostics.info(
-                                        "bootstrap",
-                                        "TURBOISM_MATRIX_SCRATCH restoration="
-                                                + (installer.restored() ? "COMPLETE" : "UNVERIFIED"));
+                                dev.turboism.adapter.cubism.optimization.BatchRetransform.afterRestore(
+                                        () -> RuntimeDiagnostics.info(
+                                                "bootstrap",
+                                                "TURBOISM_MATRIX_SCRATCH restoration="
+                                                        + (installer.restored() ? "COMPLETE" : "UNVERIFIED")));
                             } catch (final Throwable failure) {
                                 FatalErrors.rethrowIfFatal(failure);
                                 RuntimeDiagnostics.warn(
@@ -349,7 +351,7 @@ final class DeclarativeHooks {
                                 context.hostLoader(),
                                 context.loadedClassIndex());
                         installer.install();
-                        reporter.info("probe=ACTIVE via=" + channel
+                        reporter.infoAfterWeave(() -> "probe=ACTIVE via=" + channel
                                 + " sites=" + installer.sites()
                                 + " version=" + installer.cubismVersion()
                                 + " owners=" + installer.wovenOwners()
