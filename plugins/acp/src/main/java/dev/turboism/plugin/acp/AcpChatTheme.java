@@ -12,10 +12,16 @@ final class AcpChatTheme {
     private static final Color MIST = new Color(0xEFF0FA);
     private static final Color INK = new Color(0x23223B);
     private static final Color SECONDARY = new Color(0x686983);
+    /** Project access palette shared with {@link ProjectAccessSwitch} and tool card borders. */
+    private static final Color READ_MODE = new Color(0x16774C);
+
+    private static final Color WRITE_MODE = new Color(0xB74B06);
     private static final int LIGHT_THRESHOLD = 128;
     private static final int MESSAGE_TINT = 12;
     private static final int INPUT_TINT = 5;
     private static final int INPUT_OUTLINE_TINT = 20;
+    private static final int TOOL_CARD_TINT = 3;
+    private static final int TOOL_CARD_BORDER_TINT = 14;
 
     private static boolean light() {
         return background().getGreen() >= LIGHT_THRESHOLD;
@@ -55,6 +61,41 @@ final class AcpChatTheme {
 
     static Color messageSurface() {
         return blend(paper(), highlight(), MESSAGE_TINT, FULL_PERCENT);
+    }
+
+    /** Subtle fill for tool call cards, matching the reference (#fcfbfe on light themes). */
+    static Color toolCardSurface() {
+        return light() ? new Color(0xFCFBFE) : blend(surface(), foreground(), 4, FULL_PERCENT);
+    }
+
+    /** Card outline, matching the reference (#ece8f7 on light themes). */
+    static Color toolCardBorder() {
+        return light() ? new Color(0xECE8F7) : blend(surface(), foreground(), 16, FULL_PERCENT);
+    }
+
+    /** Tool name color on a card, matching the reference (#4d4766 on light themes). */
+    static Color toolCardName() {
+        return light() ? new Color(0x4D4766) : foreground();
+    }
+
+    /** Tool description color on a card, matching the reference (#8c86a0 on light themes). */
+    static Color toolCardDetail() {
+        return light() ? new Color(0x8C86A0) : muted();
+    }
+
+    /** Pale card outline tinted by the project access color, matching the reference cards. */
+    static Color accessBorder(final boolean write) {
+        return blend(paper(), write ? WRITE_MODE : READ_MODE, 38, FULL_PERCENT);
+    }
+
+    /** Green project access color: read-only tools and the switch in Read mode. */
+    static Color accessRead() {
+        return READ_MODE;
+    }
+
+    /** Orange project access color: write tools and the switch in Write mode. */
+    static Color accessWrite() {
+        return WRITE_MODE;
     }
 
     static Color inputOutline() {

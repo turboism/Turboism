@@ -129,6 +129,17 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final String DETECTED_GLYPH = "✓";
     private static final int DETECTED_GLYPH_INSET = 6;
     private static final String UNKNOWN_TOOL_KIND = "tool";
+    private static final float TOOL_CARD_TEXT_INDENT = 30F;
+    private static final float TOOL_CARD_DETAIL_INDENT = 30F;
+    private static final float TOOL_CARD_STATUS_RIGHT_PAD = 8F;
+    /** Vertical breathing room between adjacent tool cards (mock gap 5px plus pad extensions). */
+    private static final float TOOL_CARD_GAP = 10.5F;
+
+    private static final int TOOL_NAME_FONT_SIZE = 12;
+    private static final int TOOL_DETAIL_FONT_SIZE = 11;
+    private static final int TOOL_PREVIEW_MAX_CHARS = 120;
+    private static final String TOOL_STATUS_COMPLETED = "completed";
+    private static final String TOOL_STATUS_FAILED = "failed";
     private static final Dimension PERMISSION_DIALOG_MINIMUM = new Dimension(460, 200);
     private static final float TIMESTAMP_MIN_FONT_SIZE = 11.0F;
     private static final float TIMESTAMP_FONT_DELTA = 1.5F;
@@ -144,7 +155,7 @@ final class AcpChatWindow implements AcpChatController.View {
     private final PluginLocalization localization;
     private final JFrame agentFrame;
     private final AcpTitleBar titleBar;
-    private static final int SESSION_CELL_HEIGHT = 54;
+    private static final int SESSION_CELL_HEIGHT = 58;
     private static final int SESSION_TEXT_PADDING = 11;
     private static final int CONVERSATION_ARC = 40;
     private static final int CONVERSATION_INSET = 9;
@@ -731,13 +742,16 @@ final class AcpChatWindow implements AcpChatController.View {
             SessionItem selected = null;
             for (AcpSessionSummary summary : unique.values()) {
                 final SessionItem previous = sessionDisplay.get(summary.sessionId());
-                final String fallback =
-                        previous == null ? localization.format("session.label", row + 1) : previous.label();
-                final String date = sessionDateTime(summary.updatedAt(), ZoneId.systemDefault());
+                final String fallback = localization.format("session.label", row + 1);
+                final String relative = relativeSessionTime(summary.updatedAt());
+                final String date = relative.isBlank() && previous != null ? previous.dateTime() : relative;
+                final String absolute = sessionDateTime(summary.updatedAt(), ZoneId.systemDefault());
                 final SessionItem item = new SessionItem(
                         summary.sessionId(),
                         summary.title().isBlank() ? fallback : summary.title(),
-                        date.isBlank() && previous != null ? previous.dateTime() : date);
+                        date,
+                        summary.model(),
+                        absolute);
                 sessionDisplay.put(item.sessionId(), item);
                 if (row == sessions.size()) sessions.addElement(item);
                 else if (!item.equals(sessions.get(row))) sessions.set(row, item);
@@ -809,6 +823,18 @@ final class AcpChatWindow implements AcpChatController.View {
                 switch (row.role()) {
                     case ConversationHistory.TOOL -> appendTool(row.call(), row.text(), row.kind(), row.status());
                     case ConversationHistory.UPDATE -> updateTool(row.call(), row.status(), row.text());
+                    case ConversationHistory.SWITCH -> {
+                        final var entry = new TranscriptEntry(
+                                Sender.SYSTEM,
+                                "",
+                                "",
+                                "",
+                                new StringBuilder(
+                                        localization.format("transcript.harness-switched", row.text(), row.agent())),
+                                sessionDateTime(row.time(), ZoneId.systemDefault()));
+                        transcriptEntries.add(entry);
+                        transcriptChars += entry.weight();
+                    }
                     default -> {
                         if (ConversationHistory.ATTACHMENT.equals(row.role())
                                 && AcpToolImageLabel.isToolImageLabel(row.text())) {
@@ -4060,6 +4086,145 @@ final class AcpChatWindow implements AcpChatController.View {
         return TOOL_STATUS_PENDING.equals(status) || TOOL_STATUS_IN_PROGRESS.equals(status);
     }
 
+    /**
+     * Returns whether an ACP tool kind represents a state-changing write operation. Write
+     * operations earn the prominent card treatment in the transcript; read-only kinds stay
+     * compact so frequent inspections do not flood the conversation with cards.
+     */
+    private static boolean isWriteToolKind(final String kind) {
+        if (kind == null) return false;
+        return switch (kind.strip().toLowerCase(java.util.Locale.ROOT)) {
+            case "edit", "write", "delete", "move" -> true;
+            default -> false;
+        };
+    }
+
+    /** Maps an ACP tool status string to the visual icon state for the transcript card. */
+    private static AcpIcons.ToolStatus toolStatusIcon(final String status) {
+        if (TOOL_STATUS_FAILED.equals(status)) return AcpIcons.ToolStatus.FAILED;
+        if (TOOL_STATUS_PENDING.equals(status)) return AcpIcons.ToolStatus.PENDING;
+        if (TOOL_STATUS_IN_PROGRESS.equals(status)) return AcpIcons.ToolStatus.RUNNING;
+        return AcpIcons.ToolStatus.COMPLETED;
+    }
+
+    /** Status palette from the transcript card reference: green done, amber wait. */
+    private static final Color TOOL_DONE_COLOR = new Color(0x59A869);
+
+    private static final Color TOOL_WAIT_COLOR = new Color(0xC58A2E);
+
+    /** Returns the accent color for a tool status: green, amber, red, or the theme accent. */
+    private static Color toolStatusColor(final String status) {
+        if (TOOL_STATUS_FAILED.equals(status)) return AcpChatTheme.error();
+        if (TOOL_STATUS_PENDING.equals(status)) return TOOL_WAIT_COLOR;
+        if (TOOL_STATUS_IN_PROGRESS.equals(status)) return AcpChatTheme.highlight();
+        return TOOL_DONE_COLOR;
+    }
+
+    /** Returns the localized status label shown on the tool card, or empty for unknown statuses. */
+    private String toolStatusLabel(final String status) {
+        if (status == null || status.isBlank()) return "";
+        return switch (status) {
+            case TOOL_STATUS_COMPLETED -> localization.text("transcript.tool-status-completed");
+            case TOOL_STATUS_FAILED -> localization.text("transcript.tool-status-failed");
+            case TOOL_STATUS_PENDING -> localization.text("transcript.tool-status-pending");
+            case TOOL_STATUS_IN_PROGRESS -> localization.text("transcript.tool-status-running");
+            default -> status;
+        };
+    }
+
+    /** Matches a human-readable explanation carried inside a tool's raw JSON arguments. */
+    private static final Pattern TOOL_SUMMARY_FIELD =
+            Pattern.compile("\"(?:summary|description|title)\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+
+    /**
+     * Builds a one-line explanation for a tool card. The card shows the first line of the tool
+     * output; write calls without output fall back to a human-readable argument field so the card
+     * still explains what is about to change. Read calls never echo raw arguments.
+     */
+    private static String toolContentPreview(final TranscriptEntry entry) {
+        final String output = firstLine(entry.content.toString());
+        if (!output.isEmpty()) return truncatePreview(output);
+        if (!isWriteToolKind(entry.kind)) return "";
+        final String input = Objects.requireNonNullElse(entry.input, "");
+        final Matcher summary = TOOL_SUMMARY_FIELD.matcher(input);
+        if (summary.find()) {
+            final String text = firstLine(unescapeJson(summary.group(1)));
+            if (!text.isEmpty()) return truncatePreview(text);
+        }
+        return truncatePreview(firstLine(compactJsonArguments(input)));
+    }
+
+    private static String truncatePreview(final String text) {
+        if (text.length() <= TOOL_PREVIEW_MAX_CHARS) return text;
+        return safePrefixLength(text, TOOL_PREVIEW_MAX_CHARS) + "…";
+    }
+
+    private static String firstLine(final String raw) {
+        final String text = Objects.requireNonNullElse(raw, "").strip();
+        if (text.isEmpty()) return "";
+        final int newline = text.indexOf('\n');
+        return (newline >= 0 ? text.substring(0, newline) : text).strip();
+    }
+
+    /** Collapses raw arguments into one readable line so a card never shows a JSON blob. */
+    private static String compactJsonArguments(final String raw) {
+        final String text = Objects.requireNonNullElse(raw, "").strip();
+        if (text.isEmpty()) return "";
+        return text.replaceAll("\\s+", " ")
+                .replaceAll("^\\{[\\s]*", "")
+                .replaceAll("[\\s]*}$", "")
+                .replace("\"", "")
+                .replaceAll("\\s*,\\s*", " · ")
+                .replaceAll("\\s*:\\s*", ": ")
+                .strip();
+    }
+
+    private static String unescapeJson(final String value) {
+        return value.replace("\\n", " ")
+                .replace("\\t", " ")
+                .replace("\\\"", "\"")
+                .replace("\\\\", "\\");
+    }
+
+    /**
+     * Builds paragraph attributes for one line of a tool card, mirroring the reference card:
+     * uniform pale outline, state-colored glyph and right-aligned state label, all vertically
+     * centered on the card. Lines of one card share the card id for the centering computation.
+     */
+    private SimpleAttributeSet toolCardParagraph(
+            final TranscriptEntry entry,
+            final boolean firstLine,
+            final boolean lastLine,
+            final TranscriptEntry groupId,
+            final boolean groupExpanded) {
+        final SimpleAttributeSet paragraph = new SimpleAttributeSet();
+        paragraph.addAttribute(AcpTranscriptEditorKit.USER_BACKGROUND, Boolean.FALSE);
+        paragraph.addAttribute(AcpTranscriptEditorKit.TOOL_CARD_BACKGROUND, AcpChatTheme.toolCardSurface());
+        paragraph.addAttribute(AcpTranscriptEditorKit.TOOL_CARD_BORDER, AcpChatTheme.toolCardBorder());
+        paragraph.addAttribute(AcpTranscriptEditorKit.TOOL_CARD_ID, entry);
+        paragraph.addAttribute(AcpTranscriptEditorKit.TOOL_GROUP_ID, groupId);
+        if (groupExpanded) {
+            // The rail marks an expanded group; a collapsed group shows only its summary.
+            paragraph.addAttribute(AcpTranscriptEditorKit.TOOL_GROUP_RAIL, AcpChatTheme.highlight());
+        }
+        if (firstLine) {
+            paragraph.addAttribute(AcpTranscriptEditorKit.TOOL_CARD_FIRST, Boolean.TRUE);
+            paragraph.addAttribute(AcpTranscriptEditorKit.TOOL_STATUS_ICON, toolStatusIcon(entry.toolStatus));
+            paragraph.addAttribute(AcpTranscriptEditorKit.TOOL_STATUS_COLOR, toolStatusColor(entry.toolStatus));
+            final String statusLabel = toolStatusLabel(entry.toolStatus);
+            if (!statusLabel.isEmpty()) {
+                paragraph.addAttribute(
+                        AcpTranscriptEditorKit.TOOL_STATUS_TEXT, statusLabel.toUpperCase(localization.locale()));
+            }
+        }
+        if (lastLine) {
+            paragraph.addAttribute(AcpTranscriptEditorKit.TOOL_CARD_LAST, Boolean.TRUE);
+        }
+        StyleConstants.setLeftIndent(paragraph, TOOL_CARD_TEXT_INDENT);
+        StyleConstants.setRightIndent(paragraph, TOOL_CARD_STATUS_RIGHT_PAD);
+        return paragraph;
+    }
+
     private boolean hasRunningTool() {
         for (TranscriptEntry entry : transcriptEntries) {
             if (entry.sender == Sender.TOOL && isToolRunningStatus(entry.toolStatus)) return true;
@@ -4248,6 +4413,7 @@ final class AcpChatWindow implements AcpChatController.View {
                         }
                     }
                 } else {
+                    // Every tool call becomes a card; the outline marks read versus write access.
                     final int headerStart = cursor;
                     entry.detailHeaderOffset = headerStart;
                     final String title = entry.title.isBlank() ? boundedToolMetadata(entry.id) : entry.title;
@@ -4255,33 +4421,56 @@ final class AcpChatWindow implements AcpChatController.View {
                             || !entry.content.isEmpty()
                             || !entry.previews.isEmpty()
                             || entry.missingPreview;
-                    final String statusSuffix = entry.toolStatus.isBlank() ? "" : " · " + entry.toolStatus;
-                    final String headerLine = title + statusSuffix + "\n";
-                    final SimpleAttributeSet heading = new SimpleAttributeSet(style);
+                    final String statusLabel = toolStatusLabel(entry.toolStatus);
+                    final String preview = entry.detailExpanded ? "" : toolContentPreview(entry);
+                    final boolean hasSubtitle = !preview.isEmpty();
+
+                    // Card line 1: monospace tool name. The status glyph and the right-aligned
+                    // status label are painted by the paragraph view, not inserted as text.
+                    final SimpleAttributeSet titleStyle = new SimpleAttributeSet(style);
+                    StyleConstants.setForeground(titleStyle, AcpChatTheme.toolCardName());
+                    StyleConstants.setFontFamily(titleStyle, Font.MONOSPACED);
+                    StyleConstants.setFontSize(titleStyle, TOOL_NAME_FONT_SIZE);
+                    StyleConstants.setBold(titleStyle, entry.detailExpanded);
                     if (hasDetails) {
-                        heading.addAttribute(DISCLOSURE, entry);
+                        titleStyle.addAttribute(DISCLOSURE, entry);
                     }
-                    StyleConstants.setBold(heading, entry.detailExpanded);
-                    StyleConstants.setForeground(
-                            heading,
-                            "failed".equals(entry.toolStatus) ? statusColor(StatusTone.ERROR) : secondaryForeground());
-                    document.insertString(cursor, headerLine, heading);
-                    final SimpleAttributeSet headerParagraph = new SimpleAttributeSet(paragraph);
-                    StyleConstants.setLeftIndent(headerParagraph, 18F);
-                    StyleConstants.setSpaceAbove(headerParagraph, 3F);
-                    StyleConstants.setSpaceBelow(headerParagraph, entry.detailExpanded && hasDetails ? 2F : 4F);
-                    document.setParagraphAttributes(headerStart, headerLine.length(), headerParagraph, true);
-                    cursor += headerLine.length();
+                    document.insertString(cursor, title, titleStyle);
+                    cursor += title.length();
+                    document.insertString(cursor, "\n", titleStyle);
+                    cursor += 1;
+                    final int headerLength = cursor - headerStart;
+
+                    // Card line 2 (optional): one-line content preview in muted text.
+                    int subtitleLength = 0;
+                    if (hasSubtitle) {
+                        final int subtitleStart = cursor;
+                        final SimpleAttributeSet subtitleStyle = new SimpleAttributeSet(style);
+                        StyleConstants.setForeground(subtitleStyle, AcpChatTheme.toolCardDetail());
+                        StyleConstants.setBold(subtitleStyle, false);
+                        StyleConstants.setFontSize(subtitleStyle, TOOL_DETAIL_FONT_SIZE);
+                        // The whole card is the click target: the explanation toggles too.
+                        subtitleStyle.addAttribute(DISCLOSURE, entry);
+                        final String subtitleLine = preview + "\n";
+                        document.insertString(cursor, subtitleLine, subtitleStyle);
+                        cursor += subtitleLine.length();
+                        subtitleLength = cursor - subtitleStart;
+                    }
+
+                    // Expanded detail lines stay inside the same card surface.
+                    int detailLength = 0;
                     if (entry.detailExpanded && hasDetails) {
+                        final int detailStart = cursor;
                         final StringBuilder detailBody = new StringBuilder();
                         boolean unavailable = entry.missingPreview;
-                        for (var preview : entry.previews) {
-                            loadToolPreview(entry, preview);
-                            unavailable |= preview.failed;
-                            if (preview.icon == null) continue;
+                        for (var previewImage : entry.previews) {
+                            loadToolPreview(entry, previewImage);
+                            unavailable |= previewImage.failed;
+                            if (previewImage.icon == null) continue;
                             final var imageStyle = new SimpleAttributeSet();
-                            StyleConstants.setIcon(imageStyle, preview.icon);
-                            imageStyle.addAttribute(IMAGE_SOURCE, new ImageSource(preview.attachment, preview.icon));
+                            StyleConstants.setIcon(imageStyle, previewImage.icon);
+                            imageStyle.addAttribute(
+                                    IMAGE_SOURCE, new ImageSource(previewImage.attachment, previewImage.icon));
                             document.insertString(cursor++, " ", imageStyle);
                             document.insertString(cursor++, "\n", code);
                         }
@@ -4296,17 +4485,37 @@ final class AcpChatWindow implements AcpChatController.View {
                             detailBody.append(entry.content).append('\n');
                         }
                         if (detailBody.length() > 0) {
-                            final int bodyStart = cursor;
                             final String bodyText = detailBody.toString();
                             document.insertString(cursor, bodyText, code);
-                            final SimpleAttributeSet bodyParagraph = new SimpleAttributeSet(paragraph);
-                            StyleConstants.setLeftIndent(bodyParagraph, 30F);
-                            StyleConstants.setSpaceAbove(bodyParagraph, 2F);
-                            StyleConstants.setSpaceBelow(bodyParagraph, 4F);
-                            document.setParagraphAttributes(bodyStart, bodyText.length(), bodyParagraph, true);
                             cursor += bodyText.length();
                         }
+                        detailLength = cursor - detailStart;
                     }
+
+                    // Apply card paragraph attributes bottom-up so FIRST/LAST landmarks are correct.
+                    final boolean cardHasMultipleLines = hasSubtitle || detailLength > 0;
+                    if (detailLength > 0) {
+                        final SimpleAttributeSet detailParagraph =
+                                toolCardParagraph(entry, false, true, first, first.expanded);
+                        StyleConstants.setLeftIndent(detailParagraph, TOOL_CARD_DETAIL_INDENT);
+                        StyleConstants.setSpaceAbove(detailParagraph, 2F);
+                        StyleConstants.setSpaceBelow(detailParagraph, TOOL_CARD_GAP);
+                        document.setParagraphAttributes(
+                                headerStart + headerLength + subtitleLength, detailLength, detailParagraph, true);
+                    }
+                    if (hasSubtitle) {
+                        final SimpleAttributeSet subtitleParagraph =
+                                toolCardParagraph(entry, false, detailLength == 0, first, first.expanded);
+                        StyleConstants.setSpaceAbove(subtitleParagraph, 0F);
+                        StyleConstants.setSpaceBelow(subtitleParagraph, detailLength > 0 ? 0F : TOOL_CARD_GAP);
+                        document.setParagraphAttributes(
+                                headerStart + headerLength, subtitleLength, subtitleParagraph, true);
+                    }
+                    final SimpleAttributeSet headerParagraph =
+                            toolCardParagraph(entry, true, !cardHasMultipleLines, first, first.expanded);
+                    StyleConstants.setSpaceAbove(headerParagraph, TOOL_CARD_GAP);
+                    StyleConstants.setSpaceBelow(headerParagraph, cardHasMultipleLines ? 0F : TOOL_CARD_GAP);
+                    document.setParagraphAttributes(headerStart, headerLength, headerParagraph, true);
                 }
             }
         }
@@ -5052,6 +5261,27 @@ final class AcpChatWindow implements AcpChatController.View {
         }
     }
 
+    /** Relative "now / 5m / 3h / 2d" stamp for the sidebar, with a date fallback for old rows. */
+    private String relativeSessionTime(final String timestamp) {
+        try {
+            final java.time.Instant moment = java.time.Instant.parse(timestamp);
+            final long minutes = Math.max(
+                    0L,
+                    java.time.Duration.between(moment, java.time.Instant.now()).toMinutes());
+            if (minutes < 1) return localization.text("session.time.now");
+            if (minutes < 60) return localization.format("session.time.minutes", minutes);
+            final long hours = minutes / 60;
+            if (hours < 24) return localization.format("session.time.hours", hours);
+            final long days = hours / 24;
+            if (days < 7) return localization.format("session.time.days", days);
+            return DateTimeFormatter.ofPattern("yyyy-MM-dd")
+                    .withZone(ZoneId.systemDefault())
+                    .format(moment);
+        } catch (DateTimeParseException invalid) {
+            return "";
+        }
+    }
+
     static String sessionDateTime(final String timestamp, final ZoneId zone) {
         try {
             return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
@@ -5063,23 +5293,92 @@ final class AcpChatWindow implements AcpChatController.View {
         }
     }
 
+    /**
+     * Sidebar row in the reference layout: conversation title, the model document the chat is bound
+     * to, and the relative activity stamp pinned to the right edge.
+     */
     static final class SessionRenderer extends JPanel implements javax.swing.ListCellRenderer<SessionItem> {
+        /** One family draws both scripts, so Chinese and Latin read at the same visual size. */
+        private static final String[] CJK_FAMILIES = {
+            "Microsoft YaHei UI",
+            "Microsoft YaHei",
+            "Microsoft JhengHei UI",
+            "Yu Gothic UI",
+            "Meiryo UI",
+            "Malgun Gothic",
+            "PingFang SC",
+            "Noto Sans CJK SC",
+            "Source Han Sans SC"
+        };
+
         private final JLabel title = new JLabel();
-        private final JLabel date = new JLabel();
+        private final JLabel model = new JLabel();
+        private final JLabel stamp = new JLabel();
         private int swipeOffsetX;
         private float rowAlpha = 1.0F;
 
         SessionRenderer() {
-            super(new BorderLayout(0, 2));
+            super(new BorderLayout(8, 0));
             setBorder(BorderFactory.createEmptyBorder(
                     SESSION_TEXT_PADDING, SESSION_TITLE_PADDING, SESSION_TEXT_PADDING, SESSION_TITLE_PADDING));
-            title.putClientProperty("html.disable", true);
-            date.putClientProperty("html.disable", true);
-            title.setFont(title.getFont().deriveFont(Font.PLAIN));
-            date.setFont(date.getFont()
-                    .deriveFont(Font.PLAIN, Math.max(10F, date.getFont().getSize2D() - 1F)));
-            add(title, BorderLayout.NORTH);
-            add(date, BorderLayout.SOUTH);
+            for (JLabel label : List.of(title, model, stamp)) {
+                label.putClientProperty("html.disable", true);
+            }
+            title.setFont(rowFont(title.getFont(), Font.PLAIN, title.getFont().getSize2D() + 0.5F));
+            model.setFont(rowFont(
+                    model.getFont(), Font.PLAIN, Math.max(10.5F, model.getFont().getSize2D() - 0.5F)));
+            stamp.setFont(rowFont(
+                    stamp.getFont(), Font.PLAIN, Math.max(10F, stamp.getFont().getSize2D() - 1F)));
+            stamp.setHorizontalAlignment(javax.swing.SwingConstants.TRAILING);
+            stamp.setVerticalAlignment(javax.swing.SwingConstants.TOP);
+            stamp.setBorder(BorderFactory.createEmptyBorder(2, 0, 0, 0));
+            final JPanel text = new JPanel(new BorderLayout(0, 1));
+            text.setOpaque(false);
+            text.add(title, BorderLayout.NORTH);
+            text.add(model, BorderLayout.CENTER);
+            add(text, BorderLayout.CENTER);
+            add(stamp, BorderLayout.EAST);
+        }
+
+        /**
+         * Picks a font that draws CJK and Latin glyphs from the same physical family. Logical
+         * fonts such as {@code Dialog} fall back to a differently sized CJK face, which makes the
+         * Chinese and English parts of one row look like different font sizes.
+         */
+        private static Font rowFont(final Font base, final int style, final float size) {
+            if (drawsCjkNatively(base)) return base.deriveFont(style, size);
+            for (String family : CJK_FAMILIES) {
+                final Font candidate = new Font(family, style, 12).deriveFont(size);
+                // An unknown family resolves to the logical Dialog font.
+                if (candidate.getFamily().equalsIgnoreCase(Font.DIALOG)) continue;
+                if (candidate.canDisplayUpTo("猫") != -1) continue;
+                return candidate;
+            }
+            return base.deriveFont(style, size);
+        }
+
+        private static boolean drawsCjkNatively(final Font font) {
+            final String family = font.getFamily();
+            if (family.equalsIgnoreCase(Font.DIALOG)
+                    || family.equalsIgnoreCase(Font.DIALOG_INPUT)
+                    || family.equalsIgnoreCase(Font.SANS_SERIF)
+                    || family.equalsIgnoreCase(Font.SERIF)
+                    || family.equalsIgnoreCase(Font.MONOSPACED)) {
+                return false;
+            }
+            return font.canDisplayUpTo("猫") == -1;
+        }
+
+        JLabel titleLabel() {
+            return title;
+        }
+
+        JLabel modelLabel() {
+            return model;
+        }
+
+        JLabel stampLabel() {
+            return stamp;
         }
 
         @Override
@@ -5096,13 +5395,21 @@ final class AcpChatWindow implements AcpChatController.View {
                 swipeOffsetX = 0;
                 rowAlpha = 1.0F;
             }
+            final String modelName = value.model();
+            final boolean hasModel = !modelName.isBlank();
+            final Color secondary = selected ? list.getSelectionForeground() : AcpChatTheme.secondaryInk();
             title.setText(value.label());
-            date.setText(value.dateTime());
+            model.setVisible(hasModel);
+            model.setText(hasModel ? modelName : "");
+            stamp.setText(value.dateTime());
             setOpaque(!(list instanceof AcpAnimatedSessionList));
             setBackground(selected ? list.getSelectionBackground() : list.getBackground());
             title.setForeground(selected ? list.getSelectionForeground() : list.getForeground());
-            date.setForeground(selected ? list.getSelectionForeground() : AcpChatTheme.secondaryInk());
-            setToolTipText(value.label() + (value.dateTime().isBlank() ? "" : " · " + value.dateTime()));
+            model.setForeground(secondary);
+            stamp.setForeground(secondary);
+            setToolTipText(value.label()
+                    + (hasModel ? " · " + modelName : "")
+                    + (value.stamp().isBlank() ? "" : " · " + value.stamp()));
             getAccessibleContext().setAccessibleName(getToolTipText());
             return this;
         }
@@ -5220,10 +5527,20 @@ final class AcpChatWindow implements AcpChatController.View {
         }
     }
 
-    static record SessionItem(String sessionId, String label, String dateTime) {
+    static record SessionItem(String sessionId, String label, String dateTime, String model, String stamp) {
+        SessionItem(final String sessionId, final String label, final String dateTime) {
+            this(sessionId, label, dateTime, "", "");
+        }
+
+        SessionItem(final String sessionId, final String label, final String dateTime, final String model) {
+            this(sessionId, label, dateTime, model, "");
+        }
+
         SessionItem {
             Objects.requireNonNull(sessionId, "sessionId");
             Objects.requireNonNull(label, "label");
+            model = model == null ? "" : model;
+            stamp = stamp == null ? "" : stamp;
         }
 
         @Override

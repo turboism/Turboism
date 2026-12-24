@@ -115,6 +115,13 @@ final class AcpChatController implements AutoCloseable, AcpListener {
     private volatile McpHttpConnection mcpConnection;
     private volatile AgentLaunchSpec launchSpec;
     private volatile String activeHarnessId;
+    /** Harness the active conversation leaves behind; cleared once the new session is bound. */
+    private String pendingSwitchFrom;
+    /** Harness that owns the live session, used to detect a real switch. */
+    private volatile String boundAgentLabel;
+    /** Reads the Cubism model document the conversation runs in; blank when none is open. */
+    private final java.util.function.Supplier<String> activeModel;
+
     private volatile boolean prompting;
     private boolean initialPromptPending = true;
     private AcpTargetSdk promptedTargetSdk;
@@ -146,6 +153,14 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             final PluginContext context,
             final AcpPluginSettings settings,
             final View view,
+            final java.util.function.Supplier<String> activeModel) {
+        this(context, settings, view, AcpClient::start, CLIENT_START_TIMEOUT, activeModel);
+    }
+
+    AcpChatController(
+            final PluginContext context,
+            final AcpPluginSettings settings,
+            final View view,
             final ClientStarter clientStarter) {
         this(context, settings, view, clientStarter, CLIENT_START_TIMEOUT);
     }
@@ -156,6 +171,17 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             final View view,
             final ClientStarter clientStarter,
             final Duration clientStartTimeout) {
+        this(context, settings, view, clientStarter, clientStartTimeout, () -> "");
+    }
+
+    AcpChatController(
+            final PluginContext context,
+            final AcpPluginSettings settings,
+            final View view,
+            final ClientStarter clientStarter,
+            final Duration clientStartTimeout,
+            final java.util.function.Supplier<String> activeModel) {
+        this.activeModel = Objects.requireNonNull(activeModel, "activeModel");
         this.context = Objects.requireNonNull(context, "context");
         this.settings = Objects.requireNonNull(settings, "settings");
         this.clientStarter = Objects.requireNonNull(clientStarter, "clientStarter");
@@ -681,9 +707,12 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             }
             launchSpec = spec;
             activeHarnessId = settings.agentId();
+            final String nextAgent = conversationLabel(activeHarnessId, spec);
+            final String previousAgent = history == null ? null : boundAgentLabel;
             if (history == null) loadHistory();
+            pendingSwitchFrom = previousAgent == null || previousAgent.equals(nextAgent) ? null : previousAgent;
             if (history != null) {
-                history.useAgent(LocalSessionIndex.identity(activeHarnessId, spec), agentLabel(activeHarnessId));
+                history.useAgent(LocalSessionIndex.identity(activeHarnessId, spec), nextAgent);
                 try {
                     history.importIndex(sessionIndex().sessions(), settings.sessionId());
                 } catch (IOException | RuntimeException failure) {
@@ -994,12 +1023,23 @@ final class AcpChatController implements AutoCloseable, AcpListener {
             AcpSession current, boolean restored, List<ReplayEvent> replay) {
         if (history == null) return List.of();
         try {
-            history.bind(current, restored);
+            history.bind(current, restored, modelName());
             if (restored && history.messages().isEmpty() && !replay.isEmpty()) {
                 final var imported = new HistoryTurn(history.agent());
                 for (var event : replay) imported.accept(event);
                 history.append(imported.finish(), true);
             }
+            final String switchedFrom = pendingSwitchFrom;
+            pendingSwitchFrom = null;
+            if (switchedFrom != null) {
+                try {
+                    history.recordSwitch(switchedFrom, history.agent());
+                } catch (IOException | RuntimeException failure) {
+                    // The marker is cosmetic: a failed write must not detach the conversation.
+                    historyFailure(failure);
+                }
+            }
+            boundAgentLabel = history.agent();
             return history.messages();
         } catch (IOException | RuntimeException failure) {
             historyFailure(failure);
@@ -1578,8 +1618,9 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         } else if (promptedTargetSdk != targetSdk) {
             prefix = TURN_CONTEXT + targetSdkGuidance(targetSdk) + USER_REQUEST_MARKER;
         }
+        String handoff = "";
         if (history != null) {
-            final String handoff = history.handoff();
+            handoff = history.handoff();
             if (!handoff.isEmpty()) {
                 prefix = prefix.substring(0, prefix.length() - USER_REQUEST_MARKER.length())
                         + handoff
@@ -1622,6 +1663,13 @@ final class AcpChatController implements AutoCloseable, AcpListener {
                 history.append(submitted, false);
             } catch (IOException | RuntimeException failure) {
                 historyFailure(failure);
+            }
+            if (!handoff.isEmpty() && !command) {
+                try {
+                    history.markHandedOff();
+                } catch (IOException | RuntimeException failure) {
+                    historyFailure(failure);
+                }
             }
         } else
             rememberSession(
@@ -2504,6 +2552,25 @@ final class AcpChatController implements AutoCloseable, AcpListener {
 
     private static String agentLabel(final String agentId) {
         return AgentCatalog.profile(agentId).map(AgentProfile::displayName).orElse(agentId);
+    }
+
+    /** Active model document for conversation metadata; never throws into the session flow. */
+    private String modelName() {
+        try {
+            return Objects.requireNonNullElse(activeModel.get(), "").strip();
+        } catch (RuntimeException failure) {
+            context.logger().warn("ACP could not read the active model for conversation metadata");
+            return "";
+        }
+    }
+
+    /** Author label for conversation records: catalog name, or the custom command's executable. */
+    private static String conversationLabel(final String agentId, final AgentLaunchSpec spec) {
+        if (AgentCatalog.profile(agentId).isPresent()) return agentLabel(agentId);
+        final String executable = spec.executable();
+        final int separator = Math.max(executable.lastIndexOf('/'), executable.lastIndexOf('\\'));
+        final String name = separator < 0 ? executable : executable.substring(separator + 1);
+        return name.isBlank() ? agentId : name;
     }
 
     private static String diagnosticKey(final AcpException failure) {
