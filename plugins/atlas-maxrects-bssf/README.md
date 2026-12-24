@@ -224,6 +224,10 @@ Offline follow-up: parallel requests below 32 items try serial packing first and
 
 ## Changelog
 
+### 0.68.5
+
+- Add branch-and-bound pruning, cross-depth memoization, and O(1) single-item bounds pre-checking to the MaxRects-BSSF planner.
+
 ### 0.68.4
 
 - Speed up free-rectangle pruning and packing score evaluation.
