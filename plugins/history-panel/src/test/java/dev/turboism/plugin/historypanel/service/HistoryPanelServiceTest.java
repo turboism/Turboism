@@ -1591,6 +1591,279 @@ class HistoryPanelServiceTest {
         assertFalse(label.contains("Raw host"), label);
     }
 
+    @ParameterizedTest(name = "{0}.{1} -> {2} / {3}")
+    @CsvSource({
+        "PHYSICS_SETTINGS, settings, Physics settings, settings",
+        "MOTION_SYNC, settings, MotionSync, settings",
+        "EFFECT_PARAMETER_GROUPS, controller, Effect parameter groups, controller",
+        "DEFORM_PATH, binding, Deform Path, binding",
+        "BLEND_SHAPE_BINDING, binding, BlendShape binding, binding",
+        "BLEND_SHAPE_KEYFORM, keyform, BlendShape keyform, keyform",
+        "ROTATE_3D, rotate3d, 3D rotation, 3D rotation",
+        "ANIMATION_DOCUMENT, scenes, Animation document, scenes",
+        "ANIMATION_SCENE, scene, Animation scene, scene",
+        "ANIMATION_TRACK, track, Animation track, track",
+        "ANIMATION_ATTRIBUTE, attribute, Animation attribute, attribute"
+    })
+    void rendersDomainTargetsAndPropertiesFrom1039WithoutGenericFallback(
+            final String targetType,
+            final String property,
+            final String expectedTargetLabel,
+            final String expectedPropertyLabel) {
+        final HistoryEntryDetail namedDetail = new HistoryEntryDetail(
+                "Raw host summary",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of("id-1"), Optional.of("ItemA"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of(property),
+                        Optional.of("1"),
+                        Optional.of("2"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()),
+                        Optional.empty())),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry namedEntry = new HistoryEntry(
+                0,
+                "Raw host label",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("domain-1039-named-" + targetType)),
+                Optional.empty(),
+                namedDetail);
+        final String namedLabel = toggles(renderWithBundle(available(1, 1, 1, List.of(namedEntry), true, false)))
+                .get(0)
+                .label();
+        assertTrue(namedLabel.contains("ItemA"), "expected item name in: " + namedLabel);
+        assertTrue(
+                namedLabel.contains(expectedPropertyLabel),
+                "expected property label '" + expectedPropertyLabel + "' in: " + namedLabel);
+        assertFalse(namedLabel.contains("Model edit"), namedLabel);
+        assertFalse(namedLabel.contains("Partial edit"), namedLabel);
+        assertFalse(namedLabel.contains("Raw host"), namedLabel);
+
+        final HistoryEntryDetail idOnlyDetail = new HistoryEntryDetail(
+                "Raw host summary",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of("id-1"), Optional.empty())),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of(property),
+                        Optional.of("1"),
+                        Optional.of("2"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()),
+                        Optional.empty())),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry idOnlyEntry = new HistoryEntry(
+                0,
+                "Raw host label",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("domain-1039-idonly-" + targetType)),
+                Optional.empty(),
+                idOnlyDetail);
+        final String idOnlyLabel = toggles(renderWithBundle(available(1, 1, 1, List.of(idOnlyEntry), true, false)))
+                .get(0)
+                .label();
+        assertTrue(
+                idOnlyLabel.contains(expectedTargetLabel),
+                "expected target label '" + expectedTargetLabel + "' in: " + idOnlyLabel);
+        assertTrue(
+                idOnlyLabel.contains(expectedPropertyLabel),
+                "expected property label '" + expectedPropertyLabel + "' in: " + idOnlyLabel);
+        assertFalse(idOnlyLabel.contains("Model edit"), idOnlyLabel);
+        assertFalse(idOnlyLabel.contains("Partial edit"), idOnlyLabel);
+        assertFalse(idOnlyLabel.contains("Raw host"), idOnlyLabel);
+    }
+
+    @ParameterizedTest(name = "{0} {1} ({2}) -> {3}")
+    @CsvSource({
+        "ADD, ATLAS_ITEM, atlasIndex, Texture Atlas item",
+        "REMOVE, ATLAS_ITEM, atlasIndex, Texture Atlas item",
+        "ADD, MOVIE_TRACK, trackIndex, Movie track",
+        "REMOVE, MOVIE_TRACK, trackIndex, Movie track",
+        "ADD, ART_PATH_BRUSH, brushGuid, ArtPath brush",
+        "REMOVE, PARAM_CTRL_MARKER, value, Parameter control marker"
+    })
+    void rendersAddAndRemoveWithRecognizedPropertyForNamedAndIdOnlyTargets(
+            final HistoryChange.Operation operation,
+            final String targetType,
+            final String property,
+            final String expectedTargetLabel) {
+        final HistoryEntryDetail namedDetail = new HistoryEntryDetail(
+                "Raw host summary",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of("id-named"), Optional.of("NamedItem"))),
+                List.of(new HistoryChange(
+                        operation,
+                        Optional.of(0),
+                        Optional.of(property),
+                        operation == HistoryChange.Operation.REMOVE ? Optional.of("2") : Optional.empty(),
+                        operation == HistoryChange.Operation.ADD ? Optional.of("2") : Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()),
+                        Optional.empty())),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry namedEntry = new HistoryEntry(
+                0,
+                "Raw host label",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("named-" + operation + "-" + targetType)),
+                Optional.empty(),
+                namedDetail);
+        final String namedLabel = toggles(renderWithBundle(available(1, 1, 1, List.of(namedEntry), true, false)))
+                .get(0)
+                .label();
+        final String expectedRichAction = operation == HistoryChange.Operation.ADD ? "Add" : "Remove";
+        assertTrue(
+                namedLabel.contains(expectedRichAction),
+                "expected action '" + expectedRichAction + "' in: " + namedLabel);
+        assertTrue(namedLabel.contains("NamedItem"), "expected target name in: " + namedLabel);
+        assertFalse(namedLabel.contains("Model edit"), namedLabel);
+
+        final HistoryEntryDetail idOnlyDetail = new HistoryEntryDetail(
+                "Raw host summary",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of("id-only"), Optional.empty())),
+                List.of(new HistoryChange(
+                        operation,
+                        Optional.of(0),
+                        Optional.of(property),
+                        operation == HistoryChange.Operation.REMOVE ? Optional.of("2") : Optional.empty(),
+                        operation == HistoryChange.Operation.ADD ? Optional.of("2") : Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()),
+                        Optional.empty())),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntry idOnlyEntry = new HistoryEntry(
+                0,
+                "Raw host label",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("idonly-" + operation + "-" + targetType)),
+                Optional.empty(),
+                idOnlyDetail);
+        final String idOnlyLabel = toggles(renderWithBundle(available(1, 1, 1, List.of(idOnlyEntry), true, false)))
+                .get(0)
+                .label();
+        assertTrue(idOnlyLabel.contains(expectedTargetLabel), "expected target label in: " + idOnlyLabel);
+        assertFalse(idOnlyLabel.contains("Model edit"), idOnlyLabel);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({
+        "SWING.ANIME, Animation Editor edit",
+        "SWING.ATLAS_EDITOR, Texture Atlas Editor edit",
+        "SWING.BRIDGE, Editor bridge edit",
+        "SWING.COMPOUND, Compound action edit",
+        "SWING.DESIGN_LAYER, Design Layer edit",
+        "SWING.LEGACY_UI, Legacy UI edit",
+        "SWING.MORPH_EDITOR, BlendShape Editor edit",
+        "SWING.MOVIE_EDITOR, Movie Editor edit",
+        "SWING.MOVIE_TRACK, Movie Track edit",
+        "SWING.PHYSICS, Physics Editor edit",
+        "SWING.SCENE_BLENDING, Scene Blending edit",
+        "SWING.SWING_CORE, Editor core edit",
+        "SWING.SWING_UI, Editor UI edit",
+        "SWING.TEMPLATE, Template edit",
+        "SWING.UNKNOWN, Sub-editor edit"
+    })
+    void rendersSwingTier1ProjectedHeadlinesWithDomainName(
+            final String swingTargetType, final String expectedHeadline) {
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "Raw swing summary",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(swingTargetType, Optional.of(swingTargetType), Optional.empty())),
+                List.of(),
+                Optional.empty(),
+                Optional.of("history.swing.tier1-projected"));
+        final HistoryEntry entry = new HistoryEntry(
+                0,
+                "Raw swing label",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("swing-tier1-" + swingTargetType)),
+                Optional.empty(),
+                detail);
+        final String label = toggles(renderWithBundle(available(1, 1, 1, List.of(entry), true, false)))
+                .get(0)
+                .label();
+        assertTrue(label.startsWith(expectedHeadline), "expected '" + expectedHeadline + "' in: " + label);
+        assertFalse(label.contains("Raw swing"), label);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({
+        "history.detail.add-remove-polymorphic-fallback, Item added or removed",
+        "history.detail.add-remove-shape-invalid, Add/remove edit (incomplete)",
+        "history.detail.brush-add-remove-shape-invalid, ArtPath brush edit (incomplete)",
+        "history.detail.extension-add-remove-shape-invalid, Extension edit (incomplete)",
+        "history.detail.morph-target-shape-invalid, BlendShape edit (incomplete)",
+        "history.detail.param-ctrl-shape-invalid, Parameter control edit (incomplete)",
+        "history.detail.native-target-unavailable, Edit (target unavailable)",
+        "history.detail.lambda-undo-opaque, Editor callback action",
+        "history.detail.local-simple-undo-opaque, Local editor action",
+        "history.detail.custom-empty-undo, Custom editor action",
+        "history.detail.undoable-base-fallback, Generic undo action",
+        "history.swing.compound-partial, Grouped sub-editor edit",
+        "history.swing.depth-or-node-limit, Complex sub-editor edit",
+        "history.swing.decoder-failed, Sub-editor edit (unavailable)",
+        "history.swing.atlas.item-partial, Texture Atlas item edit (partial)",
+        "history.swing.atlas.layer-order-partial, Texture Atlas layer reorder (partial)",
+        "history.swing.atlas.resize-partial, Texture Atlas resize (partial)",
+        "history.swing.atlas.tab-partial, Texture Atlas tab switch (partial)",
+        "history.swing.movie.attr-partial, Movie attribute edit (partial)",
+        "history.swing.movie.bounds-partial, Movie track bounds edit (partial)",
+        "history.swing.movie.duration-partial, Movie track duration edit (partial)",
+        "history.swing.movie.marker-partial, Movie track marker edit (partial)",
+        "history.swing.movie.membership-partial, Movie track add/remove (partial)",
+        "history.swing.movie.rename-partial, Movie track rename (partial)",
+        "history.swing.movie.start-partial, Movie track move (partial)",
+        "history.swing.physics.preset-partial, Physics preset edit (partial)",
+        "history.swing.physics.settings-partial, Physics settings edit (partial)",
+        "history.swing.physics.settings-set-partial, Physics settings set edit (partial)",
+        "history.swing.scene-blending.settings-partial, Scene Blending settings edit (partial)",
+        "history.swing.template.transform-partial, Template transform edit (partial)"
+    })
+    void renders1046And1047DegradationCodesToLocalizedHeadlines(
+            final String degradationCode, final String expectedHeadline) {
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "Raw host summary",
+                HistoryAction.DetailLevel.LABEL_ONLY,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.empty(),
+                Optional.of(degradationCode));
+        final HistoryEntry entry = new HistoryEntry(
+                0,
+                "Raw host label",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("degradation-" + degradationCode)),
+                Optional.empty(),
+                detail);
+        final String label = toggles(renderWithBundle(available(1, 1, 1, List.of(entry), true, false)))
+                .get(0)
+                .label();
+        assertTrue(label.startsWith(expectedHeadline), "expected '" + expectedHeadline + "' in: " + label);
+        assertFalse(label.contains("Raw host"), label);
+    }
+
+    private static PanelView renderWithBundle(final HistorySnapshot snapshot) {
+        return service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"))
+                .render(snapshot);
+    }
+
     private static boolean hasButton(final PanelView view, final String id) {
         if (view instanceof PanelView.Button button) {
             return button.id().equals(id);

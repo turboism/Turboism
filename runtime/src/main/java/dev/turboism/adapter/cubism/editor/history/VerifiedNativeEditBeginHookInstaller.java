@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -49,6 +50,8 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
     private final List<Class<?>> transformed = new ArrayList<>();
     private final AtomicBoolean installed = new AtomicBoolean(false);
     private java.util.function.Consumer<String> publishedReceiver;
+    private long[] stagedBeforeCounts;
+    private List<String> stagedClassNames = List.of();
 
     private VerifiedNativeEditBeginHookInstaller(
             final Instrumentation instrumentation,
@@ -141,17 +144,32 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
             throw new IllegalStateException("Class retransformation is unavailable.");
         }
         try {
-            if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
-                throw new IllegalStateException("Native edit entry callback is already owned by another installation");
-            }
-            publishedReceiver = receiver;
-            for (final NativeEditBeginTransformer transformer : transformers) {
-                instrumentation.addTransformer(transformer, true);
-                registeredTransformers.add(transformer);
-            }
-            for (int index = 0; index < entries.size(); index++) {
-                retransform(entries.get(index).ownerInternalName().replace('/', '.'), transformers.get(index));
-            }
+            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                @Override
+                public Instrumentation instrumentation() {
+                    return instrumentation;
+                }
+
+                @Override
+                public List<Class<?>> prepareAndRegister() {
+                    return VerifiedNativeEditBeginHookInstaller.this.prepareAndRegister(receiver);
+                }
+
+                @Override
+                public void finishAfterRetransform() {
+                    VerifiedNativeEditBeginHookInstaller.this.finishAfterRetransform();
+                }
+
+                @Override
+                public void weave() {
+                    VerifiedNativeEditBeginHookInstaller.this.weaveInline(receiver);
+                }
+
+                @Override
+                public void resetAfterBatchRollback() {
+                    VerifiedNativeEditBeginHookInstaller.this.close();
+                }
+            });
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             try {
@@ -160,28 +178,76 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
                 FatalErrors.rethrowIfFatal(cleanupFailure);
                 failure.addSuppressed(cleanupFailure);
             }
-            throw failure;
+            if (failure instanceof Exception exception) {
+                throw exception;
+            }
+            throw new IllegalStateException("Native edit entry hook installation failed", failure);
         }
     }
 
-    private void retransform(final String className, final NativeEditBeginTransformer transformer) {
+    private synchronized List<Class<?>> prepareAndRegister(final java.util.function.Consumer<String> receiver) {
+        installed.set(true);
+        if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
+            throw new IllegalStateException("Native edit entry callback is already owned by another installation");
+        }
+        publishedReceiver = receiver;
+        registeredTransformers.clear();
+        for (final NativeEditBeginTransformer transformer : transformers) {
+            instrumentation.addTransformer(transformer, true);
+            registeredTransformers.add(transformer);
+        }
+        final List<Class<?>> targets = new ArrayList<>(entries.size());
+        final List<String> names = new ArrayList<>(entries.size());
+        final long[] beforeCounts = new long[entries.size()];
+        synchronized (transformed) {
+            transformed.clear();
+        }
+        for (int index = 0; index < entries.size(); index++) {
+            final String className = entries.get(index).ownerInternalName().replace('/', '.');
+            try {
+                // Define without initializing: plugin availability cannot depend on a later,
+                // unobserved class load eventually applying the registered transformer.
+                final Class<?> loaded = Class.forName(className, false, hostClassLoader);
+                if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
+                    throw new IllegalStateException("Native edit entry target is not modifiable: " + className);
+                }
+                synchronized (transformed) {
+                    transformed.add(loaded);
+                }
+                targets.add(loaded);
+                names.add(className);
+                beforeCounts[index] = transformers.get(index).successfulTransformationCount();
+            } catch (Exception failure) {
+                throw new IllegalStateException(
+                        "Native edit entry hook retransformation failed: " + className, failure);
+            }
+        }
+        stagedBeforeCounts = beforeCounts;
+        stagedClassNames = List.copyOf(names);
+        return List.copyOf(targets);
+    }
+
+    private synchronized void finishAfterRetransform() {
+        for (int index = 0; index < transformers.size(); index++) {
+            if (transformers.get(index).successfulTransformationCount() <= stagedBeforeCounts[index]) {
+                throw new IllegalStateException(
+                        "Native edit entry target was not patched: " + stagedClassNames.get(index));
+            }
+        }
+    }
+
+    private synchronized void weaveInline(final java.util.function.Consumer<String> receiver) {
+        final List<Class<?>> targets = prepareAndRegister(receiver);
         try {
-            // Define without initializing: plugin availability cannot depend on a later,
-            // unobserved class load eventually applying the registered transformer.
-            final Class<?> loaded = Class.forName(className, false, hostClassLoader);
-            if (loaded.getClassLoader() != hostClassLoader || !instrumentation.isModifiableClass(loaded)) {
-                throw new IllegalStateException("Native edit entry target is not modifiable: " + className);
+            if (!targets.isEmpty()) {
+                BatchRetransform.retransformWithFallback(instrumentation, targets);
             }
-            synchronized (transformed) {
-                transformed.add(loaded);
-            }
-            final long before = transformer.successfulTransformationCount();
-            instrumentation.retransformClasses(loaded);
-            if (transformer.successfulTransformationCount() <= before) {
-                throw new IllegalStateException("Native edit entry target was not patched: " + className);
-            }
+            finishAfterRetransform();
         } catch (Exception failure) {
-            throw new IllegalStateException("Native edit entry hook retransformation failed: " + className, failure);
+            throw new IllegalStateException(
+                    "Native edit entry hook retransformation failed: "
+                            + (stagedClassNames.isEmpty() ? "" : stagedClassNames.get(0)),
+                    failure);
         }
     }
 
@@ -224,14 +290,20 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
             restore = List.copyOf(transformed);
             transformed.clear();
         }
-        for (final Class<?> loaded : restore) {
-            if (!instrumentation.isModifiableClass(loaded)) continue;
-            try {
-                instrumentation.retransformClasses(loaded);
-            } catch (Throwable restorationFailure) {
-                FatalErrors.rethrowIfFatal(restorationFailure);
-                failure = appendFailure(failure, restorationFailure);
-            }
+        if (failure == null && BatchRetransform.isRestoreBatchActive()) {
+            BatchRetransform.restoreOrDefer(
+                    instrumentation,
+                    restore,
+                    null,
+                    restorationFailure ->
+                            new IllegalStateException("Native edit entry hook cleanup failed", restorationFailure));
+            return;
+        }
+        try {
+            BatchRetransform.retransformWithFallback(instrumentation, restore);
+        } catch (Throwable restorationFailure) {
+            FatalErrors.rethrowIfFatal(restorationFailure);
+            failure = appendFailure(failure, restorationFailure);
         }
         if (failure != null) {
             throw new IllegalStateException("Native edit entry hook cleanup failed", failure);

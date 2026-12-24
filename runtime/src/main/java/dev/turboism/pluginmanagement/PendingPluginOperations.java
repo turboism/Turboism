@@ -508,21 +508,28 @@ public final class PendingPluginOperations {
 
     synchronized boolean canHotApply(final String pluginId, final boolean isPythonZip) {
         try {
-            final List<Path> existing = installed(pluginId);
-            if (existing.isEmpty()) {
-                return true;
-            }
-            if (existing.size() != 1) {
-                return false;
-            }
-            final Path only = existing.get(0);
-            if (isPythonZip) {
-                return PythonPluginZipInstaller.isPythonPluginDirectory(only);
-            }
-            return only.equals(plugins.resolve(pluginId + ".jar"));
+            return canHotApply(pluginId, isPythonZip, InstalledPluginResolver.resolve(files, plugins, pluginId));
         } catch (IOException | RuntimeException failure) {
             return false;
         }
+    }
+
+    boolean canHotApply(
+            final String pluginId,
+            final boolean isPythonZip,
+            final InstalledPluginResolver.ResolvedInstallation resolved) {
+        final List<Path> existing = resolved.allMatches();
+        if (existing.isEmpty()) {
+            return true;
+        }
+        if (existing.size() != 1) {
+            return false;
+        }
+        final Path only = existing.get(0);
+        if (isPythonZip) {
+            return PythonPluginZipInstaller.isPythonPluginDirectory(only);
+        }
+        return only.equals(plugins.resolve(pluginId + ".jar"));
     }
 
     synchronized boolean recoveryRequired() {

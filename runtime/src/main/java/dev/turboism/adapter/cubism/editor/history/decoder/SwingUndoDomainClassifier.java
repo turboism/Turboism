@@ -101,7 +101,7 @@ public final class SwingUndoDomainClassifier {
         return Map.copyOf(map);
     }
 
-    private static String domainForAlias(final String alias) {
+    static String domainForAlias(final String alias) {
         if (alias.startsWith(EditorSwingHistorySliceLoader.DOMAIN_ALIAS_PREFIX)) {
             final String rest = alias.substring(EditorSwingHistorySliceLoader.DOMAIN_ALIAS_PREFIX.length());
             final int dot = rest.indexOf('.');

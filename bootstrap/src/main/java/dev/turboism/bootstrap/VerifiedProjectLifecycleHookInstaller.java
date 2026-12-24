@@ -7,9 +7,7 @@ import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleHostProfile;
 import dev.turboism.adapter.cubism.lifecycle.ProjectLifecycleNativeMethodTransformer;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
-import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -57,27 +55,14 @@ final class VerifiedProjectLifecycleHookInstaller implements AutoCloseable {
                 .bridge(
                         () -> NativeProjectLifecycleBridge.install(bridge),
                         () -> NativeProjectLifecycleBridge.uninstall(bridge))
-                .retransformOnInstall((inst, loadedIndex, targets, loader) -> {
+                .afterRetransform(retransformed -> {
                     final Set<String> seenLoaded = new HashSet<>();
-                    final List<Class<?>> retransformTargets = new ArrayList<>();
-                    for (final Class<?> loaded : loadedIndex.select(loader, type -> true)) {
-                        if (targetClassNames.contains(loaded.getName())) {
-                            seenLoaded.add(loaded.getName());
-                            if (inst.isModifiableClass(loaded)) {
-                                retransformTargets.add(loaded);
-                            } else {
-                                RuntimeDiagnostics.warn(
-                                        "lifecycle",
-                                        "Lifecycle retransform skipped for " + loaded.getName()
-                                                + " loaderMatch=" + (loaded.getClassLoader() == loader)
-                                                + " modifiable=" + inst.isModifiableClass(loaded));
-                            }
-                        }
+                    for (final Class<?> type : retransformed) {
+                        seenLoaded.add(type.getName());
                     }
-                    final int retransformed = VerifiedHookInstallerSupport.retransformAll(inst, retransformTargets);
                     RuntimeDiagnostics.info(
                             "lifecycle",
-                            "Installed verified lifecycle hooks; retransformed=" + retransformed
+                            "Installed verified lifecycle hooks; retransformed=" + retransformed.size()
                                     + " targets=" + targetClassNames
                                     + " notYetLoaded="
                                     + targetClassNames.stream()

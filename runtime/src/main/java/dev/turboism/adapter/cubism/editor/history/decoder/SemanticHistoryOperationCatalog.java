@@ -156,7 +156,20 @@ public final class SemanticHistoryOperationCatalog {
             document("DOCUMENT", "selection", ValueKind.INTEGER),
             document("DOCUMENT", "genericUndo", ValueKind.TEXT));
 
+    private static final Map<Key, Descriptor> ALL_DESCRIPTORS = buildAllDescriptors();
+
     private SemanticHistoryOperationCatalog() {}
+
+    private static Map<Key, Descriptor> buildAllDescriptors() {
+        final java.util.LinkedHashMap<Key, Descriptor> combined = new java.util.LinkedHashMap<>(DESCRIPTORS);
+        for (final NativeHistoryDomainCatalog.PropertyRule rule :
+                NativeHistoryDomainCatalog.instance().properties()) {
+            combined.putIfAbsent(
+                    new Key(rule.targetType(), rule.property()),
+                    new Descriptor(rule.targetType(), rule.property(), OBJECT_SCOPE, rule.valueKind()));
+        }
+        return Collections.unmodifiableMap(combined);
+    }
 
     /**
      * Looks up the admitted descriptor for a projected target and property.
@@ -166,49 +179,56 @@ public final class SemanticHistoryOperationCatalog {
      * @return the descriptor, or empty when the pair is not admitted
      */
     public static Optional<Descriptor> descriptor(final String targetType, final String property) {
-        final Descriptor core = DESCRIPTORS.get(new Key(targetType, property));
-        if (core != null) {
-            return Optional.of(core);
-        }
-        for (final NativeHistoryDomainCatalog.PropertyRule rule :
-                NativeHistoryDomainCatalog.instance().properties()) {
-            if (rule.targetType().equals(targetType) && rule.property().equals(property)) {
-                return Optional.of(new Descriptor(targetType, property, OBJECT_SCOPE, rule.valueKind()));
-            }
-        }
-        return Optional.empty();
+        return Optional.ofNullable(ALL_DESCRIPTORS.get(new Key(targetType, property)));
     }
 
     /**
-     * Returns an unmodifiable view of every admitted descriptor in the catalog.
+     * Returns an unmodifiable view of the core scalar and form descriptors owned directly by
+     * {@link PropertyUndoDecoder} and the core model decoders.
      *
-     * @return all admitted descriptors
+     * @return all core admitted descriptors
      */
-    public static Collection<Descriptor> descriptors() {
+    public static Collection<Descriptor> coreDescriptors() {
         return Collections.unmodifiableCollection(DESCRIPTORS.values());
     }
 
     /**
-     * Returns an unmodifiable set of every admitted target type in the catalog.
+     * Returns an unmodifiable view of every admitted descriptor in the catalog, aggregating core
+     * descriptors with {@link NativeHistoryDomainCatalog}.
+     *
+     * @return all admitted descriptors
+     */
+    public static Collection<Descriptor> descriptors() {
+        return Collections.unmodifiableCollection(ALL_DESCRIPTORS.values());
+    }
+
+    /**
+     * Returns an unmodifiable set of every admitted target type in the catalog, aggregating core
+     * descriptors with {@link NativeHistoryDomainCatalog}.
      *
      * @return all admitted target types
      */
     public static Set<String> targetTypes() {
         final LinkedHashSet<String> types = new LinkedHashSet<>();
-        for (final Descriptor descriptor : DESCRIPTORS.values()) {
+        for (final Descriptor descriptor : ALL_DESCRIPTORS.values()) {
             types.add(descriptor.targetType());
+        }
+        for (final NativeHistoryDomainCatalog.TargetRule rule :
+                NativeHistoryDomainCatalog.instance().targets()) {
+            types.add(rule.targetType());
         }
         return Collections.unmodifiableSet(types);
     }
 
     /**
-     * Returns an unmodifiable set of every admitted property name in the catalog.
+     * Returns an unmodifiable set of every admitted property name in the catalog, aggregating core
+     * descriptors with {@link NativeHistoryDomainCatalog}.
      *
      * @return all admitted property names
      */
     public static Set<String> properties() {
         final LinkedHashSet<String> props = new LinkedHashSet<>();
-        for (final Descriptor descriptor : DESCRIPTORS.values()) {
+        for (final Descriptor descriptor : ALL_DESCRIPTORS.values()) {
             props.add(descriptor.property());
         }
         return Collections.unmodifiableSet(props);

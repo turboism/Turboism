@@ -26,16 +26,6 @@
       "max_matches": 2,
       "rationale": "UI motion frame interpolation timer in ACP plugin."
     },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpStatusDotLabel.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "Pulsing status dot animation timer in ACP plugin."
-    },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpTextFadeTracker.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "Text fade-in animation timer in ACP plugin."
-    },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/TaskbarAttention.java": {
       "category": "animation",
       "max_matches": 2,
