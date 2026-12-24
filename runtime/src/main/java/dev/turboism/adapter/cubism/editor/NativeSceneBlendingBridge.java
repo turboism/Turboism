@@ -16,7 +16,6 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -312,11 +311,11 @@ final class NativeSceneBlendingBridge {
             final Object animation,
             final Object settings,
             final PhysicsSimulatorService.PlaylistMutationRequest request) {
-        final List<Object> playlists = mutableList(invoke(settings, PLAYLISTS_GETTER));
-        final List<Object> sceneGroups = mutableList(invoke(settings, SCENE_GROUPS_GETTER));
+        final List<?> playlists = mutableList(invoke(settings, PLAYLISTS_GETTER));
+        final List<?> sceneGroups = mutableList(invoke(settings, SCENE_GROUPS_GETTER));
         switch (request.action()) {
-            case CREATE_PLAYLIST -> playlists.add(newNamed(loader, PLAYLIST_DATA_CLASS, request.name()));
-            case CREATE_SCENE_GROUP -> sceneGroups.add(newNamed(loader, SCENE_GROUP_DATA_CLASS, request.name()));
+            case CREATE_PLAYLIST -> listAdd(playlists, newNamed(loader, PLAYLIST_DATA_CLASS, request.name()));
+            case CREATE_SCENE_GROUP -> listAdd(sceneGroups, newNamed(loader, SCENE_GROUP_DATA_CLASS, request.name()));
             case RENAME_PLAYLIST -> rename(playlists, request);
             case RENAME_SCENE_GROUP -> rename(sceneGroups, request);
             case DUPLICATE_PLAYLIST -> duplicateEntry(loader, playlists, request, PLAYLIST_GUID_CLASS);
@@ -464,8 +463,7 @@ final class NativeSceneBlendingBridge {
         return true;
     }
 
-    private static void rename(
-            final List<Object> entries, final PhysicsSimulatorService.PlaylistMutationRequest request) {
+    private static void rename(final List<?> entries, final PhysicsSimulatorService.PlaylistMutationRequest request) {
         final Object entry = findById(entries, request.targetId());
         if (entry == null) {
             throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
@@ -475,7 +473,7 @@ final class NativeSceneBlendingBridge {
 
     private static void duplicateEntry(
             final ClassLoader loader,
-            final List<Object> entries,
+            final List<?> entries,
             final PhysicsSimulatorService.PlaylistMutationRequest request,
             final String guidClassName) {
         final Object source = findById(entries, request.targetId());
@@ -488,10 +486,10 @@ final class NativeSceneBlendingBridge {
         if (request.newName() != null && !request.newName().isBlank()) {
             invoke(copy, NAME_SETTER, request.newName());
         }
-        entries.add(copy);
+        listAdd(entries, copy);
     }
 
-    private static void removeEntry(final List<Object> entries, final String targetId) {
+    private static void removeEntry(final List<?> entries, final String targetId) {
         final Object entry = findById(entries, targetId);
         if (entry == null) {
             throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
@@ -500,7 +498,7 @@ final class NativeSceneBlendingBridge {
     }
 
     private static void selectEntry(
-            final List<Object> entries,
+            final List<?> entries,
             final Object settings,
             final PhysicsSimulatorService.PlaylistMutationRequest request,
             final String setter) {
@@ -514,8 +512,8 @@ final class NativeSceneBlendingBridge {
     private static void addPlaylistItem(
             final ClassLoader loader,
             final Object animation,
-            final List<Object> playlists,
-            final List<Object> sceneGroups,
+            final List<?> playlists,
+            final List<?> sceneGroups,
             final PhysicsSimulatorService.PlaylistMutationRequest request) {
         final Object playlist = findById(playlists, request.targetId());
         if (playlist == null) {
@@ -536,13 +534,13 @@ final class NativeSceneBlendingBridge {
         }
         final Object item = newInstance(
                 type(loader, PLAYLIST_ITEM_DATA_CLASS), new Class<?>[] {type(loader, GUID_CLASS)}, concreteGuid);
-        mutableList(invoke(playlist, LIST_GETTER)).add(item);
+        listAdd(mutableList(invoke(playlist, LIST_GETTER)), item);
     }
 
     private static void addSceneGroupItem(
             final ClassLoader loader,
             final Object animation,
-            final List<Object> sceneGroups,
+            final List<?> sceneGroups,
             final PhysicsSimulatorService.PlaylistMutationRequest request) {
         final Object sceneGroup = findById(sceneGroups, request.targetId());
         if (sceneGroup == null) {
@@ -565,18 +563,18 @@ final class NativeSceneBlendingBridge {
                 sceneGuid,
                 nativeMode,
                 Float.valueOf(weight));
-        mutableList(invoke(sceneGroup, LIST_GETTER)).add(item);
+        listAdd(mutableList(invoke(sceneGroup, LIST_GETTER)), item);
     }
 
     private static void updateSceneGroupItem(
             final ClassLoader loader,
-            final List<Object> sceneGroups,
+            final List<?> sceneGroups,
             final PhysicsSimulatorService.PlaylistMutationRequest request) {
         final Object sceneGroup = findById(sceneGroups, request.targetId());
         if (sceneGroup == null) {
             throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
         }
-        final List<Object> items = mutableList(invoke(sceneGroup, LIST_GETTER));
+        final List<?> items = mutableList(invoke(sceneGroup, LIST_GETTER));
         if (request.itemIndex() < 0 || request.itemIndex() >= items.size()) {
             throw new IllegalArgumentException(ERR_INDEX_OUT_OF_RANGE);
         }
@@ -590,12 +588,12 @@ final class NativeSceneBlendingBridge {
     }
 
     private static void removeItem(
-            final List<Object> containers, final PhysicsSimulatorService.PlaylistMutationRequest request) {
+            final List<?> containers, final PhysicsSimulatorService.PlaylistMutationRequest request) {
         final Object container = findById(containers, request.targetId());
         if (container == null) {
             throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
         }
-        final List<Object> items = mutableList(invoke(container, LIST_GETTER));
+        final List<?> items = mutableList(invoke(container, LIST_GETTER));
         if (request.itemIndex() < 0 || request.itemIndex() >= items.size()) {
             throw new IllegalArgumentException(ERR_INDEX_OUT_OF_RANGE);
         }
@@ -603,12 +601,12 @@ final class NativeSceneBlendingBridge {
     }
 
     private static void reorderItem(
-            final List<Object> containers, final PhysicsSimulatorService.PlaylistMutationRequest request) {
+            final List<?> containers, final PhysicsSimulatorService.PlaylistMutationRequest request) {
         final Object container = findById(containers, request.targetId());
         if (container == null) {
             throw new IllegalArgumentException(ERR_PLAYLIST_MISSING);
         }
-        final List<Object> items = mutableList(invoke(container, LIST_GETTER));
+        final List<?> items = mutableList(invoke(container, LIST_GETTER));
         if (request.itemIndex() < 0
                 || request.itemIndex() >= items.size()
                 || request.targetIndex() < 0
@@ -619,7 +617,7 @@ final class NativeSceneBlendingBridge {
             return;
         }
         final Object moved = items.remove(request.itemIndex());
-        items.add(request.targetIndex(), moved);
+        listAdd(items, request.targetIndex(), moved);
     }
 
     private static Object newNamed(final ClassLoader loader, final String className, final String name) {
@@ -803,13 +801,18 @@ final class NativeSceneBlendingBridge {
             final ClassLoader loader, final PhysicsSimulatorService.SceneGroupBlendMode mode) {
         final String constant =
                 mode == PhysicsSimulatorService.SceneGroupBlendMode.ADDITIVE ? BLEND_ADDITIVE : BLEND_OVERWRITE;
-        @SuppressWarnings({"rawtypes", "unchecked"})
-        final Object resolved = Enum.valueOf(
-                (Class<? extends Enum>) type(loader, SCENE_GROUP_ITEM_TYPE_CLASS), constant.toUpperCase(Locale.ROOT));
-        return resolved;
+        final Object[] constants = type(loader, SCENE_GROUP_ITEM_TYPE_CLASS).getEnumConstants();
+        if (constants != null) {
+            for (final Object candidate : constants) {
+                if (candidate instanceof Enum<?> value && constant.equalsIgnoreCase(value.name())) {
+                    return candidate;
+                }
+            }
+        }
+        throw new IllegalArgumentException("Unknown scene group blend mode: " + constant);
     }
 
-    private static Object findById(final List<Object> entries, final String targetId) {
+    private static Object findById(final List<?> entries, final String targetId) {
         if (targetId == null) {
             return null;
         }
@@ -821,13 +824,35 @@ final class NativeSceneBlendingBridge {
         return null;
     }
 
-    private static List<Object> mutableList(final Object value) {
+    private static List<?> mutableList(final Object value) {
         if (!(value instanceof List<?> list)) {
             throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
         }
-        @SuppressWarnings("unchecked")
-        final List<Object> mutable = (List<Object>) list;
-        return mutable;
+        return list;
+    }
+
+    private static void listAdd(final List<?> list, final Object element) {
+        try {
+            List.class.getMethod("add", Object.class).invoke(list, element);
+        } catch (ReflectiveOperationException failure) {
+            final Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Failed to append scene blending list entry", failure);
+        }
+    }
+
+    private static void listAdd(final List<?> list, final int index, final Object element) {
+        try {
+            List.class.getMethod("add", int.class, Object.class).invoke(list, Integer.valueOf(index), element);
+        } catch (ReflectiveOperationException failure) {
+            final Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Failed to insert scene blending list entry", failure);
+        }
     }
 
     private static String nameOf(final Object entry) {

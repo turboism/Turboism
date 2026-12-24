@@ -236,7 +236,6 @@ final class NativeRandomPoseBridge {
         return new PhysicsSimulatorService.RandomPosePresetEntry(index, parameters, groups, scrollPosition);
     }
 
-    @SuppressWarnings("unchecked")
     private static void applyParameterUpdates(
             final ClassLoader loader,
             final Object setting,
@@ -245,10 +244,9 @@ final class NativeRandomPoseBridge {
             return;
         }
         final Object rawParams = invoke(setting, PARAMETERS_GETTER);
-        if (!(rawParams instanceof Map<?, ?> rawMap)) {
+        if (!(rawParams instanceof Map<?, ?> paramMap)) {
             throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
         }
-        final Map<Object, Object> paramMap = (Map<Object, Object>) rawMap;
         for (final PhysicsSimulatorService.RandomPoseParameterEntry update : updates) {
             final Object existingKey = findMapKey(paramMap, update.parameterId());
             if (existingKey != null) {
@@ -262,11 +260,10 @@ final class NativeRandomPoseBridge {
                     newInstance(type(loader, PARAMETER_ID_CLASS), new Class<?>[] {String.class}, update.parameterId());
             final Object data = newInstance(type(loader, PARAM_DATA_CLASS), new Class<?>[0]);
             invoke(data, PARAM_ENABLE_SETTER, Boolean.valueOf(update.enabled()));
-            paramMap.put(key, data);
+            putMapEntry(paramMap, key, data);
         }
     }
 
-    @SuppressWarnings("unchecked")
     private static void applyGroupUpdates(
             final ClassLoader loader,
             final Object setting,
@@ -275,10 +272,9 @@ final class NativeRandomPoseBridge {
             return;
         }
         final Object rawGroups = invoke(setting, GROUPS_GETTER);
-        if (!(rawGroups instanceof Map<?, ?> rawMap)) {
+        if (!(rawGroups instanceof Map<?, ?> groupMap)) {
             throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
         }
-        final Map<Object, Object> groupMap = (Map<Object, Object>) rawMap;
         for (final PhysicsSimulatorService.RandomPoseGroupEntry update : updates) {
             final Object existingKey = findMapKey(groupMap, update.groupId());
             if (existingKey != null) {
@@ -292,11 +288,23 @@ final class NativeRandomPoseBridge {
                     type(loader, PARAMETER_GROUP_ID_CLASS), new Class<?>[] {String.class}, update.groupId());
             final Object data = newInstance(type(loader, GROUP_DATA_CLASS), new Class<?>[0]);
             invoke(data, GROUP_EXPAND_SETTER, Boolean.valueOf(update.expanded()));
-            groupMap.put(key, data);
+            putMapEntry(groupMap, key, data);
         }
     }
 
-    private static Object findMapKey(final Map<Object, Object> map, final String targetId) {
+    private static void putMapEntry(final Map<?, ?> map, final Object key, final Object value) {
+        try {
+            Map.class.getMethod("put", Object.class, Object.class).invoke(map, key, value);
+        } catch (ReflectiveOperationException failure) {
+            final Throwable cause = failure.getCause();
+            if (cause instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw new IllegalStateException("Failed to update random pose map entry", failure);
+        }
+    }
+
+    private static Object findMapKey(final Map<?, ?> map, final String targetId) {
         for (final Object key : map.keySet()) {
             if (targetId.equals(idText(key))) {
                 return key;
