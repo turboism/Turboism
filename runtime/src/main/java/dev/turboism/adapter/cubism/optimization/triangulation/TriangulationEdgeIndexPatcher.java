@@ -1,8 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
@@ -111,7 +111,7 @@ public final class TriangulationEdgeIndexPatcher {
     private void verify(final byte[] original) {
         final Survey survey = new Survey();
         try {
-            new ClassReader(original)
+            AdapterBytecode.newClassReader(original)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 private String internalName;
@@ -333,7 +333,7 @@ public final class TriangulationEdgeIndexPatcher {
 
     private byte[] emit(final byte[] original) {
         final ClassWriter writer = HostClassWriters.newObjectFrameWriter(null);
-        new ClassReader(original)
+        AdapterBytecode.newClassReader(original)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9, writer) {
                             @Override

@@ -24,13 +24,16 @@ CONTRACT = {
     "animation-timeline": ("state/animation-timeline-validation-result.properties", "terminal"),
     "atlas-polygon": ("state/atlas-polygon-validation-result.properties", "status"),
     "clipmask-viewer": ("state/clipmask-viewer-validation-result.properties", "status"),
+    "cubism5-art-path": ("state/dev.turboism.validation.cubism5-art-path/result.properties", "status"),
+    "cubism5-deform-path": ("state/dev.turboism.validation.cubism5-deform-path/result.properties", "status"),
+    "cubism5-moc-metadata-export": ("state/dev.turboism.validation.cubism5-moc-metadata-export/result.properties", "status"),
+    "cubism5-modeling-extensions": ("state/dev.turboism.validation.cubism5-modeling-extensions/result.properties", "status"),
     "mirror-relation": ("state/dev.turboism.validation.mirror-relation/result.properties", "status"),
     "modeling-guide": ("state/dev.turboism.validation.modeling-guide/result.properties", "status"),
     "parameter-batch-transfer": ("state/parameter-batch-transfer-validation-result.properties", "status"),
     "parameter-lock": ("state/dev.turboism.validation.parameter-lock/result.properties", "status"),
     "parameter-sync": ("state/dev.turboism.validation.parameter-sync/result.properties", "status"),
     "paste-in-place": ("state/dev.turboism.validation.paste-in-place/result.properties", "status"),
-    "physics-editor": ("state/dev.turboism.validation.physics-editor/result.properties", "status"),
     "scene-palette-enhancer": ("state/dev.turboism.validation.scene-palette-enhancer/result.properties", "status"),
 }
 LEGACY_CONTRACT = {
@@ -58,7 +61,15 @@ class WrapperArgvTest(unittest.TestCase):
         for task in (*CONTRACT, *LEGACY_CONTRACT):
             shutil.copy(PREVIEW / f"run-{task}-host-validation.sh", preview)
         shutil.copy(PREVIEW / "run-plugin-smoke-host-validation.sh", preview)
-        for plugin_dir in ("artmesh-mirror", "palette-flyout", "project-inspector"):
+        shutil.copy(PREVIEW / "run-physics-editor-host-validation.sh", preview)
+        for plugin_dir in (
+            "artmesh-mirror",
+            "palette-flyout",
+            "project-inspector",
+            "physics-editor-group-batch",
+            "physics-gif-recorder",
+            "physics-runtime-parameter-monitor",
+        ):
             descriptor_rel = Path("plugins") / plugin_dir / "src/main/resources/META-INF/turboism/plugin.json"
             dest = cls.repo / descriptor_rel
             dest.parent.mkdir(parents=True, exist_ok=True)
@@ -87,8 +98,14 @@ class WrapperArgvTest(unittest.TestCase):
                      build / "modeling-guide-validation-exerciser.jar",
                      build / "worktree/wrap/parameter-lock/libs/parameter-lock-1.jar",
                      build / "parameter-lock-validation-exerciser.jar",
-                     build / "worktree/wrap/physics-editor/libs/physics-editor-1.jar",
+                     build / "worktree/wrap/physics-editor-group-batch/libs/physics-editor-group-batch-1.jar",
+                     build / "worktree/wrap/physics-gif-recorder/libs/physics-gif-recorder-1.jar",
+                     build / "worktree/wrap/physics-runtime-parameter-monitor/libs/physics-runtime-parameter-monitor-1.jar",
                      build / "physics-editor-host-validation-probe.jar",
+                     build / "cubism5-art-path-host-validation-probe.jar",
+                     build / "cubism5-deform-path-host-validation-probe.jar",
+                     build / "cubism5-moc-metadata-export-host-validation-probe.jar",
+                     build / "cubism5-modeling-extensions-host-validation-probe.jar",
                      build / "worktree/wrap/parameter-sync/libs/parameter-sync-1.jar",
                      build / "parameter-sync-host-validation-probe.jar",
                      build / "worktree/wrap/scene-palette-enhancer/libs/scene-palette-enhancer-1.jar",
@@ -203,6 +220,49 @@ class WrapperArgvTest(unittest.TestCase):
                 self.assertIn(f"-Dturboism.validation.smoke.uiMode={expected_ui}", jvm_opts)
                 ready_markers = self.values(argv, "--ready-marker")
                 self.assertIn("PLUGIN_SMOKE_PROBE_READY", ready_markers)
+                self.assertIn(f"[{expected_id}] Plugin lifecycle: load succeeded", ready_markers)
+                self.assertIn("Plugin load complete", ready_markers)
+                markers = self.values(argv, "--failure-marker")
+                for status in BLOCKING:
+                    self.assertTrue(any(marker.endswith(f"status={status}") for marker in markers))
+
+    def test_physics_editor_wrapper_resolves_split_physics_plugins_and_fails_closed(self):
+        cases = (
+            ("physics-editor-group-batch", "dev.turboism.plugin.physics-editor-group-batch"),
+            ("physics-gif-recorder", "dev.turboism.plugin.physics-gif-recorder"),
+            ("physics-runtime-parameter-monitor", "dev.turboism.plugin.physics-runtime-parameter-monitor"),
+        )
+        for plugin_dir, expected_id in cases:
+            with self.subTest(plugin=plugin_dir):
+                version = admitted_version(plugin_dir)
+                env = {key: value for key, value in os.environ.items()
+                       if not key.startswith("TURBOISM_")}
+                env.update({
+                    "TURBOISM_WORKTREE_ID": "wrap",
+                    f"TURBOISM_HOST_VALIDATION_FIXTURE_{version}": str(self.repo / "fixture.cmo3"),
+                    f"TURBOISM_HOST_VALIDATION_FIXTURE_{version}_SHA256": "0" * 64,
+                })
+                result = subprocess.run(
+                    ["bash", str(self.repo / "scripts/preview/run-physics-editor-host-validation.sh"),
+                     plugin_dir, version, "r1"],
+                    env=env, text=True, capture_output=True, check=False)
+                self.assertEqual(0, result.returncode, result.stderr)
+                argv = result.stdout.splitlines()
+                self.assertEqual(1, argv.count("--require-assertions"))
+                self.assertEqual(
+                    ["state/dev.turboism.validation.physics-editor/result.properties"],
+                    self.values(argv, "--result-file"),
+                )
+                self.assertEqual(["status=PASS"], self.values(argv, "--result-pass-line"))
+                self.assertEqual(
+                    sorted(f"status={status}" for status in BLOCKING),
+                    sorted(self.values(argv, "--result-fail-line")),
+                )
+                jvm_opts = self.values(argv, "--jvm-option")
+                self.assertIn(f"-Dturboism.validation.physics.pluginId={expected_id}", jvm_opts)
+                self.assertIn(f"-Dturboism.validation.physics.pluginDir={plugin_dir}", jvm_opts)
+                ready_markers = self.values(argv, "--ready-marker")
+                self.assertIn("PHYSICS_EDITOR_PROBE_READY", ready_markers)
                 self.assertIn(f"[{expected_id}] Plugin lifecycle: load succeeded", ready_markers)
                 self.assertIn("Plugin load complete", ready_markers)
                 markers = self.values(argv, "--failure-marker")

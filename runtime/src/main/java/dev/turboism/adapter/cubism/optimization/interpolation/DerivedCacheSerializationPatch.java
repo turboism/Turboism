@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import org.objectweb.asm.*;
@@ -20,9 +21,9 @@ final class DerivedCacheSerializationPatch {
     private DerivedCacheSerializationPatch() {}
 
     static byte[] property(byte[] bytes) {
-        ClassReader reader = new ClassReader(bytes);
+        ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!reader.getClassName().equals(PROPERTY_OWNER)) throw new IllegalArgumentException("property owner");
-        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         int[] reads = {0}, getters = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
@@ -159,11 +160,11 @@ final class DerivedCacheSerializationPatch {
     }
 
     static byte[] serializer(byte[] bytes) {
-        ClassReader reader = new ClassReader(bytes);
+        ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!reader.getClassName().equals(OWNER)) throw new IllegalArgumentException("serializer owner");
         // Skip duplicate archive-streaming weave when StreamingXmlArchivePatcher already owns serialize_exe.
         final boolean archiveAlreadyStreamed = HostClassWriters.callsOwner(reader, STREAMING_XML_ARCHIVE_BRIDGE);
-        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         int[] matches = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {

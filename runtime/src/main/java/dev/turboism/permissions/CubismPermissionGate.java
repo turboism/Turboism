@@ -38,6 +38,15 @@ public final class CubismPermissionGate {
     }
 
     /**
+     * Returns the identifier of the plugin that owns this permission gate.
+     *
+     * @return non-null plugin identifier
+     */
+    public String pluginId() {
+        return pluginId;
+    }
+
+    /**
      * Tests a grant without auditing or throwing, for callers that need to degrade gracefully
      * rather than fail.
      *

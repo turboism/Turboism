@@ -358,6 +358,208 @@ final class TurboismAcpPluginLifecycleTest {
                 dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.class));
     }
 
+    @Test
+    void subscribesToCubismOperationLifecycleAfterOnly() throws Exception {
+        final var method = TurboismAcpPlugin.class.getMethod(
+                "onCubismOperationLifecycle", dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After.class);
+        assertTrue(method.isAnnotationPresent(dev.turboism.sdk.event.SubscribeEvent.class));
+        assertEquals(
+                dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After.class, method.getParameterTypes()[0]);
+    }
+
+    @Test
+    void targetSdkRefreshesOnWindowOpenPluginEventsActivationAndDropdownWithoutPolling() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless());
+        final var scheduler = new TestUiScheduler();
+        scheduler.queueOpens = true;
+        final var scope = new DisposableScope();
+        final var editorVersion = new AtomicReference<>(dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_4_2);
+        final var supportedVersionReads = new AtomicInteger();
+        final var supported = List.of(
+                dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_3_3,
+                dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_4_0,
+                dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_4_2,
+                dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_5_0,
+                dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_5_3,
+                dev.turboism.sdk.cubism.model.ModelTargetVersion.LATEST_NO_SDK);
+        final dev.turboism.sdk.cubism.model.CubismModel fakeModel =
+                (dev.turboism.sdk.cubism.model.CubismModel) java.lang.reflect.Proxy.newProxyInstance(
+                        dev.turboism.sdk.cubism.model.CubismModel.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.model.CubismModel.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "targetVersion" -> Optional.ofNullable(editorVersion.get());
+                            case "supportedTargetVersions" -> {
+                                supportedVersionReads.incrementAndGet();
+                                yield supported;
+                            }
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        });
+        final dev.turboism.sdk.cubism.model.CubismModelAccess modelAccess =
+                new dev.turboism.sdk.cubism.model.CubismModelAccess() {
+                    @Override
+                    public dev.turboism.sdk.cubism.model.CubismModel active() {
+                        return fakeModel;
+                    }
+                };
+        final dev.turboism.sdk.cubism.CubismFacade cubismFacade =
+                (dev.turboism.sdk.cubism.CubismFacade) java.lang.reflect.Proxy.newProxyInstance(
+                        dev.turboism.sdk.cubism.CubismFacade.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.cubism.CubismFacade.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "model" -> modelAccess;
+                            case "activeProject" -> Optional.empty();
+                            case "activeDocument" -> Optional.empty();
+                            default -> null;
+                        });
+        final dev.turboism.sdk.task.PluginTaskScheduler failingTasks =
+                (dev.turboism.sdk.task.PluginTaskScheduler) java.lang.reflect.Proxy.newProxyInstance(
+                        dev.turboism.sdk.task.PluginTaskScheduler.class.getClassLoader(),
+                        new Class<?>[] {dev.turboism.sdk.task.PluginTaskScheduler.class},
+                        (proxy, method, args) -> switch (method.getName()) {
+                            case "isAvailable" -> true;
+                            case "scheduleWithFixedDelay" ->
+                                throw new AssertionError("ACP plugin must not schedule periodic target SDK polling");
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        });
+        final var base =
+                context(new ScopeAwareConfig(), scope, new AtomicInteger(), new AtomicInteger(), new AtomicInteger());
+        final PluginContext testContext = (PluginContext) java.lang.reflect.Proxy.newProxyInstance(
+                PluginContext.class.getClassLoader(),
+                new Class<?>[] {PluginContext.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "uiScheduler" -> scheduler;
+                    case "cubism" -> cubismFacade;
+                    case "tasks" -> failingTasks;
+                    default -> {
+                        try {
+                            yield method.invoke(base, args);
+                        } catch (java.lang.reflect.InvocationTargetException failure) {
+                            throw failure.getCause();
+                        }
+                    }
+                });
+        final var plugin = new TurboismAcpPlugin();
+        plugin.init(testContext);
+        plugin.enable();
+        try {
+            final var open = TurboismAcpPlugin.class.getDeclaredMethod("openAgentWindow");
+            open.setAccessible(true);
+            open.invoke(plugin);
+            drainQueuedUi(scheduler);
+
+            final var controller = (AcpChatController) field(plugin, "controller");
+            final var window = (AcpChatWindow) field(plugin, "window");
+            assertEquals(AcpTargetSdk.SDK_4_2, controller.targetSdk());
+            assertEquals(1, supportedVersionReads.get());
+
+            // CubismActivityChangedEvent refreshes target SDK without re-enumerating host versions
+            editorVersion.set(dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_5_0);
+            final var now = java.time.Instant.now();
+            plugin.onCubismActivityChanged(new dev.turboism.sdk.cubism.event.CubismActivityChangedEvent(
+                    dev.turboism.sdk.cubism.CubismActivitySnapshot.inactive(now),
+                    new dev.turboism.sdk.cubism.CubismActivitySnapshot(true, Optional.empty(), now)));
+            drainQueuedUi(scheduler);
+            assertEquals(AcpTargetSdk.SDK_5_0, controller.targetSdk());
+            assertEquals(1, supportedVersionReads.get());
+
+            // ProjectDocumentLifecycleEvent.After refreshes target SDK without re-enumerating host versions
+            editorVersion.set(dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_3_3);
+            plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                    dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                    true,
+                    Optional.empty(),
+                    Optional.empty()));
+            drainQueuedUi(scheduler);
+            assertEquals(AcpTargetSdk.SDK_3_3, controller.targetSdk());
+            assertEquals(1, supportedVersionReads.get());
+
+            // Unconfirmed or unrelated CubismOperationLifecycleEvent.After events do not refresh
+            editorVersion.set(dev.turboism.sdk.cubism.model.ModelTargetVersion.LATEST_NO_SDK);
+            plugin.onCubismOperationLifecycle(new dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After(
+                    new dev.turboism.sdk.cubism.event.CubismOperationEvent(
+                            1L,
+                            dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL_SETTINGS,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                            Optional.empty(),
+                            Optional.empty()),
+                    false));
+            plugin.onCubismOperationLifecycle(new dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After(
+                    new dev.turboism.sdk.cubism.event.CubismOperationEvent(
+                            2L,
+                            dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                            Optional.empty(),
+                            Optional.empty()),
+                    true));
+            assertEquals(0, scheduler.opens.size());
+            assertEquals(AcpTargetSdk.SDK_3_3, controller.targetSdk());
+
+            // Confirmed UPDATE_MODEL_SETTINGS refreshes target SDK
+            plugin.onCubismOperationLifecycle(new dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After(
+                    new dev.turboism.sdk.cubism.event.CubismOperationEvent(
+                            3L,
+                            dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL_SETTINGS,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                            Optional.empty(),
+                            Optional.empty()),
+                    true));
+            drainQueuedUi(scheduler);
+            assertEquals(AcpTargetSdk.LATEST_NO_SDK, controller.targetSdk());
+            assertEquals(1, supportedVersionReads.get());
+
+            // Window activation refreshes target SDK
+            editorVersion.set(dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_5_3);
+            final var agentFrame = (java.awt.Window) field(window, "agentFrame");
+            onEdt(() -> {
+                for (var listener : agentFrame.getWindowListeners()) {
+                    listener.windowActivated(
+                            new java.awt.event.WindowEvent(agentFrame, java.awt.event.WindowEvent.WINDOW_ACTIVATED));
+                }
+            });
+            drainQueuedUi(scheduler);
+            assertEquals(AcpTargetSdk.SDK_5_3, controller.targetSdk());
+            assertEquals(1, supportedVersionReads.get());
+
+            // Target SDK dropdown open refreshes target SDK
+            editorVersion.set(dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_4_0);
+            final var targetSdkButton = (javax.swing.JButton) field(window, "composerTargetSdk");
+            onEdt(() -> {
+                for (var listener : targetSdkButton.getActionListeners()) {
+                    listener.actionPerformed(new java.awt.event.ActionEvent(
+                            targetSdkButton, java.awt.event.ActionEvent.ACTION_PERFORMED, ""));
+                }
+            });
+            drainQueuedUi(scheduler);
+            assertEquals(AcpTargetSdk.SDK_4_0, controller.targetSdk());
+            assertEquals(1, supportedVersionReads.get());
+
+            // Queued refresh from before disable() must be ignored after disable()
+            editorVersion.set(dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_5_0);
+            plugin.onCubismOperationLifecycle(new dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.After(
+                    new dev.turboism.sdk.cubism.event.CubismOperationEvent(
+                            4L,
+                            dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL_SETTINGS,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.TURBOISM_API,
+                            Optional.empty(),
+                            Optional.empty()),
+                    true));
+            assertEquals(1, scheduler.opens.size());
+            plugin.disable();
+            drainQueuedUi(scheduler);
+            assertEquals(AcpTargetSdk.SDK_4_0, controller.targetSdk());
+        } finally {
+            onEdt(plugin::shutdown);
+            plugin.disable();
+            scope.close();
+        }
+    }
+
+    private static void drainQueuedUi(final TestUiScheduler scheduler) {
+        while (!scheduler.opens.isEmpty()) {
+            onEdt(scheduler.opens.remove(0));
+        }
+    }
+
     private static Object field(final Object target, final String name) throws Exception {
         final var field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);

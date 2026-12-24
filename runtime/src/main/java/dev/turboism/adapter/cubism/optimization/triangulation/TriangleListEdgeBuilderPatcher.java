@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
@@ -62,7 +63,7 @@ final class TriangleListEdgeBuilderPatcher implements Opcodes {
     /** Token stream of the builder method; a missing or duplicated method is rejected here. */
     private static List<String> builderBody(final byte[] bytes) {
         final List<List<String>> bodies = new ArrayList<>();
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(ASM9) {
                             @Override
@@ -122,12 +123,12 @@ final class TriangleListEdgeBuilderPatcher implements Opcodes {
     }
 
     static byte[] patch(final byte[] bytes) {
-        if (!new ClassReader(bytes).getClassName().equals(OWNER)) {
+        if (!AdapterBytecode.newClassReader(bytes).getClassName().equals(OWNER)) {
             throw new IllegalArgumentException("unreviewed local builder owner");
         }
         requireReviewedBuilderShape(bytes);
         final ClassWriter writer = HostClassWriters.newObjectFrameWriter(null);
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(ASM9, writer) {
                             @Override

@@ -2,13 +2,13 @@
   "format": "turboism.plugin.meta",
   "schemaVersion": 2,
   "id": "dev.turboism.validation.physics-editor",
-  "name": "Physics Editor Host Validation Exerciser",
+  "name": "Physics Host Validation Exerciser",
   "version": "0.0.0",
-  "description": "Task-local exerciser for PreviewFrameService.subscribeFocusChanges and PhysicsEditorService contribution behind Physics Editor.",
+  "description": "Task-local exerciser for PreviewFrameService, PhysicsEditorService, and host UI surface contracts behind the split physics plugins.",
   "entrypoints": [
     "dev.turboism.validation.physicseditor.PhysicsEditorHostValidationPlugin"
   ],
-  "turboismApi": "[0.70.15,1.0.0)",
+  "turboismApi": "[0.70.19,1.0.0)",
   "authors": [
     {
       "name": "Turboism Validation"
@@ -23,6 +23,21 @@
   },
   "dependencies": [],
   "permissions": [
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Observes active model availability during host validation."
+    },
+    {
+      "id": "turboism.cubism.project.read",
+      "scope": "application",
+      "reason": "Subscribes to project document and file lifecycle events."
+    },
+    {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Subscribes to event-driven active-model readiness signals on the event bus."
+    },
     {
       "id": "turboism.ui.viewport.read",
       "scope": "application",

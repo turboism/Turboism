@@ -361,16 +361,17 @@ class SdkForwardingCompletenessGuardTest {
     // ------------------------------------------------------------ fixtures
 
     private static CubismFacadeImpl facade() {
-        return new CubismFacadeImpl(
-                RecordingHostSnapshotSource.empty(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        List.of(
-                                permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
-                                permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
-                        ignored -> {},
-                        Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
-                (CubismModelAccess) StubModel::new);
+        return CubismFacadeImpl.builder(
+                        RecordingHostSnapshotSource.empty(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                List.of(
+                                        permission(CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                        permission(CubismFacadeImpl.MODEL_WRITE_PERMISSION)),
+                                ignored -> {},
+                                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)))
+                .modelAccess((CubismModelAccess) StubModel::new)
+                .build();
     }
 
     private static PluginPermission permission(final String id) {

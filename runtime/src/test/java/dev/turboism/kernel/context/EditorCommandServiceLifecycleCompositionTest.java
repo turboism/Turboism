@@ -76,17 +76,12 @@ class EditorCommandServiceLifecycleCompositionTest {
                     DefaultCubismServicesFactoryTestSupport.withModelAccess(RuntimeHostAdapters.safeMode(), () -> {
                         throw new IllegalStateException("no model");
                     });
-            CorePluginContext.Dependencies dependencies = new CorePluginContext.Dependencies(
-                    descriptor(),
-                    logger(),
-                    paths(),
-                    uiScheduler(),
-                    scheduler,
-                    diagnostics(),
-                    scope,
-                    noopHostSnapshotSource(),
-                    ignored -> {},
-                    CLOCK);
+            CorePluginContext.Dependencies dependencies = CorePluginContext.Dependencies.builder(
+                            descriptor(), logger(), paths(), uiScheduler(), scheduler, diagnostics(), scope)
+                    .hostSnapshotSource(noopHostSnapshotSource())
+                    .cubismAuditSink(ignored -> {})
+                    .clock(CLOCK)
+                    .build();
             CubismFacade facade = factory.create(dependencies).cubismFacade();
             TextureAtlasLayoutService layouts = facade.textureAtlasLayouts();
             TextureAtlasEditorSession editorSession = facade.textureAtlasEditorSession();
@@ -113,17 +108,12 @@ class EditorCommandServiceLifecycleCompositionTest {
         try {
             final DefaultCubismServicesFactory factory = DefaultCubismServicesFactoryTestSupport.withModelAccess(
                     RuntimeHostAdapters.safeMode(), new AuthoringProviderModelAccess(owner));
-            final CorePluginContext.Dependencies dependencies = new CorePluginContext.Dependencies(
-                    descriptor(),
-                    logger(),
-                    paths(),
-                    uiScheduler(),
-                    scheduler,
-                    diagnostics(),
-                    scope,
-                    noopHostSnapshotSource(),
-                    ignored -> {},
-                    CLOCK);
+            final CorePluginContext.Dependencies dependencies = CorePluginContext.Dependencies.builder(
+                            descriptor(), logger(), paths(), uiScheduler(), scheduler, diagnostics(), scope)
+                    .hostSnapshotSource(noopHostSnapshotSource())
+                    .cubismAuditSink(ignored -> {})
+                    .clock(CLOCK)
+                    .build();
             final CubismFacade facade = factory.create(dependencies).cubismFacade();
 
             final AuthoringTransactionResult<String> result = facade.authoringTransactions()
@@ -162,17 +152,12 @@ class EditorCommandServiceLifecycleCompositionTest {
                     new PhysicsEditorCoordinator(),
                     adapter,
                     resolver);
-            CorePluginContext.Dependencies dependencies = new CorePluginContext.Dependencies(
-                    descriptor(),
-                    logger(),
-                    paths(),
-                    uiScheduler(),
-                    scheduler,
-                    diagnostics(),
-                    scope,
-                    noopHostSnapshotSource(),
-                    ignored -> {},
-                    CLOCK);
+            CorePluginContext.Dependencies dependencies = CorePluginContext.Dependencies.builder(
+                            descriptor(), logger(), paths(), uiScheduler(), scheduler, diagnostics(), scope)
+                    .hostSnapshotSource(noopHostSnapshotSource())
+                    .cubismAuditSink(ignored -> {})
+                    .clock(CLOCK)
+                    .build();
             EditorCommandService service = factory.create(dependencies).editorCommandService();
 
             assertEquals(Set.of(EditorCommand.NEXT_FRAME), service.available());

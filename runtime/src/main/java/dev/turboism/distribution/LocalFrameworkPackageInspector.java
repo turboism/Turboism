@@ -1,6 +1,10 @@
 package dev.turboism.distribution;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.core.archive.ArchivePathPolicy;
+import dev.turboism.core.archive.ArchivePaths;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.Sha256;
 import java.io.IOException;
 import java.io.InputStream;
@@ -9,10 +13,11 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipFile;
+import java.util.Set;
 
 /**
  * Filesystem-backed {@link FrameworkPackageInspector} for framework packages held on local disk.
@@ -24,6 +29,43 @@ import java.util.zip.ZipFile;
  * {@code ArchivePolicy.PACKAGE_MAX} are rejected before being read. The snapshot is always deleted.
  */
 public final class LocalFrameworkPackageInspector implements FrameworkPackageInspector {
+    private static final StrictZipArchive.Limits ARCHIVE_LIMITS = new StrictZipArchive.Limits(
+            ArchivePolicy.PACKAGE_MAX,
+            ArchivePolicy.ENTRY_MAX,
+            ArchivePolicy.TOTAL_MAX,
+            ArchivePolicy.ENTRIES_MAX,
+            ArchivePolicy.RATIO_MAX);
+    private static final ArchivePathPolicy ARCHIVE_POLICY = new ArchivePathPolicy() {
+        @Override
+        public void validateEntry(String name, boolean directory) throws ArchiveStructureException {
+            try {
+                ArchivePolicy.safeRelative(name, "ARCHIVE_PATH_UNSAFE", name);
+            } catch (DistributionValidationException exception) {
+                throw new ArchiveStructureException(exception.code(), exception.getMessage(), exception.problemPath());
+            }
+        }
+
+        @Override
+        public void validateCollisions(List<String> names) throws ArchiveStructureException {
+            Set<String> folded = new HashSet<>();
+            for (String name : names) {
+                if (!folded.add(name.toLowerCase(Locale.ROOT))) {
+                    throw new ArchiveStructureException(
+                            "ARCHIVE_PATH_COLLISION", "Duplicate or path-identity-colliding archive path", name);
+                }
+            }
+            String collision = ArchivePaths.pathCollision(names);
+            if (collision != null) {
+                throw new ArchiveStructureException(
+                        "ARCHIVE_PATH_COLLISION", "Duplicate or path-identity-colliding archive path", collision);
+            }
+        }
+
+        @Override
+        public boolean permitsDefaultDirectoryMetadata() {
+            return true;
+        }
+    };
     private final PackageAccess access;
 
     public LocalFrameworkPackageInspector() {
@@ -54,6 +96,8 @@ public final class LocalFrameworkPackageInspector implements FrameworkPackageIns
             requireUnchangedAttributes(packagePath, initial);
             return new Accepted(plan);
         } catch (DistributionValidationException exception) {
+            return rejected(exception.code(), exception.getMessage(), exception.problemPath());
+        } catch (ArchiveStructureException exception) {
             return rejected(exception.code(), exception.getMessage(), exception.problemPath());
         } catch (IOException exception) {
             return rejected(DistributionErrors.PACKAGE_IO, "Package I/O failed", packagePath.toString());
@@ -100,10 +144,9 @@ public final class LocalFrameworkPackageInspector implements FrameworkPackageIns
     }
 
     private FrameworkInstallPlan inspectArchive(Path snapshotPath, Snapshot snapshot) throws Exception {
-        try (ZipFile zip = new ZipFile(snapshotPath.toFile())) {
-            ArchivePolicy.validateArchive(zip);
-            JsonNode manifest = manifest(zip);
-            List<PlannedFile> files = new ArtifactInspector(zip).inspect(manifest);
+        try (StrictZipArchive archive = StrictZipArchive.open(snapshotPath, ARCHIVE_LIMITS, ARCHIVE_POLICY)) {
+            JsonNode manifest = manifest(archive);
+            List<PlannedFile> files = new ArtifactInspector(archive).inspect(manifest);
             PackageIdentity identity = identity(snapshot, manifest);
             return new FrameworkInstallPlan(
                     identity, files, FrameworkInstallPlan.Requirement.PREFLIGHT_REVALIDATION_REQUIRED);
@@ -134,14 +177,17 @@ public final class LocalFrameworkPackageInspector implements FrameworkPackageIns
         return Sha256.hex(path, LinkOption.NOFOLLOW_LINKS);
     }
 
-    private static JsonNode manifest(ZipFile zip) throws Exception {
-        ZipEntry entry = zip.getEntry(ManifestReader.NAME);
-        if (entry == null || entry.isDirectory()) {
+    private static JsonNode manifest(StrictZipArchive archive) throws Exception {
+        StrictZipArchive.Entry entry = archive.entry(ManifestReader.NAME);
+        if (entry == null || entry.directory()) {
             throw ArchivePolicy.problem("MANIFEST_MISSING", "Missing framework package manifest", ManifestReader.NAME);
         }
-        try (InputStream input = zip.getInputStream(entry)) {
-            return ManifestReader.read(input);
+        JsonNode manifest;
+        try (InputStream input = archive.stream(entry)) {
+            manifest = ManifestReader.read(input);
         }
+        archive.consume(entry, null);
+        return manifest;
     }
 
     private static Rejected rejected(String code, String message, String path) {
