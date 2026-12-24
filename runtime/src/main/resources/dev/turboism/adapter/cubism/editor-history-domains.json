@@ -1,5 +1,6 @@
 {
   "format": "turboism.editor-history-domains/v1",
+  "schemaVersion": 1,
   "targets": [ {
     "targetType": "PHYSICS_SETTINGS",
     "classAlias": "cubism.editor-model.physics-settings-source-set.class",

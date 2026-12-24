@@ -28615,7 +28615,7 @@
       "descriptor": "()F"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_model_controller_extension_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.controller_extension_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-model.controller-extension.class",
@@ -28633,7 +28633,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_history_semantic_add_remove_extension_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.add_remove_extension_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.add-remove-extension.class",
@@ -28651,7 +28651,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_add_remove_extension_source",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_remove_extension_source",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.add-remove-extension.source",
@@ -28670,7 +28670,7 @@
       "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_add_remove_extension_item",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_remove_extension_item",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.add-remove-extension.item",
@@ -28689,7 +28689,7 @@
       "descriptor": "()Lcom/live2d/cubism/doc/model/extension/ACExtension;"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_history_semantic_add_morph_target_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.add_morph_target_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.add-morph-target.class",
@@ -28707,7 +28707,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_add_morph_target_obj",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_morph_target_obj",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.add-morph-target.obj",
@@ -28726,7 +28726,7 @@
       "descriptor": "()Lcom/live2d/cubism/doc/model/ACParameterControllableSource;"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_add_morph_target_is_add",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_morph_target_is_add",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.add-morph-target.is-add",
@@ -28745,7 +28745,7 @@
       "descriptor": "()Z"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_history_semantic_change_morph_target_param_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.change_morph_target_param_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.change-morph-target-param.class",
@@ -28763,7 +28763,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_change_morph_target_param_morph_target",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.change_morph_target_param_morph_target",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.change-morph-target-param.morph-target",
@@ -28782,7 +28782,7 @@
       "descriptor": "()Lcom/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget;"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_history_semantic_scene_basic_data_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.scene_basic_data_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.scene-basic-data.class",
@@ -28800,7 +28800,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_scene_basic_data_original",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.scene_basic_data_original",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.scene-basic-data.original",
@@ -28819,7 +28819,7 @@
       "descriptor": "()Lcom/live2d/cubism/doc/animation/CSceneSource;"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_history_semantic_track_basic_data_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.track_basic_data_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.track-basic-data.class",
@@ -28837,7 +28837,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_track_basic_data_original",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.track_basic_data_original",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.track-basic-data.original",
@@ -28856,7 +28856,7 @@
       "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_history_semantic_add_remove_track_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.add_remove_track_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.add-remove-track.class",
@@ -28874,7 +28874,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_add_remove_track_child",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.add_remove_track_child",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.add-remove-track.child",
@@ -28893,7 +28893,7 @@
       "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source;"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_history_semantic_form_animation_undo_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.form_animation_undo_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.form-animation-undo.class",
@@ -28911,7 +28911,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_form_animation_undo_selected_objects",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.form_animation_undo_selected_objects",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.form-animation-undo.selected-objects",
@@ -28930,7 +28930,7 @@
       "descriptor": "()Ljava/util/List;"
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_history_semantic_form_animation_undo_all_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.form_animation_undo_all_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.form-animation-undo-all.class",
@@ -28948,7 +28948,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.class.cubism_editor_history_semantic_auto_yure_undoable_class",
+      "semanticName": "cubism.mapping.editor_history_semantic.class.auto_yure_undoable_class",
       "kind": "class",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.auto-yure-undoable.class",
@@ -28966,7 +28966,7 @@
       "intermediary": ""
     },
     {
-      "semanticName": "cubism.mapping.v5_2_03.editor_model.method.cubism_editor_history_semantic_auto_yure_undoable_target_extensions",
+      "semanticName": "cubism.mapping.editor_history_semantic.method.auto_yure_undoable_target_extensions",
       "kind": "method",
       "owner": "editor-model-read",
       "name": "cubism.editor-history.semantic.auto-yure-undoable.target-extensions",
