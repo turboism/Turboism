@@ -739,6 +739,9 @@ final class MeshEditRealHostPatchVerificationTest {
         }
         // Add duplicate point at (0, 0) to verify b.d and handler dedup parity.
         addPoint.invoke(mesh, 0.0f, 0.0f, normalPt, TEST_UID_BASE + 999L);
+        // Add a collinear midpoint with index > i2 strictly between (2, 0) and (3, 1), connected to i2.
+        final int highMidIdx = GRID_SIZE * GRID_SIZE + 1;
+        addPoint.invoke(mesh, 2.5f, 0.5f, normalPt, TEST_UID_BASE + 1000L);
 
         for (int r = 0; r < GRID_SIZE; r++) {
             for (int c = 0; c < GRID_SIZE - 1; c++) {
@@ -754,6 +757,7 @@ final class MeshEditRealHostPatchVerificationTest {
         }
         addEdge.invoke(mesh, 0, GRID_SIZE + 1, autoEdge, true, true);
         addEdge.invoke(mesh, 1, GRID_SIZE, normalEdge, true, true);
+        addEdge.invoke(mesh, GRID_SIZE + 3, highMidIdx, normalEdge, true, true);
 
         final List<Integer> edgeIndices =
                 List.of((int) getEdgeIndex.invoke(mesh, 0, 1), (int) getEdgeIndex.invoke(mesh, GRID_SIZE + 1, 0), (int)
@@ -771,7 +775,9 @@ final class MeshEditRealHostPatchVerificationTest {
                 boxOrMinusOne(checkExisting.invoke(mesh, 0, 1, true)));
         final List<Integer> similarChecks = List.of(
                 boxOrMinusOne(checkSimilar.invoke(mesh, 0, 2)),
-                boxOrMinusOne(checkSimilar.invoke(mesh, 0, GRID_SIZE + 2)));
+                boxOrMinusOne(checkSimilar.invoke(mesh, 0, GRID_SIZE + 2)),
+                boxOrMinusOne(checkSimilar.invoke(mesh, 2, GRID_SIZE + 3)));
+        assertEquals(highMidIdx, similarChecks.get(2));
 
         final Object p0Vec = vecCls.getConstructor(float.class, float.class).newInstance(0.0f, 0.0f);
         final List<Boolean> crossChecks =

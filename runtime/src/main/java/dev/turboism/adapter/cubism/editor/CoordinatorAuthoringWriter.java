@@ -78,6 +78,17 @@ final class CoordinatorAuthoringWriter implements EditorAuthoringWriter {
      */
     private boolean joinsAmbientRoot() {
         if (!coordinator.ambientScopeActive()) return true;
+        return isAmbientEnvelopeJoinEnabled(resolver);
+    }
+
+    /**
+     * Returns whether ambient envelope joining is enabled by the kill switch and the host
+     * verifies {@code cubism.editor-model.undo.group-undo}.
+     *
+     * @param resolver verified member resolver for the active host connection
+     * @return true when ambient envelope joining is permitted
+     */
+    static boolean isAmbientEnvelopeJoinEnabled(final VerifiedMemberResolver resolver) {
         if ("false".equalsIgnoreCase(System.getProperty(ENABLED_PROPERTY))) return false;
         return resolver.authorizesFeature(
                 EditorEditSessionSelectorContract.ADAPTER_SLICE_ID,

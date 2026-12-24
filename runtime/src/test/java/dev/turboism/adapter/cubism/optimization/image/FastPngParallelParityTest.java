@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.optimization.image;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.export.EdgeCleanFastOp;
@@ -12,6 +14,7 @@ import java.awt.image.DataBufferInt;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -215,6 +218,103 @@ final class FastPngParallelParityTest {
 
         assertArrayEquals(srcSnapshot, src, "cleanPixels must not mutate its input buffer");
         assertArrayEquals(out1, out2, "Parallel edge cleaning must be deterministic");
+    }
+
+    @Test
+    void parallelEncodesDoNotInitializeSequentialEncoderScratchOnCallerThread() throws Exception {
+        final Random rng = new Random(TEST_SEED + 7);
+        final int[] pixels = createPatternPixels(PARALLEL_WIDTH, PARALLEL_HEIGHT, rng);
+        final BufferedImage image =
+                createIntImage(PARALLEL_WIDTH, PARALLEL_HEIGHT, BufferedImage.TYPE_INT_ARGB, pixels);
+        final int[] smallPixels = createPatternPixels(SMALL_WIDTH, SMALL_HEIGHT, rng);
+
+        final ExecutorService callerPool = Executors.newSingleThreadExecutor();
+        try {
+            callerPool
+                    .submit(() -> {
+                        assertFalse(
+                                FastPngEncoder.hasEncoderScratchOnCurrentThread(),
+                                "Fresh caller thread must start without EncoderScratch");
+
+                        final byte[] fromBytes =
+                                FastPngEncoder.encodeArgbToBytes(pixels, PARALLEL_WIDTH, PARALLEL_HEIGHT);
+                        assertFalse(
+                                FastPngEncoder.hasEncoderScratchOnCurrentThread(),
+                                "Parallel encodeArgbToBytes must not initialize EncoderScratch");
+
+                        final ByteArrayOutputStream streamOut = new ByteArrayOutputStream();
+                        assertTrue(FastPngEncoder.writeLosslessIfSupported(image, streamOut));
+                        assertFalse(
+                                FastPngEncoder.hasEncoderScratchOnCurrentThread(),
+                                "Parallel writeLosslessIfSupported must not initialize EncoderScratch");
+                        assertArrayEquals(
+                                fromBytes,
+                                streamOut.toByteArray(),
+                                "Parallel byte and stream outputs must stay bit-identical");
+
+                        final byte[] stripped = FastPngEncoder.encodeArgbParallelWithStripRows(
+                                smallPixels, SMALL_WIDTH, SMALL_HEIGHT, 17);
+                        assertNotNull(ImageIO.read(new ByteArrayInputStream(stripped)));
+                        assertFalse(
+                                FastPngEncoder.hasEncoderScratchOnCurrentThread(),
+                                "encodeArgbParallelWithStripRows must not initialize EncoderScratch");
+
+                        final OutputStream failingStream = new OutputStream() {
+                            @Override
+                            public void write(final int b) throws IOException {
+                                throw new IOException("simulated parallel stream failure");
+                            }
+
+                            @Override
+                            public void write(final byte[] b, final int off, final int len) throws IOException {
+                                throw new IOException("simulated parallel stream failure");
+                            }
+                        };
+                        assertThrows(
+                                IOException.class, () -> FastPngEncoder.writeLosslessIfSupported(image, failingStream));
+                        assertFalse(
+                                FastPngEncoder.hasEncoderScratchOnCurrentThread(),
+                                "Failed parallel write must not initialize EncoderScratch");
+                        return null;
+                    })
+                    .get();
+        } finally {
+            callerPool.shutdownNow();
+        }
+    }
+
+    @Test
+    void compressStripTrimsOversizedRowBufferOnSuccessAndException() throws IOException {
+        final int wideWidth = 20_000;
+        final int height = 2;
+        final Random rng = new Random(TEST_SEED + 8);
+        final int[] pixels = createPatternPixels(wideWidth, height, rng);
+
+        // stripRows == height forces single-strip inline compressStrip on the caller thread.
+        final byte[] encoded = FastPngEncoder.encodeArgbParallelWithStripRows(pixels, wideWidth, height, height);
+        assertEquals(
+                0,
+                FastPngEncoder.retainedRawRowBufferLengthOnCurrentThread(),
+                "Oversized raw rowBuffer must shrink after compressStrip completes");
+
+        final BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(encoded));
+        assertNotNull(decoded);
+        assertArrayEquals(pixels, decoded.getRGB(0, 0, wideWidth, height, null, 0, wideWidth));
+
+        // Truncated pixel array grows rowBuffer to 80,001 bytes on row 0, then throws on row 1.
+        final int[] truncated = Arrays.copyOf(pixels, wideWidth);
+        assertThrows(
+                ArrayIndexOutOfBoundsException.class,
+                () -> FastPngEncoder.encodeArgbParallelWithStripRows(truncated, wideWidth, height, height));
+        assertEquals(
+                0,
+                FastPngEncoder.retainedRawRowBufferLengthOnCurrentThread(),
+                "Exception inside compressStrip must still shrink oversized raw rowBuffer");
+
+        assertArrayEquals(
+                encoded,
+                FastPngEncoder.encodeArgbParallelWithStripRows(pixels, wideWidth, height, height),
+                "Follow-up parallel strip encode after exception must stay bit-identical");
     }
 
     /**

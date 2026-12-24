@@ -78,6 +78,30 @@ class RuntimeTextureAtlasEditorUiTest {
         ui.close();
     }
 
+    @Test
+    void registerBindListenerNotifiesOnBindUnregistersAndClearsOnClose() {
+        final RuntimeTextureAtlasEditorUi ui = boundUi();
+        final java.util.List<Object> observed = new java.util.ArrayList<>();
+        final dev.turboism.sdk.plugin.Registration registration = ui.registerBindListener(observed::add);
+        assertEquals(1, ui.bindListenerCountForTest());
+
+        final JPanel first = new JPanel(new BorderLayout());
+        ui.ingress().accept(first);
+        assertEquals(List.of(first), observed);
+
+        registration.close();
+        assertEquals(0, ui.bindListenerCountForTest());
+
+        final JPanel second = new JPanel(new BorderLayout());
+        ui.ingress().accept(second);
+        assertEquals(List.of(first), observed, "unregistered listener must not be notified");
+
+        ui.registerBindListener(observed::add);
+        assertEquals(1, ui.bindListenerCountForTest());
+        ui.close();
+        assertEquals(0, ui.bindListenerCountForTest(), "close must clear remaining bind listeners");
+    }
+
     private static RuntimeTextureAtlasEditorUi boundUi() {
         final RuntimeTextureAtlasEditorUi ui = new RuntimeTextureAtlasEditorUi();
         ui.bind(1, resolver());

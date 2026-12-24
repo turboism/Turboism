@@ -18,14 +18,20 @@ import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathGeometry;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.CubismModelAccess;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.util.ArrayList;
@@ -201,6 +207,104 @@ final class McpArtPathDomainTest {
         assertEquals("Hair Line", hairLine.name());
     }
 
+    @Test
+    void createSetGeometryAndSetBrushWorkWithFullControlPointReadback() {
+        final FakeFacade facade = new FakeFacade(List.of(), "5.3.05");
+        final McpArtPathDomain domain = new McpArtPathDomain(facade, new McpExecutionBridge(immediateScheduler()));
+        final McpToolCatalog tools = domain.tools();
+
+        Map<String, Object> stateToken = currentStateToken(tools);
+        final Map<String, Object> createOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "create",
+                        "name",
+                        "Brow Line",
+                        "controlPoints",
+                        List.of(
+                                Map.of(
+                                        "x", 10.0,
+                                        "y", 20.0,
+                                        "width", 2.5,
+                                        "opacity", 0.9,
+                                        "color", Map.of("red", 0.2, "green", 0.3, "blue", 0.4, "alpha", 1.0),
+                                        "corner", true),
+                                Map.of("x", 30.0, "y", 40.0, "width", 1.5, "opacity", 0.8)),
+                        "closed",
+                        true,
+                        "brushGuid",
+                        "brush-init",
+                        "curveType",
+                        "CUBIC",
+                        "parent",
+                        Map.of("kind", "part", "id", "PartFace"),
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) createOutput.get("ok"));
+        assertEquals("APPLIED", createOutput.get("outcome"));
+        assertNull(object(createOutput.get("result")).get("before"));
+        final Map<String, Object> createdReadback =
+                object(object(createOutput.get("result")).get("readback"));
+        final String createdId = (String) createdReadback.get("id");
+        assertEquals("Brow Line", createdReadback.get("name"));
+        assertEquals("PartFace", createdReadback.get("parentPartId"));
+        assertEquals(true, createdReadback.get("closed"));
+        assertEquals("brush-init", createdReadback.get("brushGuid"));
+        assertEquals("CUBIC", createdReadback.get("curveType"));
+        assertEquals(2, createdReadback.get("controlPointCount"));
+        final List<Object> points = array(createdReadback.get("controlPoints"));
+        assertEquals(2, points.size());
+        assertEquals(10.0F, ((Number) object(points.get(0)).get("x")).floatValue());
+        assertEquals(true, object(points.get(0)).get("corner"));
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> geomOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "set_geometry",
+                        "id",
+                        createdId,
+                        "controlPoints",
+                        List.of(Map.of("x", 0.0, "y", 0.0), Map.of("x", 50.0, "y", 50.0), Map.of("x", 100.0, "y", 0.0)),
+                        "closed",
+                        false,
+                        "curveType",
+                        "LINEAR",
+                        "clippingMaskIds",
+                        List.of("ArtMeshFace"),
+                        "invertClippingMask",
+                        true,
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) geomOutput.get("ok"));
+        final Map<String, Object> geomReadback =
+                object(object(geomOutput.get("result")).get("readback"));
+        assertEquals(3, geomReadback.get("controlPointCount"));
+        assertEquals(false, geomReadback.get("closed"));
+        assertEquals("LINEAR", geomReadback.get("curveType"));
+        assertEquals(List.of("ArtMeshFace"), geomReadback.get("clippingMaskIds"));
+        assertEquals(true, geomReadback.get("invertClippingMask"));
+
+        stateToken = currentStateToken(tools);
+        final Map<String, Object> brushOutput = output(tools.call(
+                McpArtPathDomain.ART_PATHS_WRITE,
+                Map.of(
+                        "operation",
+                        "set_brush",
+                        "id",
+                        createdId,
+                        "brushGuid",
+                        "brush-ink",
+                        "expectedState",
+                        stateToken)));
+        assertTrue((Boolean) brushOutput.get("ok"));
+        assertEquals(
+                "brush-ink",
+                object(object(brushOutput.get("result")).get("readback")).get("brushGuid"));
+    }
+
     private static Map<String, Object> currentStateToken(final McpToolCatalog tools) {
         return object(output(tools.call(McpArtPathDomain.ART_PATHS_READ, Map.of("operation", "list")))
                 .get("stateToken"));
@@ -361,6 +465,38 @@ final class McpArtPathDomainTest {
                 }
 
                 @Override
+                public ArtPath create(
+                        final String name,
+                        final Optional<ModelObjectReference> parent,
+                        final ArtPathGeometry geometry) {
+                    final String parentPartId = parent.filter(p -> p.kind() == ModelObjectKind.PART)
+                            .map(ModelObjectReference::id)
+                            .orElse(null);
+                    final String parentDeformerId = parent.filter(p -> p.kind() != ModelObjectKind.PART)
+                            .map(ModelObjectReference::id)
+                            .orElse(null);
+                    final FakeArtPath created = new FakeArtPath(
+                            "ArtPath" + (values.size() + 1),
+                            name,
+                            values.size(),
+                            parentPartId,
+                            parentDeformerId,
+                            true,
+                            false,
+                            1.0F,
+                            500,
+                            geometry.brushGuid().orElse(null),
+                            geometry.curveType().orElse(null),
+                            geometry.controlPoints().size());
+                    created.controlPoints = List.copyOf(geometry.controlPoints());
+                    created.closed = geometry.closed();
+                    created.onMutate = onHistory;
+                    values.add(created);
+                    onHistory.accept("Create ArtPath");
+                    return created;
+                }
+
+                @Override
                 public void remove(final ArtPath artPath) {
                     if (values.remove(artPath)) {
                         onHistory.accept("Delete ArtPath");
@@ -392,9 +528,13 @@ final class McpArtPathDomainTest {
         private boolean locked;
         private float opacity;
         private int drawOrder;
-        private final String brushGuid;
-        private final String curveType;
-        private final int controlPointCount;
+        private String brushGuid;
+        private String curveType;
+        private int controlPointCount;
+        private List<ArtPathPoint> controlPoints;
+        private boolean closed;
+        private List<ArtMeshId> clippingMaskIds = List.of();
+        private boolean invertClippingMask;
         private java.util.function.Consumer<String> onMutate = label -> {};
 
         private FakeArtPath(
@@ -422,6 +562,17 @@ final class McpArtPathDomainTest {
             this.brushGuid = brushGuid;
             this.curveType = curveType;
             this.controlPointCount = controlPointCount;
+            final List<ArtPathPoint> generated = new ArrayList<>(Math.max(0, controlPointCount));
+            for (int i = 0; i < controlPointCount; i++) {
+                generated.add(new ArtPathPoint(
+                        Optional.of("pt-" + i),
+                        new Point2(i * 10.0F, i * 5.0F),
+                        1.0F,
+                        1.0F,
+                        ArtPathPoint.DEFAULT_COLOR,
+                        false));
+            }
+            this.controlPoints = List.copyOf(generated);
         }
 
         @Override
@@ -492,6 +643,63 @@ final class McpArtPathDomainTest {
         @Override
         public int controlPointCount() {
             return controlPointCount;
+        }
+
+        @Override
+        public List<ArtPathPoint> controlPoints() {
+            return controlPoints;
+        }
+
+        @Override
+        public boolean closed() {
+            return closed;
+        }
+
+        @Override
+        public List<ArtMeshId> clippingMaskIds() {
+            return clippingMaskIds;
+        }
+
+        @Override
+        public boolean invertClippingMask() {
+            return invertClippingMask;
+        }
+
+        @Override
+        public void setControlPoints(final List<ArtPathPoint> points) {
+            this.controlPoints = List.copyOf(points);
+            this.controlPointCount = this.controlPoints.size();
+            onMutate.accept("Set ArtPath Control Points");
+        }
+
+        @Override
+        public void setBrushGuid(final Optional<String> brushGuid) {
+            this.brushGuid = brushGuid.orElse(null);
+            onMutate.accept("Set ArtPath Brush");
+        }
+
+        @Override
+        public void setCurveType(final String curveType) {
+            this.curveType = curveType;
+            onMutate.accept("Set ArtPath Curve Type");
+        }
+
+        @Override
+        public void setClosed(final boolean closed) {
+            this.closed = closed;
+            onMutate.accept("Set ArtPath Closed");
+        }
+
+        @Override
+        public void setClippingMaskIds(final List<ArtMeshId> clippingMaskIds) {
+            this.clippingMaskIds = List.copyOf(clippingMaskIds);
+            onMutate.accept("Set ArtPath Clipping Masks");
+        }
+
+        @Override
+        public void setInvertClippingMask(final boolean invertClippingMask) {
+            this.invertClippingMask = invertClippingMask;
+            onMutate.accept("Set ArtPath Invert Clipping Mask");
         }
 
         @Override

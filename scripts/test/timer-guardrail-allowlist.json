@@ -97,10 +97,6 @@
       "category": "host-boundary",
       "rationale": "HTTP retry backoff delay for transient WebDAV network errors."
     },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/backup/AutoBackupCoordinator.java": {
-      "category": "host-boundary",
-      "rationale": "Bounded backoff while waiting for Cubism's native save/backup file lock to release."
-    },
     "runtime/src/main/java/dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations.java": {
       "category": "host-boundary",
       "rationale": "Bounded wait for Cubism's asynchronous native save completion where host provides no completion callback."
@@ -108,30 +104,6 @@
     "runtime/src/main/java/dev/turboism/adapter/cubism/edit/SwingEditSessionDialogPrimitives.java": {
       "category": "host-boundary",
       "rationale": "One-shot Swing timer to interact with Cubism's blocking modal JDialog on the EDT."
-    },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativePhysicsParameterOverview.java": {
-      "category": "ui-debounce",
-      "rationale": "UI debounce timer for native physics parameter overview synchronization."
-    },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativePhysicsParameterPanelSurface.java": {
-      "category": "ui-debounce",
-      "rationale": "UI debounce timer for native physics parameter panel surface updates."
-    },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/NativePhysicsWindowController.java": {
-      "category": "host-boundary",
-      "rationale": "Bounded wait for Cubism's native physics window initialization where no host callback exists."
-    },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/history/NativeEditIngressSession.java": {
-      "category": "host-boundary",
-      "rationale": "Bounded wait for host edit-ingress quiescence across Cubism native actions."
-    },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/atlas/interactive/AtlasInteractiveRenderBridge.java": {
-      "category": "ui-debounce",
-      "rationale": "Single-shot mouse-wheel zoom settle debounce timer for interactive texture atlas rendering."
-    },
-    "runtime/src/main/java/dev/turboism/adapter/cubism/textureatlas/RuntimeTextureAtlasEditorSession.java": {
-      "category": "host-boundary",
-      "rationale": "Bounded wait for Cubism's native texture atlas editor modal lifecycle."
     },
     "runtime/src/main/java/dev/turboism/core/runtime/work/PluginLongLane.java": {
       "category": "telemetry-sampling",

@@ -12,6 +12,7 @@ import java.awt.image.SinglePixelPackedSampleModel;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
+import java.lang.ref.SoftReference;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -63,7 +64,10 @@ public final class FastPngEncoder {
     private static final int DEFLATE_LEVEL = Deflater.BEST_SPEED;
     private static final boolean DEFLATE_RAW = true;
     private static final int SCRATCH_BUFFER_BYTES = 64 * 1024;
-    private static final int INITIAL_IDAT_BYTES = 256 * 1024;
+    static final int INITIAL_IDAT_BYTES = 256 * 1024;
+    static final int MAX_RETAINED_IDAT_BYTES = 1024 * 1024;
+    static final int MAX_RETAINED_ROW_BUFFER_BYTES = SCRATCH_BUFFER_BYTES;
+    private static final byte[] EMPTY_BYTES = new byte[0];
     private static final int INITIAL_STRIP_BYTES = 64 * 1024;
     private static final long PARALLEL_ENCODE_PIXEL_THRESHOLD = 1_048_576L;
     private static final int MAX_STRIP_WORKERS = 8;
@@ -106,8 +110,8 @@ public final class FastPngEncoder {
     /** CRC-32 of the IDAT type and the zlib header that precede every stripped payload. */
     private static final long IDAT_ZLIB_PREFIX_CRC32 = crc32Of(IDAT_TYPE, ZLIB_HEADER);
 
-    private static final ThreadLocal<EncoderScratch> SCRATCH = ThreadLocal.withInitial(EncoderScratch::new);
-    private static final ThreadLocal<RawDeflaterScratch> RAW_SCRATCH = ThreadLocal.withInitial(RawDeflaterScratch::new);
+    private static final ThreadLocal<SoftReference<EncoderScratch>> SCRATCH = new ThreadLocal<>();
+    private static final ThreadLocal<SoftReference<RawDeflaterScratch>> RAW_SCRATCH = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> ON_STRIP_WORKER = ThreadLocal.withInitial(() -> Boolean.FALSE);
     private static final ExecutorService STRIP_LANE = createStripLane();
 
@@ -501,12 +505,16 @@ public final class FastPngEncoder {
             final int bytesPerPixel,
             final RowEncoder rowEncoder)
             throws IOException {
-        final EncoderScratch scratch = SCRATCH.get();
-        final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder);
-        final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
-        final byte[] png = new byte[pngTotalLength(idatLength)];
-        emitSequentialChunks(new ArraySink(png), scratch, width, height, colorType, idatLength, idatCrc);
-        return png;
+        final EncoderScratch scratch = acquireEncoderScratch();
+        try {
+            final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder);
+            final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
+            final byte[] png = new byte[pngTotalLength(idatLength)];
+            emitSequentialChunks(new ArraySink(png), scratch, width, height, colorType, idatLength, idatCrc);
+            return png;
+        } finally {
+            scratch.trimAfterEncode();
+        }
     }
 
     private static void writeSequentialPng(
@@ -517,10 +525,14 @@ public final class FastPngEncoder {
             final int bytesPerPixel,
             final RowEncoder rowEncoder)
             throws IOException {
-        final EncoderScratch scratch = SCRATCH.get();
-        final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder);
-        final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
-        emitSequentialChunks(new StreamSink(output), scratch, width, height, colorType, idatLength, idatCrc);
+        final EncoderScratch scratch = acquireEncoderScratch();
+        try {
+            final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder);
+            final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
+            emitSequentialChunks(new StreamSink(output), scratch, width, height, colorType, idatLength, idatCrc);
+        } finally {
+            scratch.trimAfterEncode();
+        }
     }
 
     private static void emitSequentialChunks(
@@ -533,7 +545,7 @@ public final class FastPngEncoder {
             final long idatCrc)
             throws IOException {
         writeSignature(sink);
-        writeIhdr(sink, scratch, width, height, colorType);
+        writeIhdr(sink, width, height, colorType);
         writeIdatChunk(sink, idatLength, scratch.idatStream, idatCrc);
         sink.write(IEND_CHUNK, 0, IEND_CHUNK.length);
     }
@@ -546,10 +558,9 @@ public final class FastPngEncoder {
             final CompressedStrip[] strips,
             final StripChecksums checksums)
             throws IOException {
-        final EncoderScratch scratch = SCRATCH.get();
         writeSignature(sink);
-        writeIhdr(sink, scratch, width, height, colorType);
-        writeStrippedIdatChunk(sink, scratch, strips, checksums);
+        writeIhdr(sink, width, height, colorType);
+        writeStrippedIdatChunk(sink, strips, checksums);
         sink.write(IEND_CHUNK, 0, IEND_CHUNK.length);
     }
 
@@ -586,25 +597,28 @@ public final class FastPngEncoder {
             final RowEncoder rowEncoder) {
         final int rowBytes = scanlineBytes(width, bytesPerPixel);
         final byte[] row = scratch.ensureRowBuffer(rowBytes);
-        final Deflater deflater = scratch.deflater;
         final CRC32 crc = scratch.crc;
         final byte[] ioBuf = scratch.deflateOut;
         final ExposedByteArrayOutputStream idatStream = scratch.idatStream;
 
-        deflater.reset();
         idatStream.reset();
         crc.reset();
 
-        for (int y = 0; y < height; y++) {
-            rowEncoder.encodeRow(y, row);
-            deflater.setInput(row, 0, rowBytes);
-            drainDeflater(deflater, ioBuf, idatStream, crc, false);
+        final Deflater deflater = new Deflater(DEFLATE_LEVEL);
+        try {
+            for (int y = 0; y < height; y++) {
+                rowEncoder.encodeRow(y, row);
+                deflater.setInput(row, 0, rowBytes);
+                drainDeflater(deflater, ioBuf, idatStream, crc, false);
+            }
+            deflater.finish();
+            while (!deflater.finished()) {
+                drainDeflater(deflater, ioBuf, idatStream, crc, true);
+            }
+            return idatStream.size();
+        } finally {
+            deflater.end();
         }
-        deflater.finish();
-        while (!deflater.finished()) {
-            drainDeflater(deflater, ioBuf, idatStream, crc, true);
-        }
-        return idatStream.size();
     }
 
     /**
@@ -664,44 +678,51 @@ public final class FastPngEncoder {
             final int rowBytes,
             final RowEncoder rowEncoder,
             final boolean isLastStrip) {
-        final RawDeflaterScratch scratch = RAW_SCRATCH.get();
-        final Deflater deflater = scratch.deflater;
-        final Adler32 adler = scratch.adler;
-        final CRC32 crc = scratch.crc;
-        final byte[] row = scratch.ensureRowBuffer(rowBytes);
-        final byte[] ioBuf = scratch.deflateOut;
-        final ExposedByteArrayOutputStream stripOut = new ExposedByteArrayOutputStream(INITIAL_STRIP_BYTES);
+        final RawDeflaterScratch scratch = acquireRawDeflaterScratch();
+        try {
+            final Adler32 adler = scratch.adler;
+            final CRC32 crc = scratch.crc;
+            final byte[] row = scratch.ensureRowBuffer(rowBytes);
+            final byte[] ioBuf = scratch.deflateOut;
+            final ExposedByteArrayOutputStream stripOut = new ExposedByteArrayOutputStream(INITIAL_STRIP_BYTES);
 
-        deflater.reset();
-        adler.reset();
-        crc.reset();
+            adler.reset();
+            crc.reset();
 
-        for (int y = yStart; y < yEnd; y++) {
-            rowEncoder.encodeRow(y, row);
-            adler.update(row, 0, rowBytes);
-            deflater.setInput(row, 0, rowBytes);
-            drainDeflater(deflater, ioBuf, stripOut, crc, false);
-        }
-
-        if (isLastStrip) {
-            deflater.finish();
-            while (!deflater.finished()) {
-                drainDeflater(deflater, ioBuf, stripOut, crc, true);
-            }
-        } else {
-            int written;
-            do {
-                written = deflater.deflate(ioBuf, 0, ioBuf.length, Deflater.SYNC_FLUSH);
-                if (written > 0) {
-                    stripOut.write(ioBuf, 0, written);
-                    crc.update(ioBuf, 0, written);
+            final Deflater deflater = new Deflater(DEFLATE_LEVEL, DEFLATE_RAW);
+            try {
+                for (int y = yStart; y < yEnd; y++) {
+                    rowEncoder.encodeRow(y, row);
+                    adler.update(row, 0, rowBytes);
+                    deflater.setInput(row, 0, rowBytes);
+                    drainDeflater(deflater, ioBuf, stripOut, crc, false);
                 }
-            } while (written == ioBuf.length);
-        }
 
-        final long uncompressedLength = (long) (yEnd - yStart) * rowBytes;
-        return new CompressedStrip(
-                stripOut.backingBuffer(), stripOut.size(), adler.getValue(), crc.getValue(), uncompressedLength);
+                if (isLastStrip) {
+                    deflater.finish();
+                    while (!deflater.finished()) {
+                        drainDeflater(deflater, ioBuf, stripOut, crc, true);
+                    }
+                } else {
+                    int written;
+                    do {
+                        written = deflater.deflate(ioBuf, 0, ioBuf.length, Deflater.SYNC_FLUSH);
+                        if (written > 0) {
+                            stripOut.write(ioBuf, 0, written);
+                            crc.update(ioBuf, 0, written);
+                        }
+                    } while (written == ioBuf.length);
+                }
+            } finally {
+                deflater.end();
+            }
+
+            final long uncompressedLength = (long) (yEnd - yStart) * rowBytes;
+            return new CompressedStrip(
+                    stripOut.backingBuffer(), stripOut.size(), adler.getValue(), crc.getValue(), uncompressedLength);
+        } finally {
+            scratch.trimRowBuffer();
+        }
     }
 
     private static void awaitStrips(final Future<?>[] futures) {
@@ -755,15 +776,10 @@ public final class FastPngEncoder {
         sink.write(PNG_SIGNATURE, 0, PNG_SIGNATURE.length);
     }
 
-    private static void writeIhdr(
-            final PngByteSink sink,
-            final EncoderScratch scratch,
-            final int width,
-            final int height,
-            final byte colorType)
+    private static void writeIhdr(final PngByteSink sink, final int width, final int height, final byte colorType)
             throws IOException {
-        final CRC32 crc = scratch.crc;
-        final byte[] chunk = scratch.headerBuf;
+        final CRC32 crc = new CRC32();
+        final byte[] chunk = new byte[IHDR_TYPE_AND_DATA_LENGTH];
         System.arraycopy(IHDR_TYPE, 0, chunk, 0, IHDR_TYPE.length);
         putIntBe(chunk, IHDR_WIDTH_OFFSET, width);
         putIntBe(chunk, IHDR_HEIGHT_OFFSET, height);
@@ -775,7 +791,6 @@ public final class FastPngEncoder {
 
         sink.writeIntBe(IHDR_DATA_LENGTH);
         sink.write(chunk, 0, IHDR_TYPE_AND_DATA_LENGTH);
-        crc.reset();
         crc.update(chunk, 0, IHDR_TYPE_AND_DATA_LENGTH);
         sink.writeIntBe((int) crc.getValue());
     }
@@ -793,11 +808,7 @@ public final class FastPngEncoder {
     }
 
     private static void writeStrippedIdatChunk(
-            final PngByteSink sink,
-            final EncoderScratch scratch,
-            final CompressedStrip[] strips,
-            final StripChecksums checksums)
-            throws IOException {
+            final PngByteSink sink, final CompressedStrip[] strips, final StripChecksums checksums) throws IOException {
         sink.writeIntBe(checksums.idatLength());
         sink.write(IDAT_TYPE, 0, IDAT_TYPE.length);
         sink.write(ZLIB_HEADER, 0, ZLIB_HEADER_LENGTH);
@@ -805,10 +816,12 @@ public final class FastPngEncoder {
             sink.write(strip.data, 0, strip.length);
         }
 
-        final byte[] scratchBuffer = scratch.intBuf;
-        putIntBe(scratchBuffer, 0, (int) checksums.adler32());
-        sink.write(scratchBuffer, 0, ADLER32_LENGTH);
-        sink.writeIntBe((int) crc32Combine(checksums.crc32(), crc32Of(scratch.crc, scratchBuffer), ADLER32_LENGTH));
+        final byte[] adlerBytes = new byte[ADLER32_LENGTH];
+        putIntBe(adlerBytes, 0, (int) checksums.adler32());
+        sink.write(adlerBytes, 0, ADLER32_LENGTH);
+        final CRC32 crc = new CRC32();
+        crc.update(adlerBytes, 0, ADLER32_LENGTH);
+        sink.writeIntBe((int) crc32Combine(checksums.crc32(), crc.getValue(), ADLER32_LENGTH));
     }
 
     private static void drainDeflater(
@@ -840,10 +853,50 @@ public final class FastPngEncoder {
         return crc.getValue();
     }
 
-    private static long crc32Of(final CRC32 reusableCrc, final byte[] data) {
-        reusableCrc.reset();
-        reusableCrc.update(data, 0, data.length);
-        return reusableCrc.getValue();
+    private static EncoderScratch acquireEncoderScratch() {
+        final SoftReference<EncoderScratch> ref = SCRATCH.get();
+        EncoderScratch scratch = ref != null ? ref.get() : null;
+        if (scratch == null) {
+            scratch = new EncoderScratch();
+            SCRATCH.set(new SoftReference<>(scratch));
+        }
+        return scratch;
+    }
+
+    private static RawDeflaterScratch acquireRawDeflaterScratch() {
+        final SoftReference<RawDeflaterScratch> ref = RAW_SCRATCH.get();
+        RawDeflaterScratch scratch = ref != null ? ref.get() : null;
+        if (scratch == null) {
+            scratch = new RawDeflaterScratch();
+            RAW_SCRATCH.set(new SoftReference<>(scratch));
+        }
+        return scratch;
+    }
+
+    /** Returns whether the current thread has initialized sequential encoder scratch state. */
+    static boolean hasEncoderScratchOnCurrentThread() {
+        return SCRATCH.get() != null;
+    }
+
+    /** Returns the retained IDAT backing buffer capacity on the current thread, or {@code -1} if absent. */
+    static int retainedIdatCapacityOnCurrentThread() {
+        final SoftReference<EncoderScratch> ref = SCRATCH.get();
+        final EncoderScratch scratch = ref != null ? ref.get() : null;
+        return scratch != null ? scratch.idatStream.backingBuffer().length : -1;
+    }
+
+    /** Returns the retained sequential row buffer length on the current thread, or {@code -1} if absent. */
+    static int retainedEncoderRowBufferLengthOnCurrentThread() {
+        final SoftReference<EncoderScratch> ref = SCRATCH.get();
+        final EncoderScratch scratch = ref != null ? ref.get() : null;
+        return scratch != null ? scratch.rowBuffer.length : -1;
+    }
+
+    /** Returns the retained raw-strip row buffer length on the current thread, or {@code -1} if absent. */
+    static int retainedRawRowBufferLengthOnCurrentThread() {
+        final SoftReference<RawDeflaterScratch> ref = RAW_SCRATCH.get();
+        final RawDeflaterScratch scratch = ref != null ? ref.get() : null;
+        return scratch != null ? scratch.rowBuffer.length : -1;
     }
 
     private static long[] createOneZeroBitOperator() {
@@ -1187,13 +1240,10 @@ public final class FastPngEncoder {
     }
 
     private static final class EncoderScratch {
-        private final Deflater deflater = new Deflater(DEFLATE_LEVEL);
         private final CRC32 crc = new CRC32();
         private final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
-        private final byte[] headerBuf = new byte[IHDR_TYPE_AND_DATA_LENGTH];
-        private final byte[] intBuf = new byte[INTEGER_BYTES];
         private final ExposedByteArrayOutputStream idatStream = new ExposedByteArrayOutputStream(INITIAL_IDAT_BYTES);
-        private byte[] rowBuffer = new byte[0];
+        private byte[] rowBuffer = EMPTY_BYTES;
 
         byte[] ensureRowBuffer(final int size) {
             if (rowBuffer.length < size) {
@@ -1201,20 +1251,32 @@ public final class FastPngEncoder {
             }
             return rowBuffer;
         }
+
+        void trimAfterEncode() {
+            idatStream.resetAndTrim(MAX_RETAINED_IDAT_BYTES, INITIAL_IDAT_BYTES);
+            if (rowBuffer.length > MAX_RETAINED_ROW_BUFFER_BYTES) {
+                rowBuffer = EMPTY_BYTES;
+            }
+        }
     }
 
     private static final class RawDeflaterScratch {
-        private final Deflater deflater = new Deflater(DEFLATE_LEVEL, DEFLATE_RAW);
         private final Adler32 adler = new Adler32();
         private final CRC32 crc = new CRC32();
         private final byte[] deflateOut = new byte[SCRATCH_BUFFER_BYTES];
-        private byte[] rowBuffer = new byte[0];
+        private byte[] rowBuffer = EMPTY_BYTES;
 
         byte[] ensureRowBuffer(final int size) {
             if (rowBuffer.length < size) {
                 rowBuffer = new byte[size];
             }
             return rowBuffer;
+        }
+
+        void trimRowBuffer() {
+            if (rowBuffer.length > MAX_RETAINED_ROW_BUFFER_BYTES) {
+                rowBuffer = EMPTY_BYTES;
+            }
         }
     }
 
@@ -1253,6 +1315,13 @@ public final class FastPngEncoder {
 
         byte[] backingBuffer() {
             return buf;
+        }
+
+        void resetAndTrim(final int maxRetainedBytes, final int initialCapacity) {
+            count = 0;
+            if (buf.length > maxRetainedBytes) {
+                buf = new byte[initialCapacity];
+            }
         }
     }
 

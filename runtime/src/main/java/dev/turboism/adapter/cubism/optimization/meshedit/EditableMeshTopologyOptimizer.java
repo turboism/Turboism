@@ -1523,14 +1523,14 @@ public final class EditableMeshTopologyOptimizer {
                 }
                 final int u = edgeU[eIdx];
                 final int v = edgeV[eIdx];
-                if (u == i1 && v == i2) {
+                if ((u == i1 && v == i2) || (u == i2 && v == i1)) {
                     continue;
                 }
-                if (u != i1 && v != i2 && v != i1) {
+                if (u != i1 && u != i2 && v != i1 && v != i2) {
                     continue;
                 }
                 final int other = (u == i1 || u == i2) ? v : u;
-                if (other < 0 || other >= pointCount) {
+                if (other == i1 || other == i2 || other < 0 || other >= pointCount) {
                     continue;
                 }
                 final float ox = pointX[other];

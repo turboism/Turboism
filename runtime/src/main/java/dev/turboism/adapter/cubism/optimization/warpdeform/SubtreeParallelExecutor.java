@@ -137,9 +137,11 @@ final class SubtreeParallelExecutor implements AutoCloseable {
             return;
         }
         dispatchLock.lock();
+        DispatchSlot slot = null;
+        Throwable failure = null;
         try {
             final long epoch = publishedEpoch.get() + 1L;
-            final DispatchSlot slot = acquireCleanSlot(epoch);
+            slot = acquireCleanSlot(epoch);
             slot.meshThreadMarker = meshThreadMarker;
             slot.resetForBatch(Thread.currentThread(), count, task);
             currentSlot = slot;
@@ -147,10 +149,15 @@ final class SubtreeParallelExecutor implements AutoCloseable {
             wakeIdleWorkers(Math.min(workerCount, count - 1));
             runMeshPhase(slot);
             awaitCompletion(slot);
-            rethrowFirstFailure(slot);
+            failure = slot.firstFailure.get();
         } finally {
+            currentSlot = null;
+            if (slot != null) {
+                slot.clearReferences();
+            }
             dispatchLock.unlock();
         }
+        rethrowFirstFailure(failure);
     }
 
     /**
@@ -188,9 +195,11 @@ final class SubtreeParallelExecutor implements AutoCloseable {
             return;
         }
         dispatchLock.lock();
+        DispatchSlot slot = null;
+        Throwable failure = null;
         try {
             final long epoch = publishedEpoch.get() + 1L;
-            final DispatchSlot slot = acquireCleanSlot(epoch);
+            slot = acquireCleanSlot(epoch);
             slot.meshThreadMarker = meshThreadMarker;
             slot.resetForDagAndMeshes(
                     Thread.currentThread(),
@@ -220,7 +229,25 @@ final class SubtreeParallelExecutor implements AutoCloseable {
             }
             runDagAndMeshFrame(-1, localRoot, slot);
             awaitCompletion(slot);
-            rethrowFirstFailure(slot);
+            failure = slot.firstFailure.get();
+        } finally {
+            currentSlot = null;
+            if (slot != null) {
+                slot.clearReferences();
+            }
+            dispatchLock.unlock();
+        }
+        rethrowFirstFailure(failure);
+    }
+
+    /** Clears all object references retained by dispatch slots while preserving {@code meshThreadMarker}. */
+    void clearCaches() {
+        dispatchLock.lock();
+        try {
+            currentSlot = null;
+            for (final DispatchSlot slot : slots) {
+                slot.clearReferences();
+            }
         } finally {
             dispatchLock.unlock();
         }
@@ -237,6 +264,8 @@ final class SubtreeParallelExecutor implements AutoCloseable {
                 }
             }
         }
+        clearCaches();
+        meshThreadMarker = null;
     }
 
     private static void runSequentialDag(final int[] dirtyDefIndices, final IntConsumer deformerTask) {
@@ -429,8 +458,7 @@ final class SubtreeParallelExecutor implements AutoCloseable {
         }
     }
 
-    private static void rethrowFirstFailure(final DispatchSlot slot) {
-        final Throwable failure = slot.firstFailure.get();
+    private static void rethrowFirstFailure(final Throwable failure) {
         if (failure == null) {
             return;
         }
@@ -541,6 +569,16 @@ final class SubtreeParallelExecutor implements AutoCloseable {
             remainingDeformers.set(dirtyDefCount);
             meshCursor.set(0L);
             remainingMeshes.set(meshes);
+            firstFailure.set(null);
+        }
+
+        void clearReferences() {
+            edtThread = null;
+            meshThreadMarker = null;
+            dirtyDefFlags = null;
+            deformerChildren = null;
+            deformerTask = null;
+            meshTask = null;
             firstFailure.set(null);
         }
 

@@ -9,6 +9,8 @@
 [![Cubism Editor 5.0-5.3](https://img.shields.io/badge/Cubism%20Editor-5.0%20--%205.3-31A8FF?style=flat-square)](#cubism-지원-현황)
 [![ACP v1](https://img.shields.io/badge/ACP-v1-6E56CF?style=flat-square)](../../plugins/acp/README_ko.md)
 [![MCP 서버](https://img.shields.io/badge/MCP-server-6E56CF?style=flat-square&logo=modelcontextprotocol&logoColor=white)](../../plugins/mcp/README_ko.md)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/bect4anknH)
+[![QQ 그룹](https://img.shields.io/badge/QQ-726739398-1EBAFC?style=flat-square&logo=qq&logoColor=white)](#커뮤니티)
 
 <p align="center">
   <img src="../assets/readme/Turboism-loading-beta.gif" alt="Turboism 베타 시작 화면" width="428" height="135">
@@ -156,6 +158,12 @@ cd Turboism
 - [SDK API 계약](../../sdk/api-contracts/) · [현재 공개 SDK 표면](../../sdk/api-contracts/current.txt)
 - [플러그인 개발 가이드](../../sdk/plugin-author-guide.md) · [Java 플러그인 템플릿](https://github.com/turboism/turboism-plugin-template) · [Python 플러그인 템플릿](https://github.com/turboism/turboism-python-plugin-template) · [데모 플러그인](../../plugins/demo/README.md)
 - [릴리스 절차](../RELEASING.md) · [변경 기록](CHANGELOG.md)
+
+## 커뮤니티
+
+- **Discord** — 지원 요청 및 프레임워크·플러그인 관련 논의: https://discord.gg/bect4anknH
+- **QQ 그룹** — `726739398` (QQ를 사용하는 커뮤니티 구성원용).
+- **피드백** — 버그 보고와 기능 요청에 필요한 정보는 [피드백 및 요청](https://turboism.dev/docs/ko/report-a-bug)을 참고하세요.
 
 ## 라이선스
 

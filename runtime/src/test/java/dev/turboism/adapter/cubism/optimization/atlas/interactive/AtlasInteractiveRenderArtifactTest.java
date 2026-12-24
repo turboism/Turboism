@@ -43,10 +43,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.jar.JarEntry;
@@ -451,11 +448,12 @@ class AtlasInteractiveRenderArtifactTest {
     private static final int DEEP_ZOOM_SCALE = 128;
     private static final double WHEEL_ZOOM_RATIO = 1.25d;
     private static final double WHEEL_ZOOM_RATIO_SECOND = 1.5d;
-    private static final long SETTLE_WAIT_TIMEOUT_SECONDS = 2L;
-    private static final long MID_WHEEL_SLEEP_MS = 80L;
     private static final double LINKED_ZOOM_TARGET = 1.5d;
+    private static final double LINKED_ZOOM_TARGET_SECOND = 2.0d;
     private static final int LINKED_PAN_X = 42;
     private static final int LINKED_PAN_Y = 64;
+    private static final int LINKED_PAN_X_SECOND = 84;
+    private static final int LINKED_PAN_Y_SECOND = 96;
     private static final int PAN_OFFSET_X = 24;
     private static final int PAN_OFFSET_Y = 18;
     private static final int OFFSCREEN_SHIFT_X = 4096;
@@ -605,13 +603,17 @@ class AtlasInteractiveRenderArtifactTest {
             assertEquals(1L, bridge.snapshot().get("overlaySpriteHits"));
             assertEquals(1L, bridge.snapshot().get("overlaySpriteBuilds"));
 
-            // Active wheel zoom reuses recent sprite via GPU/Java2D scale before settle repaint.
+            // Wheel zoom immediately builds and caches a crisp exact sprite without scaled fallback.
             final Class<?> cameraClass =
                     Class.forName(target.generation().cameraOwner().replace('/', '.'), true, syntheticLoader);
             final Object camera = cameraClass.getDeclaredConstructor().newInstance();
             assertTrue(wheelSlot.test(new Object[] {camera, 0, 0, WHEEL_ZOOM_RATIO}));
 
             final AffineTransform txZoom = AffineTransform.getScaleInstance(WHEEL_ZOOM_RATIO, WHEEL_ZOOM_RATIO);
+            final BufferedImage expectedZoomImg =
+                    new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            drawReferenceOverlay(expectedZoomImg, shapes, txZoom);
+
             final BufferedImage zoomImg = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
             final Graphics2D gZoom = zoomImg.createGraphics();
             gZoom.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
@@ -619,7 +621,9 @@ class AtlasInteractiveRenderArtifactTest {
             gZoom.setTransform(txZoom);
             assertTrue(overlaySlot.test(new Object[] {editLayer, gZoom, new AffineTransform(txZoom), Boolean.FALSE}));
             gZoom.dispose();
-            assertEquals(1L, bridge.snapshot().get("overlayZoomScaledHits"));
+            assertEquals(2L, bridge.snapshot().get("overlaySpriteBuilds"));
+            assertFalse(bridge.snapshot().containsKey("overlayZoomScaledHits"));
+            assertImagesSimilar(expectedZoomImg, zoomImg);
 
             // Icon pass uses direct frustum-culled vector drawing instead of caching UI sprites.
             final BufferedImage iconImg = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
@@ -717,8 +721,7 @@ class AtlasInteractiveRenderArtifactTest {
             gAct.setClip(0, 0, thumbnailSize, thumbnailSize);
             gAct.setStroke(new BasicStroke(1.0f));
             gAct.setTransform(thumbTx);
-            assertTrue(cache.renderOverlay(
-                    gAct, shapes, new AffineTransform(thumbTx), fill, stroke, isIconPass, false, null));
+            assertTrue(cache.renderOverlay(gAct, shapes, new AffineTransform(thumbTx), fill, stroke, isIconPass, null));
             gAct.dispose();
 
             int maxDiff = 0;
@@ -889,8 +892,10 @@ class AtlasInteractiveRenderArtifactTest {
             // Non-showing linked scroll pane defers both zoom and pan updates without invoking setZoom immediately.
             scrollPane.setShowingState(false);
             assertFalse(scrollPane.isShowing());
+            assertEquals(0, scrollPane.getHierarchyListeners().length);
             assertTrue(deferLinkedZoom.test(new Object[] {linkedCamera, new Point(12, 24), LINKED_ZOOM_TARGET}));
             assertTrue(deferLinkedPan.test(new Object[] {linkedCamera, new Point(LINKED_PAN_X, LINKED_PAN_Y)}));
+            assertEquals(1, scrollPane.getHierarchyListeners().length);
             assertEquals(1L, bridge.snapshot().get("linkedZoomsDeferred"));
             assertEquals(1L, bridge.snapshot().get("linkedPansDeferred"));
             assertEquals(1.0d, (double) getField(viewportCanvas, "lastZoom"), 1.0e-6d);
@@ -902,6 +907,7 @@ class AtlasInteractiveRenderArtifactTest {
             assertEquals(
                     new Point(LINKED_PAN_X, LINKED_PAN_Y),
                     scrollPane.getViewport().getViewPosition());
+            assertEquals(0, scrollPane.getHierarchyListeners().length, "flush must detach HierarchyListener");
             assertEquals(1L, bridge.snapshot().get("linkedFlushes"));
             assertEquals(0L, bridge.snapshot().get("failures"));
         }
@@ -909,7 +915,99 @@ class AtlasInteractiveRenderArtifactTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    void wheelZoomSettleClearsActiveZoomAndRebuildsCrispSprite() throws Exception {
+    void linkedCameraDetachesHierarchyListenersOnRepeatedHideShowScrollPaneSwapAndClose() throws Exception {
+        final InMemoryDefiningLoader syntheticLoader =
+                new InMemoryDefiningLoader(getClass().getClassLoader(), buildSyntheticHostClasses(true));
+        final AtlasInteractiveRenderTarget target = syntheticTarget(true);
+
+        final Class<?> cameraClass =
+                Class.forName(target.generation().cameraOwner().replace('/', '.'), true, syntheticLoader);
+        final Object linkedCamera = cameraClass.getDeclaredConstructor().newInstance();
+        final JComponent viewportCanvas = (JComponent) cameraClass
+                .getMethod(AtlasInteractiveRenderTarget.VIEWPORT_CANVAS_GETTER_METHOD)
+                .invoke(linkedCamera);
+        viewportCanvas.setPreferredSize(new Dimension(CANVAS_WIDTH * 4, CANVAS_HEIGHT * 4));
+        viewportCanvas.setSize(CANVAS_WIDTH * 4, CANVAS_HEIGHT * 4);
+
+        final ShowableScrollPane scrollPaneA = new ShowableScrollPane();
+        scrollPaneA.setViewportView(viewportCanvas);
+        scrollPaneA.setSize(CANVAS_WIDTH, CANVAS_HEIGHT);
+        scrollPaneA.getViewport().setSize(CANVAS_WIDTH, CANVAS_HEIGHT);
+        setField(linkedCamera, target.generation().cameraScrollField(), scrollPaneA);
+
+        final ShowableScrollPane scrollPaneB = new ShowableScrollPane();
+        scrollPaneB.setViewportView(new JPanel());
+        scrollPaneB.getViewport().getView().setPreferredSize(new Dimension(CANVAS_WIDTH * 4, CANVAS_HEIGHT * 4));
+        scrollPaneB.getViewport().getView().setSize(CANVAS_WIDTH * 4, CANVAS_HEIGHT * 4);
+        scrollPaneB.setSize(CANVAS_WIDTH, CANVAS_HEIGHT);
+        scrollPaneB.getViewport().setSize(CANVAS_WIDTH, CANVAS_HEIGHT);
+
+        try (AtlasInteractiveRenderBridge bridge = new AtlasInteractiveRenderBridge(syntheticLoader, target)) {
+            bridge.install();
+            final Predicate<Object[]> deferLinkedZoom = (Predicate<Object[]>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.DEFER_LINKED_ZOOM_PROPERTY);
+            final Predicate<Object[]> deferLinkedPan = (Predicate<Object[]>)
+                    System.getProperties().get(AtlasInteractiveRenderBridge.DEFER_LINKED_PAN_PROPERTY);
+
+            // Cycle 1: hide -> defer -> show/flush -> listener detached.
+            scrollPaneA.setShowingState(false);
+            assertTrue(deferLinkedZoom.test(new Object[] {linkedCamera, new Point(12, 24), LINKED_ZOOM_TARGET}));
+            assertTrue(deferLinkedPan.test(new Object[] {linkedCamera, new Point(LINKED_PAN_X, LINKED_PAN_Y)}));
+            assertEquals(1, scrollPaneA.getHierarchyListeners().length);
+
+            scrollPaneA.setShowingState(true);
+            scrollPaneA.fireShowingChanged();
+            assertEquals(0, scrollPaneA.getHierarchyListeners().length);
+            assertEquals(1L, bridge.snapshot().get("linkedFlushes"));
+            assertEquals(LINKED_ZOOM_TARGET, (double) getField(viewportCanvas, "lastZoom"), 1.0e-6d);
+
+            // Cycle 2: hide again -> fresh listener attached -> show/flush -> detached again.
+            scrollPaneA.setShowingState(false);
+            assertTrue(deferLinkedZoom.test(new Object[] {linkedCamera, new Point(18, 36), LINKED_ZOOM_TARGET_SECOND}));
+            assertTrue(deferLinkedPan.test(
+                    new Object[] {linkedCamera, new Point(LINKED_PAN_X_SECOND, LINKED_PAN_Y_SECOND)}));
+            assertEquals(1, scrollPaneA.getHierarchyListeners().length);
+
+            scrollPaneA.setShowingState(true);
+            scrollPaneA.fireShowingChanged();
+            assertEquals(0, scrollPaneA.getHierarchyListeners().length);
+            assertEquals(2L, bridge.snapshot().get("linkedFlushes"));
+            assertEquals(LINKED_ZOOM_TARGET_SECOND, (double) getField(viewportCanvas, "lastZoom"), 1.0e-6d);
+            assertEquals(
+                    new Point(LINKED_PAN_X_SECOND, LINKED_PAN_Y_SECOND),
+                    scrollPaneA.getViewport().getViewPosition());
+
+            // Swapping JScrollPane on the same camera must detach the prior pane's listener before attaching new one.
+            scrollPaneA.setShowingState(false);
+            scrollPaneB.setShowingState(false);
+            assertTrue(deferLinkedZoom.test(new Object[] {linkedCamera, new Point(4, 8), LINKED_ZOOM_TARGET}));
+            assertEquals(1, scrollPaneA.getHierarchyListeners().length);
+            assertEquals(0, scrollPaneB.getHierarchyListeners().length);
+
+            setField(linkedCamera, target.generation().cameraScrollField(), scrollPaneB);
+            assertTrue(deferLinkedPan.test(new Object[] {linkedCamera, new Point(LINKED_PAN_X, LINKED_PAN_Y)}));
+            assertEquals(
+                    0,
+                    scrollPaneA.getHierarchyListeners().length,
+                    "prior scroll pane listener must detach when camera switches scroll panes");
+            assertEquals(1, scrollPaneB.getHierarchyListeners().length);
+
+            // Closing the bridge without flushing must detach all remaining listeners.
+            assertEquals(0L, bridge.snapshot().get("failures"));
+        }
+        assertEquals(0, scrollPaneA.getHierarchyListeners().length, "close() must leave zero listeners on pane A");
+        assertEquals(0, scrollPaneB.getHierarchyListeners().length, "close() must detach unflushed listener on pane B");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void wheelZoomRendersCrispExactSpriteImmediatelyWithoutTimer() throws Exception {
+        for (final Field field : AtlasInteractiveRenderBridge.class.getDeclaredFields()) {
+            assertFalse(
+                    javax.swing.Timer.class.isAssignableFrom(field.getType()),
+                    "AtlasInteractiveRenderBridge must not declare javax.swing.Timer fields: " + field.getName());
+        }
+
         final InMemoryDefiningLoader syntheticLoader =
                 new InMemoryDefiningLoader(getClass().getClassLoader(), buildSyntheticHostClasses(false));
         final AtlasInteractiveRenderTarget target = syntheticTarget(false);
@@ -937,57 +1035,39 @@ class AtlasInteractiveRenderArtifactTest {
                     .invoke(camera);
             setField(viewportCanvas, "showingOverride", true);
 
+            final AtomicInteger timerRepaintCount = new AtomicInteger();
+            setField(viewportCanvas, "onRepaint", (Runnable) timerRepaintCount::incrementAndGet);
+
             // Seed initial crisp sprite at base transform.
             final AffineTransform txBase = AffineTransform.getTranslateInstance(16.0d, 16.0d);
             renderSyntheticOverlay(overlaySlot, editLayer, txBase);
             assertEquals(1L, bridge.snapshot().get("overlaySpriteBuilds"));
 
-            // Trigger wheel zoom and attach a settle repaint hook that renders immediately on repaint().
+            // First wheel zoom renders a crisp exact sprite immediately without scheduling any settle repaint.
             final AffineTransform txZoom = AffineTransform.getScaleInstance(WHEEL_ZOOM_RATIO, WHEEL_ZOOM_RATIO);
-            final CountDownLatch firstSettleLatch = new CountDownLatch(1);
-            final AtomicReference<BufferedImage> settledImageRef = new AtomicReference<>();
-            setField(viewportCanvas, "onRepaint", (Runnable) () -> {
-                settledImageRef.set(renderSyntheticOverlay(overlaySlot, editLayer, txZoom));
-                firstSettleLatch.countDown();
-            });
-
             assertTrue(wheelSlot.test(new Object[] {camera, 0, 0, WHEEL_ZOOM_RATIO}));
-            renderSyntheticOverlay(overlaySlot, editLayer, txZoom);
-            assertEquals(1L, bridge.snapshot().get("overlayZoomScaledHits"));
-            assertEquals(1L, bridge.snapshot().get("overlaySpriteBuilds"));
-
-            assertTrue(
-                    firstSettleLatch.await(SETTLE_WAIT_TIMEOUT_SECONDS, TimeUnit.SECONDS),
-                    "zoom settle timer must fire and trigger repaint");
+            final BufferedImage firstZoomImg = renderSyntheticOverlay(overlaySlot, editLayer, txZoom);
             assertEquals(2L, bridge.snapshot().get("overlaySpriteBuilds"));
-            assertEquals(1L, bridge.snapshot().get("overlayZoomScaledHits"));
+            assertFalse(bridge.snapshot().containsKey("overlayZoomScaledHits"));
+            assertEquals(0, timerRepaintCount.get(), "wheel zoom must not schedule timer-driven settle repaints");
 
             final BufferedImage expectedZoomImg =
                     new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
             drawReferenceOverlay(expectedZoomImg, shapes, txZoom);
-            assertImagesSimilar(expectedZoomImg, settledImageRef.get());
+            assertImagesSimilar(expectedZoomImg, firstZoomImg);
 
-            // A second wheel event arriving before settle must advance the generation counter and defer rebuild.
+            // Second wheel zoom also renders a crisp exact sprite immediately.
             final AffineTransform txZoom2 =
                     AffineTransform.getScaleInstance(WHEEL_ZOOM_RATIO_SECOND, WHEEL_ZOOM_RATIO_SECOND);
-            final CountDownLatch secondSettleLatch = new CountDownLatch(1);
-            setField(viewportCanvas, "onRepaint", (Runnable) () -> {
-                renderSyntheticOverlay(overlaySlot, editLayer, txZoom2);
-                secondSettleLatch.countDown();
-            });
-
-            assertTrue(wheelSlot.test(new Object[] {camera, 0, 0, WHEEL_ZOOM_RATIO}));
-            Thread.sleep(MID_WHEEL_SLEEP_MS);
             assertTrue(wheelSlot.test(new Object[] {camera, 0, 0, WHEEL_ZOOM_RATIO_SECOND}));
-            renderSyntheticOverlay(overlaySlot, editLayer, txZoom2);
-            assertEquals(2L, bridge.snapshot().get("overlayZoomScaledHits"));
-            assertEquals(2L, bridge.snapshot().get("overlaySpriteBuilds"));
-
-            assertTrue(
-                    secondSettleLatch.await(SETTLE_WAIT_TIMEOUT_SECONDS, TimeUnit.SECONDS),
-                    "second wheel event must settle and rebuild crisp sprite");
+            final BufferedImage secondZoomImg = renderSyntheticOverlay(overlaySlot, editLayer, txZoom2);
             assertEquals(3L, bridge.snapshot().get("overlaySpriteBuilds"));
-            assertEquals(2L, bridge.snapshot().get("overlayZoomScaledHits"));
+            assertEquals(0, timerRepaintCount.get(), "subsequent wheel zoom must not schedule settle repaints");
+
+            final BufferedImage expectedZoomImg2 =
+                    new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            drawReferenceOverlay(expectedZoomImg2, shapes, txZoom2);
+            assertImagesSimilar(expectedZoomImg2, secondZoomImg);
             assertEquals(0L, bridge.snapshot().get("failures"));
         }
     }
@@ -1006,7 +1086,7 @@ class AtlasInteractiveRenderArtifactTest {
         shapes.add(buildRectPath(70.0f, 10.0f, 30.0f, 30.0f));
         shapes.add(buildRectPath(130.0f, 10.0f, 30.0f, 30.0f));
 
-        final BufferedImage first = renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        final BufferedImage first = renderCacheOverlay(cache, shapes, identity, fill, stroke, metrics);
         assertEquals(1L, metrics.spriteBuilds);
         assertEquals(0L, metrics.spriteHits);
         assertTrue((first.getRGB(85, 25) >>> 24) > 0, "original interior shape should be rendered");
@@ -1014,18 +1094,17 @@ class AtlasInteractiveRenderArtifactTest {
 
         // Replace only the interior element while keeping list size and endpoint identities unchanged.
         shapes.set(1, buildRectPath(70.0f, 100.0f, 30.0f, 30.0f));
-        final BufferedImage second = renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        final BufferedImage second = renderCacheOverlay(cache, shapes, identity, fill, stroke, metrics);
         assertEquals(2L, metrics.spriteBuilds);
         assertEquals(0L, metrics.spriteHits);
         assertEquals(0, second.getRGB(85, 25) >>> 24, "superseded interior shape must not be drawn");
         assertTrue((second.getRGB(85, 115) >>> 24) > 0, "replacement interior shape must be rendered");
 
-        // Superseded CompiledOverlay must be evicted from latestSpriteByOverlay even during active wheel zoom.
+        // Replacing an interior shape at a zoomed transform must immediately compile and build an exact sprite.
         shapes.set(1, buildRectPath(70.0f, 160.0f, 30.0f, 30.0f));
         final AffineTransform zoomTx = AffineTransform.getScaleInstance(WHEEL_ZOOM_RATIO, WHEEL_ZOOM_RATIO);
-        renderCacheOverlay(cache, shapes, zoomTx, fill, stroke, true, metrics);
+        renderCacheOverlay(cache, shapes, zoomTx, fill, stroke, metrics);
         assertEquals(3L, metrics.spriteBuilds);
-        assertEquals(0L, metrics.zoomScaledHits);
     }
 
     @Test
@@ -1040,7 +1119,7 @@ class AtlasInteractiveRenderArtifactTest {
         final Path2D.Float mutablePath = buildRectPath(10.0f, 10.0f, 40.0f, 40.0f);
         final ArrayList<Path2D> shapes = new ArrayList<>(List.of(mutablePath));
 
-        final BufferedImage first = renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        final BufferedImage first = renderCacheOverlay(cache, shapes, identity, fill, stroke, metrics);
         assertEquals(1L, metrics.spriteBuilds);
         assertTrue((first.getRGB(30, 30) >>> 24) > 0);
         assertEquals(0, first.getRGB(130, 130) >>> 24);
@@ -1053,7 +1132,7 @@ class AtlasInteractiveRenderArtifactTest {
         mutablePath.lineTo(110.0f, 150.0f);
         mutablePath.closePath();
 
-        final BufferedImage mutated = renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        final BufferedImage mutated = renderCacheOverlay(cache, shapes, identity, fill, stroke, metrics);
         assertEquals(2L, metrics.spriteBuilds);
         assertEquals(0L, metrics.spriteHits);
         assertEquals(0, mutated.getRGB(30, 30) >>> 24, "old geometry must not be reused after in-place mutation");
@@ -1066,7 +1145,7 @@ class AtlasInteractiveRenderArtifactTest {
         mutablePath.lineTo(40.0f, 40.0f);
         mutablePath.lineTo(0.0f, 40.0f);
         mutablePath.closePath();
-        renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke, metrics);
         assertEquals(3L, metrics.spriteBuilds);
 
         mutablePath.reset();
@@ -1075,7 +1154,7 @@ class AtlasInteractiveRenderArtifactTest {
         mutablePath.lineTo(40.0f, 40.0f);
         mutablePath.lineTo(-0.0f, 40.0f);
         mutablePath.closePath();
-        renderCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics);
+        renderCacheOverlay(cache, shapes, identity, fill, stroke, metrics);
         assertEquals(3L, metrics.spriteBuilds);
         assertEquals(1L, metrics.spriteHits);
     }
@@ -1095,22 +1174,19 @@ class AtlasInteractiveRenderArtifactTest {
         shapes.add(buildRectPath(70.0f, 10.0f, 30.0f, 30.0f));
         shapes.add(buildRectPath(130.0f, 10.0f, 30.0f, 30.0f));
 
-        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, true);
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, metrics, true);
         final long firstSpriteBytes = cache.totalEstimatedBytesForTest();
         assertTrue(firstSpriteBytes > 0L);
-        renderRawCacheOverlay(cache, shapes, scaled, fill, stroke, false, metrics, true);
+        renderRawCacheOverlay(cache, shapes, scaled, fill, stroke, metrics, true);
         assertEquals(1, cache.compiledListCountForTest(), "single list identity should hold one compiled entry");
-        assertEquals(1, cache.latestSpriteCountForTest(), "single overlay should hold one latest sprite");
         assertEquals(2, cache.cachedSpriteCountForTest(), "two transforms should cache two sprites");
         final long twoSpriteBytes = cache.totalEstimatedBytesForTest();
         assertTrue(twoSpriteBytes > firstSpriteBytes);
 
         // Mutate list in place (changing ArrayList.hashCode()): must replace in place and evict both prior sprites.
         shapes.set(1, buildRectPath(75.0f, 10.0f, 30.0f, 30.0f));
-        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, true);
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, metrics, true);
         assertEquals(1, cache.compiledListCountForTest(), "in-place edit must replace compiledByList entry");
-        assertEquals(
-                1, cache.latestSpriteCountForTest(), "superseded overlay must be evicted from latestSpriteByOverlay");
         assertEquals(
                 1, cache.cachedSpriteCountForTest(), "superseded overlay sprites must be evicted from spritesByKey");
         assertEquals(
@@ -1121,30 +1197,27 @@ class AtlasInteractiveRenderArtifactTest {
         // Replacing contents with only non-Shape items must remove the list entry and evict all sprites.
         shapes.clear();
         shapes.add("not-a-shape");
-        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, false);
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, metrics, false);
         assertEquals(0, cache.compiledListCountForTest());
-        assertEquals(0, cache.latestSpriteCountForTest());
         assertEquals(0, cache.cachedSpriteCountForTest());
         assertEquals(0L, cache.totalEstimatedBytesForTest());
 
         // Emptying a cached list must also remove the list entry and evict all sprites.
         shapes.clear();
         shapes.add(buildRectPath(20.0f, 20.0f, 30.0f, 30.0f));
-        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, true);
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, metrics, true);
         assertEquals(1, cache.compiledListCountForTest());
-        assertEquals(1, cache.latestSpriteCountForTest());
         assertEquals(1, cache.cachedSpriteCountForTest());
 
         shapes.clear();
-        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, false, metrics, false);
+        renderRawCacheOverlay(cache, shapes, identity, fill, stroke, metrics, false);
         assertEquals(0, cache.compiledListCountForTest());
-        assertEquals(0, cache.latestSpriteCountForTest());
         assertEquals(0, cache.cachedSpriteCountForTest());
         assertEquals(0L, cache.totalEstimatedBytesForTest());
     }
 
     @Test
-    void overlayCacheSkipsPathIteratorOnWheelZoomPrimitivesAndSinglePassMiss() {
+    void overlayCacheFingerprintsOnZoomAndSkipsPathIteratorForPrimitivesAndSinglePassMiss() {
         final AtlasInteractiveRenderSpriteCache cache = new AtlasInteractiveRenderSpriteCache();
         final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics =
                 new AtlasInteractiveRenderSpriteCache.RenderMetrics();
@@ -1159,27 +1232,25 @@ class AtlasInteractiveRenderArtifactTest {
         shapes.add(firstShape);
 
         // Cold miss must walk PathIterator only once (combined compile + fingerprint pass).
-        renderRawCacheOverlay(cache, shapes, identity, null, stroke, false, metrics, true);
+        renderRawCacheOverlay(cache, shapes, identity, null, stroke, metrics, true);
         assertEquals(1L, metrics.spriteBuilds);
         assertEquals(
                 1,
                 firstPathCalls.get(),
                 "cold miss must compute fingerprint and compile in a single PathIterator pass");
 
-        // Active wheel zoom with unchanged references must skip PathIterator completely.
-        renderRawCacheOverlay(cache, shapes, zoomTx, null, stroke, true, metrics, true);
-        assertEquals(1L, metrics.zoomScaledHits);
-        assertEquals(1L, metrics.spriteBuilds);
-        assertEquals(
-                1, firstPathCalls.get(), "active wheel zoom on unchanged references must make zero PathIterator calls");
+        // Zoom scale change verifies geometry fingerprint and builds an exact sprite immediately.
+        renderRawCacheOverlay(cache, shapes, zoomTx, null, stroke, metrics, true);
+        assertEquals(2L, metrics.spriteBuilds);
+        assertEquals(2, firstPathCalls.get(), "zoom scale change must verify fingerprint without recompiling geometry");
 
-        // Replacing an element during active wheel zoom must still recompile in a single PathIterator pass.
+        // Replacing an element must still recompile in a single PathIterator pass.
         final AtomicInteger secondPathCalls = new AtomicInteger();
         final CountingShape secondShape = new CountingShape(buildRectPath(80.0f, 80.0f, 40.0f, 40.0f), secondPathCalls);
         shapes.set(0, secondShape);
-        renderRawCacheOverlay(cache, shapes, zoomTx, null, stroke, true, metrics, true);
-        assertEquals(2L, metrics.spriteBuilds);
-        assertEquals(1, firstPathCalls.get());
+        renderRawCacheOverlay(cache, shapes, zoomTx, null, stroke, metrics, true);
+        assertEquals(3L, metrics.spriteBuilds);
+        assertEquals(2, firstPathCalls.get());
         assertEquals(1, secondPathCalls.get(), "reference replacement must compile in a single PathIterator pass");
 
         // Primitive shapes must fingerprint via public coordinate getters without calling PathIterator on cache hits.
@@ -1194,15 +1265,15 @@ class AtlasInteractiveRenderArtifactTest {
                 new CountingRoundRect(120.0d, 10.0d, 30.0d, 30.0d, 6.0d, 6.0d, roundRectCalls);
 
         final ArrayList<Object> primitives = new ArrayList<>(List.of(rect, line, ellipse, roundRect));
-        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, false, metrics, true);
-        assertEquals(3L, metrics.spriteBuilds);
+        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, metrics, true);
+        assertEquals(4L, metrics.spriteBuilds);
         final int rectAfterMiss = rectCalls.get();
         final int lineAfterMiss = lineCalls.get();
         final int ellipseAfterMiss = ellipseCalls.get();
         final int roundRectAfterMiss = roundRectCalls.get();
 
-        // Non-zoom cache hit must not walk PathIterator on any primitive shape.
-        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, false, metrics, true);
+        // Cache hit must not walk PathIterator on any primitive shape.
+        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, metrics, true);
         assertEquals(1L, metrics.spriteHits);
         assertEquals(rectAfterMiss, rectCalls.get());
         assertEquals(lineAfterMiss, lineCalls.get());
@@ -1211,15 +1282,15 @@ class AtlasInteractiveRenderArtifactTest {
 
         // -0.0d normalization on primitive getters must avoid spurious recompiles.
         rect.setRect(-0.0d, -0.0d, 30.0d, 30.0d);
-        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, false, metrics, true);
+        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, metrics, true);
         assertEquals(2L, metrics.spriteHits);
-        assertEquals(3L, metrics.spriteBuilds);
+        assertEquals(4L, metrics.spriteBuilds);
         assertEquals(rectAfterMiss, rectCalls.get());
 
         // In-place primitive coordinate mutation must be detected via getters and recompile.
         rect.setRect(15.0d, 55.0d, 30.0d, 30.0d);
-        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, false, metrics, true);
-        assertEquals(4L, metrics.spriteBuilds);
+        renderRawCacheOverlay(cache, primitives, identity, fill, stroke, metrics, true);
+        assertEquals(5L, metrics.spriteBuilds);
     }
 
     private static BufferedImage renderRawCacheOverlay(
@@ -1228,7 +1299,6 @@ class AtlasInteractiveRenderArtifactTest {
             final AffineTransform tx,
             final Color fill,
             final Color stroke,
-            final boolean activeWheelZoom,
             final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics,
             final boolean expectedHandled) {
         final BufferedImage img = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
@@ -1237,8 +1307,7 @@ class AtlasInteractiveRenderArtifactTest {
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         g.setTransform(tx);
         assertEquals(
-                expectedHandled,
-                cache.renderOverlay(g, shapes, new AffineTransform(tx), fill, stroke, false, activeWheelZoom, metrics));
+                expectedHandled, cache.renderOverlay(g, shapes, new AffineTransform(tx), fill, stroke, false, metrics));
         g.dispose();
         return img;
     }
@@ -1397,15 +1466,13 @@ class AtlasInteractiveRenderArtifactTest {
             final AffineTransform tx,
             final Color fill,
             final Color stroke,
-            final boolean activeWheelZoom,
             final AtlasInteractiveRenderSpriteCache.RenderMetrics metrics) {
         final BufferedImage img = new BufferedImage(CANVAS_WIDTH, CANVAS_HEIGHT, BufferedImage.TYPE_INT_ARGB);
         final Graphics2D g = img.createGraphics();
         g.setClip(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
         g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
         g.setTransform(tx);
-        assertTrue(
-                cache.renderOverlay(g, shapes, new AffineTransform(tx), fill, stroke, false, activeWheelZoom, metrics));
+        assertTrue(cache.renderOverlay(g, shapes, new AffineTransform(tx), fill, stroke, false, metrics));
         g.dispose();
         return img;
     }
