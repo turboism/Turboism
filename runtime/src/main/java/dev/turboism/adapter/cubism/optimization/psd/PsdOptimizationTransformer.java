@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Coordinates bytecode transformations accelerating PSD decoding, layer preparation, and image
@@ -42,6 +43,19 @@ public final class PsdOptimizationTransformer {
     /** Ordered list of fixed PSD optimization targets present in all supported Cubism versions. */
     public static final List<String> FIXED_TARGETS = List.of(
             RLE_DECODER, LAYER_INFO_READER, LAYERED_IMAGE, LAYER_ENTRY, STEP001_PREANALYZE, EDGE_FILTER, STEP003_BLUR);
+
+    /** Complete set of exact JVM internal class names handled by PSD optimization patchers. */
+    public static final Set<String> ALL_TARGETS = Set.of(
+            RLE_DECODER,
+            LAYER_ENCODER,
+            LAYER_INFO_READER,
+            LAYER_MODERN,
+            LAYER_LEGACY,
+            LAYERED_IMAGE,
+            LAYER_ENTRY,
+            STEP001_PREANALYZE,
+            EDGE_FILTER,
+            STEP003_BLUR);
 
     private PsdOptimizationTransformer() {}
 

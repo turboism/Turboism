@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDomainCatalog;
 import dev.turboism.adapter.cubism.editor.history.decoder.SemanticHistoryOperationCatalog;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -251,7 +252,7 @@ public final class NativeHistoryOperations {
                         : Optional.empty();
             case "DOCUMENT" ->
                 "selection".equals(property) ? Optional.of(CubismOperation.CHANGE_SELECTION) : Optional.empty();
-            default -> Optional.empty();
+            default -> NativeHistoryDomainCatalog.instance().operationFor(targetType, property);
         };
     }
 

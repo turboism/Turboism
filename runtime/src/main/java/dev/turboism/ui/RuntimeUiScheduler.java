@@ -190,6 +190,7 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
         private void awaitCompletion() throws InterruptedException {
             boolean warned = false;
             final long waitStart = System.nanoTime();
+            // ast-grep-ignore: no-sleep-polling-loop (slow-EDT watchdog diagnostic wait)
             while (!settled.await(WATCHDOG_TICK_MILLIS, TimeUnit.MILLISECONDS)) {
                 if (!warned && System.nanoTime() - waitStart >= TimeUnit.MILLISECONDS.toNanos(SLOW_AWAIT_WARN_MILLIS)) {
                     warned = true;

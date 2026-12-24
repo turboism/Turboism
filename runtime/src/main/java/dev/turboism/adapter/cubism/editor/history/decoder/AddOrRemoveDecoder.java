@@ -125,7 +125,7 @@ final class AddOrRemoveDecoder implements NativeHistoryDecoder {
                     GUID_VALUE_ALIAS,
                     null,
                     "EXTENSION",
-                    EditorHistorySemanticSelectorContract.ADD_REMOVE_EXTENSION_REQUIRED_ALIASES),
+                    EditorHistorySemanticSelectorContract.ADD_REMOVE_MODEL_EXTENSION_REQUIRED_ALIASES),
             TargetDescriptor.withIdAndName(
                     "cubism.editor-history.semantic.add-remove.track.class",
                     "cubism.editor-history.semantic.add-remove.track.item",

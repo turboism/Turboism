@@ -3,10 +3,12 @@ package dev.turboism.adapter.cubism.integration;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import java.security.ProtectionDomain;
+import java.util.Set;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -34,7 +36,7 @@ import org.objectweb.asm.Opcodes;
  * 5.3.x), optional single class loader, and the reviewed access-flag mask (private final;
  * a static or public replacement is refused). Anything else is returned untransformed.</p>
  */
-public final class NativeEditToggleShowTransformer implements ModuleClassFileTransformer {
+public final class NativeEditToggleShowTransformer implements ModuleClassFileTransformer, TargetedClassFileTransformer {
 
     /** What the transformer concluded, for diagnostics and tests. */
     public enum Outcome {
@@ -85,6 +87,11 @@ public final class NativeEditToggleShowTransformer implements ModuleClassFileTra
         this.forbiddenAccess = Opcodes.ACC_STATIC;
         this.expectedClassLoader = expectedClassLoader;
         this.ingressKey = Requirements.text(ingressKey, "ingressKey");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     /** Latest observed outcome; {@code NONE} until the owner class has been offered. */

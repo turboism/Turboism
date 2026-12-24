@@ -16,6 +16,7 @@ public final class NativeHistoryDecoderRegistry {
     private final PropertyUndoDecoder property = new PropertyUndoDecoder();
     private final SimpleUndoDecoder simple = new SimpleUndoDecoder();
     private final ListUndoDecoder list = new ListUndoDecoder();
+    private final DomainUndoDecoder domain = new DomainUndoDecoder();
     private final MorphTargetUndoDecoder morphTarget = new MorphTargetUndoDecoder();
     private final FormAnimationUndoDecoder formAnimation = new FormAnimationUndoDecoder();
     private final TextureAtlasUpdateUndoDecoder atlasUpdate = new TextureAtlasUpdateUndoDecoder();
@@ -68,6 +69,9 @@ public final class NativeHistoryDecoderRegistry {
             }
             if (partMembership.supports(resolver, entry)) {
                 return partMembership.decode(entry, label, context, depth, this);
+            }
+            if (domain.supports(resolver, entry)) {
+                return domain.decode(entry, label, context, depth, this);
             }
             if (addOrRemove.supports(resolver, entry)) {
                 return addOrRemove.decode(entry, label, context, depth, this);

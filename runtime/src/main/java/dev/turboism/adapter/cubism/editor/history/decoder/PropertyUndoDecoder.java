@@ -119,7 +119,11 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             return null;
         }
         final String normalized = text.strip().toLowerCase(Locale.ROOT);
-        return PROPERTY_ALIASES.get(normalized);
+        final String core = PROPERTY_ALIASES.get(normalized);
+        if (core != null) {
+            return core;
+        }
+        return NativeHistoryDomainCatalog.instance().propertyAliases().get(normalized);
     }
 
     private static Optional<HistoryTarget> resolveTarget(
@@ -132,6 +136,10 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             if (modelTarget.isPresent()) {
                 return modelTarget;
             }
+        }
+        final Optional<HistoryTarget> domainTarget = ModelTargetProjection.resolveDomain(resolver, targetObject);
+        if (domainTarget.isPresent()) {
+            return domainTarget;
         }
         if (hasAllAliases(resolver, Set.of(PARAMETER_CLASS, PARAMETER_ID, ID_VALUE))
                 && resolver.isExactInstance(PARAMETER_CLASS, targetObject)) {

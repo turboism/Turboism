@@ -199,6 +199,57 @@ final class HistoryPanelTestFixtures {
                 history, uiHost, new RecordingTaskScheduler(), new NullLogger(), new FakeLocalization());
     }
 
+    static HistoryPanelService service(
+            final FakeHistory history,
+            final RecordingUiHost uiHost,
+            final dev.turboism.sdk.i18n.PluginLocalization localization) {
+        return new HistoryPanelService(history, uiHost, new RecordingTaskScheduler(), new NullLogger(), localization);
+    }
+
+    static dev.turboism.sdk.i18n.PluginLocalization bundleLocalization(final String localeId) {
+        final String resource = "messages".equals(localeId)
+                ? "META-INF/turboism/i18n/messages.properties"
+                : "META-INF/turboism/i18n/messages_" + localeId + ".properties";
+        final java.util.Properties properties = new java.util.Properties();
+        try (java.io.InputStream stream =
+                HistoryPanelTestFixtures.class.getClassLoader().getResourceAsStream(resource)) {
+            if (stream == null) {
+                throw new IllegalStateException("missing catalog resource " + resource);
+            }
+            properties.load(new java.io.StringReader(
+                    new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.io.IOException failure) {
+            throw new java.io.UncheckedIOException(failure);
+        }
+        final Locale locale =
+                "messages".equals(localeId) ? Locale.ENGLISH : Locale.forLanguageTag(localeId.replace('_', '-'));
+        return new dev.turboism.sdk.i18n.PluginLocalization() {
+            @Override
+            public Locale locale() {
+                return locale;
+            }
+
+            @Override
+            public String text(final String key) {
+                final String value = properties.getProperty(key);
+                if (value == null) {
+                    throw new IllegalArgumentException("missing key in " + resource + ": " + key);
+                }
+                return value;
+            }
+
+            @Override
+            public String format(final String key, final Object... arguments) {
+                return new java.text.MessageFormat(text(key), locale).format(arguments);
+            }
+
+            @Override
+            public boolean contains(final String key) {
+                return properties.containsKey(key);
+            }
+        };
+    }
+
     static final class RecordingLogger implements PluginLogger {
 
         final List<String> warns = new ArrayList<>();
@@ -239,7 +290,15 @@ final class HistoryPanelTestFixtures {
                 case "history.panel.unavailable" -> "History unavailable";
                 case "history.entry.no-detail" -> "no structured detail";
                 case "history.entry.level.full" -> "full detail";
+                case "history.entry.level.partial" -> "partial detail";
                 case "history.entry.level.label_only" -> "label only";
+                case "history.entry.fallback.edit" -> "Model edit";
+                case "history.entry.fallback.group" -> "Grouped edit";
+                case "history.entry.fallback.group-truncated" -> "Large grouped edit";
+                case "history.entry.fallback.limit" -> "Complex edit";
+                case "history.entry.fallback.partial" -> "Partial edit";
+                case "history.entry.fallback.post-state-unavailable" -> "Edit (state unavailable)";
+                case "history.entry.fallback.unmapped" -> "Editor action";
                 case "history.entry.target.unknown" -> "unknown target";
                 case "history.entry.context.default-form" -> " default shape";
                 case "history.property.value" -> "value";
@@ -260,6 +319,17 @@ final class HistoryPanelTestFixtures {
                 case "history.property.reflect-x" -> "reflect X";
                 case "history.property.reflect-y" -> "reflect Y";
                 case "history.property.translation" -> "translation";
+                case "history.property.brush-guid" -> "brush";
+                case "history.property.curve-type" -> "curve type";
+                case "history.property.label-color" -> "label color";
+                case "history.property.visible" -> "visibility";
+                case "history.property.locked" -> "lock";
+                case "history.property.culling" -> "backface culling";
+                case "history.property.col" -> "columns";
+                case "history.property.row" -> "rows";
+                case "history.property.mesh-topology" -> "mesh";
+                case "history.property.keyforms" -> "keyforms";
+                case "history.property.selection" -> "selection";
                 case "history.panel.empty" -> "No history yet";
                 case "history.entry.action.add" -> "Add";
                 case "history.entry.action.remove" -> "Remove";
@@ -277,10 +347,14 @@ final class HistoryPanelTestFixtures {
                 case "history.relation.deformer-parent.detach" -> "{0} leaves deformer {1}";
                 case "history.relation.part-membership.detach" -> "{0} leaves part {1}";
                 case "history.target.art-mesh" -> "Artmesh";
+                case "history.target.art-path" -> "ArtPath";
                 case "history.target.parameter" -> "Parameter";
+                case "history.target.parameter-group" -> "Parameter group";
                 case "history.target.part" -> "Part";
                 case "history.target.warp-deformer" -> "Warp deformer";
                 case "history.target.rotation-deformer" -> "Rotation deformer";
+                case "history.target.deformer" -> "Deformer";
+                case "history.target.drawable" -> "Drawable";
                 case "history.target.glue" -> "Glue";
                 case "history.target.document" -> "Document";
                 default -> key;
