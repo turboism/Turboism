@@ -177,8 +177,8 @@ public final class BatchRetransform {
                 try {
                     instrumentation.retransformClasses(target);
                 } catch (final Throwable singleFailure) {
+                    FatalErrors.rethrowIfFatal(singleFailure);
                     merged = FatalErrors.mergeForCleanup(merged, singleFailure);
-                    FatalErrors.rethrowIfFatal(merged);
                 }
             }
             throw propagateCheckedOrRuntime(merged != null ? merged : batchFailure);
