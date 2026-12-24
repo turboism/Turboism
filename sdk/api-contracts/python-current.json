@@ -144,6 +144,12 @@
                     "has_default": true,
                     "kind": "pos_or_kw",
                     "name": "cancel_handler"
+                  },
+                  {
+                    "annotation": "Callable[[dict[str, Any]], None] | None",
+                    "has_default": true,
+                    "kind": "pos_or_kw",
+                    "name": "hello_ack_handler"
                   }
                 ],
                 "return_annotation": "None"
@@ -872,6 +878,12 @@
         "MAX_FRAME_BYTES": {
           "annotation": null
         },
+        "MAX_PROTOCOL_VERSION": {
+          "annotation": null
+        },
+        "MIN_PROTOCOL_VERSION": {
+          "annotation": null
+        },
         "PROTOCOL_VERSION": {
           "annotation": null
         }
@@ -886,6 +898,8 @@
         "ENV_SANDBOX_MODE",
         "ENV_SANDBOX_PERMISSIONS",
         "MAX_FRAME_BYTES",
+        "MAX_PROTOCOL_VERSION",
+        "MIN_PROTOCOL_VERSION",
         "PROTOCOL_VERSION",
         "ScriptCancelledError",
         "SdkEnum",
@@ -32208,7 +32222,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "MotionSyncSettings.BakeRequest",
+                    "annotation": "MotionSyncSettings.UserFileBakeRequest",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
@@ -36803,42 +36817,60 @@
         },
         "MotionSyncSettings.BakeRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkObject"
           ],
-          "fields": {
-            "audio_file": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 1
-            },
-            "frames_per_second": {
-              "annotation": "float",
-              "has_default": true,
-              "order": 2
-            },
-            "options": {
-              "annotation": "MotionSyncSettings.BakeOptions",
-              "has_default": true,
-              "order": 4
-            },
-            "setting_id": {
-              "annotation": "str",
-              "has_default": true,
-              "order": 0
-            },
-            "start_frame": {
-              "annotation": "int",
-              "has_default": true,
-              "order": 3
-            },
-            "target": {
-              "annotation": "MotionSyncSettings.BakeTarget | None",
-              "has_default": true,
-              "order": 5
-            }
-          },
-          "is_dataclass": true,
-          "methods": {}
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "audio_file": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "frames_per_second": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "options": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MotionSyncSettings.BakeOptions"
+              }
+            ],
+            "setting_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "start_frame": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "MotionSyncSettings.BakeTarget | None"
+              }
+            ]
+          }
         },
         "MotionSyncSettings.BakeResult": {
           "bases": [
@@ -37206,6 +37238,45 @@
             }
           },
           "is_dataclass": false,
+          "methods": {}
+        },
+        "MotionSyncSettings.UserFileBakeRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "audio_file": {
+              "annotation": "_sdk_ui.UserFileHandle",
+              "has_default": true,
+              "order": 1
+            },
+            "frames_per_second": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "options": {
+              "annotation": "MotionSyncSettings.BakeOptions",
+              "has_default": true,
+              "order": 4
+            },
+            "setting_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "target": {
+              "annotation": "MotionSyncSettings.BakeTarget | None",
+              "has_default": true,
+              "order": 5
+            }
+          },
+          "is_dataclass": true,
           "methods": {}
         },
         "OrdinaryKeyformWriteSupport": {
@@ -43004,6 +43075,9 @@
         "UseCaseType": {
           "annotation": null
         },
+        "UserFileBakeRequest": {
+          "annotation": null
+        },
         "WeightLimit": {
           "annotation": null
         }
@@ -43210,6 +43284,7 @@
         "TextureSourceQuery",
         "TextureSourcesSnapshot",
         "UseCaseType",
+        "UserFileBakeRequest",
         "WarpAuthoringSnapshot",
         "WarpDeformer",
         "WarpDeformers",

@@ -822,18 +822,112 @@ def is_admitted_class(info: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
     return is_globally_public(info, by_name)
 
 
+def _sig_contains_forbidden_param_type(
+    sig_type: SigType,
+    by_name: dict[str, ClassInfo],
+    visited: set[str],
+    *,
+    allow_optional_leaf: bool = True,
+) -> bool:
+    if isinstance(sig_type, SigClass):
+        if sig_type.internal_name in FORBIDDEN_PARAM_TYPES:
+            return True
+        if sig_type.internal_name == "java/util/Optional":
+            for arg in sig_type.type_args:
+                if (
+                    allow_optional_leaf
+                    and isinstance(arg, SigClass)
+                    and arg.internal_name in FORBIDDEN_PARAM_TYPES
+                    and not arg.type_args
+                ):
+                    continue
+                if _sig_contains_forbidden_param_type(
+                    arg, by_name, visited, allow_optional_leaf=allow_optional_leaf
+                ):
+                    return True
+            return False
+        for arg in sig_type.type_args:
+            if _sig_contains_forbidden_param_type(
+                arg, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            ):
+                return True
+        target = by_name.get(sig_type.internal_name)
+        if target is not None and target.is_record:
+            return _record_contains_forbidden_param_type(
+                target, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            )
+        return False
+    if isinstance(sig_type, SigArray):
+        return _sig_contains_forbidden_param_type(
+            sig_type.component, by_name, visited, allow_optional_leaf=allow_optional_leaf
+        )
+    if isinstance(sig_type, SigWildcard) and sig_type.bound is not None:
+        return _sig_contains_forbidden_param_type(
+            sig_type.bound, by_name, visited, allow_optional_leaf=allow_optional_leaf
+        )
+    return False
+
+
+def _jvm_type_contains_forbidden_param_type(
+    t: JvmType,
+    by_name: dict[str, ClassInfo],
+    visited: set[str],
+    *,
+    allow_optional_leaf: bool = True,
+) -> bool:
+    if t.base_kind == "L" and t.internal_name is not None:
+        if t.internal_name in FORBIDDEN_PARAM_TYPES:
+            return True
+        target = by_name.get(t.internal_name)
+        if target is not None and target.is_record:
+            return _record_contains_forbidden_param_type(
+                target, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            )
+    return False
+
+
+def _record_contains_forbidden_param_type(
+    rc: ClassInfo,
+    by_name: dict[str, ClassInfo],
+    visited: set[str] | None = None,
+    *,
+    allow_optional_leaf: bool = True,
+) -> bool:
+    if visited is None:
+        visited = set()
+    if rc.name in visited:
+        return False
+    visited.add(rc.name)
+    try:
+        for comp in rc.attributes.record_components:
+            t, _ = parse_type(comp.descriptor)
+            if _jvm_type_contains_forbidden_param_type(
+                t, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            ):
+                return True
+            if comp.attributes.signature:
+                sig_type = parse_strict_field_signature(comp.attributes.signature)
+                if _sig_contains_forbidden_param_type(
+                    sig_type, by_name, visited, allow_optional_leaf=allow_optional_leaf
+                ):
+                    return True
+        return False
+    finally:
+        visited.discard(rc.name)
+
+
 def descriptor_allowed(desc: str, by_name: dict[str, ClassInfo]) -> bool:
     if any(tok in desc for tok in FORBIDDEN_DESCRIPTOR_TOKENS):
         return False
     params, ret = parse_method_descriptor(desc) if desc.startswith("(") else ([], parse_type(desc)[0])
     for t in params:
-        if t.base_kind == "L" and t.internal_name in FORBIDDEN_PARAM_TYPES:
+        if _jvm_type_contains_forbidden_param_type(t, by_name, set()):
             return False
     for t in [*params, ret]:
         if t.base_kind == "L" and t.internal_name is not None and t.internal_name.startswith(SDK_PREFIX):
-                target = by_name.get(t.internal_name)
-                if target is None or not is_admitted_class(target, by_name):
-                    return False
+            target = by_name.get(t.internal_name)
+            if target is None or not is_admitted_class(target, by_name):
+                return False
     return True
 
 
@@ -1145,6 +1239,8 @@ def collect_sdk_model(
                     m_tparams,
                     by_name,
                 ):
+                    continue
+                if any(_sig_contains_forbidden_param_type(sp, by_name, set()) for sp in sig_params):
                     continue
                 method_type_env = {**class_type_env, **m_tparams}
                 param_type_descriptors = [
@@ -1782,7 +1878,7 @@ def descriptor_allowed_for_record(rc: ClassInfo, admitted_classes: list[ClassInf
             sig_type = parse_strict_field_signature(c.attributes.signature)
             if not signature_types_allowed([sig_type], {}, admitted_by_name, admitted_set):
                 return False
-    return True
+    return not _record_contains_forbidden_param_type(rc, admitted_by_name)
 
 
 def _escape_python_ident(name: str) -> str:
