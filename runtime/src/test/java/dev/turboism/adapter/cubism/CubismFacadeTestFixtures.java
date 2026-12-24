@@ -998,15 +998,15 @@ final class CubismFacadeTestFixtures {
             final List<PluginPermission> permissions,
             final java.util.function.BooleanSupplier activeScope,
             final dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator lifecycle) {
-        return new CubismFacadeImpl(
-                emptySource(),
-                new CubismPermissionGate("plugin.demo", permissions, ignored -> {}, FIXED_CLOCK),
-                (CubismModelAccess) () -> delegate,
-                new dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator(),
-                new dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator(),
-                lifecycle,
-                activeScope);
+        return CubismFacadeImpl.builder(
+                        emptySource(), new CubismPermissionGate("plugin.demo", permissions, ignored -> {}, FIXED_CLOCK))
+                .modelAccess((CubismModelAccess) () -> delegate)
+                .parameterLifecycle(new dev.turboism.adapter.cubism.lifecycle.ParameterLifecycleCoordinator())
+                .partLifecycle(new dev.turboism.adapter.cubism.lifecycle.PartLifecycleCoordinator())
+                .textureAtlasLayouts(new dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator())
+                .editorObjectLifecycle(lifecycle)
+                .activeScope(activeScope)
+                .build();
     }
 
     static CubismFacadeImpl facade(final List<PluginPermission> permissions, final List<String> calls) {

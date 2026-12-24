@@ -34,28 +34,29 @@ final class DefaultCubismServicesFactoryTestSupport {
             final EditorFileCommandResolver editorFiles) {
         final HostSnapshotSource appearanceSource =
                 PluginScopedCubismModelAccess.appearanceSource(hostAdapters.projectWorkspace(), modelAccess);
-        return new DefaultCubismServicesFactory(
-                hostAdapters,
-                () -> java.util.Optional.of("5.3.02"),
-                DefaultCubismServicesFactoryTestSupport::allCapabilities,
-                () -> java.util.Optional.of("5.3.02"),
-                modelAccess,
-                unavailableCoreRuntime(),
-                parameterLifecycle,
-                partLifecycle,
-                editorObjectLifecycle,
-                physicsEditorCoordinator,
-                appearanceSource,
-                new PaletteAppearanceCoordinator(),
-                new TextureAtlasLayoutCoordinator(),
-                new dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator(),
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry(),
-                editorCommands,
-                editorFiles,
-                hostAdapters.autoBackup(),
-                dev.turboism.sdk.cubism.history.CubismHistory.unavailable());
+        return DefaultCubismServicesFactory.builder(hostAdapters)
+                .cubismEditorVersion(() -> java.util.Optional.of("5.3.02"))
+                .admittedCubismCapabilities(DefaultCubismServicesFactoryTestSupport::allCapabilities)
+                .admittedCubismGeneration(() -> java.util.Optional.of("5.3.02"))
+                .modelAccess(modelAccess)
+                .coreRuntimeInfo(unavailableCoreRuntime())
+                .parameterLifecycle(parameterLifecycle)
+                .partLifecycle(partLifecycle)
+                .editorObjectLifecycle(editorObjectLifecycle)
+                .physicsEditorCoordinator(physicsEditorCoordinator)
+                .appearanceSource(appearanceSource)
+                .paletteAppearanceCoordinator(new PaletteAppearanceCoordinator())
+                .textureAtlasLayouts(new TextureAtlasLayoutCoordinator())
+                .textureAtlasNativeInvocations(
+                        new dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator())
+                .textureAtlasEditorUi(new RuntimeTextureAtlasEditorUi())
+                .textureAtlasEditorSession(RuntimeTextureAtlasEditorSession.unavailable())
+                .textureAtlasAlgorithms(new RuntimeTextureAtlasLayoutAlgorithmRegistry())
+                .editorCommands(editorCommands)
+                .editorFiles(editorFiles)
+                .autoBackup(hostAdapters.autoBackup())
+                .history(dev.turboism.sdk.cubism.history.CubismHistory.unavailable())
+                .build();
     }
 
     static DefaultCubismServicesFactory withModelAccess(

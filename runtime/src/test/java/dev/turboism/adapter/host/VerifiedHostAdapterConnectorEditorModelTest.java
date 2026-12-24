@@ -27,18 +27,25 @@ class VerifiedHostAdapterConnectorEditorModelTest {
                         "fixture.class", getClass().getName().replace('.', '/'))),
                 getClass().getClassLoader());
         AtomicReference<HostVerificationEvidence.Slice> observed = new AtomicReference<>();
-        VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                ignored -> adapters,
-                slice -> {
+        VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> adapters)
+                .editorResolverFactory(slice -> {
                     observed.set(slice);
                     return resolver;
-                },
-                (verified, sessionId, core) -> () -> {
+                })
+                .editorAccessFactory((verified, sessionId, core) -> () -> {
                     throw new IllegalStateException(sessionId);
-                },
-                null,
-                new dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry(),
-                new dev.turboism.ui.action.RuntimeEditorUiActionRouter());
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .editorUiPluginResources(new dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry())
+                .editorUiActionRouter(new dev.turboism.ui.action.RuntimeEditorUiActionRouter())
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(ignored -> null)
+                .build();
         HostVerificationEvidence.Slice project = slice("project");
         HostVerificationEvidence.Slice editor = slice("editor");
         HostInstanceDescriptor descriptor = new HostInstanceDescriptor(
@@ -70,10 +77,20 @@ class VerifiedHostAdapterConnectorEditorModelTest {
                 java.util.List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
                         "fixture.class", getClass().getName().replace('.', '/'))),
                 getClass().getClassLoader());
-        final VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                ignored -> adapters, ignored -> resolver, (verified, sessionId, core) -> () -> {
+        final VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> adapters)
+                .editorResolverFactory(ignored -> resolver)
+                .editorAccessFactory((verified, sessionId, core) -> () -> {
                     throw new IllegalStateException(sessionId);
-                });
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(ignored -> null)
+                .build();
         final HostVerificationEvidence.Slice project = slice("project");
         final HostVerificationEvidence.Slice editor = slice("editor");
 
@@ -94,23 +111,26 @@ class VerifiedHostAdapterConnectorEditorModelTest {
                 java.util.List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
                         "fixture.class", getClass().getName().replace('.', '/'))),
                 getClass().getClassLoader());
-        VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                ignored -> adapters,
-                ignored -> resolver,
-                (verified, sessionId, core) -> () -> {
+        VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> adapters)
+                .editorResolverFactory(ignored -> resolver)
+                .editorAccessFactory((verified, sessionId, core) -> () -> {
                     throw new IllegalStateException(sessionId);
-                },
-                null,
-                null,
-                ignored -> {
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(ignored -> {
                     throw new IllegalArgumentException("optional overlay selector missing");
-                },
-                new dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry(),
-                new dev.turboism.ui.action.RuntimeEditorUiActionRouter(),
-                new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator(),
-                null,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider());
+                })
+                .editorUiPluginResources(new dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry())
+                .editorUiActionRouter(new dev.turboism.ui.action.RuntimeEditorUiActionRouter())
+                .embeddedPanelActivation(new dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator())
+                .topMenuResolverFactory(null)
+                .dockMaintenance(new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator())
+                .appearanceProviderFactory(
+                        ignored -> new dev.turboism.ui.appearance.UnavailableAppearanceHostProvider())
+                .coreBackendFactory(ignored -> null)
+                .build();
         HostVerificationEvidence.Slice project = slice("project");
         HostVerificationEvidence.Slice editor = slice("editor");
         HostVerificationEvidence evidence = HostVerificationEvidence.withEditorModel(project, editor)
