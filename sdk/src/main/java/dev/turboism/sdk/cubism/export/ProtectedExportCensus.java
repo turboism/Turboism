@@ -30,7 +30,7 @@ import java.util.Set;
  * @param reservedSourceNames the reserved source names
  * @param reservedSourceIds the reserved source IDs
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ProtectedExportCensus(
         List<String> deformerGuids,
         Map<String, String> deformerParentGuids,

@@ -26,7 +26,7 @@ import java.util.Optional;
  * @param alphaBlend the alpha blend
  * @param labelColor the label color
  */
-@CubismEditor(from = "5.1.02", to = "5.3.99")
+@CubismEditor(from = "5.1.00", to = "5.3.99")
 public record EditPartData(
         String name,
         Optional<PartId> parentId,

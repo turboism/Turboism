@@ -216,12 +216,18 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
 
     /**
      * UID matching for one pack file content: modeling compares its own
-     * {@code getDocumentUID}, animation compares each scene's UID from
-     * {@code getSceneDocs}; game-data has no UID mapping and never matches here.
+     * {@code getDocumentUID} (5.1.00+) or {@code getFileContentInstanceGuid} (5.0.x),
+     * animation compares either the content's own {@code getFileContentInstanceGuid}
+     * (5.0.x) or each scene's UID from {@code getSceneDocs} (5.1.00+); game-data has
+     * no UID mapping and never matches here.
      */
     private boolean uidMatches(final Object content, final List<String> documentUids) {
         if (isOwnerInstance(AutoBackupAliases.DOCUMENT_UID_MODELING, content)) {
-            final String uid = (String) resolver.invoke(AutoBackupAliases.DOCUMENT_UID_MODELING, content);
+            final String uid = extractUidString(resolver.invoke(AutoBackupAliases.DOCUMENT_UID_MODELING, content));
+            return uid != null && documentUids.contains(uid);
+        }
+        if (isOwnerInstance(AutoBackupAliases.DOCUMENT_UID_SCENE, content)) {
+            final String uid = extractUidString(resolver.invoke(AutoBackupAliases.DOCUMENT_UID_SCENE, content));
             return uid != null && documentUids.contains(uid);
         }
         if (isOwnerInstance(AutoBackupAliases.SCENE_DOCS, content)) {
@@ -231,7 +237,7 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                     if (scene == null) {
                         continue;
                     }
-                    final String uid = (String) resolver.invoke(AutoBackupAliases.DOCUMENT_UID_SCENE, scene);
+                    final String uid = extractUidString(resolver.invoke(AutoBackupAliases.DOCUMENT_UID_SCENE, scene));
                     if (uid != null && documentUids.contains(uid)) {
                         return true;
                     }
@@ -239,6 +245,26 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
             }
         }
         return false;
+    }
+
+    private static String extractUidString(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (raw instanceof String text) {
+            return text;
+        }
+        // Cubism 5.0.x returns FileContentInstanceGuid (subclass of com.live2d.type.Guid)
+        // which exposes public String getUuidString().
+        try {
+            final Object uuid = raw.getClass().getMethod("getUuidString").invoke(raw);
+            if (uuid instanceof String text) {
+                return text;
+            }
+        } catch (ReflectiveOperationException ignored) {
+            // Fall through to String.valueOf below.
+        }
+        return raw.toString();
     }
 
     /**

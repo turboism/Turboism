@@ -72,6 +72,20 @@ public final class ProtectedExportVerificationManifest {
 
 
     // <version-matrix:pe-consts>
+    /** Cubism version reported for the reviewed 5.0.00 artifact. */
+    public static final String CUBISM_VERSION_5_0_00 = "${record:cubism-5.0.00-protected-export.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.01 artifact. */
+    public static final String CUBISM_VERSION_5_0_01 = "${record:cubism-5.0.01-protected-export.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.02 artifact. */
+    public static final String CUBISM_VERSION_5_0_02 = "${record:cubism-5.0.02-protected-export.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.03 artifact. */
+    public static final String CUBISM_VERSION_5_0_03 = "${record:cubism-5.0.03-protected-export.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.04 artifact. */
+    public static final String CUBISM_VERSION_5_0_04 = "${record:cubism-5.0.04-protected-export.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.05 artifact. */
+    public static final String CUBISM_VERSION_5_0_05 = "${record:cubism-5.0.05-protected-export.json:cubismVersion}";
+    /** Cubism version reported for the reviewed 5.0.06 artifact. */
+    public static final String CUBISM_VERSION_5_0_06 = "${record:cubism-5.0.06-protected-export.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.00 artifact. */
     public static final String CUBISM_VERSION_5_1_00 = "${record:cubism-5.1.00-protected-export.json:cubismVersion}";
     /** Cubism version reported for the reviewed 5.1.01 artifact. */
@@ -93,6 +107,55 @@ public final class ProtectedExportVerificationManifest {
     /** Cubism version reported for the reviewed 5.3.04 artifact. */
     public static final String CUBISM_VERSION_5_3_04 = "${record:cubism-5.3.04-protected-export.json:cubismVersion}";
     public static final String CUBISM_VERSION_5_3_05 = "${record:cubism-5.3.05-protected-export.json:cubismVersion}";
+    /** Reviewed protected-export record admitted for exact Cubism 5.0.00. */
+    public static final ReviewedSliceRecord RECORD_5_0_00 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_00,
+        "${record:cubism-5.0.00-protected-export.json:verificationId}",
+        CUBISM_VERSION_5_0_00,
+        "${record:cubism-5.0.00-protected-export.json:profileId}"
+    );
+    /** Reviewed protected-export record admitted for exact Cubism 5.0.01. */
+    public static final ReviewedSliceRecord RECORD_5_0_01 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_01,
+        "${record:cubism-5.0.01-protected-export.json:verificationId}",
+        CUBISM_VERSION_5_0_01,
+        "${record:cubism-5.0.01-protected-export.json:profileId}"
+    );
+    /** Reviewed protected-export record admitted for exact Cubism 5.0.02. */
+    public static final ReviewedSliceRecord RECORD_5_0_02 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_02,
+        "${record:cubism-5.0.02-protected-export.json:verificationId}",
+        CUBISM_VERSION_5_0_02,
+        "${record:cubism-5.0.02-protected-export.json:profileId}"
+    );
+    /** Reviewed protected-export record admitted for exact Cubism 5.0.03. */
+    public static final ReviewedSliceRecord RECORD_5_0_03 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_03,
+        "${record:cubism-5.0.03-protected-export.json:verificationId}",
+        CUBISM_VERSION_5_0_03,
+        "${record:cubism-5.0.03-protected-export.json:profileId}"
+    );
+    /** Reviewed protected-export record admitted for exact Cubism 5.0.04. */
+    public static final ReviewedSliceRecord RECORD_5_0_04 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_04,
+        "${record:cubism-5.0.04-protected-export.json:verificationId}",
+        CUBISM_VERSION_5_0_04,
+        "${record:cubism-5.0.04-protected-export.json:profileId}"
+    );
+    /** Reviewed protected-export record admitted for exact Cubism 5.0.05. */
+    public static final ReviewedSliceRecord RECORD_5_0_05 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_05,
+        "${record:cubism-5.0.05-protected-export.json:verificationId}",
+        CUBISM_VERSION_5_0_05,
+        "${record:cubism-5.0.05-protected-export.json:profileId}"
+    );
+    /** Reviewed protected-export record admitted for exact Cubism 5.0.06. */
+    public static final ReviewedSliceRecord RECORD_5_0_06 = new ReviewedSliceRecord(
+        ReviewedHostArtifacts.CUBISM_5_0_06,
+        "${record:cubism-5.0.06-protected-export.json:verificationId}",
+        CUBISM_VERSION_5_0_06,
+        "${record:cubism-5.0.06-protected-export.json:profileId}"
+    );
     /** Reviewed protected-export record admitted for exact Cubism 5.1.00. */
     public static final ReviewedSliceRecord RECORD_5_1_00 = new ReviewedSliceRecord(
         ReviewedHostArtifacts.CUBISM_5_1_00,
@@ -172,6 +235,13 @@ public final class ProtectedExportVerificationManifest {
     // </version-matrix:pe-consts>
 
     private static final List<ReviewedSliceRecord> RECORDS = List.of(
+        RECORD_5_0_00,
+        RECORD_5_0_01,
+        RECORD_5_0_02,
+        RECORD_5_0_03,
+        RECORD_5_0_04,
+        RECORD_5_0_05,
+        RECORD_5_0_06,
         RECORD_5_1_00,
         RECORD_5_1_01,
         RECORD_5_1_02,
@@ -442,6 +512,27 @@ public final class ProtectedExportVerificationManifest {
     );
 
     /**
+     * MotionSync correction selectors gated to Cubism 5.1.00+ (absent on 5.0.00
+     * and gated uniformly across 5.0.x).
+     */
+    private static final Set<String> CUBISM_5_0_OMITTED_ALIASES = Set.of(
+        "cubism.protected-export.model-source.contain-motion-sync-correction",
+        "cubism.protected-export.motion-sync-setting.version"
+    );
+
+    /**
+     * Exact selector roster carried by the reviewed 5.0.x records: {@link #cubism52Aliases()}
+     * minus {@link #CUBISM_5_0_OMITTED_ALIASES}.
+     *
+     * @return the reviewed 5.0.x selector alias roster
+     */
+    public static Set<String> cubism50Aliases() {
+        final java.util.HashSet<String> aliases = new java.util.HashSet<>(cubism52Aliases());
+        aliases.removeAll(CUBISM_5_0_OMITTED_ALIASES);
+        return Set.copyOf(aliases);
+    }
+
+    /**
      * Exact selector roster carried by the reviewed 5.2.03 record: the full slice minus the
      * {@link #CUBISM_5_3_ONLY_ALIASES} set — gates for features 5.2.03 cannot express, the
      * alias family that does not exist there, and the part detail members it lacks.
@@ -456,6 +547,15 @@ public final class ProtectedExportVerificationManifest {
         final ReviewedSliceRecord record =
             ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "protected-export");
         // <version-matrix:pe-arms>
+        if (RECORD_5_0_00.equals(record)
+            || RECORD_5_0_01.equals(record)
+            || RECORD_5_0_02.equals(record)
+            || RECORD_5_0_03.equals(record)
+            || RECORD_5_0_04.equals(record)
+            || RECORD_5_0_05.equals(record)
+            || RECORD_5_0_06.equals(record)) {
+            return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, cubism50Aliases());
+        }
         if (RECORD_5_1_00.equals(record)) {
             return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, cubism52Aliases());
         }

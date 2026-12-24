@@ -86,6 +86,8 @@ class VerifiedExportSettingsHookInstallerTest {
 
     @Test
     void acceptsOnlyTheReviewedExactCubismVersions() {
+        assertEquals(true, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.0.00"));
+        assertEquals(true, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.0.06"));
         assertEquals(true, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.1.00"));
         assertEquals(true, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.2.03"));
         assertEquals(true, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.3.02"));
@@ -93,19 +95,16 @@ class VerifiedExportSettingsHookInstallerTest {
         assertEquals(true, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.3.04"));
         assertEquals(true, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.3.05"));
         assertEquals(false, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.3.02-preview"));
-        assertEquals(false, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.0.06"));
         assertEquals(false, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion("5.4.00"));
         assertEquals(false, VerifiedExportSettingsHookInstaller.supportsExactCubismVersion(null));
     }
 
     @Test
     void theReviewedProfileTableOwnsTheChooserRedirectWindow() {
-        for (final String version : ReviewedVersions.since("5.1.00")) {
-            assertEquals(true, ProtectedExportChooserProfile.supportsHostVersion(version), "reviewed 5.1.00 and later");
+        for (final String version : ReviewedVersions.since("5.0.00")) {
+            assertEquals(true, ProtectedExportChooserProfile.supportsHostVersion(version), "reviewed 5.0.00 and later");
         }
-        for (final String version : ReviewedVersions.between("5.0.00", "5.0.06")) {
-            assertEquals(false, ProtectedExportChooserProfile.supportsHostVersion(version), "no chooser profile");
-        }
+        assertEquals(false, ProtectedExportChooserProfile.supportsHostVersion("4.2.04"));
         assertEquals(false, ProtectedExportChooserProfile.supportsHostVersion("5.4.00"));
         assertEquals(false, ProtectedExportChooserProfile.supportsHostVersion(null));
     }

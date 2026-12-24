@@ -16,11 +16,11 @@ import java.util.Objects;
  * @param outcome the outcome
  * @param messageKey the message key
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ExportSettingsDecision(Outcome outcome, String messageKey) {
 
     /** The two possible decisions for an embedded-model Export Settings option. */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     public enum Outcome {
         /** Leave the native export unchanged; no message key is carried. */
         PROCEED_UNCHANGED,

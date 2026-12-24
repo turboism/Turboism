@@ -12,4 +12,8 @@ public final class PackagePrivateMethodOnlyHost {
     String hidden() {
         return "hidden";
     }
+
+    private String privateLookup(final String key) {
+        return "private:" + key;
+    }
 }

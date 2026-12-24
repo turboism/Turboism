@@ -1407,6 +1407,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.motion-sync.write",
             "cubism.editor-model.rotate-3d.read",
             "cubism.editor-model.rotate-3d.write",
+            "cubism.integration.edit-api-bridge.dispatch",
             "cubism.integration.external-app-settings.edit-toggle"
         ));
     }
@@ -1416,9 +1417,7 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_1_02Capabilities() {
-        return union(cubism5_1_00Capabilities(), Set.of(
-            "cubism.integration.edit-api-bridge.dispatch"
-        ));
+        return cubism5_1_00Capabilities();
     }
 
     private static Set<String> cubism5_1_03Capabilities() {
@@ -2958,8 +2957,15 @@ public final class EditorModelVerificationManifest {
             "cubism.integration.websocket.dispatch.instance",
             "cubism.integration.websocket.dispatch.on-message",
             "cubism.integration.websocket.dispatch.registry",
+            "cubism.integration.websocket.dispatch.session-lookup",
             "cubism.integration.websocket.responder.class",
-            "cubism.integration.websocket.responder.send-error"
+            "cubism.integration.websocket.responder.send-error",
+            "cubism.integration.websocket.server.class",
+            "cubism.integration.websocket.session.approved",
+            "cubism.integration.websocket.session.class",
+            "cubism.integration.websocket.session.key",
+            "cubism.integration.websocket.session.registered",
+            "cubism.integration.websocket.session.socket"
         ));
     }
 
@@ -2968,15 +2974,7 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_1_02Aliases() {
-        return union(cubism5_1_00Aliases(), Set.of(
-            "cubism.integration.websocket.dispatch.session-lookup",
-            "cubism.integration.websocket.server.class",
-            "cubism.integration.websocket.session.approved",
-            "cubism.integration.websocket.session.class",
-            "cubism.integration.websocket.session.key",
-            "cubism.integration.websocket.session.registered",
-            "cubism.integration.websocket.session.socket"
-        ));
+        return cubism5_1_00Aliases();
     }
 
     private static Set<String> cubism5_1_03Aliases() {

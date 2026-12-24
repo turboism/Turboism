@@ -27,16 +27,19 @@ final class TurboismAgentExportSettingsAdmissionTest {
     @Test
     void exportSettingsFollowOrdinaryReviewedAdmission() {
         final ExportSettingsHookContributor contributor = new ExportSettingsHookContributor();
+        assertTrue(contributor.admitted(HookEnvironments.resolved("5.0.00", true)));
+        assertTrue(contributor.admitted(HookEnvironments.resolved("5.0.06", true)));
         assertTrue(contributor.admitted(HookEnvironments.resolved("5.2.03", true)));
         assertTrue(contributor.admitted(HookEnvironments.resolved(VERSION_5_3_02, true)));
         assertTrue(contributor.admitted(HookEnvironments.resolved(VERSION_5_3_03, true)));
+        assertFalse(contributor.admitted(HookEnvironments.resolved("5.0.00", false)));
+        assertFalse(contributor.admitted(HookEnvironments.resolved("5.0.06", false)));
         assertFalse(contributor.admitted(HookEnvironments.resolved(VERSION_5_3_02, false)));
         assertFalse(contributor.admitted(HookEnvironments.resolved("5.2.03", false)));
         assertFalse(contributor.admitted(HookEnvironments.resolved(VERSION_5_3_03, false)));
-        assertFalse(contributor.admitted(HookEnvironments.resolved("5.0.00", true)));
-        assertFalse(contributor.admitted(HookEnvironments.resolved("5.0.06", true)));
         assertFalse(contributor.admitted(HookEnvironments.resolved("5.3", true)));
         assertFalse(contributor.admitted(HookEnvironments.resolved("5.3.02.1", true)));
+        assertFalse(contributor.admitted(HookEnvironments.resolved("5.4.00", true)));
     }
 
     @Test
