@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.model.ParameterGroup;
 import java.util.List;
 import java.util.Objects;
@@ -59,6 +60,7 @@ final class PermissionCheckedParameterGroup implements ParameterGroup {
     @Override
     public void rename(final String name) {
         facade.requireModelWrite("parameterGroup.rename");
-        delegate.rename(name);
+        facade.runSemanticConfirmed(
+                CubismOperation.RENAME_PARAMETER_GROUP, delegate.id().value(), () -> delegate.rename(name));
     }
 }

@@ -82,19 +82,28 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("deformer.setName");
-        delegate.setName(name);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), () -> delegate.setName(name));
     }
 
     @Override
     public void setParent(final dev.turboism.sdk.cubism.model.Part parent, final int index) {
         facade.requireModelWrite("deformer.setParentPart");
-        delegate.setParent(facade.unwrapPart(wrapperOwner, parent), index);
+        final dev.turboism.sdk.cubism.model.Part unwrapped = facade.unwrapPart(wrapperOwner, parent);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setParent(unwrapped, index));
     }
 
     @Override
     public void setParent(final dev.turboism.sdk.cubism.model.Deformer parent, final int index) {
         facade.requireModelWrite("deformer.setParentDeformer");
-        delegate.setParent(facade.unwrapDeformer(wrapperOwner, parent), index);
+        final dev.turboism.sdk.cubism.model.Deformer unwrapped = facade.unwrapDeformer(wrapperOwner, parent);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setParent(unwrapped, index));
     }
 
     @Override
@@ -208,25 +217,35 @@ class PermissionCheckedDeformer implements dev.turboism.sdk.cubism.model.Deforme
     @Override
     public void setId(final dev.turboism.sdk.cubism.id.DeformerId id) {
         facade.requireModelWrite("deformer.setId");
-        delegate.setId(id);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
     }
 
     @Override
     public void setMultiplyColor(final dev.turboism.sdk.cubism.model.Color color) {
         facade.requireModelWrite("deformer.setMultiplyColor");
-        delegate.setMultiplyColor(color);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setMultiplyColor(color));
     }
 
     @Override
     public void setScreenColor(final dev.turboism.sdk.cubism.model.Color color) {
         facade.requireModelWrite("deformer.setScreenColor");
-        delegate.setScreenColor(color);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setScreenColor(color));
     }
 
     @Override
     public void setTargetDeformer(final Optional<dev.turboism.sdk.cubism.id.DeformerId> targetDeformer) {
         facade.requireModelWrite("deformer.setTargetDeformer");
-        delegate.setTargetDeformer(targetDeformer);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setTargetDeformer(targetDeformer));
     }
 }
 
@@ -260,13 +279,17 @@ final class PermissionCheckedWarpDeformer extends PermissionCheckedDeformer
     @Override
     public void setGlobalBezierEditType(BezierEditType type) {
         facade.requireModelWrite(BEZIER_WRITE);
-        warp.setGlobalBezierEditType(type);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
+                warp.id().value(),
+                () -> warp.setGlobalBezierEditType(type));
     }
 
     @Override
     public void replaceBezierGrid(BezierGrid grid) {
         facade.requireModelWrite(BEZIER_WRITE);
-        warp.replaceBezierGrid(grid);
+        facade.runSemanticConfirmed(
+                CubismOperation.REPLACE_WARP_DEFORMER_GRID, warp.id().value(), () -> warp.replaceBezierGrid(grid));
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import java.util.List;
 import java.util.Objects;
 
@@ -76,31 +77,36 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
     @Override
     public void setName(final String name) {
         facade.requireModelWrite("glue.setName");
-        delegate.setName(name);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setName(name));
     }
 
     @Override
     public void setId(final dev.turboism.sdk.cubism.model.GlueId id) {
         facade.requireModelWrite("glue.setId");
-        delegate.setId(id);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setId(id));
     }
 
     @Override
     public void setIntensity(final float intensity) {
         facade.requireModelWrite("glue.setIntensity");
-        delegate.setIntensity(intensity);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setIntensity(intensity));
     }
 
     @Override
     public void setDrawableA(final dev.turboism.sdk.cubism.id.ArtMeshId id) {
         facade.requireModelWrite("glue.setDrawableA");
-        delegate.setDrawableA(id);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setDrawableA(id));
     }
 
     @Override
     public void setDrawableB(final dev.turboism.sdk.cubism.id.ArtMeshId id) {
         facade.requireModelWrite("glue.setDrawableB");
-        delegate.setDrawableB(id);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_GLUE_PROPERTIES, delegate.id().value(), () -> delegate.setDrawableB(id));
     }
 
     @Override
@@ -112,6 +118,9 @@ final class PermissionCheckedGlue implements dev.turboism.sdk.cubism.model.Glue 
     @Override
     public void setVertexBindings(final List<dev.turboism.sdk.cubism.model.GlueVertexBinding> bindings) {
         facade.requireModelWrite("glue.setVertexBindings");
-        delegate.setVertexBindings(bindings);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_GLUE_PROPERTIES,
+                delegate.id().value(),
+                () -> delegate.setVertexBindings(bindings));
     }
 }
