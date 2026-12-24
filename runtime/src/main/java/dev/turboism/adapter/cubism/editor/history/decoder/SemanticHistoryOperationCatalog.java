@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -39,6 +41,7 @@ public final class SemanticHistoryOperationCatalog {
             form("ART_PATH", "opacity", ValueKind.NUMBER),
             form("ART_PATH", "drawOrder", ValueKind.INTEGER),
             form("ART_PATH", "controlPointPositions", ValueKind.BOUNDED_COLLECTION),
+            form("ART_PATH", "translation", ValueKind.TEXT),
             object("ART_PATH", "name", ValueKind.TEXT),
             object("ART_PATH", "id", ValueKind.TEXT),
             object("ART_PATH", "visible", ValueKind.BOOLEAN),
@@ -117,6 +120,41 @@ public final class SemanticHistoryOperationCatalog {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * Returns an unmodifiable view of every admitted descriptor in the catalog.
+     *
+     * @return all admitted descriptors
+     */
+    public static Collection<Descriptor> descriptors() {
+        return Collections.unmodifiableCollection(DESCRIPTORS.values());
+    }
+
+    /**
+     * Returns an unmodifiable set of every admitted target type in the catalog.
+     *
+     * @return all admitted target types
+     */
+    public static Set<String> targetTypes() {
+        final LinkedHashSet<String> types = new LinkedHashSet<>();
+        for (final Descriptor descriptor : DESCRIPTORS.values()) {
+            types.add(descriptor.targetType());
+        }
+        return Collections.unmodifiableSet(types);
+    }
+
+    /**
+     * Returns an unmodifiable set of every admitted property name in the catalog.
+     *
+     * @return all admitted property names
+     */
+    public static Set<String> properties() {
+        final LinkedHashSet<String> props = new LinkedHashSet<>();
+        for (final Descriptor descriptor : DESCRIPTORS.values()) {
+            props.add(descriptor.property());
+        }
+        return Collections.unmodifiableSet(props);
     }
 
     /**

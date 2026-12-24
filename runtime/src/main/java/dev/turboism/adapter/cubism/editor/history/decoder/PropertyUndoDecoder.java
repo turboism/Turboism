@@ -34,6 +34,7 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
 
     private static final Set<String> MODEL_TARGET_ALIASES = Set.of(
             "cubism.editor-model.art-mesh-source.class",
+            "cubism.editor-model.art-path-source.class",
             "cubism.editor-model.warp-source.class",
             "cubism.editor-model.rotation-source.class",
             "cubism.editor-model.part-source.class",
@@ -59,14 +60,26 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             Map.entry("id", "id"),
             Map.entry("culling", "culling"),
             Map.entry("labelcolor", "labelColor"),
+            Map.entry("brushguid", "brushGuid"),
+            Map.entry("curvetype", "curveType"),
+            Map.entry("drawablea", "drawableA"),
+            Map.entry("drawableb", "drawableB"),
+            Map.entry("keyforms", "keyforms"),
             Map.entry("angle", "angle"),
+            Map.entry("origin", "origin"),
             Map.entry("scale", "scale"),
             Map.entry("reflectx", "reflectX"),
             Map.entry("reflecty", "reflectY"),
             Map.entry("col", "col"),
             Map.entry("row", "row"),
             Map.entry("value", "value"),
-            Map.entry("intensity", "intensity"));
+            Map.entry("intensity", "intensity"),
+            Map.entry("selection", "selection"),
+            Map.entry("translation", "translation"));
+
+    static Set<String> allowlistedProperties() {
+        return Set.copyOf(PROPERTY_ALIASES.values());
+    }
 
     @Override
     public NativeHistoryDecodeResult decode(

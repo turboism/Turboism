@@ -11236,6 +11236,18 @@
         "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
         "template": 19
       }
+    ],
+    "cubism.editor-history.semantic.art-path-form.source": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.art-path.class": [
+      {
+        "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-5.3.05",
+        "template": 5
+      }
     ]
   },
   "envelopes": [

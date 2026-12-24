@@ -1352,6 +1352,106 @@ class HistoryPanelServiceTest {
                 "Warp deformer icon Body warp Control point edit", rows.get(1).label());
     }
 
+    @Test
+    void rendersArtPathTargetAndNewlyLocalizedProperties() {
+        final HistoryEntryDetail brushEdit = new HistoryEntryDetail(
+                "Host brush edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_PATH", Optional.of("ArtPath1"), Optional.of("Hair line"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("brushGuid"),
+                        Optional.of("guid-1"),
+                        Optional.of("guid-2"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail curveEdit = new HistoryEntryDetail(
+                "Host curve edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_PATH", Optional.of("ArtPath1"), Optional.of("Hair line"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("curveType"),
+                        Optional.of("BEZIER"),
+                        Optional.of("CATMULL"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail labelColorEdit = new HistoryEntryDetail(
+                "Host label color edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER_GROUP", Optional.of("Group1"), Optional.of("Face"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("labelColor"),
+                        Optional.of("#ffffff"),
+                        Optional.of("#ff0000"),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final HistorySnapshot snapshot = available(
+                1,
+                3,
+                3,
+                List.of(
+                        new HistoryEntry(
+                                0,
+                                "Host brush edit",
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("artpath-brush")),
+                                Optional.empty(),
+                                brushEdit),
+                        new HistoryEntry(
+                                1,
+                                "Host curve edit",
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("artpath-curve")),
+                                Optional.empty(),
+                                curveEdit),
+                        new HistoryEntry(
+                                2,
+                                "Host label color edit",
+                                true,
+                                Optional.empty(),
+                                Optional.of(new HistoryEntryId("group-label-color")),
+                                Optional.empty(),
+                                labelColorEdit)),
+                true,
+                false);
+
+        final List<PanelView.Toggle> rows = toggles(
+                service(new FakeHistory(snapshot), new RecordingUiHost()).render(snapshot));
+
+        assertEquals(3, rows.size());
+        assertTrue(rows.get(0).label().contains("Hair line"), rows.get(0).label());
+        assertTrue(
+                rows.get(0).label().toLowerCase(java.util.Locale.ROOT).contains("brush"),
+                rows.get(0).label());
+        assertFalse(rows.get(0).label().contains("brushGuid"), rows.get(0).label());
+        assertFalse(rows.get(0).label().contains("ART_PATH"), rows.get(0).label());
+
+        assertTrue(rows.get(1).label().contains("Hair line"), rows.get(1).label());
+        assertTrue(
+                rows.get(1).label().toLowerCase(java.util.Locale.ROOT).contains("curve type"),
+                rows.get(1).label());
+        assertFalse(rows.get(1).label().contains("curveType"), rows.get(1).label());
+
+        assertTrue(rows.get(2).label().contains("Face"), rows.get(2).label());
+        assertTrue(
+                rows.get(2).label().toLowerCase(java.util.Locale.ROOT).contains("label color"),
+                rows.get(2).label());
+        assertFalse(rows.get(2).label().contains("labelColor"), rows.get(2).label());
+    }
+
     @ParameterizedTest(name = "locale {0} never leaks Japanese host titles or summaries")
     @ValueSource(strings = {"en", "ko", "zh_Hans", "zh_Hant"})
     void japaneseHostLabelsAndSummariesNeverLeakInNonJapaneseLocales(final String localeId) {
