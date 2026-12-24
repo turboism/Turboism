@@ -17,14 +17,14 @@ import java.util.Optional;
 public interface MeshToolbarProviderFactory {
 
     /**
-     * Creates an admitted mesh-toolbar provider when the toolbar slice authorizes the feature.
+     * Returns an admitted mesh-toolbar provider when the toolbar slice authorizes the feature.
      *
-     * @param toolbarResolver verified member resolver for the main-toolbar slice
-     * @param hostGeneration current host session generation
-     * @param evidence verification evidence for the admitted toolbar slice
-     * @param resources plugin UI resource registry for toolbar assets
-     * @param meshToolCoordinator coordinator owning active custom mesh tools
-     * @return an admitted provider, or empty when the feature is not authorized
+     * @param toolbarResolver verified member resolver for the toolbar host slice
+     * @param hostGeneration monotonic generation identifier of the connected host
+     * @param evidence verification evidence recorded for UI provider admission
+     * @param resources plugin resource registry for editor UI contributions
+     * @param meshToolCoordinator coordinator managing custom mesh tools
+     * @return an admitted mesh-toolbar contribution provider, or empty when not authorized
      */
     Optional<EditorUiContributionProvider> create(
             VerifiedMemberResolver toolbarResolver,

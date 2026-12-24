@@ -15,14 +15,14 @@ public interface ProjectFileCompletionSource {
     /**
      * Registers a runtime-owned synchronous completion listener.
      *
-     * @param listener the completion consumer to register
+     * @param listener completion callback to register
      */
     void registerCompletionListener(Consumer<ProjectFileOperationResult> listener);
 
     /**
      * Detaches a previously registered runtime completion listener.
      *
-     * @param listener the completion consumer to unregister
+     * @param listener completion callback to unregister
      */
     void unregisterCompletionListener(Consumer<ProjectFileOperationResult> listener);
 }

@@ -18,12 +18,13 @@ public final class HostSessionComposition {
     private HostSessionComposition() {}
 
     /**
-     * Runs an action while binding scoped composition dependencies for {@link HostSession} construction.
+     * Executes {@code action} with the supplied composition-layer dependencies bound to the current
+     * thread so {@link HostSession} construction inside {@code action} can consume them.
      *
-     * @param <T> the result type produced by {@code action}
-     * @param recentPreviewDiagnosticSink consumer for recent-preview adapter diagnostics
-     * @param meshToolbarProviderFactory factory for the admitted mesh-toolbar contribution provider
-     * @param action the construction action to execute under this wiring scope
+     * @param <T> result type returned by {@code action}
+     * @param recentPreviewDiagnosticSink diagnostic sink for recent-preview host adapter probes
+     * @param meshToolbarProviderFactory factory creating the optional mesh-toolbar provider
+     * @param action composition action to execute while the wiring is active
      * @return the value returned by {@code action}
      */
     public static <T> T withWiring(
