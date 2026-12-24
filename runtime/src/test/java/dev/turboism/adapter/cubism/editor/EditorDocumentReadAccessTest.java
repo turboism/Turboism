@@ -2065,6 +2065,7 @@ class EditorDocumentReadAccessTest {
                 "(Ljava/lang/String;)L" + internal(Undo.class) + ";"));
         values.add(
                 method("cubism.editor-model.undo.add", GroupUndo.class, "add", "(L" + internal(Undo.class) + ";Z)Z"));
+        values.add(method("cubism.editor-model.undo.group-undo", GroupUndo.class, "undo", "()V"));
         values.add(method(
                 "cubism.editor-model.undo.add-listener",
                 Undo.class,

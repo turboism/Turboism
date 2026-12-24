@@ -20,6 +20,7 @@ final class SimpleUndoDecoder implements NativeHistoryDecoder {
         final ListUndoDecoder.FormFamily family = ListUndoDecoder.FormFamily.of(resolver, undo);
         if (family == null || !family.isInstance(resolver, target)) {
             return BasicDataUndoDecoder.tryDecode(entry, label, target, undo, redo, context)
+                    .or(() -> DomainUndoDecoder.tryDecodeSimpleDomain(label, target, context))
                     .orElseGet(() -> NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped"));
         }
         // The host stores no post state when an entry is committed: SimpleUndo's constructor

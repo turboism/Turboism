@@ -11,6 +11,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 /** Verified Editor-native four-corner parameter pairing operations. */
 final class EditorParameterCombinedAccess {
@@ -80,25 +81,35 @@ final class EditorParameterCombinedAccess {
         if (current != null || pairBinding(partner) != null) {
             throw new IllegalStateException("One of the parameters is already Combined with another parameter.");
         }
-        edit(expectedIdentity, expectedModel, group, source, partner, () -> {
-            final List<Object> children = groupChildren(group);
-            final int sourceIndex = identityIndex(children, source);
-            final int partnerIndex = identityIndex(children, partner);
-            if (sourceIndex < 0 || partnerIndex < 0) {
-                throw unavailable("Editor Combined pair membership is unavailable.");
-            }
-            resolver.invoke(
-                    "cubism.editor-model.parameter-group.remove",
-                    group,
-                    resolver.invoke("cubism.editor-model.parameter-source.guid", partner));
-            resolver.invoke(
-                    "cubism.editor-model.parameter-group.add",
-                    group,
-                    partner,
-                    Integer.valueOf(sourceIndex + 1 - (partnerIndex < sourceIndex ? 1 : 0)));
-            setCombined(source, true);
-            setCombined(partner, false);
-        });
+        edit(
+                expectedIdentity,
+                expectedModel,
+                group,
+                source,
+                partner,
+                () -> {
+                    final List<Object> children = groupChildren(group);
+                    final int sourceIndex = identityIndex(children, source);
+                    final int partnerIndex = identityIndex(children, partner);
+                    if (sourceIndex < 0 || partnerIndex < 0) {
+                        throw unavailable("Editor Combined pair membership is unavailable.");
+                    }
+                    resolver.invoke(
+                            "cubism.editor-model.parameter-group.remove",
+                            group,
+                            resolver.invoke("cubism.editor-model.parameter-source.guid", partner));
+                    resolver.invoke(
+                            "cubism.editor-model.parameter-group.add",
+                            group,
+                            partner,
+                            Integer.valueOf(sourceIndex + 1 - (partnerIndex < sourceIndex ? 1 : 0)));
+                    setCombined(source, true);
+                    setCombined(partner, false);
+                },
+                () -> {
+                    final PairBinding after = pairBinding(source);
+                    return after != null && after.contains(source, partner);
+                });
     }
 
     void uncombine(final String expectedIdentity, final Object expectedModel, final ParameterId id) {
@@ -116,10 +127,17 @@ final class EditorParameterCombinedAccess {
         if (pair == null) {
             return;
         }
-        edit(expectedIdentity, expectedModel, parentGroup(source), pair.first(), pair.second(), () -> {
-            setCombined(pair.first(), false);
-            setCombined(pair.second(), false);
-        });
+        edit(
+                expectedIdentity,
+                expectedModel,
+                parentGroup(source),
+                pair.first(),
+                pair.second(),
+                () -> {
+                    setCombined(pair.first(), false);
+                    setCombined(pair.second(), false);
+                },
+                () -> pairBinding(source) == null);
     }
 
     private void edit(
@@ -128,7 +146,8 @@ final class EditorParameterCombinedAccess {
             final Object group,
             final Object firstSource,
             final Object secondSource,
-            final Runnable mutation) {
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism parameter combine write");
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, ACTION_NAME)
@@ -148,7 +167,7 @@ final class EditorParameterCombinedAccess {
                     resolver.invoke("cubism.editor-model.undo.add-listener", edit, listener);
                 })
                 .mutate(mutation)
-                .admissionVerified()
+                .verifyApplied(verifyApplied)
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.PARAMETER_PALETTE,
                         EditorRefreshRequirement.CANVAS,

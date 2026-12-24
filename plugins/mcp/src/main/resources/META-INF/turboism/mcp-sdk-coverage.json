@@ -5972,6 +5972,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AutoYureConfig accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#bakeExtendedInterpolation()V",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.blend_shapes.apply",
+    "operation": "blend_shape_operations",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed via turboism.authoring.blend_shapes.apply (action bake_extended_interpolation) inside a grouped authoring transaction."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#bind(Ljava/util/List;)V",
     "classification": "MCP_TRANSACTION_CONTROL",
     "endpoint": "turboism.authoring.blend_shapes.apply",
@@ -6032,6 +6042,26 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#interpolation()Ldev/turboism/sdk/cubism/model/ParameterInterpolation;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.interpolation.read",
+    "operation": "parameter_interpolation_read",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed through dedicated turboism.authoring.interpolation.read for BlendShape parameters."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#interpolationDiagnostics()Ldev/turboism/sdk/cubism/model/ParameterInterpolationDiagnostics;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.interpolation.read",
+    "operation": "parameter_interpolation_read",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed through dedicated turboism.authoring.interpolation.read and turboism.authoring.blend_shapes.read for BlendShape interpolation diagnostics."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#moveKey(FF)V",
     "classification": "MCP_TRANSACTION_CONTROL",
     "endpoint": "turboism.authoring.blend_shapes.apply",
@@ -6041,6 +6071,26 @@
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#removeInterpolation()V",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.interpolation.apply",
+    "operation": "parameter_interpolation_operations",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed through dedicated turboism.authoring.interpolation.apply (remove: true) for BlendShape parameters in one Undo transaction."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#setInterpolation(Ldev/turboism/sdk/cubism/model/ParameterInterpolation;)V",
+    "classification": "MCP_TRANSACTION_CONTROL",
+    "endpoint": "turboism.authoring.interpolation.apply",
+    "operation": "parameter_interpolation_operations",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed through dedicated turboism.authoring.interpolation.apply for BlendShape parameters in one Undo transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#setWeightLimits(Ljava/util/List;)V",
     "classification": "MCP_TRANSACTION_CONTROL",
@@ -8812,6 +8862,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on MorphTargets accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.MorphTargets#interpolationDiagnostics(Ldev/turboism/sdk/cubism/id/ParameterId;)Ldev/turboism/sdk/cubism/model/ParameterInterpolationDiagnostics;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on MorphTargets accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.MotionSyncSettings#settings()Ljava/util/List;",
     "classification": "MCP_READ",
     "endpoint": "turboism.motion_sync.read",
@@ -9151,6 +9211,16 @@
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed through dedicated turboism.authoring.interpolation.read across ArtMeshes, WarpDeformers, and RotationDeformers."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterBindingOperations#interpolationDiagnostics(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;)Ldev/turboism/sdk/cubism/model/ParameterInterpolationDiagnostics;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.authoring.interpolation.read",
+    "operation": "parameter_interpolation_read",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Exposed through dedicated turboism.authoring.interpolation.read with illegal, containsIllegal, enabled, and extendedKeys diagnostics."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterBindingOperations#movePoint(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;Ldev/turboism/sdk/cubism/id/ParameterBindingPointId;F)V",
     "classification": "MCP_WRITE_UNDOABLE",

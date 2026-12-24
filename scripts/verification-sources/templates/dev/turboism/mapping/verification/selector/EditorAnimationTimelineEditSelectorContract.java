@@ -135,6 +135,7 @@ public final class EditorAnimationTimelineEditSelectorContract {
         "cubism.editor-model.simple-undo.create",
         "cubism.editor-model.undo.add",
         "cubism.editor-model.undo.add-listener",
+        "cubism.editor-model.undo.group-undo",
         "cubism.editor-model.undo-listener.class",
         "cubism.editor-model.complete-pack.update-project",
         "cubism.editor-model.complete-pack.repaint-canvas"
@@ -145,6 +146,7 @@ public final class EditorAnimationTimelineEditSelectorContract {
         "cubism.editor-model.simple-undo.create",
         "cubism.editor-model.undo.add",
         "cubism.editor-model.undo.add-listener",
+        "cubism.editor-model.undo.group-undo",
         "cubism.editor-model.undo-listener.class",
         "cubism.editor-model.complete-pack.repaint-canvas",
         "cubism.editor-model.form.set-updated"

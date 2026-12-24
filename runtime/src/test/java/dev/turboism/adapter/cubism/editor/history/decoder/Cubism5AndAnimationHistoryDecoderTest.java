@@ -1,0 +1,835 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+
+import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verifies JSON-driven Cubism 5 and Animation native history decoding across all eight domains
+ * (Physics, Motion Sync, EffectParameterGroups, Deform Paths, BlendShape, AutoYure, Rotate3D,
+ * and Animation), including fail-closed feature gating for older Cubism JARs and untrusted
+ * {@code Object.toString()} safety.
+ */
+final class Cubism5AndAnimationHistoryDecoderTest {
+
+    private final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+    @Test
+    void decodesPhysicsSettingsSourceAndSet() {
+        final VerifiedMemberResolver resolver = fullResolver();
+
+        final PhysicsSetDouble setTarget = new PhysicsSetDouble();
+        final NativeHistoryDecodeResult setResult =
+                registry.decode(resolver, new SimpleUndoDouble(setTarget), "Physics edit");
+        assertDecodedOperation(
+                setResult, CubismOperation.UPDATE_PHYSICS_SETTINGS, "PHYSICS_SETTINGS", "physics-settings");
+
+        final PhysicsSourceDouble sourceTarget = new PhysicsSourceDouble(new HostId("PhysGroup1"), "Hair");
+        final NativeHistoryDecodeResult propResult =
+                registry.decode(resolver, new PropertyUndoDouble("name", sourceTarget, "Old", "New"), "Rename physics");
+        assertDecodedOperation(propResult, CubismOperation.UPDATE_PHYSICS_SETTINGS, "PHYSICS_SETTINGS", "PhysGroup1");
+    }
+
+    @Test
+    void decodesMotionSyncSettingsSourceAndSet() {
+        final VerifiedMemberResolver resolver = fullResolver();
+
+        final MotionSyncSetDouble setTarget = new MotionSyncSetDouble();
+        final NativeHistoryDecodeResult setResult =
+                registry.decode(resolver, new SimpleUndoDouble(setTarget), "MotionSync edit");
+        assertDecodedOperation(setResult, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS, "MOTION_SYNC", "motion-sync");
+
+        final MotionSyncSourceDouble sourceTarget = new MotionSyncSourceDouble(new HostId("MsSetting1"), "Mouth");
+        final NativeHistoryDecodeResult propResult = registry.decode(
+                resolver, new PropertyUndoDouble("name", sourceTarget, "Old", "New"), "Rename motion sync");
+        assertDecodedOperation(propResult, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS, "MOTION_SYNC", "MsSetting1");
+    }
+
+    @Test
+    void decodesEffectParameterGroups() {
+        final VerifiedMemberResolver resolver = fullResolver();
+
+        final EffectParameterGroupsDouble target = new EffectParameterGroupsDouble();
+        final NativeHistoryDecodeResult result =
+                registry.decode(resolver, new SimpleUndoDouble(target), "Edit effect parameter groups");
+        assertDecodedOperation(
+                result,
+                CubismOperation.REPLACE_EFFECT_PARAMETER_GROUPS,
+                "EFFECT_PARAMETER_GROUPS",
+                "effect-parameter-groups");
+    }
+
+    @Test
+    void decodesDeformPathControllerExtensionAndAddRemoveExtension() {
+        final VerifiedMemberResolver resolver = fullResolver();
+
+        final ControllableSourceDouble owner = new ControllableSourceDouble(new HostId("Mesh1"), "Hair");
+        final ControllerExtensionDouble ext = new ControllerExtensionDouble(owner);
+        final NativeHistoryDecodeResult simpleResult =
+                registry.decode(resolver, new SimpleUndoDouble(ext), "Deform path edit");
+        assertDecodedOperation(simpleResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
+
+        final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, ext);
+        final NativeHistoryDecodeResult addResult = registry.decode(resolver, addExt, "Add deform path");
+        assertDecodedOperation(addResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
+    }
+
+    @Test
+    void decodesBlendShapeSetTargetAndUndoEntries() {
+        final VerifiedMemberResolver resolver = fullResolver();
+
+        final ControllableSourceDouble owner = new ControllableSourceDouble(new HostId("Mesh1"), "Face");
+        final MorphTargetSetDouble setTarget = new MorphTargetSetDouble(owner);
+        final NativeHistoryDecodeResult setResult =
+                registry.decode(resolver, new SimpleUndoDouble(setTarget), "Edit blend shape set");
+        assertDecodedOperation(setResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "BLEND_SHAPE_BINDING", "Mesh1");
+
+        final MorphTargetDouble morphTarget = new MorphTargetDouble(owner);
+        final NativeHistoryDecodeResult keyformResult =
+                registry.decode(resolver, new SimpleUndoDouble(morphTarget), "Edit blend shape keyform");
+        assertDecodedOperation(
+                keyformResult, CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM, "BLEND_SHAPE_KEYFORM", "Mesh1");
+
+        final AddMorphTargetUndoDouble addMorph = new AddMorphTargetUndoDouble(owner, true);
+        final NativeHistoryDecodeResult addResult = registry.decode(resolver, addMorph, "Add blend shape");
+        assertDecodedOperation(addResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "BLEND_SHAPE_BINDING", "Mesh1");
+
+        final ChangeMorphTargetParamUndoDouble changeParam = new ChangeMorphTargetParamUndoDouble(morphTarget);
+        final NativeHistoryDecodeResult changeResult =
+                registry.decode(resolver, changeParam, "Change blend shape parameter");
+        assertDecodedOperation(
+                changeResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "BLEND_SHAPE_BINDING", "Mesh1");
+    }
+
+    @Test
+    void decodesAutoYureExtensionAndYureUndoable() {
+        final VerifiedMemberResolver resolver = fullResolver();
+
+        final ControllableSourceDouble owner = new ControllableSourceDouble(new HostId("MeshHair"), "Hair");
+        final AutoYureExtensionDouble ext = new AutoYureExtensionDouble(owner);
+        final NativeHistoryDecodeResult simpleResult =
+                registry.decode(resolver, new SimpleUndoDouble(ext), "AutoYure edit");
+        assertDecodedOperation(simpleResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "MeshHair");
+
+        final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, ext);
+        final NativeHistoryDecodeResult addResult = registry.decode(resolver, addExt, "Add AutoYure");
+        assertDecodedOperation(addResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "MeshHair");
+
+        final AutoYureUndoableDouble yureUndoable = new AutoYureUndoableDouble(List.of(ext));
+        final NativeHistoryDecodeResult yureResult = registry.decode(resolver, yureUndoable, "Edit AutoYure");
+        assertDecodedOperation(yureResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "MeshHair");
+    }
+
+    @Test
+    void decodesRotate3DExtensionAndAddRemoveExtension() {
+        final VerifiedMemberResolver resolver = fullResolver();
+
+        final ControllableSourceDouble owner = new ControllableSourceDouble(new HostId("DeformerHead"), "Head");
+        final Rotate3DExtensionDouble ext = new Rotate3DExtensionDouble(owner);
+        final NativeHistoryDecodeResult simpleResult =
+                registry.decode(resolver, new SimpleUndoDouble(ext), "Rotate3D edit");
+        assertDecodedOperation(simpleResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "ROTATE_3D", "DeformerHead");
+
+        final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, ext);
+        final NativeHistoryDecodeResult addResult = registry.decode(resolver, addExt, "Add Rotate3D");
+        assertDecodedOperation(addResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "ROTATE_3D", "DeformerHead");
+    }
+
+    @Test
+    void decodesAnimationDocumentSceneTrackAttributeAndFormAnimationUndo() {
+        final VerifiedMemberResolver resolver = fullResolver();
+
+        final AnimationDouble anim = new AnimationDouble("MainAnim");
+        final NativeHistoryDecodeResult animResult =
+                registry.decode(resolver, new SimpleUndoDouble(anim), "Manage scenes");
+        assertDecodedOperation(animResult, CubismOperation.MANAGE_ANIMATION_SCENES, "ANIMATION_DOCUMENT", "MainAnim");
+
+        final SceneSourceDouble scene = new SceneSourceDouble(new HostGuid("scene-guid-1"), "Scene1");
+        final NativeHistoryDecodeResult sceneSimple =
+                registry.decode(resolver, new SimpleUndoDouble(scene), "Scene edit");
+        assertDecodedOperation(sceneSimple, CubismOperation.UPDATE_ANIMATION_SCENE, "ANIMATION_SCENE", "scene-guid-1");
+
+        final SceneBasicDataDouble sceneBasic = new SceneBasicDataDouble(scene);
+        final NativeHistoryDecodeResult sceneBasicResult =
+                registry.decode(resolver, new SimpleUndoDouble(sceneBasic), "Scene basic data");
+        assertDecodedOperation(
+                sceneBasicResult, CubismOperation.UPDATE_ANIMATION_SCENE, "ANIMATION_SCENE", "scene-guid-1");
+
+        final TrackSourceDouble track = new TrackSourceDouble(new HostGuid("track-guid-1"), "ModelTrack");
+        final TrackBasicDataDouble trackBasic = new TrackBasicDataDouble(track);
+        final NativeHistoryDecodeResult trackBasicResult =
+                registry.decode(resolver, new SimpleUndoDouble(trackBasic), "Track basic data");
+        assertDecodedOperation(
+                trackBasicResult, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-guid-1");
+
+        final AddRemoveTrackDouble addTrack = new AddRemoveTrackDouble(track);
+        final NativeHistoryDecodeResult addTrackResult = registry.decode(resolver, addTrack, "Add track");
+        assertDecodedOperation(
+                addTrackResult, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-guid-1");
+
+        final AttrDouble attr = new AttrDouble(new HostGuid("attr-guid-1"), new HostId("ParamAngleX"), "Angle X");
+        final NativeHistoryDecodeResult attrResult =
+                registry.decode(resolver, new SimpleUndoDouble(attr), "Edit curve");
+        assertDecodedOperation(
+                attrResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "ANIMATION_ATTRIBUTE", "ParamAngleX");
+
+        final ControllableSourceDouble mesh = new ControllableSourceDouble(new HostId("MeshFace"), "Face");
+        final FormAnimationUndoDouble formUndo = new FormAnimationUndoDouble(List.of(mesh));
+        final NativeHistoryDecodeResult formResult = registry.decode(resolver, formUndo, "Form animation");
+        assertDecodedOperation(
+                formResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "ANIMATION_ATTRIBUTE", "MeshFace");
+
+        final FormAnimationUndoAllDouble formAll = new FormAnimationUndoAllDouble();
+        final NativeHistoryDecodeResult formAllResult = registry.decode(resolver, formAll, "Form animation all frames");
+        assertDecodedOperation(
+                formAllResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "ANIMATION_ATTRIBUTE", "form-animation");
+    }
+
+    @Test
+    void failsClosedWhenFeatureSelectorsAreAbsentOnOlderCubismVersions() {
+        final VerifiedMemberResolver olderResolver = resolverFor(simpleAndPropertySelectors());
+        final ControllableSourceDouble owner = new ControllableSourceDouble(new HostId("Mesh1"), "Hair");
+
+        final NativeHistoryDecodeResult motionSync =
+                registry.decode(olderResolver, new SimpleUndoDouble(new MotionSyncSetDouble()), "MotionSync");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, motionSync.outcome());
+
+        final NativeHistoryDecodeResult autoYure =
+                registry.decode(olderResolver, new SimpleUndoDouble(new AutoYureExtensionDouble(owner)), "AutoYure");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, autoYure.outcome());
+
+        final NativeHistoryDecodeResult yureUndoable = registry.decode(
+                olderResolver, new AutoYureUndoableDouble(List.of(new AutoYureExtensionDouble(owner))), "YureUndoable");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, yureUndoable.outcome());
+
+        final NativeHistoryDecodeResult rotate3d =
+                registry.decode(olderResolver, new SimpleUndoDouble(new Rotate3DExtensionDouble(owner)), "Rotate3D");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, rotate3d.outcome());
+    }
+
+    @Test
+    void neverCallsUntrustedToStringOnUnknownHostObjects() {
+        final VerifiedMemberResolver resolver = fullResolver();
+        final ExplosiveObject explosive = new ExplosiveObject();
+
+        final NativeHistoryDecodeResult simple =
+                registry.decode(resolver, new SimpleUndoDouble(explosive), "Unknown simple");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, simple.outcome());
+
+        final NativeHistoryDecodeResult property =
+                registry.decode(resolver, new PropertyUndoDouble("name", explosive, explosive, explosive), "Unknown");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, property.outcome());
+    }
+
+    private static void assertDecodedOperation(
+            final NativeHistoryDecodeResult result,
+            final CubismOperation expectedOperation,
+            final String expectedTargetType,
+            final String expectedSubjectId) {
+        assertEquals(
+                NativeHistoryDecodeResult.Outcome.DECODED,
+                result.outcome(),
+                "expected DECODED, got " + result.outcome() + " (" + result.diagnosticId() + ")");
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertFalse(detail.targets().isEmpty(), "expected at least one decoded target");
+        assertEquals(expectedTargetType, detail.targets().get(0).type());
+        assertEquals(Optional.of(expectedSubjectId), detail.targets().get(0).id());
+
+        final NativeHistoryOperations.Resolution resolved = NativeHistoryOperations.resolve(detail);
+        assertEquals(expectedOperation, resolved.operation());
+        assertEquals(Optional.of(expectedSubjectId), resolved.subjectId());
+    }
+
+    private static VerifiedMemberResolver fullResolver() {
+        final List<StaticSelector> selectors = new ArrayList<>();
+        selectors.addAll(simpleAndPropertySelectors());
+        selectors.addAll(baseModelTargetSelectors());
+        selectors.addAll(cubism5AndAnimationSelectors());
+        return resolverFor(selectors);
+    }
+
+    private static VerifiedMemberResolver resolverFor(final List<StaticSelector> selectors) {
+        return TestVerifiedResolvers.create(
+                "5.3.05",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.semantic-read"),
+                selectors,
+                Cubism5AndAnimationHistoryDecoderTest.class.getClassLoader());
+    }
+
+    private static List<StaticSelector> simpleAndPropertySelectors() {
+        return List.of(
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.simple.class", internal(SimpleUndoDouble.class)),
+                method(
+                        "cubism.editor-history.semantic.simple.target",
+                        SimpleUndoDouble.class,
+                        "getTarget",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.simple.undo",
+                        SimpleUndoDouble.class,
+                        "getUndoValue",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.simple.redo",
+                        SimpleUndoDouble.class,
+                        "getRedoValue",
+                        "()Ljava/lang/Object;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.property.class", internal(PropertyUndoDouble.class)),
+                method(
+                        "cubism.editor-history.semantic.property.name",
+                        PropertyUndoDouble.class,
+                        "getName",
+                        "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-history.semantic.property.object",
+                        PropertyUndoDouble.class,
+                        "getObject",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.property.previous",
+                        PropertyUndoDouble.class,
+                        "getPrevious",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.property.post",
+                        PropertyUndoDouble.class,
+                        "getPost",
+                        "()Ljava/lang/Object;"));
+    }
+
+    private static List<StaticSelector> baseModelTargetSelectors() {
+        return List.of(
+                StaticSelector.classSelector("cubism.editor-model.id.class", internal(HostId.class)),
+                method("cubism.editor-model.id.value", HostId.class, "getIdString", "()Ljava/lang/String;"),
+                StaticSelector.classSelector("cubism.editor-model.guid.class", internal(HostGuid.class)),
+                method("cubism.editor-model.guid.value", HostGuid.class, "getGuidString", "()Ljava/lang/String;"),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.id",
+                        ControllableSourceDouble.class,
+                        "getId",
+                        "()L" + internal(HostId.class) + ";"),
+                method(
+                        "cubism.editor-model.editable-mesh-extension.owner",
+                        BaseExtensionDouble.class,
+                        "getOwner",
+                        "()Ljava/lang/Object;"));
+    }
+
+    private static List<StaticSelector> cubism5AndAnimationSelectors() {
+        final String hostIdDesc = "()L" + internal(HostId.class) + ";";
+        final String hostGuidDesc = "()L" + internal(HostGuid.class) + ";";
+        return List.of(
+                // Physics
+                StaticSelector.classSelector(
+                        "cubism.editor-model.physics-settings-source-set.class", internal(PhysicsSetDouble.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.physics-settings-source.class", internal(PhysicsSourceDouble.class)),
+                method(
+                        "cubism.editor-model.physics-settings-source.id",
+                        PhysicsSourceDouble.class,
+                        "getId",
+                        hostIdDesc),
+                method(
+                        "cubism.editor-model.physics-settings-source.name",
+                        PhysicsSourceDouble.class,
+                        "getName",
+                        "()Ljava/lang/String;"),
+                // Motion Sync
+                StaticSelector.classSelector(
+                        "cubism.editor-model.motion-sync-set.class", internal(MotionSyncSetDouble.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.motion-sync-source.class", internal(MotionSyncSourceDouble.class)),
+                method("cubism.editor-model.motion-sync-source.id", MotionSyncSourceDouble.class, "getId", hostIdDesc),
+                method(
+                        "cubism.editor-model.motion-sync-source.name",
+                        MotionSyncSourceDouble.class,
+                        "getName",
+                        "()Ljava/lang/String;"),
+                // EffectParameterGroups
+                StaticSelector.classSelector(
+                        "cubism.editor-model.effect-parameter-groups.class",
+                        internal(EffectParameterGroupsDouble.class)),
+                // Deform Paths & Extension add/remove
+                StaticSelector.classSelector(
+                        "cubism.editor-model.controller-extension.class", internal(ControllerExtensionDouble.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-remove-extension.class",
+                        internal(AddRemoveExtensionDouble.class)),
+                field(
+                        "cubism.editor-history.semantic.add-remove-extension.source",
+                        AddRemoveExtensionDouble.class,
+                        "source",
+                        "Ljava/lang/Object;"),
+                field(
+                        "cubism.editor-history.semantic.add-remove-extension.item",
+                        AddRemoveExtensionDouble.class,
+                        "item",
+                        "Ljava/lang/Object;"),
+                // BlendShape
+                StaticSelector.classSelector(
+                        "cubism.editor-model.morph-target-set.class", internal(MorphTargetSetDouble.class)),
+                method(
+                        "cubism.editor-model.morph-target-set.owner",
+                        MorphTargetSetDouble.class,
+                        "getOwner",
+                        "()Ljava/lang/Object;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.morph-target.class", internal(MorphTargetDouble.class)),
+                method(
+                        "cubism.editor-model.morph-target.owner",
+                        MorphTargetDouble.class,
+                        "getOwner",
+                        "()Ljava/lang/Object;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-morph-target.class",
+                        internal(AddMorphTargetUndoDouble.class)),
+                field(
+                        "cubism.editor-history.semantic.add-morph-target.obj",
+                        AddMorphTargetUndoDouble.class,
+                        "obj",
+                        "Ljava/lang/Object;"),
+                field(
+                        "cubism.editor-history.semantic.add-morph-target.is-add",
+                        AddMorphTargetUndoDouble.class,
+                        "isAdd",
+                        "Z"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.change-morph-target-param.class",
+                        internal(ChangeMorphTargetParamUndoDouble.class)),
+                field(
+                        "cubism.editor-history.semantic.change-morph-target-param.morph-target",
+                        ChangeMorphTargetParamUndoDouble.class,
+                        "morphTarget",
+                        "Ljava/lang/Object;"),
+                // AutoYure
+                StaticSelector.classSelector(
+                        "cubism.editor-model.auto-yure-config-extension.class",
+                        internal(AutoYureExtensionDouble.class)),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.auto-yure-undoable.class",
+                        internal(AutoYureUndoableDouble.class)),
+                field(
+                        "cubism.editor-history.semantic.auto-yure-undoable.target-extensions",
+                        AutoYureUndoableDouble.class,
+                        "targetExtensions",
+                        "Ljava/util/List;"),
+                // Rotate3D
+                StaticSelector.classSelector(
+                        "cubism.editor-model.rotate-3d-extension.class", internal(Rotate3DExtensionDouble.class)),
+                // Animation
+                StaticSelector.classSelector("cubism.editor-model.animation.class", internal(AnimationDouble.class)),
+                method("cubism.editor-model.animation.name", AnimationDouble.class, "getName", "()Ljava/lang/String;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.scene-source.class", internal(SceneSourceDouble.class)),
+                method("cubism.editor-model.scene-source.guid", SceneSourceDouble.class, "getGuid", hostGuidDesc),
+                method(
+                        "cubism.editor-model.scene-source.scene-name",
+                        SceneSourceDouble.class,
+                        "getName",
+                        "()Ljava/lang/String;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-model.track-source.class", internal(TrackSourceDouble.class)),
+                method("cubism.editor-model.track-source.guid", TrackSourceDouble.class, "getGuid", hostGuidDesc),
+                method(
+                        "cubism.editor-model.track-source.name",
+                        TrackSourceDouble.class,
+                        "getName",
+                        "()Ljava/lang/String;"),
+                StaticSelector.classSelector("cubism.editor-model.attr.class", internal(AttrDouble.class)),
+                method("cubism.editor-model.attr.guid", AttrDouble.class, "getGuid", hostGuidDesc),
+                method("cubism.editor-model.attr.id", AttrDouble.class, "getId", hostIdDesc),
+                method("cubism.editor-model.attr.name", AttrDouble.class, "getName", "()Ljava/lang/String;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.scene-basic-data.class", internal(SceneBasicDataDouble.class)),
+                field(
+                        "cubism.editor-history.semantic.scene-basic-data.original",
+                        SceneBasicDataDouble.class,
+                        "original",
+                        "Ljava/lang/Object;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.track-basic-data.class", internal(TrackBasicDataDouble.class)),
+                field(
+                        "cubism.editor-history.semantic.track-basic-data.original",
+                        TrackBasicDataDouble.class,
+                        "original",
+                        "Ljava/lang/Object;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-remove-track.class", internal(AddRemoveTrackDouble.class)),
+                field(
+                        "cubism.editor-history.semantic.add-remove-track.child",
+                        AddRemoveTrackDouble.class,
+                        "child",
+                        "Ljava/lang/Object;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.form-animation-undo.class",
+                        internal(FormAnimationUndoDouble.class)),
+                field(
+                        "cubism.editor-history.semantic.form-animation-undo.selected-objects",
+                        FormAnimationUndoDouble.class,
+                        "selectedObjects",
+                        "Ljava/util/List;"),
+                StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.form-animation-undo-all.class",
+                        internal(FormAnimationUndoAllDouble.class)));
+    }
+
+    private static StaticSelector field(
+            final String alias, final Class<?> owner, final String name, final String descriptor) {
+        return StaticSelector.field(alias, internal(owner), name, descriptor, 0);
+    }
+
+    public static final class HostId {
+        private final String value;
+
+        HostId(final String value) {
+            this.value = value;
+        }
+
+        public String getIdString() {
+            return value;
+        }
+    }
+
+    public static final class HostGuid {
+        private final String value;
+
+        HostGuid(final String value) {
+            this.value = value;
+        }
+
+        public String getGuidString() {
+            return value;
+        }
+    }
+
+    public static final class ControllableSourceDouble {
+        private final HostId id;
+        private final String name;
+
+        ControllableSourceDouble(final HostId id, final String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        public HostId getId() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public abstract static class BaseExtensionDouble {
+        private final Object owner;
+
+        BaseExtensionDouble(final Object owner) {
+            this.owner = owner;
+        }
+
+        public Object getOwner() {
+            return owner;
+        }
+    }
+
+    public static final class SimpleUndoDouble {
+        private final Object target;
+        private final Object undoValue = null;
+        private final Object redoValue = null;
+
+        SimpleUndoDouble(final Object target) {
+            this.target = target;
+        }
+
+        public Object getTarget() {
+            return target;
+        }
+
+        public Object getUndoValue() {
+            return undoValue;
+        }
+
+        public Object getRedoValue() {
+            return redoValue;
+        }
+    }
+
+    public static final class PropertyUndoDouble {
+        private final String name;
+        private final Object object;
+        private final Object previous;
+        private final Object post;
+
+        PropertyUndoDouble(final String name, final Object object, final Object previous, final Object post) {
+            this.name = name;
+            this.object = object;
+            this.previous = previous;
+            this.post = post;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public Object getObject() {
+            return object;
+        }
+
+        public Object getPrevious() {
+            return previous;
+        }
+
+        public Object getPost() {
+            return post;
+        }
+    }
+
+    public static final class PhysicsSetDouble {}
+
+    public static final class PhysicsSourceDouble {
+        private final HostId id;
+        private final String name;
+
+        PhysicsSourceDouble(final HostId id, final String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        public HostId getId() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public static final class MotionSyncSetDouble {}
+
+    public static final class MotionSyncSourceDouble {
+        private final HostId id;
+        private final String name;
+
+        MotionSyncSourceDouble(final HostId id, final String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        public HostId getId() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public static final class EffectParameterGroupsDouble {}
+
+    public static final class ControllerExtensionDouble extends BaseExtensionDouble {
+        ControllerExtensionDouble(final Object owner) {
+            super(owner);
+        }
+    }
+
+    public static final class AddRemoveExtensionDouble {
+        public final Object source;
+        public final Object item;
+
+        AddRemoveExtensionDouble(final Object source, final Object item) {
+            this.source = source;
+            this.item = item;
+        }
+    }
+
+    public static final class MorphTargetSetDouble {
+        private final Object owner;
+
+        MorphTargetSetDouble(final Object owner) {
+            this.owner = owner;
+        }
+
+        public Object getOwner() {
+            return owner;
+        }
+    }
+
+    public static final class MorphTargetDouble {
+        private final Object owner;
+
+        MorphTargetDouble(final Object owner) {
+            this.owner = owner;
+        }
+
+        public Object getOwner() {
+            return owner;
+        }
+    }
+
+    public static final class AddMorphTargetUndoDouble {
+        public final Object obj;
+        public final boolean isAdd;
+
+        AddMorphTargetUndoDouble(final Object obj, final boolean isAdd) {
+            this.obj = obj;
+            this.isAdd = isAdd;
+        }
+    }
+
+    public static final class ChangeMorphTargetParamUndoDouble {
+        public final Object morphTarget;
+
+        ChangeMorphTargetParamUndoDouble(final Object morphTarget) {
+            this.morphTarget = morphTarget;
+        }
+    }
+
+    public static final class AutoYureExtensionDouble extends BaseExtensionDouble {
+        AutoYureExtensionDouble(final Object owner) {
+            super(owner);
+        }
+    }
+
+    public static final class AutoYureUndoableDouble {
+        public final List<?> targetExtensions;
+
+        AutoYureUndoableDouble(final List<?> targetExtensions) {
+            this.targetExtensions = targetExtensions;
+        }
+    }
+
+    public static final class Rotate3DExtensionDouble extends BaseExtensionDouble {
+        Rotate3DExtensionDouble(final Object owner) {
+            super(owner);
+        }
+    }
+
+    public static final class AnimationDouble {
+        private final String name;
+
+        AnimationDouble(final String name) {
+            this.name = name;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public static final class SceneSourceDouble {
+        private final HostGuid guid;
+        private final String name;
+
+        SceneSourceDouble(final HostGuid guid, final String name) {
+            this.guid = guid;
+            this.name = name;
+        }
+
+        public HostGuid getGuid() {
+            return guid;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public static final class SceneBasicDataDouble {
+        public final Object original;
+
+        SceneBasicDataDouble(final Object original) {
+            this.original = original;
+        }
+    }
+
+    public static final class TrackSourceDouble {
+        private final HostGuid guid;
+        private final String name;
+
+        TrackSourceDouble(final HostGuid guid, final String name) {
+            this.guid = guid;
+            this.name = name;
+        }
+
+        public HostGuid getGuid() {
+            return guid;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public static final class TrackBasicDataDouble {
+        public final Object original;
+
+        TrackBasicDataDouble(final Object original) {
+            this.original = original;
+        }
+    }
+
+    public static final class AddRemoveTrackDouble {
+        public final Object child;
+
+        AddRemoveTrackDouble(final Object child) {
+            this.child = child;
+        }
+    }
+
+    public static final class AttrDouble {
+        private final HostGuid guid;
+        private final HostId id;
+        private final String name;
+
+        AttrDouble(final HostGuid guid, final HostId id, final String name) {
+            this.guid = guid;
+            this.id = id;
+            this.name = name;
+        }
+
+        public HostGuid getGuid() {
+            return guid;
+        }
+
+        public HostId getId() {
+            return id;
+        }
+
+        public String getName() {
+            return name;
+        }
+    }
+
+    public static final class FormAnimationUndoDouble {
+        public final List<?> selectedObjects;
+
+        FormAnimationUndoDouble(final List<?> selectedObjects) {
+            this.selectedObjects = selectedObjects;
+        }
+    }
+
+    public static final class FormAnimationUndoAllDouble {}
+
+    public static final class ExplosiveObject {
+        @Override
+        public String toString() {
+            throw new AssertionError("Decoder must never call Object.toString() on untrusted host objects");
+        }
+    }
+}

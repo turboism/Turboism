@@ -53,6 +53,14 @@ final class NativeDeformerLifecycleBridge {
     private static final String ALIAS_DRAWABLE_SOURCE_GUID = "cubism.editor-model.art-mesh-source.guid";
     private static final String ALIAS_SOURCE_ID = "cubism.editor-model.parameter-controllable-source.id";
     private static final String ALIAS_ID_VALUE = "cubism.editor-model.id.value";
+    private static final String ALIAS_DEFORMER_SOURCE = "cubism.editor-model.deformer.source";
+    private static final String ALIAS_WARP_SOURCE_ROW = "cubism.editor-model.warp-source.row";
+    private static final String ALIAS_WARP_SOURCE_COL = "cubism.editor-model.warp-source.col";
+    private static final String ALIAS_WARP_FORM_POSITIONS = "cubism.editor-model.warp-form.positions";
+    private static final String ALIAS_MODEL_PARAMETER_SET = "cubism.editor-model.model.parameter-set";
+    private static final String ALIAS_PARAMETER_SET_PARAMETERS = "cubism.editor-model.parameter-set.parameters";
+    private static final String ALIAS_PARAMETER_SOURCE = "cubism.editor-model.parameter.source";
+    private static final String ALIAS_PARAMETER_SOURCE_ID = "cubism.editor-model.parameter-source.id";
 
     private static final String ALIAS_WARP_CURRENT_KEYFORM = "cubism.deformer-lifecycle.warp-deformer.current-keyform";
     private static final String ALIAS_WARP_BEZIER_CACHE =
@@ -166,7 +174,7 @@ final class NativeDeformerLifecycleBridge {
                         refreshModel(editorResolver, modelSource);
                     })
                     .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> true)
+                    .verifyApplied(() -> verifyAutoCreatedDeformers(editorResolver, createdBySlot))
                     .refresh(LIFECYCLE_REFRESH)
                     .build());
 
@@ -240,7 +248,7 @@ final class NativeDeformerLifecycleBridge {
                         refreshModel(editorResolver, modelSource);
                     })
                     .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> true)
+                    .verifyApplied(() -> verifyWarpSourceReadable(editorResolver, deformerId, warpSource))
                     .refresh(LIFECYCLE_REFRESH)
                     .build());
             return null;
@@ -318,7 +326,8 @@ final class NativeDeformerLifecycleBridge {
                         lifecycleResolver.invoke(ALIAS_WARP_RESHAPE_EXECUTE, helper, model, keyform, bezierCache);
                         refreshModel(editorResolver, modelSource);
                     })
-                    .verifyApplied(() -> true)
+                    .verifyApplied(
+                            () -> verifyWarpKeyformPositionsPresent(editorResolver, lifecycleResolver, warpInstance))
                     .refresh(LIFECYCLE_REFRESH)
                     .build());
             return null;
@@ -402,7 +411,8 @@ final class NativeDeformerLifecycleBridge {
                         refreshModel(editorResolver, modelSource);
                     })
                     .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> true)
+                    .verifyApplied(() -> deformerId.equals(readSourceId(editorResolver, deformerSource))
+                            && lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource) != null)
                     .refresh(LIFECYCLE_REFRESH)
                     .build());
             return null;
@@ -471,7 +481,8 @@ final class NativeDeformerLifecycleBridge {
                         refreshModel(editorResolver, modelSource);
                     })
                     .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> true)
+                    .verifyApplied(() ->
+                            verifyOriginalShapePresent(editorResolver, lifecycleResolver, helper, deformerInstance))
                     .refresh(LIFECYCLE_REFRESH)
                     .build());
             return null;
@@ -534,7 +545,8 @@ final class NativeDeformerLifecycleBridge {
                         refreshModel(editorResolver, modelSource);
                     })
                     .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> true)
+                    .verifyApplied(
+                            () -> lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, deformerSource) == null)
                     .refresh(LIFECYCLE_REFRESH)
                     .build());
             return null;
@@ -640,7 +652,7 @@ final class NativeDeformerLifecycleBridge {
                         refreshModel(editorResolver, modelSource);
                     })
                     .mutate(() -> refreshModel(editorResolver, modelSource))
-                    .verifyApplied(() -> true)
+                    .verifyApplied(() -> hasParameterId(editorResolver, model, parameterId.value()))
                     .refresh(LIFECYCLE_REFRESH)
                     .build());
             return parameterId;
@@ -702,6 +714,92 @@ final class NativeDeformerLifecycleBridge {
 
     private static void refreshModel(final VerifiedMemberResolver editorResolver, final Object modelSource) {
         editorResolver.invoke(ALIAS_UPDATE_INSTANCES, modelSource);
+    }
+
+    private static boolean verifyAutoCreatedDeformers(
+            final VerifiedMemberResolver editorResolver, final Map<Object, Object> createdBySlot) {
+        if (createdBySlot.isEmpty()) {
+            return false;
+        }
+        for (final Object created : createdBySlot.values()) {
+            final String idText = created == null ? null : readSourceId(editorResolver, created);
+            if (idText == null || idText.isBlank()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean verifyWarpSourceReadable(
+            final VerifiedMemberResolver editorResolver, final String deformerId, final Object warpSource) {
+        if (!deformerId.equals(readSourceId(editorResolver, warpSource))) {
+            return false;
+        }
+        final Object rows = editorResolver.invoke(ALIAS_WARP_SOURCE_ROW, warpSource);
+        final Object cols = editorResolver.invoke(ALIAS_WARP_SOURCE_COL, warpSource);
+        return rows instanceof Number r && r.intValue() > 0 && cols instanceof Number c && c.intValue() > 0;
+    }
+
+    private static boolean verifyWarpKeyformPositionsPresent(
+            final VerifiedMemberResolver editorResolver,
+            final VerifiedMemberResolver lifecycleResolver,
+            final Object warpInstance) {
+        final Object currentKeyform = lifecycleResolver.invoke(ALIAS_WARP_CURRENT_KEYFORM, warpInstance);
+        if (currentKeyform == null) {
+            return false;
+        }
+        final Object positions = editorResolver.invoke(ALIAS_WARP_FORM_POSITIONS, currentKeyform);
+        if (!(positions instanceof float[] arr) || arr.length == 0) {
+            return false;
+        }
+        for (final float v : arr) {
+            if (!Float.isFinite(v)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean verifyOriginalShapePresent(
+            final VerifiedMemberResolver editorResolver,
+            final VerifiedMemberResolver lifecycleResolver,
+            final Object helper,
+            final Object deformerInstance) {
+        final Object source = editorResolver.invoke(ALIAS_DEFORMER_SOURCE, deformerInstance);
+        return source != null && lifecycleResolver.invoke(ALIAS_ORIGINAL_SHAPE_FIND, helper, source) != null;
+    }
+
+    private static boolean hasParameterId(
+            final VerifiedMemberResolver editorResolver, final Object model, final String expectedParameterId) {
+        final Object parameterSet = editorResolver.invoke(ALIAS_MODEL_PARAMETER_SET, model);
+        if (parameterSet == null) {
+            return false;
+        }
+        final Object rawParams = editorResolver.invoke(ALIAS_PARAMETER_SET_PARAMETERS, parameterSet);
+        if (!(rawParams instanceof Iterable<?> parameters)) {
+            return false;
+        }
+        for (final Object parameter : parameters) {
+            if (parameter == null) {
+                continue;
+            }
+            final Object paramSource = editorResolver.invoke(ALIAS_PARAMETER_SOURCE, parameter);
+            if (paramSource == null) {
+                continue;
+            }
+            final Object idObj = editorResolver.invoke(ALIAS_PARAMETER_SOURCE_ID, paramSource);
+            final Object idVal = idObj == null ? null : editorResolver.invoke(ALIAS_ID_VALUE, idObj);
+            if (expectedParameterId.equals(idVal)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String readSourceId(final VerifiedMemberResolver editorResolver, final Object source) {
+        final Object idObj = editorResolver.invoke(ALIAS_SOURCE_ID, source);
+        final Object idVal = idObj == null ? null : editorResolver.invoke(ALIAS_ID_VALUE, idObj);
+        return idVal instanceof String text ? text : null;
     }
 
     private record ModelingContext(Object editMode, Object completePack) {}
