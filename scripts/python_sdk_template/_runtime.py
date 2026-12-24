@@ -835,6 +835,8 @@ class SdkObject:
         return obj
 
     def _bind_committed_handle(self, handle_id: int, connection: BridgeConnection) -> None:
+        if self._finalizer is not None:
+            self._finalizer.detach()
         self._handle_id = int(handle_id)
         self._conn = connection
         self._tx_ref = None
@@ -1412,7 +1414,8 @@ class DeferredAuthoringTransaction:
                 if op_idx < len(batch_values):
                     resolved = batch_values[op_idx]
                     if isinstance(resolved, SdkObject) and resolved._handle_id is not None:
-                        handle_obj._bind_committed_handle(resolved._handle_id, self._conn)
+                        self._conn._transfer_handle_ownership(resolved, handle_obj)
+                        batch_values[op_idx] = handle_obj
 
 
 def authoring_transaction(label: str) -> DeferredAuthoringTransaction:
@@ -1674,6 +1677,17 @@ class BridgeConnection:
         self._last_shm_acked_req_id = 0
         self._closed = False
         self._callback_pool_lock = threading.Lock()
+
+    def _transfer_handle_ownership(self, resolved: SdkObject, target: SdkObject) -> None:
+        if resolved is target or resolved._handle_id is None:
+            return
+        hid = int(resolved._handle_id)
+        with self._handle_lock:
+            if resolved._finalizer is not None:
+                resolved._finalizer.detach()
+                resolved._finalizer = None
+            target._bind_committed_handle(hid, self)
+            self._handle_proxies[hid] = target
 
     def enqueue_release(self, handle_id: int) -> None:
         """Queue a remote SDK object handle ID to be released on the next outbound frame."""

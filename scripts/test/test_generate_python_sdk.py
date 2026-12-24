@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import ast
 import dataclasses
+import gc
 import importlib
 import importlib.util
 import inspect
+import io
 import pkgutil
 import struct
 import subprocess
@@ -1367,6 +1369,53 @@ class GeneratePythonSdkTest(unittest.TestCase):
         self.assertEqual((int,), future_int.__args__)
         self.assertIs(future_none.__origin__, mod.SdkFuture)
         self.assertEqual((type(None),), future_none.__args__)
+
+    def test_authoring_transaction_transfers_handle_ownership_across_gc(self) -> None:
+        runtime_path = ROOT / "scripts/python_sdk_template/_runtime.py"
+        spec = importlib.util.spec_from_file_location("_test_runtime_tx_ownership", runtime_path)
+        assert spec is not None and spec.loader is not None
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        conn = mod.BridgeConnection(io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO()))
+        committed_hid = 777
+
+        def fake_commit(label: str, ops: list[dict[str, object]]) -> object:
+            self.assertEqual(label, "Create Handle")
+            self.assertEqual(len(ops), 1)
+            decoded = conn.from_wire({"$h": committed_hid, "$t": "dev.turboism.sdk.cubism.model.Part"})
+            return types.SimpleNamespace(value=[decoded])
+
+        conn.commit_transaction_batch = fake_commit  # type: ignore[method-assign]
+        mod._THREAD_STATE.connection = conn
+        try:
+            with mod.authoring_transaction("Create Handle") as tx:
+                handle = tx.record_call(
+                    method_id=1,
+                    handle_id=10,
+                    args=(),
+                    return_type="dev.turboism.sdk.cubism.model.Part",
+                )
+                self.assertTrue(handle._is_uncommitted_tx_handle())
+
+            # Temporary proxy decoded in fake_commit is collected without releasing the host handle
+            gc.collect()
+            self.assertEqual(conn._drain_releases(), [])
+            self.assertEqual(handle._handle_id, committed_hid)
+            self.assertFalse(handle._is_uncommitted_tx_handle())
+            self.assertIs(conn._handle_proxies.get(committed_hid), handle)
+            self.assertIs(tx.result.value[0], handle)
+
+            # Dropping the bound caller handle and transaction result releases the host handle exactly once
+            del handle
+            del tx
+            gc.collect()
+            self.assertEqual(conn._drain_releases(), [committed_hid])
+            self.assertIsNone(conn._handle_proxies.get(committed_hid))
+            gc.collect()
+            self.assertEqual(conn._drain_releases(), [])
+        finally:
+            mod._THREAD_STATE.connection = None
 
     def test_compiled_sdk_generic_stub_parity(self) -> None:
         sdk_dir = _find_compiled_sdk_dir()

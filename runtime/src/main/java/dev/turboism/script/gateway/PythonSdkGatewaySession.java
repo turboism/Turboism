@@ -646,6 +646,16 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final HandleCapabilityScope callScope =
                         checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
                 if (methodId < 0) {
+                    if (CLOSE_MEMBER_NAME.equals(member)
+                            && arr.length == 0
+                            && receiver instanceof AutoCloseable closeable) {
+                        results.add(withCapabilityScope(callScope, () -> {
+                            closeable.close();
+                            return null;
+                        }));
+                        resultScopes.add(callScope);
+                        continue;
+                    }
                     throw new IllegalArgumentException("Unknown batch overload: " + owner + "#" + member);
                 }
                 results.add(withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, receiver, arr, this)));
