@@ -1482,6 +1482,10 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final Object rec = dispatcher.decodeValueType(rtype, map.get("f"), this);
                 return targetType.cast(rec);
             }
+            if (map.get("$e") instanceof String etype && map.get("v") instanceof String ename) {
+                final Object enumVal = dispatcher.decodeValueType(etype, ename, this);
+                return targetType.cast(enumVal);
+            }
             if (map.get("$cbm") instanceof Map<?, ?> rawMethodMap && targetType.isInterface()) {
                 final boolean syncMarked = Boolean.TRUE.equals(map.get("sync"));
                 return (T) createMultiMethodCallbackProxy(

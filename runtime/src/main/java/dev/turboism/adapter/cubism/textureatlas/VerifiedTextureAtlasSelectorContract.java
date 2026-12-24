@@ -30,15 +30,12 @@ public final class VerifiedTextureAtlasSelectorContract {
 
     public static final Set<String> DIALOG_INJECTION_ALIASES = TextureAtlasSelectorContract.DIALOG_INJECTION_ALIASES;
 
-    // The statistics view contribution is verified on every 5.2 and 5.3 profile: the four
-    // selectors bind the same members on all nine artifacts. Every profile below 5.2 uses a
-    // differently structured editor view, so those profiles carry an empty statistics set.
+    // The statistics view contribution is verified across all reviewed 5.0–5.3 profiles.
     public static final Set<String> STATISTICS_ALIASES = TextureAtlasSelectorContract.STATISTICS_ALIASES;
 
     /**
      * The complete reviewed selector scope bound to one exact Cubism version. All members are
-     * immutable sets; {@code statisticsAliases} is empty where the artifact has no statistics
-     * view contribution.
+     * immutable sets populated from the JSON-gated host-symbols table.
      */
     public record Profile(
             String cubismVersion,
@@ -49,33 +46,19 @@ public final class VerifiedTextureAtlasSelectorContract {
             Set<String> dialogInjectionAliases,
             Set<String> statisticsAliases) {}
 
-    private static Profile profile520AndBelow(final String cubismVersion) {
-        return new Profile(
-                cubismVersion,
-                REQUIRED_ALIASES,
-                HOOK_ALIASES,
-                AUTO_LAYOUT_HOOK_ALIASES,
-                Set.of(),
-                DIALOG_INJECTION_ALIASES,
-                Set.of());
-    }
-
     private static final Map<String, Profile> PROFILES =
-            ReviewedResourceTable.supportedVersions("host-symbols").stream()
+            ReviewedResourceTable.supportedVersions("host-symbols", "textureAtlasNativeInvocation.supportedSince")
+                    .stream()
                     .collect(java.util.stream.Collectors.toUnmodifiableMap(
                             java.util.function.Function.identity(),
-                            version -> ReviewedResourceTable.supportedVersions(
-                                                    "host-symbols", "textureAtlasNativeInvocation.supportedSince")
-                                            .contains(version)
-                                    ? new Profile(
-                                            version,
-                                            REQUIRED_ALIASES,
-                                            HOOK_ALIASES,
-                                            AUTO_LAYOUT_HOOK_ALIASES,
-                                            NATIVE_INVOCATION_ALIASES,
-                                            DIALOG_INJECTION_ALIASES,
-                                            STATISTICS_ALIASES)
-                                    : profile520AndBelow(version)));
+                            version -> new Profile(
+                                    version,
+                                    REQUIRED_ALIASES,
+                                    HOOK_ALIASES,
+                                    AUTO_LAYOUT_HOOK_ALIASES,
+                                    NATIVE_INVOCATION_ALIASES,
+                                    DIALOG_INJECTION_ALIASES,
+                                    STATISTICS_ALIASES)));
 
     /**
      * Returns the reviewed profile for one exact Cubism version.

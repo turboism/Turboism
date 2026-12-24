@@ -1,10 +1,13 @@
 package dev.turboism.script.host;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.script.RuntimeScriptService;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.backup.BackupSyncTarget;
+import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.edit.CancelSource;
 import dev.turboism.sdk.cubism.edit.EditCancelledException;
 import dev.turboism.sdk.cubism.edit.EditUnavailableException;
@@ -29,6 +32,7 @@ import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.script.ScriptId;
 import dev.turboism.sdk.script.ScriptRunHandle;
@@ -49,6 +53,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -83,11 +88,14 @@ final class PythonSdkInheritanceAndConstantsTest {
         final CubismFacade facade = fakeFacade(fakeModel);
         final UiHostCapabilityService uiHost = fakeUiHost(fakeHintHandle);
         final ModelHierarchyQueryService hierarchyQuery = fakeHierarchyQuery();
+        final AtomicReference<BackupSyncTarget> registeredSyncTarget = new AtomicReference<>();
+        final EditorAutoBackupService autoBackupService = fakeAutoBackupService(registeredSyncTarget);
 
         final List<String> permissions = List.of(
                 PermissionIds.TURBOISM_CUBISM_PROJECT_READ,
                 PermissionIds.TURBOISM_CUBISM_MODEL_READ,
                 PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE,
                 PermissionIds.TURBOISM_UI_CANVAS_HINT);
 
         final DisposableScope pluginScope = new DisposableScope();
@@ -96,6 +104,7 @@ final class PythonSdkInheritanceAndConstantsTest {
                 .disposableScope(pluginScope)
                 .service(UiHostCapabilityService.class, uiHost)
                 .service(ModelHierarchyQueryService.class, hierarchyQuery)
+                .service(EditorAutoBackupService.class, autoBackupService)
                 .permissions(permissions.stream()
                         .map(PythonSdkInheritanceAndConstantsTest::perm)
                         .toList())
@@ -103,13 +112,16 @@ final class PythonSdkInheritanceAndConstantsTest {
 
         writeScript("inheritance-and-constants", "inheritance.constants", permissions, """
                 from turboism import active_context
+                from turboism._runtime import SdkEnum, _current_connection
                 from turboism.cubism import CubismServiceException
+                from turboism.cubism.backup import BackupSyncTarget, EditorAutoBackupService
                 from turboism.cubism.edit import (
                     EditCancelledException,
                     EditSessionException,
                     EditUnavailableException,
                 )
                 from turboism.cubism.id import ModelObjectId
+                from turboism.cubism.mesh.automesh import AutoMeshResult
                 from turboism.cubism.model import (
                     Deformer,
                     Part,
@@ -210,6 +222,28 @@ final class PythonSdkInheritanceAndConstantsTest {
                 assert EditCancelledException.CODE == "cubism.edit.cancelled"
                 assert EditUnavailableException.CODE == "cubism.edit.unavailable"
 
+                # 6. Interface-implementing enums: isinstance, $e wire encoding, and gateway round-trip
+                assert isinstance(AutoMeshResult.Cancelled.INSTANCE, SdkEnum)
+                assert isinstance(AutoMeshResult.Cancelled.INSTANCE, AutoMeshResult)
+                assert isinstance(BackupSyncTarget.Noop.INSTANCE, SdkEnum)
+                assert isinstance(BackupSyncTarget.Noop.INSTANCE, BackupSyncTarget)
+                conn = _current_connection()
+                assert conn.to_wire(AutoMeshResult.Cancelled.INSTANCE) == {
+                    "$e": "dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult$Cancelled",
+                    "v": "INSTANCE",
+                }
+                assert conn.to_wire(BackupSyncTarget.Noop.INSTANCE) == {
+                    "$e": "dev.turboism.sdk.cubism.backup.BackupSyncTarget$Noop",
+                    "v": "INSTANCE",
+                }
+                noop_from_java = BackupSyncTarget.noop()
+                assert noop_from_java is BackupSyncTarget.Noop.INSTANCE
+                assert isinstance(noop_from_java, BackupSyncTarget)
+                backup_svc = ctx.services().require(EditorAutoBackupService)
+                sync_reg = backup_svc.register_sync_target(BackupSyncTarget.Noop.INSTANCE)
+                assert isinstance(sync_reg, Registration)
+                sync_reg.close()
+
                 print("INHERITANCE_AND_CONSTANTS_OK")
                 """);
 
@@ -228,6 +262,10 @@ final class PythonSdkInheritanceAndConstantsTest {
             assertTrue(result.output().contains("INHERITANCE_AND_CONSTANTS_OK"), result.output());
             assertEquals(1, hintRenewed.get(), "CanvasHintHandle.renew() must dispatch to host");
             assertTrue(hintClosed.get(), "CanvasHintHandle.close() must dispatch through Registration.close()");
+            assertSame(
+                    BackupSyncTarget.Noop.INSTANCE,
+                    registeredSyncTarget.get(),
+                    "BackupSyncTarget.Noop.INSTANCE must round-trip through gateway as BackupSyncTarget");
             assertEquals(51, PermissionIds.KNOWN_IDS.size());
             assertEquals(List.of("system", "en", "ja", "ko", "zh-Hans", "zh-Hant"), RuntimeSettings.LOCALE_OPTIONS);
             assertEquals(0, TemporaryDeformRenderScene.EMPTY.lineLayers().size());
@@ -413,6 +451,20 @@ final class PythonSdkInheritanceAndConstantsTest {
                 new Class<?>[] {UiHostCapabilityService.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "notifyCanvasHint" -> handle;
+                    case "isAvailable" -> true;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
+    private static EditorAutoBackupService fakeAutoBackupService(final AtomicReference<BackupSyncTarget> captured) {
+        return (EditorAutoBackupService) Proxy.newProxyInstance(
+                EditorAutoBackupService.class.getClassLoader(),
+                new Class<?>[] {EditorAutoBackupService.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "registerSyncTarget" -> {
+                        captured.set((BackupSyncTarget) args[0]);
+                        yield (Registration) () -> {};
+                    }
                     case "isAvailable" -> true;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });

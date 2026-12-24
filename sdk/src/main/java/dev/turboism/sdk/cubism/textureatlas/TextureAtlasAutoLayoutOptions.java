@@ -10,7 +10,7 @@ import dev.turboism.sdk.CubismEditor;
  * @param useModelImageBounds whether to pack using full model-image rectangles instead of mesh bounds
  * @param scale output scale factor; {@code 0.0} requests automatic scaling
  */
-@CubismEditor(from = "5.2.00")
+@CubismEditor(from = "5.0.00")
 public record TextureAtlasAutoLayoutOptions(
         int margin, boolean allowRotation, boolean useModelImageBounds, double scale) {
 
