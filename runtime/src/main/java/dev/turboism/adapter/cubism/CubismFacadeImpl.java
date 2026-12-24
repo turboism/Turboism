@@ -80,6 +80,8 @@ public final class CubismFacadeImpl implements CubismFacade {
     private static final String PHYSICS_WINDOW_CONFIGURE = "physics.window.configure";
     private static final String PHYSICS_PLAYLIST_READ = "physics.playlists.read";
     private static final String PHYSICS_PLAYLIST_WRITE = "physics.playlists.write";
+    private static final String PHYSICS_RANDOM_POSE_READ = "physics.random_pose.read";
+    private static final String PHYSICS_RANDOM_POSE_WRITE = "physics.random_pose.write";
 
     @Override
     public dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
@@ -441,6 +443,27 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requirePhysicsWrite(PHYSICS_PLAYLIST_WRITE);
                 if (!source.isHostPresent()) return unavailable.managePlaylists(request);
                 return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.managePlaylists(request);
+            }
+
+            @Override
+            public RandomPoseCatalog randomPoseConfig() {
+                requireModelRead(PHYSICS_RANDOM_POSE_READ);
+                if (!source.isHostPresent()) return unavailable.randomPoseConfig();
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.randomPoseConfig();
+            }
+
+            @Override
+            public RandomPoseCatalog updateRandomPoseConfig(final RandomPoseUpdateRequest request) {
+                requirePhysicsWrite(PHYSICS_RANDOM_POSE_WRITE);
+                if (!source.isHostPresent()) return unavailable.updateRandomPoseConfig(request);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.updateRandomPoseConfig(request);
+            }
+
+            @Override
+            public List<String> executeRandomPose(final Integer presetIndex) {
+                requirePhysicsWrite(PHYSICS_RANDOM_POSE_WRITE);
+                if (!source.isHostPresent()) return unavailable.executeRandomPose(presetIndex);
+                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.executeRandomPose(presetIndex);
             }
 
             /** Requires the model read and write grants plus the authoring permission. */

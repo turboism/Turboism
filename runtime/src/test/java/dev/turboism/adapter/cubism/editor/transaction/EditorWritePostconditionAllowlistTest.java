@@ -97,6 +97,7 @@ class EditorWritePostconditionAllowlistTest {
             "NativePhysicsWindowController#cubism.model.physics.replace-cursor-tracking",
             "NativeRotate3DBridge#cubism.model.rotate-3d.apply",
             "NativeRotate3DBridge#cubism.model.rotate-3d.remove",
+            "NativeSceneBlendingBridge#cubism.model.physics.manage-playlists",
             "NativeSkinningBridge#cubism.skinning.apply",
             "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids",
             "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids-parameter",
