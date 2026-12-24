@@ -111,8 +111,8 @@ public final class FastPngExporter {
             SPECULATIVE_BATCH.set(new SpeculativeBatch(
                     sources, scale, extendEdgeColor, submitPages(targetExecutor, sources, scale, extendEdgeColor)));
         } catch (Throwable failure) {
-            cancelSpeculative();
             FatalErrors.rethrowIfFatal(failure);
+            cancelSpeculative();
         }
     }
 
@@ -186,9 +186,9 @@ public final class FastPngExporter {
             cancel(speculative);
             batch.pages = null;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             cancel(speculative);
             batch.pages = null;
-            FatalErrors.rethrowIfFatal(failure);
         }
     }
 
