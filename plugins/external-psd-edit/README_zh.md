@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.external-psd-edit
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: psd, texture, external-edit
-turboismApi: "[0.67.2,)"
+turboismApi: "[0.70.4,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -20,7 +20,7 @@ interface: embedded
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.5` |
+| 版本 | `0.68.6` |
 | 插件 ID | `dev.turboism.plugin.external-psd-edit` |
 | 分类 | `modeling` |
 | 标签 | psd, texture, external-edit |
@@ -44,7 +44,7 @@ interface: embedded
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.67.2,)`。
+- **SDK API 范围：** `[0.70.4,)`。
 - **Cubism：** 必需。导出与替换使用 Cubism 原生分层图像导出与原图替换能力（自 Cubism 5.2.00 起提供）。
 - **界面模式：** `embedded`。
 - **插件依赖：** 无。

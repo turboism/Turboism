@@ -18,6 +18,7 @@ import static org.objectweb.asm.Opcodes.NEW;
 import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.HashSet;
@@ -102,7 +103,7 @@ final class BufferedRandomAccessReadPatcher {
         if (!TARGET.equals(internalName) || classfileBuffer == null) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, READER_INTERNAL)) {
             return null;
         }

@@ -18,6 +18,7 @@ import static org.objectweb.asm.Opcodes.NOP;
 import static org.objectweb.asm.Opcodes.POP;
 import static org.objectweb.asm.Opcodes.RETURN;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
@@ -116,7 +117,7 @@ final class ArchiveReadPatcher {
     }
 
     private static byte[] patchArchiveReader(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
         }
@@ -159,7 +160,7 @@ final class ArchiveReadPatcher {
     }
 
     private static byte[] patchReadLambda(final ClassLoader loader, final byte[] classfileBuffer) {
-        final ClassReader reader = new ClassReader(classfileBuffer);
+        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
         if (HostClassWriters.callsOwner(reader, BRIDGE_OWNER)) {
             return null;
         }

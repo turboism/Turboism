@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -117,7 +118,7 @@ public final class PsdPassThroughBlendTransformer implements ClassFileTransforme
                 return null;
             }
             final int[] injected = {0};
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
@@ -153,7 +154,7 @@ public final class PsdPassThroughBlendTransformer implements ClassFileTransforme
         final int[] errSites = {0};
         final int[] notSupportedSites = {0};
         final boolean[] alreadyHandlesPassThrough = {false};
-        new ClassReader(reference)
+        AdapterBytecode.newClassReader(reference)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

@@ -2,10 +2,7 @@
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
   "supportedSince": "5.0.00",
-  "default": [ "com/live2d/graphics3d/rendering/d" ],
-  "overrides": {
-    "5.3.00..5.3.05": [ "com/live2d/graphics3d/rendering/e" ]
-  },
+  "default": [ "@graphics3d.rendering.renderSystem" ],
   "values": {
     "default": {
       "renderSystemOwner": "com/live2d/graphics3d/rendering/d",

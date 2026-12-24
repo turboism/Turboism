@@ -16,19 +16,22 @@ class VerifiedHostAdapterConnectorAppearanceTest {
 
     @Test
     void admitsAppearanceProviderFromTheExactReviewed53ProjectArtifact() throws Exception {
-        VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                ignored -> RuntimeHostAdapters.safeMode(),
-                slice -> {
+        VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> RuntimeHostAdapters.safeMode())
+                .editorResolverFactory(slice -> {
                     throw new AssertionError("editor resolver not expected");
-                },
-                (resolver, session, core) -> {
+                })
+                .editorAccessFactory((resolver, session, core) -> {
                     throw new AssertionError("editor access not expected");
-                },
-                null,
-                null,
-                null,
-                slice -> new FlatLafAppearanceHostProvider(
-                        ProjectWorkspaceVerificationManifest.RECORD_5_3_02.cubismVersion(), new NoOpHost()));
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(slice -> new FlatLafAppearanceHostProvider(
+                        ProjectWorkspaceVerificationManifest.RECORD_5_3_02.cubismVersion(), new NoOpHost()))
+                .coreBackendFactory(ignored -> null)
+                .build();
         HostVerificationEvidence.Slice project = new HostVerificationEvidence.Slice(
                 Path.of("project-record.json"),
                 Path.of("Live2D_Cubism.jar"),
@@ -65,19 +68,22 @@ class VerifiedHostAdapterConnectorAppearanceTest {
 
     @Test
     void minimalConnectionKeepsUiAndContextMenuSurfacesAbsent() throws Exception {
-        final VerifiedHostAdapterConnector connector = new VerifiedHostAdapterConnector(
-                ignored -> RuntimeHostAdapters.safeMode(),
-                slice -> {
+        final VerifiedHostAdapterConnector connector = VerifiedHostAdapterConnector.builder()
+                .factory(ignored -> RuntimeHostAdapters.safeMode())
+                .editorResolverFactory(slice -> {
                     throw new AssertionError("editor resolver not expected");
-                },
-                (resolver, session, core) -> {
+                })
+                .editorAccessFactory((resolver, session, core) -> {
                     throw new AssertionError("editor access not expected");
-                },
-                null,
-                null,
-                null,
-                ignored ->
-                        VerifiedHostAdapterConnector.productionAppearanceProviderForVersion("5.3.03", new NoOpHost()));
+                })
+                .mainToolbarResolverFactory(null)
+                .embeddedPanelResolverFactory(null)
+                .boundingBoxOverlayResolverFactory(null)
+                .topMenuResolverFactory(null)
+                .appearanceProviderFactory(ignored ->
+                        VerifiedHostAdapterConnector.productionAppearanceProviderForVersion("5.3.03", new NoOpHost()))
+                .coreBackendFactory(ignored -> null)
+                .build();
         final HostVerificationEvidence.Slice project = new HostVerificationEvidence.Slice(
                 Path.of("project-record.json"),
                 Path.of("Live2D_Cubism.jar"),

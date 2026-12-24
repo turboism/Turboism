@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.modeling;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -77,7 +77,7 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
         }
         try {
             final int[] methods = {0};
-            final byte[] transformed = HostClassWriters.rewriteClass(
+            final byte[] transformed = AdapterBytecode.rewriteClass(
                     classfileBuffer,
                     loader,
                     writer -> new ClassVisitor(Opcodes.ASM9, writer) {

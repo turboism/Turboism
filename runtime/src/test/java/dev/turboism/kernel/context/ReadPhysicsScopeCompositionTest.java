@@ -389,19 +389,20 @@ class ReadPhysicsScopeCompositionTest {
             final RuntimeScheduler scheduler,
             final HostProbe probe,
             final String... permissions) {
-        return new CorePluginContext.Dependencies(
-                descriptor(pluginId, permissions),
-                logger(),
-                paths(),
-                uiScheduler(),
-                scheduler,
-                diagnostics(),
-                scope,
-                probe.snapshotSource(),
-                probe.m12(),
-                UiHostStateSource.DEFAULT,
-                ignored -> {},
-                CLOCK);
+        return CorePluginContext.Dependencies.builder(
+                        descriptor(pluginId, permissions),
+                        logger(),
+                        paths(),
+                        uiScheduler(),
+                        scheduler,
+                        diagnostics(),
+                        scope)
+                .hostSnapshotSource(probe.snapshotSource())
+                .m12ReadSnapshotSource(probe.m12())
+                .uiHostStateSource(UiHostStateSource.DEFAULT)
+                .cubismAuditSink(ignored -> {})
+                .clock(CLOCK)
+                .build();
     }
 
     /**

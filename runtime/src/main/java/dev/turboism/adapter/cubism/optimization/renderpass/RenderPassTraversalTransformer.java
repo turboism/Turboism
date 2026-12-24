@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
@@ -258,7 +259,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                 traverseHostMaxLocals = 0;
             }
 
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] appliedSites = {0};
             reader.accept(
@@ -306,7 +307,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
 
     private static void verifyTraverseMethod(final byte[] bytes, final RenderPassTraversalTarget target) {
         final int[] counts = {0, 0, 0, 0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -372,7 +373,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             final RenderPassTraversalTarget target,
             final BytecodeContractTable.MethodContract renderImplContract) {
         final RenderImplInspector inspector = new RenderImplInspector(target, renderImplContract.hostSlot("minLocals"));
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

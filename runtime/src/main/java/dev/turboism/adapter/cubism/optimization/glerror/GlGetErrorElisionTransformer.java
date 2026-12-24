@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.glerror;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -158,7 +159,7 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
                 failure = "glGetError check method changed";
                 return null;
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final int[] replaced = {0};
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
@@ -197,7 +198,7 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
     /** Counts the exact {@code GL.glGetError()I} interface call sites in the target method. */
     private int sites(final byte[] bytes) {
         final int[] count = {0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

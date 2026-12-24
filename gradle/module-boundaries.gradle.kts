@@ -359,6 +359,11 @@ private val runtimeSubPackageRules: List<RuntimeSubPackageRule> =
             setOf("ui/mesh/"),
             "adapter packages must not import ui.mesh",
         ),
+        RuntimeSubPackageRule(
+            "adapter/bytecode/",
+            setOf("adapter/cubism/", "adapter/jdk/"),
+            "adapter.bytecode must stay a leaf package without importing adapter.cubism or adapter.jdk",
+        ),
     ) + runtimeOptimizationSubPackageRules
 
 /**
@@ -819,9 +824,9 @@ private val runtimeAdmittedBytecodePackages = setOf("adapter", "mapping")
 
 /**
  * Restricts ASM and JVMTI instrumentation imports inside `:runtime` to the bottom-most host
- * verification (`mapping`) and adapter (`adapter`) packages, and blocks custom `ClassWriter`
- * subclasses or `getCommonSuperClass` overrides everywhere in `:runtime` main sources except
- * `HostClassWriters.java`.
+ * verification (`mapping`) and adapter (`adapter`) packages, and blocks direct `ClassReader` /
+ * `ClassWriter` construction, custom `ClassWriter` subclasses, and `getCommonSuperClass` overrides
+ * everywhere in `:runtime` main sources except `AdapterBytecode.java`.
  */
 private fun checkRuntimeBytecodeBoundaries(
     relative: String,

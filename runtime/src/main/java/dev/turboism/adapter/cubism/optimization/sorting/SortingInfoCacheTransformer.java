@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.sorting;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -121,7 +122,7 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
                 failure = "sorting-info method shape mismatch";
                 return null;
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final boolean[] applied = {false};
             reader.accept(new SortingVisitor(writer, applied), ClassReader.EXPAND_FRAMES);

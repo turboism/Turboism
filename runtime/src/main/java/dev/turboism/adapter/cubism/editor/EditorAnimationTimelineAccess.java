@@ -442,6 +442,7 @@ final class EditorAnimationTimelineAccess {
                 "cubism.editor-model.track-scene.resource-scene-guid",
                 null,
                 "Editor animation linked scene guid");
+        final Optional<String> textContent = textContent(trackSource);
         return new EditorTimelineProjections.ProjectedTrack(
                 core,
                 this,
@@ -462,7 +463,20 @@ final class EditorAnimationTimelineAccess {
                 attributes,
                 linkedModelGuid,
                 linkedSceneGuid,
+                textContent,
                 userDataEvents);
+    }
+
+    private Optional<String> textContent(final Object trackSource) {
+        if (!core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)) {
+            return Optional.empty();
+        }
+        final Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+        if (textLayer == null) {
+            return Optional.empty();
+        }
+        final Object rawText = core.resolver.invoke("cubism.editor-model.text-layer.text", textLayer);
+        return rawText instanceof String text ? Optional.of(text) : Optional.empty();
     }
 
     private AnimationTrackKind trackKind(final Object trackSource) {
