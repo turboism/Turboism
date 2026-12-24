@@ -28,16 +28,21 @@ import java.nio.ByteBuffer;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileAttribute;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Deque;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -86,8 +91,13 @@ public final class PythonHostManager implements AutoCloseable {
     private static final String ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN";
     private static final String UNIX_SOCKET_DIR_PREFIX = "tpy-";
     private static final String UNIX_SOCKET_FILENAME = "ipc.sock";
+    private static final String WORKERS_DIR_NAME = "workers";
+    private static final String WORKER_DIR_PREFIX = "worker-";
+    private static final String SANDBOX_PROFILES_DIR_NAME = "sandbox-profiles";
+    private static final String SDK_PKG_DIR_NAME = "sdk-pkg";
     private static final String OWNER_ONLY_DIR_PERMISSIONS = "rwx------";
     private static final String OWNER_ONLY_FILE_PERMISSIONS = "rw-------";
+    private static final String OWNER_READ_ONLY_FILE_PERMISSIONS = "r--------";
     private static final int UNIX_SOCKET_DIR_HEX_LEN = 8;
     private static final int MAX_UNIX_SOCKET_PATH_BYTES = 96;
     private static final int AUTH_TOKEN_BYTES = 32;
@@ -132,6 +142,7 @@ public final class PythonHostManager implements AutoCloseable {
     private volatile PluginCrashListener pluginCrashListener;
     private WorkerSession activeWorker;
     private Path materializedSdkRoot;
+    private Map<String, byte[]> materializedSdkHashes;
 
     /**
      * Creates a Python host manager backed by the generated SDK dispatch table.
@@ -787,6 +798,11 @@ public final class PythonHostManager implements AutoCloseable {
             return worker.sharedMemory.path();
         }
 
+        /** Package-private accessor for verifying per-worker directory isolation and cleanup in tests. */
+        Path workerDir() {
+            return worker.workerDir;
+        }
+
         /** Package-private accessor for verifying confirmed OS confinement in tests. */
         boolean isWorkerOsConfined() {
             return worker.osConfined;
@@ -911,31 +927,52 @@ public final class PythonHostManager implements AutoCloseable {
             throw new IOException("Python host manager is closed");
         }
         final Path sdkDir = ensureSdkMaterialized();
-        final Path workspace = configuration.pythonWorkspaceRoot();
-        Files.createDirectories(workspace);
-        SharedMemoryArena.sweepStaleFiles(workspace);
+        final Path sharedRoot = configuration.pythonWorkspaceRoot();
+        final Path workersRoot =
+                sharedRoot.resolve(WORKERS_DIR_NAME).toAbsolutePath().normalize();
+        final Path profilesDir =
+                sharedRoot.resolve(SANDBOX_PROFILES_DIR_NAME).toAbsolutePath().normalize();
+        Files.createDirectories(workersRoot);
+        sweepStaleWorkerDirectories(workersRoot);
+        SharedMemoryArena.sweepStaleFiles(sharedRoot);
+
+        final Path workerDir = workersRoot
+                .resolve(WORKER_DIR_PREFIX + UUID.randomUUID())
+                .toAbsolutePath()
+                .normalize();
+        createOwnerOnlyDirectory(workerDir);
 
         final byte[] tokenBytes = new byte[AUTH_TOKEN_BYTES];
         secureRandom.nextBytes(tokenBytes);
         final String authToken = HexFormat.of().formatHex(tokenBytes);
 
-        final BoundListener listener = openListener(workspace);
-        final SharedMemoryArena shm = SharedMemoryArena.open(workspace, SharedMemoryArena.DEFAULT_CAPACITY_BYTES);
+        BoundListener listener = null;
+        SharedMemoryArena shm = null;
         final StderrTailBuffer stderrTail = new StderrTailBuffer(STDERR_TAIL_MAX_LINES, STDERR_LINE_MAX_CHARS);
         Process process = null;
         SocketChannel channel = null;
+        Path seatbeltProfile = null;
+        WindowsWorkerJobHost.Session windowsJob = null;
         try {
+            listener = openListener(workerDir);
+            shm = SharedMemoryArena.open(workerDir, SharedMemoryArena.DEFAULT_CAPACITY_BYTES);
+            restrictOwnerOnlyFile(shm.path());
+
             final Path pythonBin = configuration.pythonExecutable().orElseThrow();
             final PythonWorkerSandbox.PreparedLaunch launch = PythonWorkerSandbox.prepare(
                     pythonBin,
-                    workspace,
+                    workerDir,
                     sdkDir,
                     listener.unixSocketDir,
+                    workersRoot,
+                    profilesDir,
                     listener.endpointUri,
                     configuration.sandboxFailClosed(),
                     sandboxPolicy,
                     diagnostics);
+            seatbeltProfile = launch.seatbeltProfile();
             final ProcessBuilder pb = new ProcessBuilder(launch.command());
+            pb.directory(workerDir.toFile());
             pb.environment().remove("PYTHONHOME");
             pb.environment().put(ENV_AUTH_TOKEN, authToken);
             pb.environment().putAll(launch.environment());
@@ -951,6 +988,9 @@ public final class PythonHostManager implements AutoCloseable {
             pb.environment().put("PYTHONIOENCODING", "utf-8");
             pb.environment().put("PYTHONDONTWRITEBYTECODE", "1");
             process = pb.start();
+            PythonWorkerSandbox.registerProfileCleanupOnExit(process, seatbeltProfile);
+            final boolean restrictChildProcesses = sandboxPolicy == null || !sandboxPolicy.allowProcessRun();
+            windowsJob = WindowsWorkerJobHost.attachIfWindows(pythonBin, process, restrictChildProcesses, diagnostics);
 
             final Process startedProcess = process;
             final long genId = generationCounter.getAndIncrement();
@@ -996,8 +1036,11 @@ public final class PythonHostManager implements AutoCloseable {
                     in,
                     out,
                     shm,
+                    workerDir,
                     listener.unixSocketFile,
                     listener.unixSocketDir,
+                    seatbeltProfile,
+                    windowsJob,
                     stderrTail,
                     stderrThread,
                     handshake.osConfined(),
@@ -1007,7 +1050,9 @@ public final class PythonHostManager implements AutoCloseable {
             startReaderLoop(session);
             return session;
         } catch (IOException | RuntimeException failure) {
-            listener.closeAll();
+            if (listener != null) {
+                listener.closeAll();
+            }
             if (channel != null) {
                 try {
                     channel.close();
@@ -1015,14 +1060,21 @@ public final class PythonHostManager implements AutoCloseable {
                     // Best-effort cleanup
                 }
             }
+            if (windowsJob != null) {
+                windowsJob.close();
+            }
             if (process != null) {
                 destroyProcessTree(process);
             }
-            try {
-                shm.close();
-            } catch (IOException ignored) {
-                // Best-effort cleanup
+            if (shm != null) {
+                try {
+                    shm.close();
+                } catch (IOException ignored) {
+                    // Best-effort cleanup
+                }
             }
+            PythonWorkerSandbox.deleteProfileQuietly(seatbeltProfile);
+            deleteDirectoryQuietly(workerDir);
             throw failure instanceof IOException io ? io : new IOException("Failed to start Python worker", failure);
         }
     }
@@ -1280,13 +1332,26 @@ public final class PythonHostManager implements AutoCloseable {
         throw new IOException("Timed out waiting for Python worker IPC connection");
     }
 
-    private BoundListener openListener(final Path workspace) throws IOException {
+    private BoundListener openListener(final Path workerDir) throws IOException {
         // CPython on Windows omits socket.AF_UNIX even though Java NIO supports it; use loopback TCP on Windows.
         final boolean isWindows = System.getProperty("os.name", "")
                 .toLowerCase(java.util.Locale.ROOT)
                 .contains("win");
         if (!isWindows) {
-            final Path shortBase = Path.of(System.getProperty("java.io.tmpdir", workspace.toString()))
+            // Prefer placing the per-worker IPC socket directly inside the isolated worker directory
+            // when the path fits within AF_UNIX sun_path byte limits.
+            final Path workerSockFile = workerDir.resolve(UNIX_SOCKET_FILENAME);
+            if (workerSockFile.toString().getBytes(StandardCharsets.UTF_8).length <= MAX_UNIX_SOCKET_PATH_BYTES) {
+                try {
+                    final ServerSocketChannel unixServer = ServerSocketChannel.open(StandardProtocolFamily.UNIX);
+                    unixServer.bind(UnixDomainSocketAddress.of(workerSockFile));
+                    restrictOwnerOnlyFile(workerSockFile);
+                    return new BoundListener(unixServer, "unix://" + workerSockFile, workerSockFile, workerDir);
+                } catch (UnsupportedOperationException | IOException unixUnavailable) {
+                    deleteUnixSocketFileQuietly(workerSockFile);
+                }
+            }
+            final Path shortBase = Path.of(System.getProperty("java.io.tmpdir", workerDir.toString()))
                     .toAbsolutePath()
                     .normalize();
             final String dirName = UNIX_SOCKET_DIR_PREFIX
@@ -1309,6 +1374,17 @@ public final class PythonHostManager implements AutoCloseable {
         tcpServer.bind(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0));
         final InetSocketAddress local = (InetSocketAddress) tcpServer.getLocalAddress();
         return new BoundListener(tcpServer, "tcp://127.0.0.1:" + local.getPort(), null, null);
+    }
+
+    private static void deleteUnixSocketFileQuietly(final Path sockFile) {
+        if (sockFile == null) {
+            return;
+        }
+        try {
+            Files.deleteIfExists(sockFile);
+        } catch (IOException ignored) {
+            // Best-effort cleanup
+        }
     }
 
     private static void createOwnerOnlyDirectory(final Path directory) throws IOException {
@@ -1649,12 +1725,22 @@ public final class PythonHostManager implements AutoCloseable {
         return stderrReader;
     }
 
-    private synchronized Path ensureSdkMaterialized() throws IOException {
-        if (materializedSdkRoot != null && Files.isRegularFile(materializedSdkRoot.resolve("turboism/_runtime.py"))) {
+    synchronized Path ensureSdkMaterialized() throws IOException {
+        if (materializedSdkRoot != null
+                && materializedSdkHashes != null
+                && verifyMaterializedSdkIntegrity(materializedSdkRoot, materializedSdkHashes)) {
             return materializedSdkRoot;
         }
-        final Path targetRoot = configuration.pythonWorkspaceRoot().resolve("sdk-pkg");
+        final Path targetRoot = configuration
+                .pythonWorkspaceRoot()
+                .resolve(SDK_PKG_DIR_NAME)
+                .toAbsolutePath()
+                .normalize();
+        if (Files.isSymbolicLink(targetRoot)) {
+            throw new IOException("Bundled Python SDK directory must not be a symbolic link: " + targetRoot);
+        }
         Files.createDirectories(targetRoot);
+        final Map<String, byte[]> expectedHashes = new LinkedHashMap<>();
         try (InputStream indexStream = PythonHostManager.class.getResourceAsStream(BUNDLED_SDK_INDEX)) {
             if (indexStream == null) {
                 throw new IOException("Bundled Python SDK resource index is missing: " + BUNDLED_SDK_INDEX);
@@ -1673,13 +1759,126 @@ public final class PythonHostManager implements AutoCloseable {
                     if (!dest.startsWith(targetRoot)) {
                         throw new IOException("Invalid bundled Python SDK path: " + rel);
                     }
+                    final byte[] bytes = res.readAllBytes();
+                    expectedHashes.put(rel, sha256(bytes));
                     Files.createDirectories(dest.getParent());
-                    Files.write(dest, res.readAllBytes());
+                    if (Files.isSymbolicLink(dest)) {
+                        Files.delete(dest);
+                    } else if (Files.exists(dest, LinkOption.NOFOLLOW_LINKS)) {
+                        makeFileWritableForOverwrite(dest);
+                    }
+                    Files.write(dest, bytes);
+                    restrictReadOnlyFile(dest);
                 }
             }
         }
         materializedSdkRoot = targetRoot;
+        materializedSdkHashes = Map.copyOf(expectedHashes);
         return targetRoot;
+    }
+
+    private static boolean verifyMaterializedSdkIntegrity(final Path root, final Map<String, byte[]> expectedHashes) {
+        if (root == null || expectedHashes == null || expectedHashes.isEmpty()) {
+            return false;
+        }
+        if (Files.isSymbolicLink(root) || !Files.isDirectory(root, LinkOption.NOFOLLOW_LINKS)) {
+            return false;
+        }
+        for (Map.Entry<String, byte[]> entry : expectedHashes.entrySet()) {
+            final Path file = root.resolve(entry.getKey()).normalize();
+            if (!file.startsWith(root)
+                    || Files.isSymbolicLink(file)
+                    || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+                return false;
+            }
+            try {
+                final byte[] actualHash = sha256(Files.readAllBytes(file));
+                if (!Arrays.equals(entry.getValue(), actualHash)) {
+                    return false;
+                }
+            } catch (IOException unreadable) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static byte[] sha256(final byte[] bytes) {
+        try {
+            return MessageDigest.getInstance("SHA-256").digest(bytes);
+        } catch (NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException("SHA-256 digest algorithm unavailable", impossible);
+        }
+    }
+
+    private static void makeFileWritableForOverwrite(final Path file) {
+        try {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(OWNER_ONLY_FILE_PERMISSIONS));
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // Fall back to File.setWritable on non-POSIX filesystems
+            file.toFile().setWritable(true, true);
+        }
+    }
+
+    private static void restrictReadOnlyFile(final Path file) {
+        try {
+            Files.setPosixFilePermissions(file, PosixFilePermissions.fromString(OWNER_READ_ONLY_FILE_PERMISSIONS));
+        } catch (UnsupportedOperationException | IOException ignored) {
+            // Fall back to File.setReadOnly on non-POSIX filesystems
+            file.toFile().setReadOnly();
+        }
+    }
+
+    private static void sweepStaleWorkerDirectories(final Path workersRoot) {
+        if (!Files.isDirectory(workersRoot, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        final Instant cutoff = Instant.now().minus(SharedMemoryArena.DEFAULT_STALE_AGE);
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(workersRoot, WORKER_DIR_PREFIX + "*")) {
+            for (Path candidate : stream) {
+                if (!Files.isDirectory(candidate, LinkOption.NOFOLLOW_LINKS)) {
+                    continue;
+                }
+                try {
+                    SharedMemoryArena.sweepStaleFiles(candidate);
+                    final Instant modified = Files.getLastModifiedTime(candidate, LinkOption.NOFOLLOW_LINKS)
+                            .toInstant();
+                    if (!modified.isAfter(cutoff)) {
+                        deleteDirectoryQuietly(candidate);
+                    }
+                } catch (IOException ignored) {
+                    // Best-effort stale worker directory cleanup
+                }
+            }
+        } catch (IOException ignored) {
+            // Best-effort sweep
+        }
+    }
+
+    private static void deleteDirectoryQuietly(final Path directory) {
+        if (directory == null || !Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(directory)) {
+            for (Path entry : stream) {
+                if (Files.isDirectory(entry, LinkOption.NOFOLLOW_LINKS)) {
+                    deleteDirectoryQuietly(entry);
+                } else {
+                    try {
+                        Files.deleteIfExists(entry);
+                    } catch (IOException ignored) {
+                        // Best-effort cleanup
+                    }
+                }
+            }
+        } catch (IOException ignored) {
+            // Best-effort cleanup
+        }
+        try {
+            Files.deleteIfExists(directory);
+        } catch (IOException ignored) {
+            // Best-effort cleanup
+        }
     }
 
     private static void destroyProcessTree(final Process process) {
@@ -1770,6 +1969,11 @@ public final class PythonHostManager implements AutoCloseable {
         }
         pendingCallbacks.clear();
         SharedMemoryArena.sweepStaleFiles(configuration.pythonWorkspaceRoot());
+        sweepStaleWorkerDirectories(configuration
+                .pythonWorkspaceRoot()
+                .resolve(WORKERS_DIR_NAME)
+                .toAbsolutePath()
+                .normalize());
         callPool.shutdownNow();
         writerLane.shutdownNow();
     }
@@ -1965,8 +2169,11 @@ public final class PythonHostManager implements AutoCloseable {
         private final InputStream in;
         private final OutputStream out;
         private final SharedMemoryArena sharedMemory;
+        private final Path workerDir;
         private final Path unixSocketFile;
         private final Path unixSocketDir;
+        private final Path seatbeltProfile;
+        private final WindowsWorkerJobHost.Session windowsJob;
         private final StderrTailBuffer stderrTail;
         private final Thread stderrReader;
         private final boolean osConfined;
@@ -1988,8 +2195,11 @@ public final class PythonHostManager implements AutoCloseable {
                 final InputStream in,
                 final OutputStream out,
                 final SharedMemoryArena sharedMemory,
+                final Path workerDir,
                 final Path unixSocketFile,
                 final Path unixSocketDir,
+                final Path seatbeltProfile,
+                final WindowsWorkerJobHost.Session windowsJob,
                 final StderrTailBuffer stderrTail,
                 final Thread stderrReader,
                 final boolean osConfined,
@@ -2002,8 +2212,11 @@ public final class PythonHostManager implements AutoCloseable {
             this.in = in;
             this.out = out;
             this.sharedMemory = sharedMemory;
+            this.workerDir = workerDir;
             this.unixSocketFile = unixSocketFile;
             this.unixSocketDir = unixSocketDir;
+            this.seatbeltProfile = seatbeltProfile;
+            this.windowsJob = windowsJob;
             this.stderrTail = stderrTail;
             this.stderrReader = stderrReader;
             this.osConfined = osConfined;
@@ -2210,6 +2423,9 @@ public final class PythonHostManager implements AutoCloseable {
                 } catch (IOException ignored) {
                     // Ignore
                 }
+                if (windowsJob != null) {
+                    windowsJob.close();
+                }
                 destroyProcessTree(process);
                 try {
                     sharedMemory.close();
@@ -2217,6 +2433,8 @@ public final class PythonHostManager implements AutoCloseable {
                     // Ignore
                 }
                 deleteUnixSocketArtifacts(unixSocketFile, unixSocketDir);
+                PythonWorkerSandbox.deleteProfileQuietly(seatbeltProfile);
+                deleteDirectoryQuietly(workerDir);
             }
         }
     }
