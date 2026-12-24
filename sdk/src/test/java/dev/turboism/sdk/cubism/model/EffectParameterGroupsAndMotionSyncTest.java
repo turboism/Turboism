@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileHandleState;
+import dev.turboism.sdk.ui.UserFileLifetime;
+import dev.turboism.sdk.ui.UserFileMode;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -124,5 +128,78 @@ final class EffectParameterGroupsAndMotionSyncTest {
                 Optional.empty(),
                 Optional.of("{\"Version\":1}"));
         assertEquals(Optional.of("{\"Version\":1}"), fullBundle.motionSyncJson());
+    }
+
+    @Test
+    void userFileBakeRequestValidatesHandleStateModeAndFields() {
+        final UserFileHandle activeRead = new StubUserFileHandle(UserFileMode.READ, UserFileHandleState.ACTIVE);
+        final UserFileHandle revokedRead = new StubUserFileHandle(UserFileMode.READ, UserFileHandleState.REVOKED);
+        final UserFileHandle closedRead = new StubUserFileHandle(UserFileMode.READ, UserFileHandleState.CLOSED);
+        final UserFileHandle activeWrite = new StubUserFileHandle(UserFileMode.WRITE, UserFileHandleState.ACTIVE);
+
+        final var valid = new MotionSyncSettings.UserFileBakeRequest(
+                "Default", activeRead, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty());
+        assertEquals("Default", valid.settingId());
+        assertEquals(activeRead, valid.audioFile());
+
+        assertThrows(
+                NullPointerException.class,
+                () -> new MotionSyncSettings.UserFileBakeRequest(
+                        "Default", null, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.UserFileBakeRequest(
+                        "Default", revokedRead, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.UserFileBakeRequest(
+                        "Default", closedRead, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.UserFileBakeRequest(
+                        "Default", activeWrite, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.UserFileBakeRequest(
+                        "   ", activeRead, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.UserFileBakeRequest(
+                        "Default", activeRead, 0.0, 0, MotionSyncSettings.BakeOptions.defaults(), Optional.empty()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new MotionSyncSettings.UserFileBakeRequest(
+                        "Default", activeRead, 30.0, -1, MotionSyncSettings.BakeOptions.defaults(), Optional.empty()));
+        assertThrows(
+                NullPointerException.class,
+                () -> new MotionSyncSettings.UserFileBakeRequest(
+                        "Default", activeRead, 30.0, 0, null, Optional.empty()));
+        assertThrows(
+                NullPointerException.class,
+                () -> new MotionSyncSettings.UserFileBakeRequest(
+                        "Default", activeRead, 30.0, 0, MotionSyncSettings.BakeOptions.defaults(), null));
+    }
+
+    private record StubUserFileHandle(UserFileMode mode, UserFileHandleState state) implements UserFileHandle {
+        @Override
+        public String id() {
+            return "stub-handle";
+        }
+
+        @Override
+        public String displayName() {
+            return "speech.wav";
+        }
+
+        @Override
+        public UserFileLifetime lifetime() {
+            return UserFileLifetime.UNTIL_DISABLE;
+        }
+
+        @Override
+        public void revoke() {}
+
+        @Override
+        public void close() {}
     }
 }

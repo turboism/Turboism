@@ -1718,6 +1718,84 @@ class GeneratePythonSdkTest(unittest.TestCase):
             sdk_files = (pkg_out / "sdk-files.txt").read_text(encoding="utf-8").splitlines()
             self.assertIn("turboism/_dispatch_table.py", sdk_files)
 
+    def test_forbidden_param_types_checked_transitively_with_cycle_guard(self) -> None:
+        direct_path = _make_class(
+            "dev/turboism/sdk/DirectPathRecord",
+            is_record=True,
+            record_components=[("audioFile", "Ljava/nio/file/Path;")],
+        )
+        nested_path = _make_class(
+            "dev/turboism/sdk/NestedPathRecord",
+            is_record=True,
+            record_components=[("inner", "Ldev/turboism/sdk/DirectPathRecord;")],
+        )
+        list_path = _make_class(
+            "dev/turboism/sdk/ListPathRecord",
+            is_record=True,
+            record_components=[("files", "Ljava/util/List;")],
+        )
+        list_path.attributes.record_components[0].attributes.signature = "Ljava/util/List<Ljava/nio/file/Path;>;"
+        safe_record = _make_class(
+            "dev/turboism/sdk/SafeRecord",
+            is_record=True,
+            record_components=[("name", "Ljava/lang/String;")],
+        )
+        cycle_a = _make_class(
+            "dev/turboism/sdk/CycleA",
+            is_record=True,
+            record_components=[("b", "Ldev/turboism/sdk/CycleB;")],
+        )
+        cycle_b = _make_class(
+            "dev/turboism/sdk/CycleB",
+            is_record=True,
+            record_components=[("a", "Ldev/turboism/sdk/CycleA;")],
+        )
+        cycle_bad = _make_class(
+            "dev/turboism/sdk/CycleBad",
+            is_record=True,
+            record_components=[
+                ("selfRef", "Ldev/turboism/sdk/CycleBad;"),
+                ("path", "Ljava/nio/file/Path;"),
+            ],
+        )
+        all_classes = [direct_path, nested_path, list_path, safe_record, cycle_a, cycle_b, cycle_bad]
+        by_name = {c.name: c for c in all_classes}
+
+        self.assertFalse(gen.descriptor_allowed_for_record(direct_path, all_classes))
+        self.assertFalse(gen.descriptor_allowed_for_record(nested_path, all_classes))
+        self.assertFalse(gen.descriptor_allowed_for_record(list_path, all_classes))
+        self.assertFalse(gen.descriptor_allowed_for_record(cycle_bad, all_classes))
+        self.assertTrue(gen.descriptor_allowed_for_record(safe_record, all_classes))
+        self.assertTrue(gen.descriptor_allowed_for_record(cycle_a, all_classes))
+
+        self.assertFalse(gen.descriptor_allowed("(Ldev/turboism/sdk/DirectPathRecord;)V", by_name))
+        self.assertFalse(gen.descriptor_allowed("(Ldev/turboism/sdk/NestedPathRecord;)V", by_name))
+        self.assertFalse(gen.descriptor_allowed("(Ldev/turboism/sdk/ListPathRecord;)V", by_name))
+        self.assertFalse(gen.descriptor_allowed("(Ldev/turboism/sdk/CycleBad;)V", by_name))
+        self.assertTrue(gen.descriptor_allowed("(Ldev/turboism/sdk/SafeRecord;)V", by_name))
+        self.assertTrue(gen.descriptor_allowed("(Ldev/turboism/sdk/CycleA;)V", by_name))
+
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is not None:
+            admitted, members, _consts, sdk_by_name = gen.collect_sdk_model(sdk_dir)
+            bake_req = sdk_by_name["dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest"]
+            user_file_req = sdk_by_name["dev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest"]
+            self.assertFalse(gen.descriptor_allowed_for_record(bake_req, admitted))
+            self.assertTrue(gen.descriptor_allowed_for_record(user_file_req, admitted))
+            kinds = gen._classify_admitted_classes(admitted)
+            self.assertEqual(kinds[bake_req.name], "rec")
+            self.assertEqual(kinds[user_file_req.name], "rec")
+            bake_members = [
+                m
+                for m in members
+                if m.owner_internal == "dev/turboism/sdk/cubism/model/CubismModel" and m.name == "bakeMotionSync"
+            ]
+            self.assertEqual(len(bake_members), 1)
+            self.assertEqual(
+                bake_members[0].params[0].internal_name,
+                "dev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest",
+            )
+
     def test_value_type_receivers_typed_enums_and_exception_field_accessors(self) -> None:
         enum_cls = _make_class(
             "dev/turboism/sdk/demo/DemoCommand",

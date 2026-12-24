@@ -168,6 +168,31 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeResult bakeMotionSync(
+            final dev.turboism.sdk.cubism.model.MotionSyncSettings.UserFileBakeRequest request) {
+        facade.requireModelWrite("model.bakeMotionSync");
+        facade.requireFileRead("model.bakeMotionSync");
+        final dev.turboism.sdk.cubism.model.MotionSyncSettings.UserFileBakeRequest checked =
+                Objects.requireNonNull(request, "request");
+        final java.nio.file.Path resolvedAudio = EditorTrackAssetGrantBridge.withCallerPlugin(
+                facade.pluginId(), () -> EditorTrackAssetGrantBridge.resolveReadFile(checked.audioFile()));
+        if (resolvedAudio == null) {
+            throw new IllegalArgumentException(
+                    "Audio file grant is invalid, revoked, wrong mode, or not a readable regular file.");
+        }
+        final dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest bakeRequest =
+                new dev.turboism.sdk.cubism.model.MotionSyncSettings.BakeRequest(
+                        checked.settingId(),
+                        resolvedAudio,
+                        checked.framesPerSecond(),
+                        checked.startFrame(),
+                        checked.options(),
+                        checked.target());
+        return facade.runSemanticWithOutcome(
+                CubismOperation.BAKE_MOTION_SYNC, delegate.id().value(), () -> delegate.bakeMotionSync(bakeRequest));
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult bakePhysics(
             final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
         facade.requireModelWrite("model.bakePhysics");
