@@ -227,12 +227,6 @@ public enum CubismOperation {
     REPLACE_MOTION_SYNC_SETTINGS("cubism.model.motion-sync.replace-settings"),
     /** Bakes MotionSync animation output. */
     BAKE_MOTION_SYNC("cubism.model.motion-sync.bake"),
-    /** Bakes physics simulation output to animation curves. */
-    BAKE_PHYSICS("cubism.model.physics.bake"),
-    /** Creates, updates, removes, imports, converts, splits, reverses, or reorders Parameter Controllers. */
-    MANAGE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.manage"),
-    /** Runs a Parameter Controller preview bake onto animation curves. */
-    BAKE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.bake"),
     /** Applies or removes an AutoYure binding. */
     UPDATE_AUTO_YURE_BINDING("cubism.model.auto-yure.update-binding"),
     /** Creates, duplicates, reorders, or deletes scenes in an animation document. */
@@ -242,7 +236,13 @@ public enum CubismOperation {
     /** Updates animation track properties, user data events, or child tracks. */
     UPDATE_ANIMATION_TRACK("cubism.animation.track.update"),
     /** Updates animation attribute state, keyframes, curves, or bezier handles. */
-    UPDATE_ANIMATION_ATTRIBUTE("cubism.animation.attribute.update");
+    UPDATE_ANIMATION_ATTRIBUTE("cubism.animation.attribute.update"),
+    /** Bakes physics simulation output to animation curves. */
+    BAKE_PHYSICS("cubism.model.physics.bake"),
+    /** Creates, updates, removes, imports, converts, splits, reverses, or reorders Parameter Controllers. */
+    MANAGE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.manage"),
+    /** Runs a Parameter Controller preview bake onto animation curves. */
+    BAKE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.bake");
 
     private final String id;
 
