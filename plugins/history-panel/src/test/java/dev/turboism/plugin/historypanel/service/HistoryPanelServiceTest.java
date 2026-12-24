@@ -19,15 +19,10 @@ import dev.turboism.sdk.cubism.history.HistoryRelationChange;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskKind;
-import dev.turboism.sdk.task.PluginTaskPriority;
 import dev.turboism.sdk.task.PluginTaskScheduler;
-import dev.turboism.sdk.task.TaskId;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiInlineLabel;
 import dev.turboism.sdk.ui.resource.CubismIcon;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -969,7 +964,8 @@ class HistoryPanelServiceTest {
         assertEquals(0, uiHost.panels().size());
 
         // refreshNow() after close is a no-op.
-        history.push(available(3, 1, 1, List.of(new HistoryEntry(0, "AfterClose", true, Optional.empty())), true, false));
+        history.push(
+                available(3, 1, 1, List.of(new HistoryEntry(0, "AfterClose", true, Optional.empty())), true, false));
         service.refreshNow();
         assertEquals(0, uiHost.panels().size());
     }

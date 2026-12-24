@@ -1252,8 +1252,7 @@ class ExternalPsdEditPluginTest {
         final int readsBeforeDisable = context.cubism().textures().relationReads();
 
         plugin.disable();
-        plugin.onHistoryLifecycle(
-                new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 1, 0));
+        plugin.onHistoryLifecycle(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 1, 0));
 
         assertEquals(0, context.taskScheduler.scheduleCount());
         assertEquals(readsBeforeDisable, context.cubism().textures().relationReads());

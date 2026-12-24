@@ -17,7 +17,6 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskKind;
 import dev.turboism.sdk.task.PluginTaskRequest;
 import dev.turboism.sdk.task.PluginTaskScheduler;
 import dev.turboism.sdk.task.TaskHandle;
@@ -110,8 +109,8 @@ class TextureAtlasStatisticsPluginTest {
 
         session.readable = true;
         ui.attached.visible = true;
-        plugin.onTextureAtlasLifecycle(
-                new TextureAtlasLifecycleEvent.After(TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
+        plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
+                TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
 
         assertEquals(FIRST_LINE, ui.attached.text, "the bind lifecycle event publishes the counts of the opened atlas");
         plugin.disable();
@@ -141,7 +140,8 @@ class TextureAtlasStatisticsPluginTest {
         plugin.onTextureAtlasLifecycle(
                 new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED));
 
-        assertEquals(2, session.reads.get(), "one lifecycle event reads the whole-atlas and selected-texture summaries");
+        assertEquals(
+                2, session.reads.get(), "one lifecycle event reads the whole-atlas and selected-texture summaries");
         assertEquals(1, panel.dispatches.get());
 
         plugin.disable();
@@ -150,7 +150,9 @@ class TextureAtlasStatisticsPluginTest {
         plugin.refresh();
 
         assertEquals(
-                readsAfterDisable, session.reads.get(), "a closed plugin stops refreshing even if a host label survives");
+                readsAfterDisable,
+                session.reads.get(),
+                "a closed plugin stops refreshing even if a host label survives");
         assertEquals(1, panel.dispatches.get());
     }
 
@@ -202,8 +204,8 @@ class TextureAtlasStatisticsPluginTest {
         assertEquals(2, session.reads.get(), "hidden refreshes perform no host read");
 
         panel.visible = true;
-        plugin.onTextureAtlasLifecycle(
-                new TextureAtlasLifecycleEvent.After(TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
+        plugin.onTextureAtlasLifecycle(new TextureAtlasLifecycleEvent.After(
+                TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
 
         assertTrue(panel.text.endsWith("[900,37]"), "showing the panel again resumes the live counts");
         plugin.disable();
