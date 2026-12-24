@@ -264,7 +264,8 @@ final class McpHistoryCommandDomain {
                         JSON_MIME_TYPE,
                         immutableMap(
                                 entry("availableDirectCommands", availableDirectCommandIds()),
-                                entry("typedContracts", typedContracts())));
+                                entry("typedContracts", typedContracts()),
+                                entry("nonHeadlessUiCommands", nonHeadlessUiCommands())));
             default -> throw new IllegalArgumentException("Unknown MCP resource: " + requested);
         };
     }
@@ -390,6 +391,10 @@ final class McpHistoryCommandDomain {
 
     private static List<Map<String, Object>> typedContracts() {
         return McpParameterizedCommandRegistry.defaultRegistry().typedContracts();
+    }
+
+    private static List<Map<String, Object>> nonHeadlessUiCommands() {
+        return McpParameterizedCommandRegistry.defaultRegistry().nonHeadlessUiCommands();
     }
 
     private static HistoryMoveResult stale(final HistorySnapshot current) {

@@ -733,6 +733,12 @@ final class PermissionCheckedModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.HostConflictPolygonReport hostConflictPolygons() {
+        facade.requireModelRead("model.hostConflictPolygons");
+        return delegate.hostConflictPolygons();
+    }
+
+    @Override
     public java.util.List<dev.turboism.sdk.cubism.clipmask.PsdClipMaskDocumentSnapshot> psdDocuments() {
         facade.requireModelRead("model.psdDocuments");
         return delegate.psdDocuments();

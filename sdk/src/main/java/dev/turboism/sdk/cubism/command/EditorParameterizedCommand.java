@@ -177,9 +177,13 @@ public enum EditorParameterizedCommand {
             case ADD_PARAMETER_FOR_ROTATION_DEFORMER,
                     AUTO_BLEND_4_CORNER,
                     AUTO_CREATE_DEFORMERS,
+                    BLEND_SHAPE,
                     CHANGE_ALL_MESH_DRAW_ORDER,
                     CHANGE_MESH_DRAW_ORDER,
+                    CONVERT_ID_MODEL,
                     CREATE_SCENE_FROM_SOUNDS,
+                    CREATE_YURE,
+                    DISPLAY_MULTI_PASTE_SHAPE_DIALOG,
                     EDIT_EXTENSION_INTERPOLATION,
                     EDIT_MULTIKEY,
                     EDIT_MULTIKEY_FOR_ARTPATH,
@@ -195,11 +199,21 @@ public enum EditorParameterizedCommand {
                     LIPSYNC,
                     MODEL_SETTING,
                     MODELING_REFLECTION,
+                    MODELING_STATISTICS,
                     NEW_ANIMATION,
+                    OPEN_PARAMETER_BOOKMARK_SETTING,
+                    OPEN_PARAMETER_GROUP_SETTING,
+                    OPEN_PARAMETER_SETTING,
+                    OPEN_PASTE_BLEND_SETTING_DIALOG,
                     PARAM_CONTROLLER_DISPLAY_SETTING_DIALOG,
                     REFLECT_FADE,
                     RESIZE_ARTMESH_WITH_SCALE,
-                    RESIZE_MODEL_DOCUMENT -> Availability.TYPED_CONTRACT_VERIFIED;
+                    RESIZE_MODEL_DOCUMENT,
+                    SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG,
+                    SHOW_VIEWER,
+                    TEXTURE_ATLAS,
+                    VALIDATE_DEFORMER_DIALOG,
+                    VALIDATE_PARAMETER_MAPPING_DIALOG -> Availability.TYPED_CONTRACT_VERIFIED;
             default -> Availability.EVIDENCE_REQUIRED;
         };
     }

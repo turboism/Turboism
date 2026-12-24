@@ -373,6 +373,23 @@ public interface CubismModel {
     }
 
     /**
+     * Returns a read-only diagnostic snapshot of native host {@code ConflictPolygon} counts across
+     * all drawables of this model.
+     *
+     * <p>Native {@code ConflictPolygon} tracking was introduced in Cubism Editor 5.3.00. On earlier
+     * versions (5.0.00..5.2.03) or non-Editor backends, this method fails closed with
+     * {@link UnsupportedOperationException}.</p>
+     *
+     * @return immutable host conflict-polygon diagnostic report
+     * @throws UnsupportedOperationException when the host version does not support conflict-polygon diagnostics
+     */
+    @CubismEditor(from = "5.3.00")
+    default HostConflictPolygonReport hostConflictPolygons() {
+        throw new UnsupportedOperationException(
+                "Host conflict-polygon diagnostics require Cubism Editor 5.3.00 or later.");
+    }
+
+    /**
      * Immutable PSD resource snapshots associated with this Editor model.
      * @throws UnsupportedOperationException when the backend does not expose PSD snapshots
      * @return the PSD documents

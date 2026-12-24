@@ -33,7 +33,7 @@ class HostTableValidatorTest {
     }
 
     @Test
-    void validatesAll57HostTablesAndCanonicalCatalog() throws Exception {
+    void validatesAll58HostTablesAndCanonicalCatalog() throws Exception {
         final Set<String> symbolIds = HostTableValidator.loadBundledCatalogSymbolIds();
         assertFalse(symbolIds.isEmpty(), "Expected canonical host-class catalog symbols");
 
@@ -52,7 +52,7 @@ class HostTableValidatorTest {
             }
         }
         allTables.put("host-symbols.json", MAPPER.readTree(Files.readString(HOST_SYMBOLS_PATH)));
-        assertEquals(58, allTables.size(), "Expected 57 target-classes tables + host-symbols.json");
+        assertEquals(59, allTables.size(), "Expected 58 target-classes tables + host-symbols.json");
 
         final List<SchemaValidationError> errors = validator.validateAll(allTables);
         assertTrue(errors.isEmpty(), "Host table validation errors: " + errors);

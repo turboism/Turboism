@@ -31,6 +31,19 @@ public sealed interface EditorParameterizedRequest
                 EditorReflectFadeRequest,
                 EditorLipSyncRequest,
                 EditorAddParameterForRotationDeformerRequest,
+                EditorCreateYureRequest,
+                EditorBlendShapeRequest,
+                EditorTextureAtlasRequest,
+                EditorDisplayMultiPasteShapeDialogRequest,
+                EditorPasteBlendSettingRequest,
+                EditorParameterBookmarkSettingRequest,
+                EditorParameterGroupSettingRequest,
+                EditorParameterSettingRequest,
+                EditorMorphTargetConstraintEditRequest,
+                EditorShowViewerRequest,
+                EditorValidateDeformerDialogRequest,
+                EditorValidateParameterMappingDialogRequest,
+                EditorConvertIdModelRequest,
                 EditorParamControllerDisplaySettingsRequest {
 
     /**
