@@ -47,7 +47,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
     private final VerifiedMemberResolver resolver;
     private final EditorUiPluginResourceRegistry resources;
     private final VerifiedMemberResolver modelingResolver;
-    private final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modeling;
+    private final ModelingToolbarCoordinator modeling;
     private final java.util.Map<Object, Object> installedParents = new java.util.IdentityHashMap<>();
 
     public VerifiedMainToolbarHostOperations(
@@ -59,7 +59,7 @@ public final class VerifiedMainToolbarHostOperations implements MainToolbarHostO
             final VerifiedMemberResolver resolver,
             final EditorUiPluginResourceRegistry resources,
             final VerifiedMemberResolver modelingResolver,
-            final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modeling) {
+            final ModelingToolbarCoordinator modeling) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.resources = Objects.requireNonNull(resources, "resources");
         this.modelingResolver = modelingResolver;
