@@ -208,16 +208,53 @@ HOST_MAPPING_GENERATED_EXEMPT = frozenset(
     }
 )
 HOST_NON_OBFUSCATED_SHORT_SEGMENTS = frozenset({"ui", "gl", "io", "id", "Id", "GL", "Ok"})
+HOST_NON_OBFUSCATED_SHORT_MEMBERS = HOST_NON_OBFUSCATED_SHORT_SEGMENTS | frozenset({"gc"})
 HOST_STRING_LITERAL_PATTERN = re.compile(r'"((?:[^"\\]|\\.)*)"')
-HOST_CLASS_REF_PATTERN = re.compile(r"(?:com[/.]live2d|jp[/.]noids)[/.][A-Za-z0-9_$/.-]+")
-HOST_OBFUSCATED_REFLECTION_PATTERN = re.compile(
-    r"\b(?:getDeclaredMethod|getMethod|getDeclaredField|getField)\s*\(\s*\"([a-zA-Z]{1,2})\""
-    r"|\b(?:findVirtual|findStatic|findGetter|findSetter|findStaticGetter|findStaticSetter|findVarHandle)"
-    r"\s*\([^;]*?\"([a-zA-Z]{1,2})\""
+HOST_CLASS_REF_PATTERN = re.compile(r"(?:com[/.]live2d|jp[/.]live2d|jp[/.]noids)[/.][A-Za-z0-9_$/.-]+")
+HOST_SHORT_OBFUSCATED_CLASS_PATTERN = re.compile(
+    r"^[a-zA-Z]{1,2}(?:[/.][a-zA-Z]{1,2})+(?:\$[a-zA-Z0-9_]+)?$"
 )
-HOST_OBFUSCATED_ASM_PATTERN = re.compile(
-    r"\b(?:visitMethodInsn|visitFieldInsn|MethodInsnNode|FieldInsnNode)"
-    r"\s*\([^;]*?\"([a-zA-Z]{1,2})\"\s*,"
+HOST_SHORT_JVM_DESCRIPTOR_CLASS_PATTERN = re.compile(
+    r"L([a-zA-Z]{1,2}(?:/[a-zA-Z]{1,2})+(?:\$[a-zA-Z0-9_]+)?);"
+)
+HOST_STATIC_SHORT_STRING_CONST_PATTERN = re.compile(
+    r"\b(?:static\s+final|final\s+static)\s+String\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*\"([a-zA-Z]{1,2})\"\s*;"
+)
+HOST_STATIC_SHORT_CLASS_CONST_PATTERN = re.compile(
+    r"\b(?:static\s+final|final\s+static)\s+String\s+([A-Za-z_][A-Za-z0-9_]*)"
+    r"\s*=\s*\"([a-zA-Z]{1,2}(?:[/.][a-zA-Z]{1,2})+(?:\$[a-zA-Z0-9_]+)?)\"\s*;"
+)
+HOST_SHORT_MEMBER_LITERAL_EXPR = re.compile(r'^"([a-zA-Z]{1,2})"$')
+HOST_STRING_LITERAL_EXPR = re.compile(r'^"([^"\\]+)"$')
+HOST_SIMPLE_IDENT_EXPR = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_][A-Za-z0-9_]*)$")
+HOST_REFLECTION_ARG0_CALL_PATTERN = re.compile(
+    r"\b(?:getDeclaredMethod|getMethod|getDeclaredField|getField)\s*\("
+)
+HOST_REFLECTION_ARG1_CALL_PATTERN = re.compile(
+    r"\b(?:findVirtual|findStatic|findGetter|findSetter|findStaticGetter|findStaticSetter|findVarHandle"
+    r"|HostHandles\.(?:virtual|staticCall|getter|setter|field)"
+    r"|tryOptional(?:Virtual|Static|Getter|Setter|Field|Interface|MethodReturnType))\s*\("
+)
+HOST_ASM_MEMBER_CALL_PATTERN = re.compile(
+    r"\b(?:visitMethodInsn|visitFieldInsn|MethodInsnNode|FieldInsnNode)\s*\("
+)
+HOST_ASM_TYPE_CALL_PATTERN = re.compile(
+    r"\b(?:visitTypeInsn|TypeInsnNode)\s*\("
+)
+HOST_CLASS_LOAD_ARG0_CALL_PATTERN = re.compile(
+    r"\b(?:Class\.forName|loadClass|findClass)\s*\("
+)
+HOST_CLASS_LOAD_ARG1_CALL_PATTERN = re.compile(
+    r"\b(?:HostHandles\.load|tryOptionalLoad)\s*\("
+)
+HOST_ASM_VISITOR_CONTEXT_PATTERN = re.compile(
+    r"\b(?:visitMethodInsn|visitFieldInsn|visitMethod|visitField|MethodInsnNode|FieldInsnNode|MethodNode|FieldNode)\b"
+)
+HOST_ASM_MEMBER_EQUALS_PATTERN = re.compile(
+    r"\b(?P<lhs>[A-Za-z_][A-Za-z0-9_]*)\s*\.equals\s*\(\s*(?P<rhs>(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:mName|fName|methodName|fieldName|name))\s*\)"
+    r"|\b(?P<rhs2>(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:mName|fName|methodName|fieldName|name))\s*\.equals\s*\(\s*(?P<lhs2>[A-Za-z_][A-Za-z0-9_]*)\s*\)"
+    r"|\bObjects\.equals\s*\(\s*(?P<olhs>[A-Za-z_][A-Za-z0-9_]*)\s*,\s*(?P<orhs>(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:mName|fName|methodName|fieldName|name))\s*\)"
+    r"|\bObjects\.equals\s*\(\s*(?P<orhs2>(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:mName|fName|methodName|fieldName|name))\s*,\s*(?P<olhs2>[A-Za-z_][A-Za-z0-9_]*)\s*\)"
 )
 HOST_VERSION_BRANCH_PATTERN = re.compile(
     r"\bcase\s+\"5\.\d+\.\d{2}\""
@@ -870,10 +907,100 @@ def _is_obfuscated_host_class_ref(ref: str) -> bool:
     return False
 
 
+def _is_obfuscated_short_class_name(value: str) -> bool:
+    if not HOST_SHORT_OBFUSCATED_CLASS_PATTERN.fullmatch(value):
+        return False
+    parts = re.split(r"[/.]", value)
+    return not all(part.split("$", 1)[0] in HOST_NON_OBFUSCATED_SHORT_SEGMENTS for part in parts)
+
+
+def _split_call_args(code: str, open_paren_index: int) -> list[str]:
+    """Split top-level arguments of a parenthesized Java call starting at ``open_paren_index``."""
+    args: list[str] = []
+    start = open_paren_index + 1
+    depth = 1
+    i = start
+    length = len(code)
+    in_quote: str | None = None
+    while i < length and depth > 0:
+        ch = code[i]
+        if in_quote is not None:
+            if ch == "\\" and i + 1 < length:
+                i += 2
+                continue
+            if ch == in_quote:
+                in_quote = None
+        elif ch in ('"', "'"):
+            in_quote = ch
+        elif ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                tail = code[start:i].strip()
+                if tail or args:
+                    args.append(tail)
+                break
+        elif ch == "," and depth == 1:
+            args.append(code[start:i].strip())
+            start = i + 1
+        i += 1
+    return args
+
+
+def _resolve_short_member_arg(expr: str, short_member_consts: dict[str, str]) -> tuple[str, str | None] | None:
+    expr = expr.strip()
+    lit = HOST_SHORT_MEMBER_LITERAL_EXPR.fullmatch(expr)
+    if lit:
+        val = lit.group(1)
+        if val not in HOST_NON_OBFUSCATED_SHORT_MEMBERS:
+            return (val, None)
+        return None
+    ident = HOST_SIMPLE_IDENT_EXPR.fullmatch(expr)
+    if ident:
+        name = ident.group(1)
+        val = short_member_consts.get(name)
+        if val is not None and val not in HOST_NON_OBFUSCATED_SHORT_MEMBERS:
+            return (val, name)
+    return None
+
+
+def _resolve_short_class_arg(expr: str, short_class_consts: dict[str, str]) -> tuple[str, str | None] | None:
+    expr = expr.strip()
+    lit = HOST_STRING_LITERAL_EXPR.fullmatch(expr)
+    if lit:
+        val = lit.group(1)
+        if _is_obfuscated_short_class_name(val):
+            return (val, None)
+        return None
+    ident = HOST_SIMPLE_IDENT_EXPR.fullmatch(expr)
+    if ident:
+        name = ident.group(1)
+        val = short_class_consts.get(name)
+        if val is not None and _is_obfuscated_short_class_name(val):
+            return (val, name)
+    return None
+
+
+def _format_member_hit(label: str, member: str, const_name: str | None) -> str:
+    if const_name is not None:
+        return f"{label} {member!r} via constant {const_name}"
+    return f"{label} {member!r}"
+
+
 def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int, str]]:
     """Return sorted (line_number, description) hits for hardcoded obfuscated host mappings."""
     hits: list[tuple[int, str]] = []
     has_live2d_class_literal = False
+
+    short_member_consts: dict[str, str] = {}
+    for const_match in HOST_STATIC_SHORT_STRING_CONST_PATTERN.finditer(code_without_comments):
+        short_member_consts[const_match.group(1)] = const_match.group(2)
+
+    short_class_consts: dict[str, str] = {}
+    for const_match in HOST_STATIC_SHORT_CLASS_CONST_PATTERN.finditer(code_without_comments):
+        if _is_obfuscated_short_class_name(const_match.group(2)):
+            short_class_consts[const_match.group(1)] = const_match.group(2)
 
     for lit_match in HOST_STRING_LITERAL_PATTERN.finditer(code_without_comments):
         literal = lit_match.group(1)
@@ -883,18 +1010,76 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
             if _is_obfuscated_host_class_ref(ref):
                 line = code_without_comments.count("\n", 0, lit_match.start()) + 1
                 hits.append((line, f"obfuscated host class literal {ref!r}"))
+        for desc_match in HOST_SHORT_JVM_DESCRIPTOR_CLASS_PATTERN.finditer(literal):
+            short_cls = desc_match.group(1)
+            if _is_obfuscated_short_class_name(short_cls):
+                line = code_without_comments.count("\n", 0, lit_match.start()) + 1
+                hits.append((line, f"obfuscated short host descriptor {desc_match.group(0)!r}"))
 
-    for refl_match in HOST_OBFUSCATED_REFLECTION_PATTERN.finditer(code_without_comments):
-        member = refl_match.group(1) or refl_match.group(2)
-        if member and member not in HOST_NON_OBFUSCATED_SHORT_SEGMENTS:
-            line = code_without_comments.count("\n", 0, refl_match.start()) + 1
-            hits.append((line, f"hardcoded obfuscated reflection member {member!r}"))
+    for pattern, arg_idx in (
+        (HOST_REFLECTION_ARG0_CALL_PATTERN, 0),
+        (HOST_REFLECTION_ARG1_CALL_PATTERN, 1),
+    ):
+        for call_match in pattern.finditer(code_without_comments):
+            args = _split_call_args(code_without_comments, call_match.end() - 1)
+            if len(args) > arg_idx:
+                resolved = _resolve_short_member_arg(args[arg_idx], short_member_consts)
+                if resolved is not None:
+                    member, const_name = resolved
+                    line = code_without_comments.count("\n", 0, call_match.start()) + 1
+                    hits.append((line, _format_member_hit("hardcoded obfuscated reflection member", member, const_name)))
 
-    for asm_match in HOST_OBFUSCATED_ASM_PATTERN.finditer(code_without_comments):
-        member = asm_match.group(1)
-        if member and member not in HOST_NON_OBFUSCATED_SHORT_SEGMENTS:
-            line = code_without_comments.count("\n", 0, asm_match.start()) + 1
-            hits.append((line, f"hardcoded obfuscated ASM member {member!r}"))
+    for call_match in HOST_ASM_MEMBER_CALL_PATTERN.finditer(code_without_comments):
+        args = _split_call_args(code_without_comments, call_match.end() - 1)
+        line = code_without_comments.count("\n", 0, call_match.start()) + 1
+        if len(args) > 1:
+            resolved_cls = _resolve_short_class_arg(args[1], short_class_consts)
+            if resolved_cls is not None:
+                cls_val, const_name = resolved_cls
+                hits.append((line, _format_member_hit("obfuscated short ASM owner", cls_val, const_name)))
+        if len(args) > 2:
+            resolved_mem = _resolve_short_member_arg(args[2], short_member_consts)
+            if resolved_mem is not None:
+                member, const_name = resolved_mem
+                hits.append((line, _format_member_hit("hardcoded obfuscated ASM member", member, const_name)))
+
+    for call_match in HOST_ASM_TYPE_CALL_PATTERN.finditer(code_without_comments):
+        args = _split_call_args(code_without_comments, call_match.end() - 1)
+        if len(args) > 1:
+            resolved_cls = _resolve_short_class_arg(args[1], short_class_consts)
+            if resolved_cls is not None:
+                cls_val, const_name = resolved_cls
+                line = code_without_comments.count("\n", 0, call_match.start()) + 1
+                hits.append((line, _format_member_hit("obfuscated short ASM type", cls_val, const_name)))
+
+    for pattern, arg_idx in (
+        (HOST_CLASS_LOAD_ARG0_CALL_PATTERN, 0),
+        (HOST_CLASS_LOAD_ARG1_CALL_PATTERN, 1),
+    ):
+        for call_match in pattern.finditer(code_without_comments):
+            args = _split_call_args(code_without_comments, call_match.end() - 1)
+            if len(args) > arg_idx:
+                resolved_cls = _resolve_short_class_arg(args[arg_idx], short_class_consts)
+                if resolved_cls is not None:
+                    cls_val, const_name = resolved_cls
+                    line = code_without_comments.count("\n", 0, call_match.start()) + 1
+                    hits.append((line, _format_member_hit("obfuscated short host class", cls_val, const_name)))
+
+    if short_member_consts and HOST_ASM_VISITOR_CONTEXT_PATTERN.search(code_without_comments):
+        for eq_match in HOST_ASM_MEMBER_EQUALS_PATTERN.finditer(code_without_comments):
+            const_name = (
+                eq_match.group("lhs")
+                or eq_match.group("lhs2")
+                or eq_match.group("olhs")
+                or eq_match.group("olhs2")
+            )
+            if const_name and const_name in short_member_consts:
+                member = short_member_consts[const_name]
+                if member not in HOST_NON_OBFUSCATED_SHORT_MEMBERS:
+                    line = code_without_comments.count("\n", 0, eq_match.start()) + 1
+                    hits.append(
+                        (line, _format_member_hit("hardcoded obfuscated ASM member comparison", member, const_name))
+                    )
 
     if has_live2d_class_literal:
         branch_match = HOST_VERSION_BRANCH_PATTERN.search(code_without_comments)
@@ -904,6 +1089,7 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
                 (line, f"version-dependent host mapping branch ({branch_match.group().strip()})")
             )
 
+    hits.sort(key=lambda item: (item[0], item[1]))
     return hits
 
 
