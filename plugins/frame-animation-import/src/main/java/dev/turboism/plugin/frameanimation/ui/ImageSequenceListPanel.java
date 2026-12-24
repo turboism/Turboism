@@ -3,6 +3,7 @@ package dev.turboism.plugin.frameanimation.ui;
 import dev.turboism.plugin.frameanimation.slice.NaturalOrderComparator;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -18,6 +19,10 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
+import javax.swing.SwingConstants;
+import javax.swing.UIManager;
+import javax.swing.event.ListDataEvent;
+import javax.swing.event.ListDataListener;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
@@ -28,6 +33,13 @@ public final class ImageSequenceListPanel extends JPanel {
     private final PluginLocalization loc;
     private final DefaultListModel<File> listModel = new DefaultListModel<>();
     private final JList<File> fileList = new JList<>(listModel);
+    private final JScrollPane scroll;
+    private final JLabel emptyStateLabel;
+    private final JButton btnAdd;
+    private final JButton btnRemove;
+    private final JButton btnUp;
+    private final JButton btnDown;
+    private final JButton btnSort;
 
     public ImageSequenceListPanel(final PluginLocalization localization) {
         this.loc = localization;
@@ -51,16 +63,22 @@ public final class ImageSequenceListPanel extends JPanel {
             }
         });
 
-        final JScrollPane scroll = new JScrollPane(fileList);
+        emptyStateLabel = new JLabel(loc.text("dialog.file.emptyState"), SwingConstants.CENTER);
+        final Color muted = UIManager.getColor("Label.disabledForeground");
+        if (muted != null) {
+            emptyStateLabel.setForeground(muted);
+        }
+
+        scroll = new JScrollPane(emptyStateLabel);
         scroll.setPreferredSize(new Dimension(360, 180));
         add(scroll, BorderLayout.CENTER);
 
         final JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 0));
-        final JButton btnAdd = new JButton(loc.text("dialog.file.addImages"));
-        final JButton btnRemove = new JButton(loc.text("dialog.file.removeSelected"));
-        final JButton btnUp = new JButton(loc.text("dialog.file.moveUp"));
-        final JButton btnDown = new JButton(loc.text("dialog.file.moveDown"));
-        final JButton btnSort = new JButton(loc.text("dialog.file.sortNatural"));
+        btnAdd = new JButton(loc.text("dialog.file.addImages"));
+        btnRemove = new JButton(loc.text("dialog.file.removeSelected"));
+        btnUp = new JButton(loc.text("dialog.file.moveUp"));
+        btnDown = new JButton(loc.text("dialog.file.moveDown"));
+        btnSort = new JButton(loc.text("dialog.file.sortNatural"));
 
         btnAdd.addActionListener(e -> chooseFiles());
         btnRemove.addActionListener(e -> removeSelected());
@@ -74,6 +92,41 @@ public final class ImageSequenceListPanel extends JPanel {
         toolbar.add(btnDown);
         toolbar.add(btnSort);
         add(toolbar, BorderLayout.SOUTH);
+
+        listModel.addListDataListener(new ListDataListener() {
+            @Override
+            public void intervalAdded(final ListDataEvent e) {
+                updateActionStates();
+            }
+
+            @Override
+            public void intervalRemoved(final ListDataEvent e) {
+                updateActionStates();
+            }
+
+            @Override
+            public void contentsChanged(final ListDataEvent e) {
+                updateActionStates();
+            }
+        });
+        fileList.addListSelectionListener(e -> updateActionStates());
+        updateActionStates();
+    }
+
+    private void updateActionStates() {
+        final int size = listModel.size();
+        final boolean empty = size == 0;
+        final Component expectedView = empty ? emptyStateLabel : fileList;
+        if (scroll.getViewport().getView() != expectedView) {
+            scroll.setViewportView(expectedView);
+        }
+        final int[] selected = fileList.getSelectedIndices();
+        final boolean hasSelection = selected.length > 0;
+        final boolean singleSelection = selected.length == 1;
+        btnRemove.setEnabled(hasSelection);
+        btnUp.setEnabled(singleSelection && selected[0] > 0);
+        btnDown.setEnabled(singleSelection && selected[0] < size - 1);
+        btnSort.setEnabled(size > 1);
     }
 
     /** Returns an immutable list of currently selected image files in display order. */
@@ -101,7 +154,7 @@ public final class ImageSequenceListPanel extends JPanel {
             chooser.setCurrentDirectory(defaultDocs);
         }
         chooser.setMultiSelectionEnabled(true);
-        chooser.setFileFilter(new FileNameExtensionFilter("Images (*.png, *.jpg, *.jpeg)", "png", "jpg", "jpeg"));
+        chooser.setFileFilter(new FileNameExtensionFilter(loc.text("dialog.file.filter.images"), "png", "jpg", "jpeg"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             final File[] selected = chooser.getSelectedFiles();
             if (selected != null && selected.length > 0) {
@@ -138,5 +191,37 @@ public final class ImageSequenceListPanel extends JPanel {
         for (final File f : items) {
             listModel.addElement(f);
         }
+    }
+
+    JList<File> fileListForTest() {
+        return fileList;
+    }
+
+    JScrollPane scrollPaneForTest() {
+        return scroll;
+    }
+
+    JLabel emptyStateLabelForTest() {
+        return emptyStateLabel;
+    }
+
+    JButton addButtonForTest() {
+        return btnAdd;
+    }
+
+    JButton removeButtonForTest() {
+        return btnRemove;
+    }
+
+    JButton moveUpButtonForTest() {
+        return btnUp;
+    }
+
+    JButton moveDownButtonForTest() {
+        return btnDown;
+    }
+
+    JButton sortButtonForTest() {
+        return btnSort;
     }
 }
