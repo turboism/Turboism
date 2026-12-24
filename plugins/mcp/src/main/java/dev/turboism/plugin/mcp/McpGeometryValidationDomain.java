@@ -3,6 +3,8 @@ package dev.turboism.plugin.mcp;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.DrawableConflictPolygonCount;
+import dev.turboism.sdk.cubism.model.HostConflictPolygonReport;
 import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
@@ -11,6 +13,7 @@ import java.util.function.Supplier;
 /** Read-only findings on an explicitly scoped, live-verified immutable ArtMesh snapshot. */
 final class McpGeometryValidationDomain {
     static final String VALIDATE = "turboism.validation.geometry";
+    static final String HOST_CONFLICT_POLYGONS = "turboism.validation.host_conflict_polygons";
     private final McpAuthoringSnapshotStore snapshots;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
@@ -26,24 +29,113 @@ final class McpGeometryValidationDomain {
 
     McpToolCatalog tools() {
         var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
-                McpGeometryValidationSchemas.definition(),
-                McpOperationEffect.READ,
-                McpExecutionAffinity.UI_THREAD,
-                true,
-                McpVersionSupport.exact(
-                        "cubism.editor-model.objects.read",
-                        versions,
-                        List.of(
-                                McpVersionSupport.OperationSupport.available(
-                                        "stored_artmesh_quality",
-                                        McpOperationEffect.READ,
-                                        true,
-                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                        versions,
-                                        "Source/stored ArtMesh diagnostics including bounded robust positive-area triangle overlap on live-verified immutable snapshots. Explicit stored reference, ordinary-only comparisons; budget-limited overlap is INCOMPLETE. No boundary contacts, cross-object/evaluated geometry or visual acceptance."))),
-                execution,
-                this::validate)));
+        var conflictVersions =
+                ReviewedVersions.since("5.3.00").stream().sorted().toList();
+        return McpToolCatalog.of(List.of(
+                McpRegisteredTool.typed(
+                        McpGeometryValidationSchemas.definition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.objects.read",
+                                versions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "stored_artmesh_quality",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                versions,
+                                                "Source/stored ArtMesh diagnostics including bounded robust positive-area triangle overlap on live-verified immutable snapshots. Explicit stored reference, ordinary-only comparisons; budget-limited overlap is INCOMPLETE. No boundary contacts, cross-object/evaluated geometry or visual acceptance."),
+                                        McpVersionSupport.OperationSupport.available(
+                                                "host_conflict_polygons",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                conflictVersions,
+                                                "Read-only host ConflictPolygon counts per drawable on Cubism Editor 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03."))),
+                        execution,
+                        this::validate),
+                McpRegisteredTool.typed(
+                        McpGeometryValidationSchemas.hostConflictPolygonsDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.host-conflict-polygons.read",
+                                conflictVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "host_conflict_polygons",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                conflictVersions,
+                                                "Read-only host ConflictPolygon counts per drawable on Cubism Editor 5.3.00..5.3.05. Fails closed with UNSUPPORTED_VERSION on Cubism 5.0.00..5.2.03."))),
+                        execution,
+                        this::hostConflictPolygons)));
+    }
+
+    private Map<String, Object> hostConflictPolygons(Map<String, Object> args) {
+        try {
+            var required = Set.of("documentId", "modelId");
+            var allowed = Set.of("documentId", "modelId", "includeZeroCounts");
+            if (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet())) {
+                throw new IllegalArgumentException();
+            }
+            boolean includeZeroCounts = true;
+            if (args.containsKey("includeZeroCounts")) {
+                if (!(args.get("includeZeroCounts") instanceof Boolean flag)) {
+                    throw new IllegalArgumentException();
+                }
+                includeZeroCounts = flag;
+            }
+            var initial = context.get();
+            if (!McpDomainSupport.text(args.get("documentId"), 4096)
+                            .equals(initial.binding().get("documentId"))
+                    || !McpDomainSupport.text(args.get("modelId"), 4096)
+                            .equals(initial.binding().get("modelId"))) {
+                throw new McpDomainSupport.Stale();
+            }
+            HostConflictPolygonReport report = initial.model().hostConflictPolygons();
+            List<Map<String, Object>> drawables =
+                    new ArrayList<>(report.drawables().size());
+            for (DrawableConflictPolygonCount entry : report.drawables()) {
+                if (!includeZeroCounts && entry.conflictPolygonCount() == 0) {
+                    continue;
+                }
+                drawables.add(Map.of(
+                        "drawableId", entry.drawableId().value(),
+                        "conflictPolygonCount", entry.conflictPolygonCount()));
+            }
+            var output = new LinkedHashMap<String, Object>();
+            output.put("ok", true);
+            output.put("operation", "host_conflict_polygons");
+            output.put("state", initial.binding());
+            output.put("hasConflictPolygons", report.hasConflictPolygons());
+            output.put("totalConflictPolygonCount", report.totalConflictPolygonCount());
+            output.put("drawables", List.copyOf(drawables));
+            return envelope(output);
+        } catch (UnsupportedOperationException unsupported) {
+            String message =
+                    unsupported.getMessage() == null || unsupported.getMessage().isBlank()
+                            ? "Host conflict-polygon diagnostics require Cubism Editor 5.3.00 or later."
+                            : unsupported.getMessage();
+            return envelope(Map.of("ok", false, "error", Map.of("code", "UNSUPPORTED_VERSION", "message", message)));
+        } catch (RuntimeException failure) {
+            String code = McpDomainSupport.errorCode(failure, "READ_FAILED");
+            return envelope(
+                    Map.of(
+                            "ok",
+                            false,
+                            "error",
+                            Map.of(
+                                    "code",
+                                    code,
+                                    "message",
+                                    "Host conflict-polygon diagnostics unavailable or rejected; rediscover active document scope.")));
+        }
     }
 
     private Map<String, Object> validate(Map<String, Object> args) {

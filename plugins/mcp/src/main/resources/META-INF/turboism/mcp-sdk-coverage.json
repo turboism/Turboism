@@ -6492,6 +6492,16 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on CubismModel accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons()Ldev/turboism/sdk/cubism/model/HostConflictPolygonReport;",
+    "classification": "MCP_READ",
+    "endpoint": "turboism.validation.host_conflict_polygons",
+    "operation": "host_conflict_polygons",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Read-only host ConflictPolygon diagnostic report exposing per-drawable overlapping-polygon counts on Cubism 5.3.00 through 5.3.05; returns UNSUPPORTED_VERSION on Cubism 5.0.00 through 5.2.03."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#id()Ldev/turboism/sdk/cubism/id/ModelId;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",

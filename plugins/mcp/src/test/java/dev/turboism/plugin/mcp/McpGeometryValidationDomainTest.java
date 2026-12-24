@@ -129,6 +129,48 @@ class McpGeometryValidationDomainTest {
         error(f.call(), "INVALID_ARGUMENT");
     }
 
+    @Test
+    void hostConflictPolygonsReportsPerDrawableCountsAndSupportsZeroFiltering() {
+        var f = new Fixture();
+        f.conflictReport = new HostConflictPolygonReport(
+                true,
+                3,
+                List.of(
+                        new DrawableConflictPolygonCount(new ArtMeshId("ArtMesh0"), 0),
+                        new DrawableConflictPolygonCount(new ArtMeshId("ArtMesh1"), 3)));
+
+        var all = f.callConflictPolygons(Map.of("includeZeroCounts", true));
+        assertEquals(true, all.get("ok"), all.toString());
+        assertEquals(true, all.get("hasConflictPolygons"));
+        assertEquals(3, all.get("totalConflictPolygonCount"));
+        assertEquals(2, ((List<?>) all.get("drawables")).size());
+        assertEquals(
+                McpOperationEffect.READ,
+                f.tools
+                        .registration(McpGeometryValidationDomain.HOST_CONFLICT_POLYGONS)
+                        .effect());
+        assertTrue(f.tools
+                .registration(McpGeometryValidationDomain.HOST_CONFLICT_POLYGONS)
+                .transactionEligible());
+
+        var filtered = f.callConflictPolygons(Map.of("includeZeroCounts", false));
+        assertEquals(true, filtered.get("ok"), filtered.toString());
+        assertEquals(1, ((List<?>) filtered.get("drawables")).size());
+        assertEquals("ArtMesh1", ((Map<?, ?>) ((List<?>) filtered.get("drawables")).get(0)).get("drawableId"));
+        assertEquals(3, ((Map<?, ?>) ((List<?>) filtered.get("drawables")).get(0)).get("conflictPolygonCount"));
+    }
+
+    @Test
+    void hostConflictPolygonsReturnsUnsupportedVersionOnPre53AndPermissionDeniedOnSecurityFailure() {
+        var f = new Fixture();
+        f.conflictFailure = new UnsupportedOperationException("requires Cubism 5.3.00");
+        error(f.callConflictPolygons(Map.of()), "UNSUPPORTED_VERSION");
+
+        f = new Fixture();
+        f.conflictFailure = new SecurityException("secret native path");
+        error(f.callConflictPolygons(Map.of()), "PERMISSION_DENIED");
+    }
+
     private static void error(Map<String, Object> result, String code) {
         assertEquals(false, result.get("ok"), result.toString());
         assertEquals(code, ((Map<?, ?>) result.get("error")).get("code"));
@@ -282,12 +324,18 @@ class McpGeometryValidationDomainTest {
             case "parentDeformerId" -> Optional.empty();
             default -> throw new AssertionError("Read-only tool unexpectedly called " + name);
         });
+        HostConflictPolygonReport conflictReport = new HostConflictPolygonReport(false, 0, List.of());
+        RuntimeException conflictFailure;
         final CubismModel model = proxy(CubismModel.class, (name, a) -> {
             if (name.equals("drawables"))
                 return proxy(Drawables.class, (n, v) -> {
                     if (n.equals("find")) return drawable;
                     throw new AssertionError(n);
                 });
+            if (name.equals("hostConflictPolygons")) {
+                if (conflictFailure != null) throw conflictFailure;
+                return conflictReport;
+            }
             throw new AssertionError(name);
         });
         final McpAuthoringSnapshotStore store = new McpAuthoringSnapshotStore(() -> now);
@@ -363,6 +411,16 @@ class McpGeometryValidationDomainTest {
         Map<String, Object> call() {
             return (Map<String, Object>)
                     tools.call(McpGeometryValidationDomain.VALIDATE, args).get("structuredContent");
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> callConflictPolygons(Map<String, Object> extraArgs) {
+            Map<String, Object> merged = new LinkedHashMap<>();
+            merged.put("documentId", "doc");
+            merged.put("modelId", "model");
+            merged.putAll(extraArgs);
+            return (Map<String, Object>) tools.call(McpGeometryValidationDomain.HOST_CONFLICT_POLYGONS, merged)
+                    .get("structuredContent");
         }
     }
 

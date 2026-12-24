@@ -159,6 +159,45 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             final VerifiedMemberResolver exportCommandResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
             final java.util.function.Consumer<java.io.File> templateApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                null,
+                authoringWriter,
+                templateApplier);
+    }
+
+    /**
+     * Builds an adapter with independent domain-scoped verification slice resolvers including the
+     * extended Wave 2/3 command slice.
+     *
+     * @param resolver the editor-command resolver; {@code null} leaves editor commands unavailable
+     * @param editorModelResolver the editor-model resolver; {@code null} leaves model-backed commands unavailable
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     * @param externalAppResolver the external-application resolver; {@code null} leaves external-app commands unavailable
+     * @param modelingCommandResolver the modeling command slice resolver; {@code null} leaves modeling reflection unavailable
+     * @param animationCommandResolver the animation command slice resolver; {@code null} leaves animation creation unavailable
+     * @param exportCommandResolver the export command slice resolver; {@code null} leaves model PNG/PSD export unavailable
+     * @param extendedCommandResolver the extended Wave 2/3 command slice resolver; {@code null} leaves extended commands unavailable
+     * @param authoringWriter the authoring transaction writer for transactional CSV imports; may be {@code null}
+     * @param templateApplier the session-bound template file applier for modeling template commands; may be {@code null}
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
         this.typed = resolver == null
@@ -171,6 +210,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         modelingCommandResolver,
                         animationCommandResolver,
                         exportCommandResolver,
+                        extendedCommandResolver,
                         authoringWriter,
                         templateApplier);
         this.typedFileCommands = fileCommandResolver == null
@@ -179,6 +219,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         fileCommandResolver,
                         editorModelResolver,
                         VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                        null,
                         null,
                         null,
                         null,

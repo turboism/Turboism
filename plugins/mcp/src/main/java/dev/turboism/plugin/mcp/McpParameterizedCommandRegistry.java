@@ -6,10 +6,14 @@ import static dev.turboism.plugin.mcp.McpSchemas.immutableMap;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoBlend4CornerRequest;
 import dev.turboism.sdk.cubism.command.EditorAutoCreateDeformersRequest;
+import dev.turboism.sdk.cubism.command.EditorBlendShapeRequest;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorChangeAllMeshDrawOrderRequest;
 import dev.turboism.sdk.cubism.command.EditorChangeMeshDrawOrderRequest;
+import dev.turboism.sdk.cubism.command.EditorConvertIdModelRequest;
 import dev.turboism.sdk.cubism.command.EditorCreateSceneFromSoundsRequest;
+import dev.turboism.sdk.cubism.command.EditorCreateYureRequest;
+import dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest;
 import dev.turboism.sdk.cubism.command.EditorEditExtensionInterpolationRequest;
 import dev.turboism.sdk.cubism.command.EditorEditMultiKeyForArtPathRequest;
 import dev.turboism.sdk.cubism.command.EditorEditMultiKeyRequest;
@@ -25,13 +29,22 @@ import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
 import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingReflectionRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
+import dev.turboism.sdk.cubism.command.EditorMorphTargetConstraintEditRequest;
 import dev.turboism.sdk.cubism.command.EditorNewAnimationRequest;
 import dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterBookmarkSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest;
+import dev.turboism.sdk.cubism.command.EditorParameterSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest;
 import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
+import dev.turboism.sdk.cubism.command.EditorShowViewerRequest;
+import dev.turboism.sdk.cubism.command.EditorTextureAtlasRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateDeformerDialogRequest;
+import dev.turboism.sdk.cubism.command.EditorValidateParameterMappingDialogRequest;
 import dev.turboism.sdk.cubism.model.Color;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -71,8 +84,126 @@ final class McpParameterizedCommandRegistry {
      * Parameterized request types that remain fail-closed ({@code EVIDENCE_REQUIRED} /
      * {@code UNAVAILABLE}) without a verified runtime executor and are therefore excluded from MCP.
      */
-    static final Set<Class<? extends EditorParameterizedRequest>> EXCLUDED_UNAVAILABLE_REQUESTS =
-            Set.of(EditorModelingStatisticsRequest.class);
+    static final Set<Class<? extends EditorParameterizedRequest>> EXCLUDED_UNAVAILABLE_REQUESTS = Set.of();
+
+    /**
+     * Governance record for a pure-UI or preference dialog command that intentionally remains
+     * fail-closed ({@code EVIDENCE_REQUIRED} / {@code UNAVAILABLE}) in headless MCP execution.
+     */
+    record NonHeadlessUiEntry(EditorParameterizedCommand command, String category, String reason, String alternative) {
+        NonHeadlessUiEntry {
+            command = Objects.requireNonNull(command, "command");
+            category = Objects.requireNonNull(category, "category");
+            reason = Objects.requireNonNull(reason, "reason");
+            alternative = Objects.requireNonNull(alternative, "alternative");
+        }
+
+        Map<String, Object> toResourceEntry() {
+            return immutableMap(
+                    entry("command", command.name()),
+                    entry("commandId", command.id()),
+                    entry("status", command.availability().name()),
+                    entry("category", category),
+                    entry("reason", reason),
+                    entry("alternative", alternative));
+        }
+    }
+
+    /**
+     * Explicit governance catalog of the 19 pure-UI / preference dialog commands that remain
+     * fail-closed and are intentionally excluded from headless MCP execution.
+     */
+    static final List<NonHeadlessUiEntry> NON_HEADLESS_UI_COMMANDS = List.of(
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.ART_PATH_BRUSH_DIALOG,
+                    "PREFERENCE_DIALOG",
+                    "Interactive ArtPath brush editor dialog; no headless persistence contract.",
+                    "Use ArtPaths#setBrushGuid for binding existing brushes."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.COLLECTION,
+                    "PURE_UI_DIALOG",
+                    "Interactive asset collection browser dialog; no headless execution contract.",
+                    "None (UI-only browser)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.CREATE_ROTATION_DEFORMER,
+                    "INTERACTIVE_CREATION_DIALOG",
+                    "Interactive rotation-deformer creation dialog; superseded by canonical SDK domain API.",
+                    "Use ModelObjects#createRotationDeformer / turboism.model.objects."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.CREATE_WARP_DEFORMER,
+                    "INTERACTIVE_CREATION_DIALOG",
+                    "Interactive warp-deformer creation dialog; superseded by canonical SDK domain API.",
+                    "Use ModelObjects#createWarpDeformer / turboism.model.objects."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.FIND_OBJECT_DIALOG,
+                    "PURE_UI_DIALOG",
+                    "Interactive Swing object-search dialog; no headless state mutation.",
+                    "Use CubismModel read collections or turboism.model.snapshot."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.KEYBOARD_SHORTCUT_SETTING,
+                    "PREFERENCE_DIALOG",
+                    "Interactive keyboard-shortcut binding dialog; UI-only preference surface.",
+                    "None (UI-only preference)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.OPEN_LINE_INFO_PICK_DIALOG,
+                    "PURE_UI_DIALOG",
+                    "Interactive viewport line-info picker dialog requiring pointer interaction.",
+                    "None (interactive viewport tool)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.OPEN_MOTIONPATH_SETTING,
+                    "PREFERENCE_DIALOG",
+                    "Interactive timeline motion-path display preference dialog.",
+                    "None (UI-only display preference)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.OPEN_ONIONSKIN_SETTING,
+                    "PREFERENCE_DIALOG",
+                    "Interactive viewport onion-skin display preference dialog.",
+                    "None (UI-only display preference)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.SETTING_GUIDES_MODELING_SETTING,
+                    "PREFERENCE_DIALOG",
+                    "Interactive modeling guide-line overlay preference dialog.",
+                    "None (UI-only overlay preference)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.SHOW_ANIMATION_PREVIEW_SETTING_DIALOG,
+                    "PREFERENCE_DIALOG",
+                    "Interactive animation preview window preference dialog.",
+                    "None (UI-only preview preference)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.SHOW_CONFIG_DIALOG,
+                    "PREFERENCE_DIALOG",
+                    "Interactive global application preferences dialog.",
+                    "None (UI-only application settings)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.SHOW_EFFECT_SETTING_DIALOG,
+                    "INTERACTIVE_SETTINGS_DIALOG",
+                    "Interactive effect-parameter-group dialog; superseded by canonical SDK domain API.",
+                    "Use CubismModel#effectParameterGroups / EffectParameterGroups."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.SHOW_LABEL_COPY_DIALOG,
+                    "PURE_UI_DIALOG",
+                    "Interactive timeline label-copy dialog requiring user selection.",
+                    "None (UI-only timeline dialog)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.SHOW_MOTION_SYNC_SETTING_DAILOG,
+                    "INTERACTIVE_SETTINGS_DIALOG",
+                    "Interactive MotionSync configuration dialog; superseded by canonical SDK domain API.",
+                    "Use CubismModel#motionSyncSettings / MotionSyncSettings."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.SHOW_ROTATE3D_SETTING_DIALOG,
+                    "PURE_UI_DIALOG",
+                    "Interactive 3D rotation preview dialog.",
+                    "None (UI-only preview dialog)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.SHOW_SHOW_LABEL_COPY_DIALOG,
+                    "PURE_UI_DIALOG",
+                    "Legacy interactive label-copy dialog (absent on Cubism 5.3.00+).",
+                    "None (legacy UI-only dialog)."),
+            new NonHeadlessUiEntry(
+                    EditorParameterizedCommand.WORKSPACE_SETTING,
+                    "PREFERENCE_DIALOG",
+                    "Interactive workspace layout preferences dialog.",
+                    "Use Workspace domain API for workspace state."));
 
     @FunctionalInterface
     interface RequestFactory {
@@ -482,7 +613,254 @@ final class McpParameterizedCommandRegistry {
                             McpHistoryCommandDomain.requiredString(arguments, "parameterName"),
                             McpHistoryCommandDomain.requiredString(arguments, "parameterId"),
                             McpHistoryCommandDomain.requiredFloat(arguments, "angleRange"),
-                            McpHistoryCommandDomain.requiredInteger(arguments, "insertIndex")))));
+                            McpHistoryCommandDomain.requiredInteger(arguments, "insertIndex"))),
+            new Contract(
+                    "blend_shape",
+                    EditorParameterizedCommand.BLEND_SHAPE,
+                    EditorBlendShapeRequest.class,
+                    List.of(),
+                    objectSchema(immutableMap(entry("kind", constantSchema("blend_shape"))), List.of("kind")),
+                    arguments -> new EditorBlendShapeRequest()),
+            new Contract(
+                    "create_yure",
+                    EditorParameterizedCommand.CREATE_YURE,
+                    EditorCreateYureRequest.class,
+                    List.of("syncLeftRight", "rootDirection", "flip"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("create_yure")),
+                                    entry("syncLeftRight", booleanSchema()),
+                                    entry(
+                                            "rootDirection",
+                                            stringSchema("Auto-yure root direction.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("flip", booleanSchema())),
+                            List.of("kind", "syncLeftRight", "rootDirection", "flip")),
+                    arguments -> new EditorCreateYureRequest(
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "syncLeftRight"),
+                            McpHistoryCommandDomain.requiredString(arguments, "rootDirection"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "flip"))),
+            new Contract(
+                    "texture_atlas",
+                    EditorParameterizedCommand.TEXTURE_ATLAS,
+                    EditorTextureAtlasRequest.class,
+                    List.of("width", "height", "atlasName"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("texture_atlas")),
+                                    entry(
+                                            "width",
+                                            integerSchema(
+                                                    "Texture atlas width in pixels.",
+                                                    EditorTextureAtlasRequest.MIN_DIMENSION,
+                                                    EditorTextureAtlasRequest.MAX_DIMENSION)),
+                                    entry(
+                                            "height",
+                                            integerSchema(
+                                                    "Texture atlas height in pixels.",
+                                                    EditorTextureAtlasRequest.MIN_DIMENSION,
+                                                    EditorTextureAtlasRequest.MAX_DIMENSION)),
+                                    entry(
+                                            "atlasName",
+                                            stringSchema("Texture atlas name.", 1, MAX_ARGUMENT_STRING_LENGTH))),
+                            List.of("kind", "width", "height", "atlasName")),
+                    arguments -> new EditorTextureAtlasRequest(
+                            McpHistoryCommandDomain.requiredInteger(arguments, "width"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "height"),
+                            McpHistoryCommandDomain.requiredString(arguments, "atlasName"))),
+            new Contract(
+                    "display_multi_paste_shape_dialog",
+                    EditorParameterizedCommand.DISPLAY_MULTI_PASTE_SHAPE_DIALOG,
+                    EditorDisplayMultiPasteShapeDialogRequest.class,
+                    List.of("enabled"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("display_multi_paste_shape_dialog")),
+                                    entry("enabled", booleanSchema())),
+                            List.of("kind", "enabled")),
+                    arguments -> new EditorDisplayMultiPasteShapeDialogRequest(
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "enabled"))),
+            new Contract(
+                    "open_paste_blend_setting_dialog",
+                    EditorParameterizedCommand.OPEN_PASTE_BLEND_SETTING_DIALOG,
+                    EditorPasteBlendSettingRequest.class,
+                    List.of("overwriteKeyform", "blendWeight"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("open_paste_blend_setting_dialog")),
+                                    entry("overwriteKeyform", booleanSchema()),
+                                    entry("blendWeight", numberSchema())),
+                            List.of("kind", "overwriteKeyform", "blendWeight")),
+                    arguments -> new EditorPasteBlendSettingRequest(
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "overwriteKeyform"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "blendWeight"))),
+            new Contract(
+                    "open_parameter_bookmark_setting",
+                    EditorParameterizedCommand.OPEN_PARAMETER_BOOKMARK_SETTING,
+                    EditorParameterBookmarkSettingRequest.class,
+                    List.of(
+                            "windowPositionRecall",
+                            "defaultLockPin",
+                            "labelCopyWithTrack",
+                            "windowOpacity",
+                            "labelOpacity",
+                            "labelSizeEffect",
+                            "hideParameterBookmarkLabel"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("open_parameter_bookmark_setting")),
+                                    entry("windowPositionRecall", booleanSchema()),
+                                    entry("defaultLockPin", booleanSchema()),
+                                    entry("labelCopyWithTrack", booleanSchema()),
+                                    entry("windowOpacity", integerSchema("Window opacity percentage.", 0, 100)),
+                                    entry("labelOpacity", integerSchema("Label opacity percentage.", 0, 100)),
+                                    entry("labelSizeEffect", integerSchema("Label size effect percentage.", 0, 200)),
+                                    entry("hideParameterBookmarkLabel", booleanSchema())),
+                            List.of(
+                                    "kind",
+                                    "windowPositionRecall",
+                                    "defaultLockPin",
+                                    "labelCopyWithTrack",
+                                    "windowOpacity",
+                                    "labelOpacity",
+                                    "labelSizeEffect",
+                                    "hideParameterBookmarkLabel")),
+                    arguments -> new EditorParameterBookmarkSettingRequest(
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "windowPositionRecall"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "defaultLockPin"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "labelCopyWithTrack"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "windowOpacity"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "labelOpacity"),
+                            McpHistoryCommandDomain.requiredInteger(arguments, "labelSizeEffect"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "hideParameterBookmarkLabel"))),
+            new Contract(
+                    "open_parameter_group_setting",
+                    EditorParameterizedCommand.OPEN_PARAMETER_GROUP_SETTING,
+                    EditorParameterGroupSettingRequest.class,
+                    List.of("groupId", "name", "description"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("open_parameter_group_setting")),
+                                    entry(
+                                            "groupId",
+                                            stringSchema("Parameter group ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("name", stringSchema("Parameter group name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry(
+                                            "description",
+                                            stringSchema(
+                                                    "Parameter group description.", 0, MAX_ARGUMENT_STRING_LENGTH))),
+                            List.of("kind", "groupId", "name", "description")),
+                    arguments -> new EditorParameterGroupSettingRequest(
+                            McpHistoryCommandDomain.requiredString(arguments, "groupId"),
+                            McpHistoryCommandDomain.requiredString(arguments, "name"),
+                            optionalEmptyString(arguments, "description"))),
+            new Contract(
+                    "open_parameter_setting",
+                    EditorParameterizedCommand.OPEN_PARAMETER_SETTING,
+                    EditorParameterSettingRequest.class,
+                    List.of("parameterId", "name", "minValue", "defaultValue", "maxValue", "repeat"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("open_parameter_setting")),
+                                    entry("parameterId", stringSchema("Parameter ID.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("name", stringSchema("Parameter name.", 1, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("minValue", numberSchema()),
+                                    entry("defaultValue", numberSchema()),
+                                    entry("maxValue", numberSchema()),
+                                    entry("repeat", booleanSchema())),
+                            List.of("kind", "parameterId", "name", "minValue", "defaultValue", "maxValue", "repeat")),
+                    arguments -> new EditorParameterSettingRequest(
+                            McpHistoryCommandDomain.requiredString(arguments, "parameterId"),
+                            McpHistoryCommandDomain.requiredString(arguments, "name"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "minValue"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "defaultValue"),
+                            McpHistoryCommandDomain.requiredFloat(arguments, "maxValue"),
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "repeat"))),
+            new Contract(
+                    "show_morph_target_constraint_edit_dialog",
+                    EditorParameterizedCommand.SHOW_MORPH_TARGET_CONSTRAINT_EDIT_DIALOG,
+                    EditorMorphTargetConstraintEditRequest.class,
+                    List.of(
+                            "action",
+                            "morphTargetParameterId",
+                            "constraintParameterId",
+                            "constraintParameterValue",
+                            "blendWeight"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("show_morph_target_constraint_edit_dialog")),
+                                    entry(
+                                            "action",
+                                            immutableMap(
+                                                    entry("type", "string"),
+                                                    entry("enum", List.of("ADD", "REMOVE", "CLEAR")))),
+                                    entry(
+                                            "morphTargetParameterId",
+                                            stringSchema("Morph-target parameter ID.", 0, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry(
+                                            "constraintParameterId",
+                                            stringSchema("Constraint parameter ID.", 0, MAX_ARGUMENT_STRING_LENGTH)),
+                                    entry("constraintParameterValue", numberSchema()),
+                                    entry("blendWeight", numberSchema())),
+                            List.of("kind", "action")),
+                    arguments -> {
+                        final EditorMorphTargetConstraintEditRequest.Action action =
+                                morphConstraintAction(McpHistoryCommandDomain.requiredString(arguments, "action"));
+                        final String morphId = optionalEmptyString(arguments, "morphTargetParameterId");
+                        final String constraintId = optionalEmptyString(arguments, "constraintParameterId");
+                        final float value = optionalFloat(arguments, "constraintParameterValue")
+                                .orElse(0.0f);
+                        final float weight =
+                                optionalFloat(arguments, "blendWeight").orElse(0.0f);
+                        return new EditorMorphTargetConstraintEditRequest(action, morphId, constraintId, value, weight);
+                    }),
+            new Contract(
+                    "show_viewer",
+                    EditorParameterizedCommand.SHOW_VIEWER,
+                    EditorShowViewerRequest.class,
+                    List.of("reorganizeTrackCursorSettings"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("show_viewer")),
+                                    entry("reorganizeTrackCursorSettings", booleanSchema())),
+                            List.of("kind", "reorganizeTrackCursorSettings")),
+                    arguments -> new EditorShowViewerRequest(
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "reorganizeTrackCursorSettings"))),
+            new Contract(
+                    "validate_deformer_dialog",
+                    EditorParameterizedCommand.VALIDATE_DEFORMER_DIALOG,
+                    EditorValidateDeformerDialogRequest.class,
+                    List.of(),
+                    objectSchema(
+                            immutableMap(entry("kind", constantSchema("validate_deformer_dialog"))), List.of("kind")),
+                    arguments -> new EditorValidateDeformerDialogRequest()),
+            new Contract(
+                    "validate_parameter_mapping_dialog",
+                    EditorParameterizedCommand.VALIDATE_PARAMETER_MAPPING_DIALOG,
+                    EditorValidateParameterMappingDialogRequest.class,
+                    List.of(),
+                    objectSchema(
+                            immutableMap(entry("kind", constantSchema("validate_parameter_mapping_dialog"))),
+                            List.of("kind")),
+                    arguments -> new EditorValidateParameterMappingDialogRequest()),
+            new Contract(
+                    "convert_id_model",
+                    EditorParameterizedCommand.CONVERT_ID_MODEL,
+                    EditorConvertIdModelRequest.class,
+                    List.of(),
+                    objectSchema(immutableMap(entry("kind", constantSchema("convert_id_model"))), List.of("kind")),
+                    arguments -> new EditorConvertIdModelRequest()),
+            new Contract(
+                    "modeling_statistics",
+                    EditorParameterizedCommand.MODELING_STATISTICS,
+                    EditorModelingStatisticsRequest.class,
+                    List.of("autoUpdate"),
+                    objectSchema(
+                            immutableMap(
+                                    entry("kind", constantSchema("modeling_statistics")),
+                                    entry("autoUpdate", booleanSchema())),
+                            List.of("kind", "autoUpdate")),
+                    arguments -> new EditorModelingStatisticsRequest(
+                            McpHistoryCommandDomain.requiredBoolean(arguments, "autoUpdate")))));
 
     private final List<Contract> contracts;
     private final Map<String, Contract> byKind;
@@ -517,6 +895,12 @@ final class McpParameterizedCommandRegistry {
 
     List<Map<String, Object>> typedContracts() {
         return contracts.stream().map(Contract::toResourceEntry).toList();
+    }
+
+    List<Map<String, Object>> nonHeadlessUiCommands() {
+        return NON_HEADLESS_UI_COMMANDS.stream()
+                .map(NonHeadlessUiEntry::toResourceEntry)
+                .toList();
     }
 
     List<Map<String, Object>> oneOfSchemas() {
@@ -554,6 +938,25 @@ final class McpParameterizedCommandRegistry {
         } catch (IllegalArgumentException failure) {
             throw new McpHistoryCommandDomain.InputException("interpolationType must be LINEAR or ELLIPTICAL");
         }
+    }
+
+    private static EditorMorphTargetConstraintEditRequest.Action morphConstraintAction(final String raw) {
+        try {
+            return EditorMorphTargetConstraintEditRequest.Action.valueOf(raw.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException failure) {
+            throw new McpHistoryCommandDomain.InputException("action must be ADD, REMOVE, or CLEAR");
+        }
+    }
+
+    private static String optionalEmptyString(final Map<String, Object> arguments, final String key) {
+        final Object value = arguments.get(key);
+        if (value == null) {
+            return "";
+        }
+        if (!(value instanceof String text) || text.length() > MAX_ARGUMENT_STRING_LENGTH) {
+            throw new McpHistoryCommandDomain.InputException(key + " must be a string");
+        }
+        return text;
     }
 
     private static Optional<Float> optionalFloat(final Map<String, Object> arguments, final String key) {
