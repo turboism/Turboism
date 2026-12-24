@@ -269,6 +269,21 @@ class WrapperArgvTest(unittest.TestCase):
                 for status in BLOCKING:
                     self.assertTrue(any(marker.endswith(f"status={status}") for marker in markers))
 
+    def test_manifest_plugin_entries_exist_under_plugins_directory(self):
+        manifest = json.loads((PREVIEW / "host-validation-tasks.json").read_text(encoding="utf-8"))
+        checked = 0
+        for task, config in manifest["tasks"].items():
+            plugin = config.get("plugin")
+            if plugin is None:
+                continue
+            checked += 1
+            plugin_dir = ROOT / "plugins" / plugin
+            self.assertTrue(
+                plugin_dir.is_dir(),
+                f"host-validation-tasks.json task '{task}' references missing plugin directory: {plugin_dir}",
+            )
+        self.assertGreater(checked, 0)
+
 
 if __name__ == "__main__":
     unittest.main()
