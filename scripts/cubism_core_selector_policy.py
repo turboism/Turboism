@@ -392,6 +392,8 @@ def render_java(policy: dict[str, Any], roster: Sequence[dict[str, Any]]) -> str
         "",
         f"    public static final String SELECTOR_ROSTER_SHA256 = {java_string(policy['summary']['selectorRosterSha256'])};",
         f"    public static final String ADAPTER_SLICE_ID = {java_string(policy['adapterSliceId'])};",
+        '    public static final String DRAWABLE_GEOMETRY_CAPABILITY_ID = "cubism.geometry.drawable.read";',
+        '    public static final String DEFORMER_GLUE_GEOMETRY_CAPABILITY_ID = "cubism.geometry.read";',
         "    public static final Set<String> CAPABILITY_IDS = "
         + set_expression([java_string(value) for value in policy["capabilityIds"]], "        ")
         + ";",

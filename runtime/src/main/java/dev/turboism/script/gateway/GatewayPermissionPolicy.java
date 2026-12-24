@@ -269,6 +269,13 @@ final class GatewayPermissionPolicy {
             return enforceEventPayload(receiver, memberName, grantedPermissionIds);
         }
 
+        // 2c. Pure SDK value types (records and non-service enums). Service-implementing
+        // Unavailable sentinel enums are already handled by steps 1 and 2 and excluded by
+        // isTopLevelService.
+        if (isUnprivilegedSdkValueType(receiver, publicSdkTypes)) {
+            return HandleCapabilityScope.unprivilegedReadOnly();
+        }
+
         // 3. Remaining Cubism SDK objects (CubismFacade, CubismModel, CubismParameter, etc.).
         final String sdkTypeName = publicSdkTypes.isEmpty()
                 ? Object.class.getName()
@@ -804,6 +811,20 @@ final class GatewayPermissionPolicy {
                 || memberName.startsWith("current")
                 || memberName.startsWith("snapshot")
                 || memberName.startsWith("stat");
+    }
+
+    private static boolean isUnprivilegedSdkValueType(final Object receiver, final List<Class<?>> publicSdkTypes) {
+        if (receiver instanceof Record) {
+            return !publicSdkTypes.isEmpty() && !isTopLevelService(receiver, publicSdkTypes);
+        }
+        if (receiver instanceof Enum<?> enumValue) {
+            final Class<?> enumClass = enumValue.getDeclaringClass();
+            return Modifier.isPublic(enumClass.getModifiers())
+                    && enumClass.getName().startsWith("dev.turboism.sdk.")
+                    && !enumClass.getName().startsWith("dev.turboism.sdk.ui.window.")
+                    && !isTopLevelService(receiver, publicSdkTypes);
+        }
+        return false;
     }
 
     private static boolean isUnprivilegedInfrastructure(final Object receiver, final List<Class<?>> publicSdkTypes) {

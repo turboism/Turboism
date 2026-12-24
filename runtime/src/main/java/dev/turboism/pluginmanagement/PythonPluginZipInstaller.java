@@ -11,6 +11,7 @@ import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.internal.core.CorePluginManagement;
+import dev.turboism.kernel.PythonInterpreterPreflight;
 import dev.turboism.kernel.PythonPluginManifestReader;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
@@ -125,8 +126,13 @@ final class PythonPluginZipInstaller {
             final String descriptorSha256 = Sha256.hex(Sha256.bytes(scanned.manifestBytes()));
             final String sourceDescription =
                     normalizedZip + "!/" + scanned.rootPrefix() + PythonPluginManifestReader.MANIFEST_FILE;
-            final PluginDescriptor descriptor = PythonPluginManifestReader.validateInMemory(
-                    scanned.manifestBytes(), sourceDescription, scanned.relativeFiles(), scanned.relativeDirectories());
+            final PythonPluginManifestReader.ValidatedPythonManifest manifest =
+                    PythonPluginManifestReader.validateInMemory(
+                            scanned.manifestBytes(),
+                            sourceDescription,
+                            scanned.relativeFiles(),
+                            scanned.relativeDirectories());
+            final PluginDescriptor descriptor = manifest.descriptor();
             if (CorePluginManagement.CORE_PLUGIN_ID.equals(descriptor.id())) {
                 return InspectionResult.rejected("PLUGIN_RESERVED_ID", "Python plugin cannot use reserved core ID.");
             }
@@ -144,8 +150,8 @@ final class PythonPluginZipInstaller {
                         "PLUGIN_META_BAD_VERSION_RANGE",
                         "Invalid turboismApi version range: " + descriptor.turboismApi());
             }
-            return InspectionResult.valid(
-                    new ValidatedPythonZip(descriptor, descriptorSha256, zipDigest.sha256, zipDigest.size));
+            return InspectionResult.valid(new ValidatedPythonZip(
+                    descriptor, manifest.requiresPython(), descriptorSha256, zipDigest.sha256, zipDigest.size));
         } catch (ArchiveStructureException invalid) {
             return InspectionResult.rejected("PYTHON_PLUGIN_ZIP_INVALID", archiveFailureMessage(invalid));
         } catch (IllegalArgumentException invalid) {
@@ -168,6 +174,15 @@ final class PythonPluginZipInstaller {
      * without mutating any live plugin directory.
      */
     static PreparationResult prepareZip(final Path zipPath, final Path stagingDirectory) {
+        return prepareZip(zipPath, stagingDirectory, null);
+    }
+
+    /**
+     * Validates (including {@code python.requiresPython} against the configured CPython interpreter
+     * for {@code turboismHome}) and stages a private copy of a Python plugin ZIP inside
+     * {@code stagingDirectory} without mutating any live plugin directory.
+     */
+    static PreparationResult prepareZip(final Path zipPath, final Path stagingDirectory, final Path turboismHome) {
         Objects.requireNonNull(zipPath, "zipPath");
         Objects.requireNonNull(stagingDirectory, "stagingDirectory");
         final Path normalizedZip = zipPath.toAbsolutePath().normalize();
@@ -189,6 +204,13 @@ final class PythonPluginZipInstaller {
                 return PreparationResult.rejected(inspected.code(), inspected.message());
             }
             final ValidatedPythonZip validated = inspected.value();
+            if (turboismHome != null) {
+                final PythonInterpreterPreflight.CheckResult pyCheck =
+                        PythonInterpreterPreflight.checkRequiresPython(turboismHome, validated.requiresPython());
+                if (!pyCheck.compatible()) {
+                    return PreparationResult.rejected(pyCheck.code(), pyCheck.message());
+                }
+            }
             final String fileName = sanitizeDirName(validated.descriptor().id()) + "-" + copied.sha256 + ZIP_SUFFIX;
             final Path stagedPath = normalizedStaging.resolve(fileName).normalize();
             if (!stagedPath.getParent().equals(normalizedStaging)) {
@@ -304,6 +326,11 @@ final class PythonPluginZipInstaller {
                 .contains(FrameworkBuildInfo.current().apiVersion())) {
             return InstallResult.rejected(
                     "TURBOISM_API_INCOMPATIBLE", "Plugin requires Turboism API " + descriptor.turboismApi());
+        }
+        final PythonInterpreterPreflight.CheckResult pyCheck = PythonInterpreterPreflight.checkRequiresPython(
+                normalizedPlugins.getParent(), inspected.value().requiresPython());
+        if (!pyCheck.compatible()) {
+            return InstallResult.rejected(pyCheck.code(), pyCheck.message());
         }
         Path stagingDir = null;
         Path previousBackup = null;
@@ -749,7 +776,12 @@ final class PythonPluginZipInstaller {
 
     private record Digest(String sha256, long size) {}
 
-    record ValidatedPythonZip(PluginDescriptor descriptor, String descriptorSha256, String zipSha256, long zipSize) {}
+    record ValidatedPythonZip(
+            PluginDescriptor descriptor,
+            Optional<String> requiresPython,
+            String descriptorSha256,
+            String zipSha256,
+            long zipSize) {}
 
     record InspectionResult(boolean valid, String code, String message, ValidatedPythonZip value) {
         static InspectionResult valid(final ValidatedPythonZip value) {

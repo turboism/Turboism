@@ -505,7 +505,7 @@
       "modelTabOperations.supportedSince": "5.3.00",
       "coreParameterRepeat.supportedSince": "5.3.00",
       "nativeIconCatalog.supportedSince": "5.2.00",
-      "modelingSelection.supportedSince": "5.2.00",
+      "modelingSelection.supportedSince": "5.0.00",
       "textureAtlasNativeInvocation.supportedSince": "5.2.00"
     }
   }

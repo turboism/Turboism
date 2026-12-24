@@ -2,6 +2,8 @@ package dev.turboism.script.gateway;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -442,6 +444,109 @@ final class PythonSdkGatewaySessionPermissionTest {
             assertThrows(
                     CubismPermissionException.class,
                     () -> session.handleTransactionBatch("denied-id", List.of(deniedIdOp)));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void handleTransactionBatchExecutesAutoCloseableCloseFallbackUnderCapabilityScope() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            dispatcher.rejectMember("close");
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final AuthoringTransactionService txService = new AuthoringTransactionService() {
+                @Override
+                public <T> AuthoringTransactionResult<T> execute(
+                        final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                    try {
+                        final T value = work.run();
+                        final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                                "tx-close-1",
+                                options.label(),
+                                HistorySnapshot.unavailable(),
+                                HistorySnapshot.unavailable(),
+                                Optional.of("hist-close-1"));
+                        return AuthoringTransactionResult.committed(value, receipt);
+                    } catch (RuntimeException runtime) {
+                        throw runtime;
+                    } catch (Exception checked) {
+                        throw new IllegalStateException(checked);
+                    }
+                }
+            };
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .service(AuthoringTransactionService.class, txService)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final AtomicInteger closeCalls = new AtomicInteger();
+            final java.util.concurrent.atomic.AtomicReference<HandleCapabilityScope> observedScope =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final Part closeablePart = (Part) Proxy.newProxyInstance(
+                    Part.class.getClassLoader(),
+                    new Class<?>[] {Part.class, AutoCloseable.class},
+                    (proxy, method, args) -> {
+                        if ("close".equals(method.getName()) && (args == null || args.length == 0)) {
+                            closeCalls.incrementAndGet();
+                            final Map<?, ?> childWire = (Map<?, ?>) session.toWire(stubService(Part.class));
+                            final long childId = ((Number) childWire.get("$h")).longValue();
+                            observedScope.set(handles.capabilityScopeOf(OWNER_ID, childId));
+                            return null;
+                        }
+                        return null;
+                    });
+            final long closeableHandle = handles.register(OWNER_ID, closeablePart, Part.class.getName());
+
+            final Map<String, Object> closeOp = new LinkedHashMap<>();
+            closeOp.put("kind", "ov");
+            closeOp.put("o", Part.class.getName());
+            closeOp.put("n", "close");
+            closeOp.put("h", closeableHandle);
+            closeOp.put("a", List.of());
+
+            final Object wireResult = session.handleTransactionBatch("batch-close", List.of(closeOp));
+            final Map<?, ?> wireMap = (Map<?, ?>) wireResult;
+            final AuthoringTransactionResult<?> txResult =
+                    (AuthoringTransactionResult<?>) handles.resolve(OWNER_ID, ((Number) wireMap.get("$h")).longValue());
+            assertTrue(txResult.changed());
+            final List<?> batchValues = (List<?>) txResult.value().orElseThrow();
+            assertEquals(1, batchValues.size());
+            assertNull(batchValues.get(0));
+            assertEquals(1, closeCalls.get(), "AutoCloseable.close() fallback must execute once");
+            assertNotNull(observedScope.get(), "close() must execute under the authorized capability scope");
+            assertEquals(
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    observedScope.get().requiredAllPermissions());
+            assertEquals(0, dispatcher.invocations.size(), "Fallback close must not invoke generated dispatcher");
+
+            // Non-zero-argument close() must still be rejected when absent from the overload table
+            final Map<String, Object> badArityCloseOp = new LinkedHashMap<>();
+            badArityCloseOp.put("kind", "ov");
+            badArityCloseOp.put("o", Part.class.getName());
+            badArityCloseOp.put("n", "close");
+            badArityCloseOp.put("h", closeableHandle);
+            badArityCloseOp.put("a", List.of("unexpected-arg"));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> session.handleTransactionBatch("batch-close-bad-arity", List.of(badArityCloseOp)));
+            assertEquals(1, closeCalls.get(), "Rejected bad-arity close must not invoke close()");
         } finally {
             scope.close();
         }
@@ -1605,10 +1710,15 @@ final class PythonSdkGatewaySessionPermissionTest {
         private final Map<Integer, String> memberById = new LinkedHashMap<>();
         private final Map<Integer, Boolean> readOnlyById = new LinkedHashMap<>();
         private final Map<String, Object> returnValuesByMember = new LinkedHashMap<>();
+        private final Set<String> rejectedMembers = new LinkedHashSet<>();
         private int nextId = 1;
 
         void setReturnValue(final String member, final Object value) {
             returnValuesByMember.put(member, value);
+        }
+
+        void rejectMember(final String member) {
+            rejectedMembers.add(member);
         }
 
         int registerMethod(final String owner, final String member) {
@@ -1658,6 +1768,9 @@ final class PythonSdkGatewaySessionPermissionTest {
                 final String memberName,
                 final Object[] args,
                 final SdkValueBridge bridge) {
+            if (rejectedMembers.contains(memberName)) {
+                return -1;
+            }
             final String key = ownerBinaryName + "#" + memberName;
             final Integer existing = idsByKey.get(key);
             if (existing != null) {

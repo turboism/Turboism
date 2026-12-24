@@ -22,20 +22,18 @@ final class CoreStructuralTracerFactory {
         }
 
         final String artifactProfile = provider.artifactProfile();
-        if (!CorePublicApiSelectorContract.capabilityIdsFor(artifactProfile)
-                .orElse(Set.of())
-                .contains("cubism.geometry.read")) {
+        final Set<String> profileCapabilities =
+                CorePublicApiSelectorContract.capabilityIdsFor(artifactProfile).orElse(Set.of());
+        if (!profileCapabilities.contains(CorePublicApiSelectorContract.DRAWABLE_GEOMETRY_CAPABILITY_ID)) {
             return failed(
                     CoreProviderFailure.Code.EVIDENCE_REJECTED,
-                    "Core profile does not authorize the complete geometry surface.");
+                    "Core profile does not authorize the Drawable geometry surface.");
         }
         final String resolverProfile = CorePublicApiProviderFactory.artifactProfile(resolver.admittedCubismVersion());
         final Optional<String> expectedProviderId = CorePublicApiSelectorContract.providerIdFor(artifactProfile);
         final Optional<Set<String>> requiredAliases = CorePublicApiSelectorContract.requiredAliasesFor(artifactProfile);
         final boolean exactPlan = resolver.authorizes(
-                CorePublicApiSelectorContract.ADAPTER_SLICE_ID,
-                CorePublicApiSelectorContract.CAPABILITY_IDS,
-                requiredAliases.orElseThrow());
+                CorePublicApiSelectorContract.ADAPTER_SLICE_ID, profileCapabilities, requiredAliases.orElseThrow());
         final boolean extendedTestPlan = !exactPlan
                 && requiredAliases.orElseThrow().stream().allMatch(alias -> {
                     try {
