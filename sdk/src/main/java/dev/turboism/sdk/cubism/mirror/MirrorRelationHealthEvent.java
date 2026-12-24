@@ -14,7 +14,14 @@ import java.util.Objects;
 @CubismEditor
 public record MirrorRelationHealthEvent(
         String relationId, String modelGuid, MirrorRelationHealthStatus status, String message) {
-    /** Validates non-null fields. */
+    /**
+     * Validates non-null fields.
+     *
+     * @param relationId the relation ID
+     * @param modelGuid the model guid
+     * @param status the status
+     * @param message the detail message
+     */
     public MirrorRelationHealthEvent {
         relationId = Objects.requireNonNull(relationId, "relationId");
         modelGuid = Objects.requireNonNull(modelGuid, "modelGuid");

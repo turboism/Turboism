@@ -117,9 +117,14 @@ class McpAnimationDomainTest {
                         Map.of("operationId", "op-scene-bogus", "action", "bogusAction")));
 
         // Verify split version admission and aligned playback/bake capability IDs:
-        // READ, PLAYBACK, and BAKE (via physics mode) admit 5.0.00..5.3.05; SCENE_WRITE and KEYFRAME_WRITE remain
-        // 5.2.00..5.3.05.
-        for (String toolName : List.of(McpAnimationDomain.READ, McpAnimationDomain.PLAYBACK, McpAnimationDomain.BAKE)) {
+        // READ, PLAYBACK, SCENE_WRITE, KEYFRAME_WRITE, and BAKE (via physics mode) admit 5.0.00..5.3.05;
+        // BAKE's animation_curve_bake sub-capability remains 5.2.00..5.3.05.
+        for (String toolName : List.of(
+                McpAnimationDomain.READ,
+                McpAnimationDomain.PLAYBACK,
+                McpAnimationDomain.SCENE_WRITE,
+                McpAnimationDomain.KEYFRAME_WRITE,
+                McpAnimationDomain.BAKE)) {
             final var support = fixture.catalog.registration(toolName).versionSupport();
             assertTrue(support.supportedVersions().contains("5.0.00"), toolName + " must admit 5.0.00");
             assertTrue(support.supportedVersions().contains("5.1.03"), toolName + " must admit 5.1.03");
@@ -138,13 +143,15 @@ class McpAnimationDomainTest {
                         .registration(McpAnimationDomain.BAKE)
                         .versionSupport()
                         .providerCapabilityId());
-        for (String toolName : List.of(McpAnimationDomain.SCENE_WRITE, McpAnimationDomain.KEYFRAME_WRITE)) {
-            final var support = fixture.catalog.registration(toolName).versionSupport();
-            assertFalse(support.supportedVersions().contains("5.0.00"), toolName + " must reject 5.0.00");
-            assertFalse(support.supportedVersions().contains("5.1.03"), toolName + " must reject 5.1.03");
-            assertTrue(support.supportedVersions().contains("5.2.00"), toolName + " must admit 5.2.00");
-            assertTrue(support.supportedVersions().contains("5.3.05"), toolName + " must admit 5.3.05");
-        }
+        final var curveBakeSubCap =
+                fixture.catalog.registration(McpAnimationDomain.BAKE).versionSupport().operations().stream()
+                        .filter(op -> "animation_curve_bake".equals(op.operation()))
+                        .findFirst()
+                        .orElseThrow();
+        assertFalse(curveBakeSubCap.supportedVersions().contains("5.0.00"));
+        assertFalse(curveBakeSubCap.supportedVersions().contains("5.1.03"));
+        assertTrue(curveBakeSubCap.supportedVersions().contains("5.2.00"));
+        assertTrue(curveBakeSubCap.supportedVersions().contains("5.3.05"));
 
         // Physics bake mode on turboism.animation.bake
         final var physicsBake = fixture.call(

@@ -109,14 +109,65 @@ final class CoreDialogs {
             }
             SystemDirectoryOpener.open(directory);
         } catch (IOException | UnsupportedOperationException | IllegalArgumentException failure) {
-            message(owner, title, failureMessage);
+            error(owner, title, failureMessage);
         }
     }
 
     static void message(final Window owner, final String title, final String message) {
-        final JOptionPane pane = new JOptionPane(message, JOptionPane.INFORMATION_MESSAGE);
+        showStyledMessage(owner, title, message, JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /** Shows a styled error dialog using {@link JOptionPane#ERROR_MESSAGE}. */
+    static void error(final Window owner, final String title, final String message) {
+        showStyledMessage(owner, title, message, JOptionPane.ERROR_MESSAGE);
+    }
+
+    /** Shows a styled warning dialog using {@link JOptionPane#WARNING_MESSAGE}. */
+    static void warning(final Window owner, final String title, final String message) {
+        showStyledMessage(owner, title, message, JOptionPane.WARNING_MESSAGE);
+    }
+
+    /**
+     * Shows a styled warning option dialog and returns the selected option index, or {@code -1}
+     * when the dialog is dismissed without choosing an option.
+     */
+    static int warningOptions(
+            final Window owner,
+            final String title,
+            final String message,
+            final Object[] options,
+            final Object initialValue) {
+        final JOptionPane pane = new JOptionPane(
+                message, JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, initialValue);
+        final JDialog dialog = createOptionDialog(owner, title, pane);
+        dialog.setVisible(true);
+        dialog.dispose();
+        final Object selected = pane.getValue();
+        if (selected == null || selected == JOptionPane.UNINITIALIZED_VALUE) {
+            return -1;
+        }
+        for (int i = 0; i < options.length; i++) {
+            if (java.util.Objects.equals(options[i], selected)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static JOptionPane createMessagePane(final String message, final int messageType) {
+        return new JOptionPane(message, messageType);
+    }
+
+    static JDialog createOptionDialog(final Window owner, final String title, final JOptionPane pane) {
         final JDialog dialog = pane.createDialog(owner, title);
         TurboismWindowFactory.style(dialog);
+        return dialog;
+    }
+
+    private static void showStyledMessage(
+            final Window owner, final String title, final String message, final int messageType) {
+        final JOptionPane pane = createMessagePane(message, messageType);
+        final JDialog dialog = createOptionDialog(owner, title, pane);
         dialog.setVisible(true);
         dialog.dispose();
     }

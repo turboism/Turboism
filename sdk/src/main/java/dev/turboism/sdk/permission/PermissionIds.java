@@ -21,56 +21,107 @@ import java.util.Set;
  */
 public final class PermissionIds {
 
+    /** Constant for turboism action register. */
     public static final String TURBOISM_ACTION_REGISTER = "turboism.action.register";
+    /** Constant for turboism action invoke. */
     public static final String TURBOISM_ACTION_INVOKE = "turboism.action.invoke";
+    /** Constant for turboism UI menu contribute. */
     public static final String TURBOISM_UI_MENU_CONTRIBUTE = "turboism.ui.menu.contribute";
+    /** Constant for turboism UI toolbar contribute. */
     public static final String TURBOISM_UI_TOOLBAR_CONTRIBUTE = "turboism.ui.toolbar.contribute";
+    /** Constant for turboism UI toolbar main contribute. */
     public static final String TURBOISM_UI_TOOLBAR_MAIN_CONTRIBUTE = "turboism.ui.toolbar.main.contribute";
+    /** Constant for turboism UI toolbar palette contribute. */
     public static final String TURBOISM_UI_TOOLBAR_PALETTE_CONTRIBUTE = "turboism.ui.toolbar.palette.contribute";
+    /** Constant for turboism UI toolbar mesh contribute. */
     public static final String TURBOISM_UI_TOOLBAR_MESH_CONTRIBUTE = "turboism.ui.toolbar.mesh.contribute";
+    /** Constant for turboism UI context menu contribute. */
     public static final String TURBOISM_UI_CONTEXT_MENU_CONTRIBUTE = "turboism.ui.context-menu.contribute";
+    /** Constant for turboism UI context source read. */
     public static final String TURBOISM_UI_CONTEXT_SOURCE_READ = "turboism.ui.context-source.read";
+    /** Constant for turboism UI overlay contribute. */
     public static final String TURBOISM_UI_OVERLAY_CONTRIBUTE = "turboism.ui.overlay.contribute";
+    /** Constant for turboism UI viewport read. */
     public static final String TURBOISM_UI_VIEWPORT_READ = "turboism.ui.viewport.read";
+    /** Constant for turboism UI dialog contribute. */
     public static final String TURBOISM_UI_DIALOG_CONTRIBUTE = "turboism.ui.dialog.contribute";
+    /** Constant for turboism UI dialog automate. */
     public static final String TURBOISM_UI_DIALOG_AUTOMATE = "turboism.ui.dialog.automate";
+    /** Constant for turboism UI panel contribute. */
     public static final String TURBOISM_UI_PANEL_CONTRIBUTE = "turboism.ui.panel.contribute";
+    /** Constant for turboism UI settings contribute. */
     public static final String TURBOISM_UI_SETTINGS_CONTRIBUTE = "turboism.ui.settings.contribute";
+    /** Constant for turboism UI file chooser request. */
     public static final String TURBOISM_UI_FILE_CHOOSER_REQUEST = "turboism.ui.file-chooser.request";
+    /** Constant for turboism UI status notify. */
     public static final String TURBOISM_UI_STATUS_NOTIFY = "turboism.ui.status.notify";
+    /** Constant for turboism UI canvas hint. */
     public static final String TURBOISM_UI_CANVAS_HINT = "turboism.ui.canvas.hint";
+    /** Constant for turboism UI appearance modify. */
     public static final String TURBOISM_UI_APPEARANCE_MODIFY = "turboism.ui.appearance.modify";
+    /** Constant for turboism UI appearance observe. */
     public static final String TURBOISM_UI_APPEARANCE_OBSERVE = "turboism.ui.appearance.observe";
+    /** Constant for turboism config plugin read. */
     public static final String TURBOISM_CONFIG_PLUGIN_READ = "turboism.config.plugin.read";
+    /** Constant for turboism config plugin write. */
     public static final String TURBOISM_CONFIG_PLUGIN_WRITE = "turboism.config.plugin.write";
+    /** Constant for turboism cubism project read. */
     public static final String TURBOISM_CUBISM_PROJECT_READ = "turboism.cubism.project.read";
+    /** Constant for turboism cubism model read. */
     public static final String TURBOISM_CUBISM_MODEL_READ = "turboism.cubism.model.read";
+    /** Constant for turboism cubism model write. */
     public static final String TURBOISM_CUBISM_MODEL_WRITE = "turboism.cubism.model.write";
+    /** Constant for turboism cubism edit. */
     public static final String TURBOISM_CUBISM_EDIT = "turboism.cubism.edit";
+    /** Constant for turboism cubism parameter read. */
     public static final String TURBOISM_CUBISM_PARAMETER_READ = "turboism.cubism.parameter.read";
+    /** Constant for turboism cubism mesh read. */
     public static final String TURBOISM_CUBISM_MESH_READ = "turboism.cubism.mesh.read";
+    /** Constant for turboism cubism mesh automesh contribute. */
     public static final String TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE = "turboism.cubism.mesh.automesh.contribute";
+    /** Constant for turboism cubism model observe. */
     public static final String TURBOISM_CUBISM_MODEL_OBSERVE = "turboism.cubism.model.observe";
+    /** Constant for turboism cubism model intercept. */
     public static final String TURBOISM_CUBISM_MODEL_INTERCEPT = "turboism.cubism.model.intercept";
+    /** Constant for turboism cubism backup observe. */
     public static final String TURBOISM_CUBISM_BACKUP_OBSERVE = "turboism.cubism.backup.observe";
+    /** Constant for turboism cubism selection observe. */
     public static final String TURBOISM_CUBISM_SELECTION_OBSERVE = "turboism.cubism.selection.observe";
+    /** Constant for turboism UI scene table observe. */
     public static final String TURBOISM_UI_SCENE_TABLE_OBSERVE = "turboism.ui.scene-table.observe";
+    /** Constant for turboism cubism log observe. */
     public static final String TURBOISM_CUBISM_LOG_OBSERVE = "turboism.cubism.log.observe";
+    /** Constant for turboism performance sample observe. */
     public static final String TURBOISM_PERFORMANCE_SAMPLE_OBSERVE = "turboism.performance.sample.observe";
+    /** Constant for turboism action invocation observe. */
     public static final String TURBOISM_ACTION_INVOCATION_OBSERVE = "turboism.action.invocation.observe";
+    /** Constant for turboism plugin lifecycle observe. */
     public static final String TURBOISM_PLUGIN_LIFECYCLE_OBSERVE = "turboism.plugin.lifecycle.observe";
+    /** Constant for turboism cubism recent file read. */
     public static final String TURBOISM_CUBISM_RECENT_FILE_READ = "turboism.cubism.recent-file.read";
+    /** Constant for turboism UI recent preview contribute. */
     public static final String TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE = "turboism.ui.recent-preview.contribute";
+    /** Constant for turboism UI recent preview manage. */
     public static final String TURBOISM_UI_RECENT_PREVIEW_MANAGE = "turboism.ui.recent-preview.manage";
+    /** Constant for turboism event publish. */
     public static final String TURBOISM_EVENT_PUBLISH = "turboism.event.publish";
+    /** Constant for turboism event subscribe. */
     public static final String TURBOISM_EVENT_SUBSCRIBE = "turboism.event.subscribe";
+    /** Constant for turboism file read. */
     public static final String TURBOISM_FILE_READ = "turboism.file.read";
+    /** Constant for turboism file write. */
     public static final String TURBOISM_FILE_WRITE = "turboism.file.write";
+    /** Constant for turboism performance stats read. */
     public static final String TURBOISM_PERFORMANCE_STATS_READ = "turboism.performance.stats.read";
+    /** Constant for turboism host unsafe. */
     public static final String TURBOISM_HOST_UNSAFE = "turboism.host.unsafe";
+    /** Constant for turboism network. */
     public static final String TURBOISM_NETWORK = "turboism.network.fetch";
+    /** Constant for turboism process. */
     public static final String TURBOISM_PROCESS = "turboism.process.run";
+    /** Constant for turboism MCP connection read. */
     public static final String TURBOISM_MCP_CONNECTION_READ = "turboism.mcp.connection.read";
+    /** Constant for turboism MCP connection publish. */
     public static final String TURBOISM_MCP_CONNECTION_PUBLISH = "turboism.mcp.connection.publish";
 
     /**

@@ -10,22 +10,23 @@ import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.TurboismPlugin;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
-import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskKind;
-import dev.turboism.sdk.task.PluginTaskPriority;
-import dev.turboism.sdk.task.TaskHandle;
-import dev.turboism.sdk.task.TaskId;
 import dev.turboism.sdk.ui.PaletteFlyoutRequest;
 import dev.turboism.sdk.ui.PaletteTabInfo;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
-import java.time.Duration;
+import java.awt.AWTEvent;
+import java.awt.HeadlessException;
+import java.awt.Toolkit;
+import java.awt.event.AWTEventListener;
+import java.awt.event.ContainerEvent;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import javax.swing.SwingUtilities;
 
 /**
  * Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes and custom tabs.
@@ -39,15 +40,12 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
     static final String GROUP_TOOLBAR_ID_PREFIX = "palette.flyout.group.";
     static final String ACTION_ID_PREFIX = "palette.flyout.toggle.";
     static final String ACTION_FORMAT_KEY = "palette.flyout.action.format";
-    private static final TaskId MOUNT_RETRY_ID = new TaskId("palette-flyout-mount");
-    private static final Duration MOUNT_RETRY_DELAY = Duration.ofSeconds(2);
-    private static final int MAX_MOUNT_RETRIES = 15;
-    private static final String RETRY_FAILURE = "Cannot schedule sidebar mount: ";
+    private static final long MOUNT_WATCH_MASK = AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK;
     private static final String MOUNT_FAILURE = "Cannot mount sidebar: ";
-    private static final String NO_SCHEDULER = "Sidebar mount retries require the task scheduler";
-    private static final String RETRY_STARTED = "Retrying sidebar mount after canvas initialization";
-    private TaskHandle retryTask;
-    private int retriesRemaining;
+    private static final String MOUNT_WATCH_STARTED = "Waiting for canvas and right-dock container attachment";
+    private final AtomicBoolean mountCheckQueued = new AtomicBoolean();
+    private AWTEventListener mountWatchListener;
+    private boolean mountPending;
 
     private final AtomicBoolean enabled = new AtomicBoolean();
     private final List<Registration> actionRegistrations = new ArrayList<>();
@@ -87,7 +85,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
         if (!enabled.compareAndSet(true, false)) {
             return;
         }
-        stopMountRetries();
+        stopMountWatch();
         closeAllFlyouts();
         clearToolbarContributions();
         settings.disable();
@@ -134,7 +132,7 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
     private void rebuildToolbarForVisibleTabs() {
         final Map<Integer, List<PaletteTabInfo>> grouped = settings.groupVisibleTabs(discoveredTabs);
         if (grouped.isEmpty()) {
-            stopMountRetries();
+            stopMountWatch();
         }
         if (grouped.equals(contributedGroups)) {
             return;
@@ -181,59 +179,62 @@ public final class PaletteFlyoutPlugin implements TurboismPlugin {
             closeRegistrations(previousToolbars);
             clearToolbarContributions();
             contributedGroups = Map.of();
-            if (retryTask == null || retriesRemaining == 1) {
+            if (!mountPending) {
                 logger.warn(MOUNT_FAILURE + failure.getMessage());
-            }
-            if (retryTask == null) {
-                scheduleMountRetries();
+                startMountWatch();
             }
             return;
         }
-        stopMountRetries();
+        stopMountWatch();
     }
 
-    /** Cubism can create the canvas after the last startup event. */
-    private void scheduleMountRetries() {
+    /** Cubism can create the canvas and right-dock container after the last startup event. */
+    private void startMountWatch() {
+        mountPending = true;
+        if (mountWatchListener != null) {
+            return;
+        }
+        final AWTEventListener listener = this::onMountAwtEvent;
         try {
-            final var scheduler = context.tasks();
-            if (scheduler == null || !scheduler.isAvailable()) {
-                logger.warn(NO_SCHEDULER);
-                return;
-            }
-            final var submission = scheduler.scheduleWithFixedDelay(new FixedDelayTaskRequest(
-                    MOUNT_RETRY_ID,
-                    PluginTaskKind.LOW_FREQUENCY_REFRESH,
-                    PluginTaskPriority.LOW,
-                    MOUNT_RETRY_DELAY,
-                    MOUNT_RETRY_DELAY,
-                    ignored -> retryMount()));
-            if (submission.accepted()) {
-                retriesRemaining = MAX_MOUNT_RETRIES;
-                retryTask = submission.handle();
-                logger.info(RETRY_STARTED);
-            } else {
-                logger.warn(RETRY_FAILURE + submission.status());
-            }
-        } catch (RuntimeException failure) {
-            logger.warn(RETRY_FAILURE + failure.getMessage());
+            Toolkit.getDefaultToolkit().addAWTEventListener(listener, MOUNT_WATCH_MASK);
+            mountWatchListener = listener;
+            logger.info(MOUNT_WATCH_STARTED);
+        } catch (HeadlessException | SecurityException ignored) {
+            // Headless environments rely on direct syncTabs() and lifecycle event callbacks.
         }
     }
 
-    private synchronized void retryMount() {
-        if (retryTask == null || !enabled.get()) {
+    private void onMountAwtEvent(final AWTEvent event) {
+        if (!mountPending || !enabled.get()) {
             return;
         }
-        syncTabs();
-        if (--retriesRemaining == 0) {
-            stopMountRetries();
+        final int id = event.getID();
+        if (id != ContainerEvent.COMPONENT_ADDED
+                && id != WindowEvent.WINDOW_OPENED
+                && id != WindowEvent.WINDOW_ACTIVATED) {
+            return;
+        }
+        if (mountCheckQueued.compareAndSet(false, true)) {
+            SwingUtilities.invokeLater(() -> {
+                mountCheckQueued.set(false);
+                if (enabled.get() && mountPending) {
+                    syncTabs();
+                }
+            });
         }
     }
 
-    private void stopMountRetries() {
-        if (retryTask != null) {
-            final TaskHandle handle = retryTask;
-            retryTask = null;
-            handle.close();
+    private void stopMountWatch() {
+        mountPending = false;
+        mountCheckQueued.set(false);
+        final AWTEventListener listener = mountWatchListener;
+        mountWatchListener = null;
+        if (listener != null) {
+            try {
+                Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
+            } catch (HeadlessException | SecurityException ignored) {
+                // Toolkit unavailable in headless environments.
+            }
         }
     }
 

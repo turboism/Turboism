@@ -13,12 +13,24 @@ public interface TurboismPlugin {
      */
     default void init(PluginContext context) throws Exception {}
 
-    /** Called when the plugin transitions to the enabled state. */
+    /**
+     * Called when the plugin transitions to the enabled state.
+     *
+     * @throws Exception if the operation fails with {@code Exception}
+     */
     default void enable() throws Exception {}
 
-    /** Called when the plugin transitions back to the disabled state. */
+    /**
+     * Called when the plugin transitions back to the disabled state.
+     *
+     * @throws Exception if the operation fails with {@code Exception}
+     */
     default void disable() throws Exception {}
 
-    /** Called when the plugin is being unloaded. */
+    /**
+     * Called when the plugin is being unloaded.
+     *
+     * @throws Exception if the operation fails with {@code Exception}
+     */
     default void shutdown() throws Exception {}
 }

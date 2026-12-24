@@ -9,9 +9,18 @@ import java.util.NoSuchElementException;
 @CubismEditor
 public interface RotationDeformers {
 
-    /** Returns every Rotation Deformer in the model, in host order. */
+    /**
+     * Returns every Rotation Deformer in the model, in host order.
+     *
+     * @return the all
+     */
     List<RotationDeformer> all();
 
-    /** @throws NoSuchElementException when the ID is absent */
+    /**
+     * @throws NoSuchElementException when the ID is absent
+     *
+     * @param id the ID
+     * @return the find
+     */
     RotationDeformer find(DeformerId id);
 }

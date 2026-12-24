@@ -5,12 +5,24 @@ package dev.turboism.sdk.permission;
  */
 public interface PluginPermission {
 
-    /** Returns the permission's stable identifier. */
+    /**
+     * Returns the permission's stable identifier.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** Returns the declared scope the permission applies to. */
+    /**
+     * Returns the declared scope the permission applies to.
+     *
+     * @return the scope
+     */
     String scope();
 
-    /** Returns the plugin-declared justification for the permission. */
+    /**
+     * Returns the plugin-declared justification for the permission.
+     *
+     * @return the reason
+     */
     String reason();
 }

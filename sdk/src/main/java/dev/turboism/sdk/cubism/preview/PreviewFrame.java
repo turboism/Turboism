@@ -26,6 +26,13 @@ public record PreviewFrame(int width, int height, byte[] png) {
 
     private static final byte[] PNG_SIGNATURE = {(byte) 137, 80, 78, 71, 13, 10, 26, 10};
 
+    /**
+     * Creates a new {@code PreviewFrame} instance.
+     *
+     * @param width the width
+     * @param height the height
+     * @param png the PNG
+     */
     public PreviewFrame {
         png = Objects.requireNonNull(png, "png").clone();
         if (png.length < PNG_SIGNATURE.length || png.length > MAX_PNG_BYTES) {
@@ -39,6 +46,11 @@ public record PreviewFrame(int width, int height, byte[] png) {
         }
     }
 
+    /**
+     * Returns a defensive copy of the PNG image bytes.
+     *
+     * @return the PNG byte array
+     */
     @Override
     public byte[] png() {
         return png.clone();

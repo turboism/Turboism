@@ -112,6 +112,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.9
 
+- Wrap transfer session preparation reads in `CubismModel.openReadScope()` to avoid repeated model collection scans.
 - Parent the batch-transfer modal dialog to the active Cubism Editor window via `TurboismWindowFactory.editorOwner()`.
 
 ### 0.68.8

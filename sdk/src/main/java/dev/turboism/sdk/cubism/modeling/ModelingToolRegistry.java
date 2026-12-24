@@ -12,13 +12,27 @@ import java.util.Objects;
  */
 @CubismEditor(from = "5.2.00")
 public interface ModelingToolRegistry extends AutoCloseable {
-    /** Registers a tool at a semantic main-toolbar placement. */
+    /**
+     * Registers a tool at a semantic main-toolbar placement.
+     *
+     * @param tool the tool
+     * @param placement the placement
+     * @return the register
+     */
     Registration register(ModelingTool tool, MainToolbarRegistry.Placement placement);
-    /** Reports whether a verified runtime service backs this instance. */
+    /**
+     * Reports whether a verified runtime service backs this instance.
+     *
+     * @return {@code true} if is available, otherwise {@code false}
+     */
     default boolean isAvailable() {
         return true;
     }
-    /** Fail-closed sentinel for hosts without this independently verified feature. */
+    /**
+     * Fail-closed sentinel for hosts without this independently verified feature.
+     *
+     * @return the unavailable
+     */
     static ModelingToolRegistry unavailable() {
         return Unavailable.INSTANCE;
     }
@@ -28,6 +42,7 @@ public interface ModelingToolRegistry extends AutoCloseable {
 
     /** Shared unavailable service. */
     enum Unavailable implements ModelingToolRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override

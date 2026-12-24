@@ -20,6 +20,13 @@ public sealed interface PartOpacityEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private float opacity;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param part the part
+         * @param requestedOpacity the requested opacity
+         * @param opacity the opacity
+         */
         public Before(final Part part, final float requestedOpacity, final float opacity) {
             this(part, requestedOpacity, opacity, null);
         }
@@ -32,7 +39,14 @@ public sealed interface PartOpacityEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted opacity edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted opacity edit.
+         *
+         * @param part the part
+         * @param requestedOpacity the requested opacity
+         * @param opacity the opacity
+         * @return the open callback
+         */
         public static Callback openCallback(final Part part, final float requestedOpacity, final float opacity) {
             return new Callback(part, requestedOpacity, opacity);
         }
@@ -41,16 +55,28 @@ public sealed interface PartOpacityEvent extends TurboismEvent
         public Part part() {
             return part;
         }
-        /** Returns the opacity value originally requested by the write call. */
+        /**
+         * Returns the opacity value originally requested by the write call.
+         *
+         * @return the requested opacity
+         */
         public float requestedOpacity() {
             return requestedOpacity;
         }
-        /** Returns the candidate opacity value that will be applied. */
+        /**
+         * Returns the candidate opacity value that will be applied.
+         *
+         * @return the opacity
+         */
         public float opacity() {
             return opacity;
         }
 
-        /** Replaces the candidate opacity value for the current callback. */
+        /**
+         * Replaces the candidate opacity value for the current callback.
+         *
+         * @param opacity the opacity
+         */
         public void setOpacity(final float opacity) {
             if (callbackScope != null) {
                 callbackScope.requireOpen();
@@ -68,7 +94,11 @@ public sealed interface PartOpacityEvent extends TurboismEvent
                 event = new Before(part, requestedOpacity, opacity, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -102,15 +132,39 @@ public sealed interface PartOpacityEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful opacity write that changed the value. */
+    /**
+     * State published after a successful opacity write that changed the value.
+     *
+     * @param part the part
+     * @param oldOpacity the old opacity
+     * @param newOpacity the new opacity
+     */
     record On(Part part, float oldOpacity, float newOpacity) implements PartOpacityEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param part the part
+         * @param oldOpacity the old opacity
+         * @param newOpacity the new opacity
+         */
         public On {
             part = Objects.requireNonNull(part, "part");
         }
     }
 
-    /** State published after every successful opacity write. */
+    /**
+     * State published after every successful opacity write.
+     *
+     * @param part the part
+     * @param finalOpacity the final opacity
+     */
     record After(Part part, float finalOpacity) implements PartOpacityEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param part the part
+         * @param finalOpacity the final opacity
+         */
         public After {
             part = Objects.requireNonNull(part, "part");
         }

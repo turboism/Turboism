@@ -3,20 +3,81 @@
   "schemaVersion": 1,
   "contractId": "physics-acceleration",
   "status": "VERIFIED",
-  "cubismVersion": "5.3.02",
+  "cubismVersion": "5.0-5.3",
   "methods": {
-    "default": {
+    "findParameter": {
       "owner": "*",
       "method": "*",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameter;",
+      "hostSlots": {
+        "this": 0,
+        "paramSet": 1,
+        "guid": 2
+      },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
       }
+    },
+    "resetVertices": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "(Lcom/live2d/type/CArrayList;Lcom/live2d/graphics3d/type/GVector2;)V",
+      "hostSlots": {
+        "this": 0,
+        "vertices": 1,
+        "gravity": 2
+      },
+      "scratchSlots": {
+        "budget": 7,
+        "safetyMargin": 2,
+        "names": [ "v0", "size", "index", "cur", "prev", "prevPos", "newPos" ]
+      }
+    },
+    "stepVertices": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "(Lcom/live2d/type/CArrayList;Lcom/live2d/graphics3d/type/GVector2;FLcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;FF)V",
+      "hostSlots": {
+        "this": 0,
+        "vertices": 1,
+        "basePos": 2,
+        "totalAngle": 3,
+        "gravity": 4,
+        "wind": 5,
+        "deltaTime": 6,
+        "threshold": 7
+      },
+      "scratchSlots": {
+        "budget": 40,
+        "safetyMargin": 2
+      }
+    },
+    "evaluateSource": {
+      "owner": "*",
+      "method": "*",
+      "descriptor": "*",
+      "hostSlots": {
+        "this": 0,
+        "source": 1,
+        "paramSet": 2,
+        "gravity": 3,
+        "wind": 4,
+        "deltaTime": 5,
+        "onOutputApplied": 6,
+        "skipClamp": 7,
+        "outputMap": 8,
+        "viewerMask": 9,
+        "outputValues": 10
+      },
+      "scratchSlots": {
+        "budget": 25,
+        "safetyMargin": 2
+      }
     }
   },
   "metadata": {
-    "transformer": "PhysicsAccelerationTransformer",
-    "description": "Versioned bytecode method-shape contract for PhysicsAccelerationTransformer."
+    "transformer": "dev.turboism.adapter.cubism.optimization.physics.PhysicsAccelerationTransformer",
+    "description": "Host parameter slot bindings and dynamic scratch budgets for PhysicsAccelerationTransformer."
   }
 }

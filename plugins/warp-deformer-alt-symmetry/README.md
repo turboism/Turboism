@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.warp-deformer-alt-symmetry
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
 category: modeling
 tags: deformer, warp, editing, symmetry
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: none
 ---
@@ -21,7 +21,7 @@ ArtMesh editing has its own [ArtMesh Mirror](../artmesh-mirror/README.md) entry.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.warp-deformer-alt-symmetry` |
 | Category | `modeling` |
 | Tags | deformer, warp, editing, symmetry |
@@ -42,7 +42,7 @@ ArtMesh editing has its own [ArtMesh Mirror](../artmesh-mirror/README.md) entry.
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.0,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor
   artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing
   feature only when its declared services and capabilities are available.
@@ -127,6 +127,10 @@ takes effect immediately and does not change mirror editing behavior.
 | Hint does not appear | Check that the canvas-hint permission is granted and the host exposes the native hint surface. |
 
 ## Changelog
+
+### 0.68.6
+
+- Wrap warp deformer grid snapshotting and mirror application reads in `CubismModel.openReadScope()`.
 
 ### 0.68.5
 

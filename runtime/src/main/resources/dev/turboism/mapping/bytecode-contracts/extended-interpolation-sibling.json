@@ -8,7 +8,7 @@
     "default": {
       "owner": "*",
       "method": "*",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

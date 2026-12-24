@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -278,6 +279,9 @@ public final class AtlasDirectCompositingPatcher {
 
                     @Override
                     public void visitEnd() {
+                        final BytecodeContractTable.MethodContract contract = BytecodeContractTable.load(
+                                        "atlas-direct-compositing")
+                                .method("drawTile");
                         final MethodVisitor mv =
                                 writer.visitMethod(ACC_PUBLIC | ACC_FINAL, G_TILE_METHOD, G_TILE_DESC, null, null);
                         mv.visitCode();
@@ -286,10 +290,10 @@ public final class AtlasDirectCompositingPatcher {
                         mv.visitVarInsn(ALOAD, 1);
                         mv.visitVarInsn(ALOAD, 2);
                         mv.visitVarInsn(ALOAD, 3);
-                        mv.visitVarInsn(ILOAD, 4);
-                        mv.visitVarInsn(ILOAD, 5);
-                        mv.visitVarInsn(DLOAD, 6);
-                        mv.visitVarInsn(ILOAD, 8);
+                        mv.visitVarInsn(ILOAD, contract.hostSlot("arg4"));
+                        mv.visitVarInsn(ILOAD, contract.hostSlot("arg5"));
+                        mv.visitVarInsn(DLOAD, contract.hostSlot("arg6Double"));
+                        mv.visitVarInsn(ILOAD, contract.hostSlot("arg8"));
                         mv.visitLdcInsn(new Handle(H_INVOKESPECIAL, internalName, G_TILE_ORIG, G_TILE_DESC, false));
                         mv.visitMethodInsn(
                                 INVOKESTATIC,

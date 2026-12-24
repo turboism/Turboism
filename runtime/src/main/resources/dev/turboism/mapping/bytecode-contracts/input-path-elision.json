@@ -6,7 +6,7 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
+      "owner": "com/live2d/ui/CWidget",
       "method": "*",
       "descriptor": "*",
       "scratchSlots": {

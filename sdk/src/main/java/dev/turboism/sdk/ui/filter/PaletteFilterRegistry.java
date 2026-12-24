@@ -15,8 +15,11 @@ public interface PaletteFilterRegistry {
     /** Palette tab identifiers understood by the runtime palette filter host. */
     String PALETTE_PARAMETER = "PARAMETER";
 
+    /** Constant for palette deformer. */
     String PALETTE_DEFORMER = "DEFORMER";
+    /** Constant for palette scene. */
     String PALETTE_SCENE = "SCENE";
+    /** Constant for palette log. */
     String PALETTE_LOG = "LOG";
 
     /**
@@ -47,6 +50,7 @@ public interface PaletteFilterRegistry {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements PaletteFilterRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override

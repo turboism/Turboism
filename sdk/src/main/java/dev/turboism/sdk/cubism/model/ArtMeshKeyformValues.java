@@ -5,7 +5,15 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Closed sparse values for one existing independent, non-default ordinary stored form. */
+/**
+ * Closed sparse values for one existing independent, non-default ordinary stored form.
+ *
+ * @param coordinates the coordinates
+ * @param formGuid the form guid
+ * @param positions the positions
+ * @param drawOrder the draw order
+ * @param opacity the opacity
+ */
 @CubismEditor(from = "5.0.00")
 public record ArtMeshKeyformValues(
         List<ArtMeshAuthoringSnapshot.Coordinate> coordinates,
@@ -13,6 +21,15 @@ public record ArtMeshKeyformValues(
         Optional<List<Point2>> positions,
         Optional<Integer> drawOrder,
         Optional<Float> opacity) {
+    /**
+     * Creates a new {@code ArtMeshKeyformValues} instance.
+     *
+     * @param coordinates the coordinates
+     * @param formGuid the form guid
+     * @param positions the positions
+     * @param drawOrder the draw order
+     * @param opacity the opacity
+     */
     public ArtMeshKeyformValues {
         coordinates = List.copyOf(coordinates);
         if (Objects.requireNonNull(formGuid, "formGuid").isBlank())

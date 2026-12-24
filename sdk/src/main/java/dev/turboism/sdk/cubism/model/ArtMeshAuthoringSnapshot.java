@@ -14,6 +14,14 @@ import java.util.Optional;
  * Collection order and shared form identities are preserved. A default value need not be a
  * declared key; consumers must not infer a default cell from the first key or a nearest key.
  * This snapshot does not classify morph keys or convert their stored positions to absolute ones.
+ *
+ * @param artMeshId the art mesh ID
+ * @param sourceGuid the source guid
+ * @param sourceGeometry the source geometry
+ * @param axes the axes
+ * @param cells the cells
+ * @param forms the forms
+ * @param morphKeys the morph keys
  */
 @CubismEditor(from = "5.0.00")
 public record ArtMeshAuthoringSnapshot(
@@ -24,6 +32,17 @@ public record ArtMeshAuthoringSnapshot(
         List<Cell> cells,
         List<Form> forms,
         List<MorphKey> morphKeys) {
+    /**
+     * Creates a new {@code ArtMeshAuthoringSnapshot} instance.
+     *
+     * @param artMeshId the art mesh ID
+     * @param sourceGuid the source guid
+     * @param sourceGeometry the source geometry
+     * @param axes the axes
+     * @param cells the cells
+     * @param forms the forms
+     * @param morphKeys the morph keys
+     */
     public ArtMeshAuthoringSnapshot {
         Objects.requireNonNull(artMeshId, "artMeshId");
         sourceGuid = identity(sourceGuid);
@@ -66,7 +85,16 @@ public record ArtMeshAuthoringSnapshot(
         for (final MorphKey key : morphKeys) requireForm(formGuids, key.formGuid());
     }
 
-    /** An ordinary grid axis. Different GUIDs may legitimately have the same parameter ID. */
+    /**
+     * An ordinary grid axis. Different GUIDs may legitimately have the same parameter ID.
+     *
+     * @param parameterGuid the parameter guid
+     * @param parameterId the parameter ID
+     * @param minimum the minimum
+     * @param defaultValue the default value
+     * @param maximum the maximum
+     * @param keys the keys
+     */
     public record Axis(
             String parameterGuid,
             ParameterId parameterId,
@@ -74,6 +102,16 @@ public record ArtMeshAuthoringSnapshot(
             float defaultValue,
             float maximum,
             List<Float> keys) {
+        /**
+         * Creates a new {@code Axis} instance.
+         *
+         * @param parameterGuid the parameter guid
+         * @param parameterId the parameter ID
+         * @param minimum the minimum
+         * @param defaultValue the default value
+         * @param maximum the maximum
+         * @param keys the keys
+         */
         public Axis {
             parameterGuid = identity(parameterGuid);
             Objects.requireNonNull(parameterId, "parameterId");
@@ -88,16 +126,38 @@ public record ArtMeshAuthoringSnapshot(
         }
     }
 
-    /** A coordinate uses GUID identity, never an ambiguous parameter ID. */
+    /**
+     * A coordinate uses GUID identity, never an ambiguous parameter ID.
+     *
+     * @param parameterGuid the parameter guid
+     * @param value the value
+     */
     public record Coordinate(String parameterGuid, float value) {
+        /**
+         * Creates a new {@code Coordinate} instance.
+         *
+         * @param parameterGuid the parameter guid
+         * @param value the value
+         */
         public Coordinate {
             parameterGuid = identity(parameterGuid);
             finite(value);
         }
     }
 
-    /** One actual grid row; multiple rows may reference the same form. */
+    /**
+     * One actual grid row; multiple rows may reference the same form.
+     *
+     * @param formGuid the form guid
+     * @param coordinates the coordinates
+     */
     public record Cell(String formGuid, List<Coordinate> coordinates) {
+        /**
+         * Creates a new {@code Cell} instance.
+         *
+         * @param formGuid the form guid
+         * @param coordinates the coordinates
+         */
         public Cell {
             formGuid = identity(formGuid);
             coordinates = List.copyOf(coordinates);
@@ -108,13 +168,32 @@ public record ArtMeshAuthoringSnapshot(
      * Native stored values, not the currently evaluated form. Opacity is empty when the
      * implementation cannot observe it; empty never means opaque. Stored morph values are
      * preserved without clamping or interpreting them as absolute ordinary opacity.
+     *
+     * @param formGuid the form guid
+     * @param positions the positions
+     * @param drawOrder the draw order
+     * @param opacity the opacity
      */
     public record Form(String formGuid, List<Point2> positions, int drawOrder, Optional<Float> opacity) {
-        /** Compatibility constructor for implementations that do not observe stored opacity. */
+        /**
+         * Compatibility constructor for implementations that do not observe stored opacity.
+         *
+         * @param formGuid the form guid
+         * @param positions the positions
+         * @param drawOrder the draw order
+         */
         public Form(String formGuid, List<Point2> positions, int drawOrder) {
             this(formGuid, positions, drawOrder, Optional.empty());
         }
 
+        /**
+         * Creates a new {@code Form} instance.
+         *
+         * @param formGuid the form guid
+         * @param positions the positions
+         * @param drawOrder the draw order
+         * @param opacity the opacity
+         */
         public Form {
             formGuid = identity(formGuid);
             positions = List.copyOf(positions);
@@ -122,8 +201,21 @@ public record ArtMeshAuthoringSnapshot(
         }
     }
 
-    /** Empty keyValue preserves a native null. Zero does not imply basic-key identity. */
+    /**
+     * Empty keyValue preserves a native null. Zero does not imply basic-key identity.
+     *
+     * @param parameterGuid the parameter guid
+     * @param formGuid the form guid
+     * @param keyValue the key value
+     */
     public record MorphKey(String parameterGuid, String formGuid, Optional<Float> keyValue) {
+        /**
+         * Creates a new {@code MorphKey} instance.
+         *
+         * @param parameterGuid the parameter guid
+         * @param formGuid the form guid
+         * @param keyValue the key value
+         */
         public MorphKey {
             parameterGuid = identity(parameterGuid);
             formGuid = identity(formGuid);

@@ -19,15 +19,10 @@ import dev.turboism.sdk.cubism.history.HistoryRelationChange;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.plugin.Registration;
-import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskKind;
-import dev.turboism.sdk.task.PluginTaskPriority;
 import dev.turboism.sdk.task.PluginTaskScheduler;
-import dev.turboism.sdk.task.TaskId;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiInlineLabel;
 import dev.turboism.sdk.ui.resource.CubismIcon;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -943,7 +938,7 @@ class HistoryPanelServiceTest {
     }
 
     @Test
-    void enableRefreshesImmediatelyThenSchedulesOneFixedDelayPollWithCadenceTickAndIdempotentClose() {
+    void enableRefreshesImmediatelyWithoutSchedulingPollAndSupportsRefreshNowAndIdempotentClose() {
         final FakeHistory history = new FakeHistory(available(1, 0, 0, List.of(), false, false));
         final RecordingUiHost uiHost = new RecordingUiHost();
         final RecordingTaskScheduler tasks = new RecordingTaskScheduler();
@@ -952,33 +947,32 @@ class HistoryPanelServiceTest {
 
         final Registration registration = service.enable();
 
-        // One immediate refresh, then exactly one scheduled fixed-delay task.
+        // One immediate refresh, zero fixed-delay poll tasks.
         assertEquals(1, uiHost.panels().size());
-        assertEquals(1, tasks.requests().size(), "exactly one poll task scheduled");
-        final FixedDelayTaskRequest request = tasks.requests().get(0);
-        assertEquals(new TaskId("history-panel-poll"), request.id());
-        assertEquals(PluginTaskKind.LOW_FREQUENCY_REFRESH, request.kind());
-        assertEquals(PluginTaskPriority.LOW, request.priority());
-        assertEquals(Duration.ofSeconds(1), request.initialDelay());
-        assertEquals(Duration.ofSeconds(1), request.delay());
-        assertEquals(1, tasks.handles().size());
+        assertEquals(0, tasks.requests().size(), "no fixed-delay poll task should be scheduled");
+        assertEquals(0, tasks.handles().size());
 
-        // A tick picks up a snapshot change.
+        // Event-driven refreshNow() picks up a snapshot change.
         history.push(available(2, 1, 1, List.of(new HistoryEntry(0, "Write", true, Optional.empty())), true, false));
-        tasks.tick();
+        service.refreshNow();
         assertEquals(1, uiHost.panels().size());
         assertEquals(1, toggles(uiHost.panels().get(0).content()).size());
 
-        // Close is idempotent and closes the accepted handle exactly once.
+        // Close is idempotent and removes the contributed panel.
         registration.close();
         registration.close();
-        assertEquals(1, tasks.closedHandles(), "handle closed exactly once");
+        assertEquals(0, uiHost.panels().size());
+
+        // refreshNow() after close is a no-op.
+        history.push(
+                available(3, 1, 1, List.of(new HistoryEntry(0, "AfterClose", true, Optional.empty())), true, false));
+        service.refreshNow();
         assertEquals(0, uiHost.panels().size());
     }
 
-    @ParameterizedTest(name = "{0} scheduler keeps panel usable and logs warning")
+    @ParameterizedTest(name = "{0} scheduler does not break event-driven panel enable")
     @ValueSource(strings = {"rejecting", "throwing"})
-    void brokenSchedulerKeepsPanelUsableAndLogsBoundedWarning(String schedulerType) {
+    void unusedSchedulerKeepsPanelUsableWithoutSchedulingOrWarning(String schedulerType) {
         final FakeHistory history = new FakeHistory(available(1, 0, 0, List.of(), false, false));
         final RecordingUiHost uiHost = new RecordingUiHost();
         final RecordingLogger logger = new RecordingLogger();
@@ -991,17 +985,16 @@ class HistoryPanelServiceTest {
 
         assertEquals(1, uiHost.panels().size(), "initial refresh keeps the panel usable");
         if ("rejecting".equals(schedulerType)) {
+            assertEquals(0, ((RecordingTaskScheduler) scheduler).requests().size());
             assertEquals(0, ((RecordingTaskScheduler) scheduler).handles().size());
         }
-        assertTrue(
-                logger.warns().stream().anyMatch(message -> message.contains("poller")),
-                "bounded warning logged: " + logger.warns());
+        assertTrue(logger.warns().isEmpty(), "no poller warning should be logged: " + logger.warns());
         registration.close();
         assertEquals(0, uiHost.panels().size());
     }
 
     @Test
-    void enableRegistersPanelAndPollingThenCloseStopsBoth() {
+    void enableRegistersPanelAndRefreshNowUpdatesUntilClose() {
         final FakeHistory history = new FakeHistory(available(1, 0, 0, List.of(), false, false));
         final RecordingUiHost uiHost = new RecordingUiHost();
         final RecordingTaskScheduler tasks = new RecordingTaskScheduler();
@@ -1012,10 +1005,11 @@ class HistoryPanelServiceTest {
 
         assertEquals(1, uiHost.panels().size());
         assertEquals(0, toggles(uiHost.panels().get(0).content()).size());
+        assertEquals(0, tasks.requests().size());
 
-        // A snapshot change is picked up by the next poll tick.
+        // A snapshot change is picked up when refreshNow() is invoked by a lifecycle event.
         history.push(available(2, 1, 1, List.of(new HistoryEntry(0, "Write", true, Optional.empty())), true, false));
-        tasks.tick();
+        service.refreshNow();
         assertEquals(1, uiHost.panels().size());
         assertEquals(1, toggles(uiHost.panels().get(0).content()).size());
 
@@ -1032,8 +1026,8 @@ class HistoryPanelServiceTest {
                 new HistoryPanelService(history, uiHost, tasks, new NullLogger(), new FakeLocalization());
 
         service.enable();
-        tasks.tick();
-        tasks.tick();
+        service.refreshNow();
+        service.refreshNow();
 
         assertEquals(1, uiHost.panels().size());
         assertEquals(1, uiHost.registrations().size(), "unchanged snapshots never re-contribute");

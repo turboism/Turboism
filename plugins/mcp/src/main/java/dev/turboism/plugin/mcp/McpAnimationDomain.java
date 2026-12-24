@@ -68,9 +68,9 @@ final class McpAnimationDomain {
     }
 
     McpToolCatalog tools() {
-        final List<String> readAndPlaybackVersions =
+        final List<String> allReviewedVersions =
                 ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        final List<String> writeVersions =
+        final List<String> evalVersions =
                 ReviewedVersions.since("5.2.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
@@ -80,13 +80,13 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.read",
-                                readAndPlaybackVersions,
+                                allReviewedVersions,
                                 List.of(McpVersionSupport.OperationSupport.available(
                                         "animation_timeline_read",
                                         McpOperationEffect.READ,
                                         false,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                        readAndPlaybackVersions,
+                                        allReviewedVersions,
                                         "Reads animation scenes, tracks, attributes, keyframes, and Bezier handles."))),
                         execution,
                         this::read),
@@ -97,14 +97,14 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
-                                writeVersions,
+                                allReviewedVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_scene_write",
                                                 McpOperationEffect.UNDOABLE_WRITE,
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                writeVersions,
+                                                allReviewedVersions,
                                                 "Mutates animation scene lifecycle, scene properties, and track hierarchy/properties inside the scene's native Undo envelope."))),
                         execution,
                         this::sceneWrite),
@@ -115,14 +115,14 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
-                                writeVersions,
+                                allReviewedVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_keyframe_write",
                                                 McpOperationEffect.UNDOABLE_WRITE,
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                writeVersions,
+                                                allReviewedVersions,
                                                 "Mutates animation keyframes, curve types, Bezier handles, and attribute flags inside the scene's native Undo envelope."))),
                         execution,
                         this::keyframeWrite),
@@ -133,13 +133,13 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-playback",
-                                readAndPlaybackVersions,
+                                allReviewedVersions,
                                 List.of(McpVersionSupport.OperationSupport.available(
                                         "animation_playback_control",
                                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
                                         false,
                                         McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                        readAndPlaybackVersions,
+                                        allReviewedVersions,
                                         "Reads/seeks scene playhead frame and activates animation scenes."))),
                         execution,
                         this::playback),
@@ -150,21 +150,21 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.physics.bake",
-                                readAndPlaybackVersions,
+                                allReviewedVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_curve_bake",
                                                 McpOperationEffect.UNDOABLE_WRITE,
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                writeVersions,
+                                                evalVersions,
                                                 "Two-phase evaluated curve baking: samples across frame range, restores playhead, writes in one Undo step."),
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_physics_bake",
                                                 McpOperationEffect.UNDOABLE_WRITE,
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                readAndPlaybackVersions,
+                                                allReviewedVersions,
                                                 "Non-dialog native physics-to-animation baking across all or filtered physics groups/outputs with two-loop settle pass, optimal Bezier curve fitting, ParamBreath exclusion, optional _COPY scene backup, and single native Undo step."))),
                         execution,
                         this::bake),
@@ -175,14 +175,14 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.read",
-                                readAndPlaybackVersions,
+                                allReviewedVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_form_read",
                                                 McpOperationEffect.READ,
                                                 false,
                                                 McpVersionSupport.UndoVerification.NOT_APPLICABLE,
-                                                readAndPlaybackVersions,
+                                                allReviewedVersions,
                                                 "Reads Form Animation object tracks, keyframes, and control points on a Live2D model track."))),
                         execution,
                         this::formRead),
@@ -193,14 +193,14 @@ final class McpAnimationDomain {
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.animation-timeline.write",
-                                writeVersions,
+                                allReviewedVersions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "animation_form_write",
                                                 McpOperationEffect.UNDOABLE_WRITE,
                                                 false,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
-                                                writeVersions,
+                                                allReviewedVersions,
                                                 "Creates, updates, or removes Form Animation keyframes inside a single native Undo envelope."))),
                         execution,
                         this::formWrite)));

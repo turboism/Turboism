@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.modeling.ModelingToolContext;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.toolbar.ModelingToolbarCoordinator;
 import java.awt.AWTEvent;
 import java.awt.HeadlessException;
 import java.awt.Toolkit;
@@ -30,7 +31,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 
 /** Host-session owner of ordinary tools. All transitions and native operations serialize on the EDT. */
-public final class ModelingToolCoordinator implements AutoCloseable {
+public final class ModelingToolCoordinator implements ModelingToolbarCoordinator, AutoCloseable {
     private static final long LIFETIME_EVENT_MASK = AWTEvent.MOUSE_EVENT_MASK
             | AWTEvent.KEY_EVENT_MASK
             | AWTEvent.FOCUS_EVENT_MASK
@@ -70,22 +71,24 @@ public final class ModelingToolCoordinator implements AutoCloseable {
             generation = hostGeneration;
             if (SelectorAdmission.authorizesModelingSelection(resolver)) {
                 sessions = new NativeModelingToolSessionResolver(resolver);
-                final Object app = resolver.invokeStatic(APP);
-                final Object callbacks = resolver.invoke(VIEW_LISTENERS, app);
-                if (!(callbacks instanceof java.util.List<?> list)) {
-                    sessions = null;
-                    throw new IllegalStateException("native view-change notifications are unavailable");
+                if (SelectorAdmission.authorizesModelingViewListeners(resolver)) {
+                    final Object app = resolver.invokeStatic(APP);
+                    final Object callbacks = resolver.invoke(VIEW_LISTENERS, app);
+                    if (!(callbacks instanceof java.util.List<?> list)) {
+                        sessions = null;
+                        throw new IllegalStateException("native view-change notifications are unavailable");
+                    }
+                    @SuppressWarnings("unchecked")
+                    final java.util.List<Object> typed = (java.util.List<Object>) list;
+                    viewListeners = typed;
+                    viewCallback = resolver.createBiFunctionalListElementProxy(VIEW_LISTENERS, (previous, next) -> {
+                        if (active != null && active.identity.view() != next) deactivateOnEdt();
+                        if (!reconcileLifetimeOnEdt()) changed();
+                        // Native view notifications ignore the erased callback result.
+                        return null;
+                    });
+                    viewListeners.add(viewCallback);
                 }
-                @SuppressWarnings("unchecked")
-                final java.util.List<Object> typed = (java.util.List<Object>) list;
-                viewListeners = typed;
-                viewCallback = resolver.createBiFunctionalListElementProxy(VIEW_LISTENERS, (previous, next) -> {
-                    if (active != null && active.identity.view() != next) deactivateOnEdt();
-                    if (!reconcileLifetimeOnEdt()) changed();
-                    // Native view notifications ignore the erased callback result.
-                    return null;
-                });
-                viewListeners.add(viewCallback);
             }
             ensureLifetimeListener();
             if (!reconcileLifetimeOnEdt()) changed();
@@ -265,6 +268,19 @@ public final class ModelingToolCoordinator implements AutoCloseable {
         edtEventually(() -> {
             if (active != null && active.identity.document() == document && active.identity.mode() != mode)
                 deactivateOnEdt();
+            if (!reconcileLifetimeOnEdt()) changed();
+        });
+    }
+
+    /**
+     * Revokes the activation when its app switches to a different current view context.
+     *
+     * @param app native {@code CEAppCtrl} instance
+     * @param nextView newly active {@code CEViewContext}, or {@code null} when cleared
+     */
+    public void viewChanged(Object app, Object nextView) {
+        edtEventually(() -> {
+            if (active != null && active.identity.app() == app && active.identity.view() != nextView) deactivateOnEdt();
             if (!reconcileLifetimeOnEdt()) changed();
         });
     }

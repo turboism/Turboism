@@ -25,13 +25,18 @@ public interface BackupSyncTarget {
      */
     void sync(List<BackupArtifactHandle> newArtifacts);
 
-    /** Default no-op target; useful for tests and opt-out configurations. */
+    /**
+     * Default no-op target; useful for tests and opt-out configurations.
+     *
+     * @return the noop
+     */
     static BackupSyncTarget noop() {
         return Noop.INSTANCE;
     }
 
     /** Singleton sync target that accepts the artifact list and does nothing with it. */
     enum Noop implements BackupSyncTarget {
+        /** Instance option. */
         INSTANCE;
 
         @Override

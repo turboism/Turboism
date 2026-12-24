@@ -268,16 +268,19 @@ public final class PaletteLabelStylePlugin implements CubismPlugin {
             return;
         }
         applier.clearAll();
-        for (final Map.Entry<String, String> entry : entries.entrySet()) {
-            LabelStylePersistence.parseKey(entry.getKey())
-                    .ifPresent(parsed -> LabelStylePresets.parseHex(entry.getValue())
-                            .ifPresent(color -> applier.replay(
-                                    model,
-                                    parsed.palette(),
-                                    parsed.objectId(),
-                                    parsed.property(),
-                                    color,
-                                    LabelStyleApplier.NOOP_SINK)));
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final LabelStyleApplier.ModelIndex index = LabelStyleApplier.index(model);
+            for (final Map.Entry<String, String> entry : entries.entrySet()) {
+                LabelStylePersistence.parseKey(entry.getKey())
+                        .ifPresent(parsed -> LabelStylePresets.parseHex(entry.getValue())
+                                .ifPresent(color -> applier.replay(
+                                        index,
+                                        parsed.palette(),
+                                        parsed.objectId(),
+                                        parsed.property(),
+                                        color,
+                                        LabelStyleApplier.NOOP_SINK)));
+            }
         }
         logger.info("PaletteLabelStylePlugin replayed " + entries.size() + " persisted label color(s) for project "
                 + projectId);

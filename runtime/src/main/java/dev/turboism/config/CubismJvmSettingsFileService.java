@@ -348,6 +348,12 @@ public final class CubismJvmSettingsFileService implements CubismJvmSettingsServ
             }
 
             @Override
+            public Runnable onStatus(final java.util.function.Consumer<ManagedRuntimeStatus> listener) {
+                java.util.Objects.requireNonNull(listener, "listener");
+                return operation.onStatus(status -> listener.accept(managedStatus(status)));
+            }
+
+            @Override
             public java.util.concurrent.CompletionStage<ManagedRuntimeStatus> completion() {
                 return operation.completion().thenApply(CubismJvmSettingsFileService::managedStatus);
             }

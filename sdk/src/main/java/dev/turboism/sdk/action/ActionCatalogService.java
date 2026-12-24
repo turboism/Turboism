@@ -42,13 +42,18 @@ public interface ActionCatalogService {
         return true;
     }
 
-    /** Returns the fail-closed service that enumerates and invokes nothing. */
+    /**
+     * Returns the fail-closed service that enumerates and invokes nothing.
+     *
+     * @return the unavailable
+     */
     static ActionCatalogService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Singleton fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements ActionCatalogService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

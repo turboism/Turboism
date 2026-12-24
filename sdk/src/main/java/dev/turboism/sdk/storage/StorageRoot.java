@@ -6,7 +6,10 @@ package dev.turboism.sdk.storage;
  * and {@code CACHE} for content that may be discarded.
  */
 public enum StorageRoot {
+    /** Data option. */
     DATA,
+    /** State option. */
     STATE,
+    /** Cache option. */
     CACHE
 }

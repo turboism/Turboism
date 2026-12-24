@@ -4,6 +4,7 @@ import dev.turboism.config.optimization.Optimization;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.internal.core.CubismJvmSettingsService;
 import dev.turboism.sdk.i18n.PluginLocalization;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.settings.SettingsActionHandle;
 import dev.turboism.sdk.ui.settings.SettingsActionProgress;
 import dev.turboism.sdk.ui.settings.SettingsActionResult;
@@ -17,6 +18,7 @@ import dev.turboism.sdk.ui.settings.SettingsTab;
 import java.util.List;
 import java.util.Objects;
 import java.util.OptionalInt;
+import java.util.function.Consumer;
 
 /** Core-owned declarative Cubism JVM selector rendered in the shared Performance tab. */
 final class CubismJvmSettingsContribution {
@@ -251,6 +253,14 @@ final class CubismJvmSettingsContribution {
                 final CubismJvmSettingsService.ManagedRuntimeStatus status = operation.status();
                 return new SettingsActionProgress(
                         status.completedBytes(), status.totalBytes(), progressMessage(i18n, status));
+            }
+
+            @Override
+            public Registration onProgress(final Consumer<SettingsActionProgress> listener) {
+                Objects.requireNonNull(listener, "listener");
+                final Runnable detach = operation.onStatus(status -> listener.accept(new SettingsActionProgress(
+                        status.completedBytes(), status.totalBytes(), progressMessage(i18n, status))));
+                return detach::run;
             }
 
             @Override

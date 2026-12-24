@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.selection-brush
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Turboism 官方插件，在普通建模模式和网格编辑模式提供选区�
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.3` |
+| 版本 | `0.68.4` |
 | 插件 ID | `dev.turboism.plugin.selection-brush` |
 | 分类 | `modeling` |
 | 标签 | mesh, selection, brush |
@@ -46,8 +46,7 @@ Turboism 官方插件，在普通建模模式和网格编辑模式提供选区�
 
 <!-- compatibility:begin -->
 **Cubism Editor 版本支持（自动生成）：** 全部审核版本（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05，共 21 个精确版本）.
-完整功能（审核版本）：5.2.00–5.2.03, 5.3.00–5.3.05。
-- 建模选区笔刷 仅 5.2.00–5.3.05（[Cubism 5.3.00 新增变形笔刷扩张/收缩及圆/方/线笔刷形状](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
+完整功能（审核版本）：5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05。
 完整矩阵: [compatibility matrix](../../compatibility/cubism/plugins_zh.md)
 <!-- compatibility:end -->
 

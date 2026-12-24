@@ -17,6 +17,8 @@ import org.objectweb.asm.Opcodes;
 /** Observes every normal return of the exact native tool setter, including same-tool requests. */
 public final class ModelingToolLifecycleTransformer implements ClassFileTransformer {
     private static final String BRIDGE = "dev/turboism/adapter/cubism/modeling/NativeModelingToolBridge";
+    private static final String VIEW_CHANGE_METHOD = "setCurrentViewContext";
+    private static final String VIEW_CHANGE_DESCRIPTOR = "(Lcom/live2d/cubism/view/context/CEViewContext;)V";
 
     private final ModelingToolHostProfile profile;
     private final ClassLoader expectedClassLoader;
@@ -76,7 +78,8 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
             return reject(Outcome.ARTIFACT_MISMATCH, "MODELING_TOOL_ARTIFACT_MISMATCH");
         }
         try {
-            final int[] methods = {0};
+            final int[] toolMethods = {0};
+            final int[] viewMethods = {0};
             final byte[] transformed = AdapterBytecode.rewriteClass(
                     classfileBuffer,
                     loader,
@@ -86,29 +89,52 @@ public final class ModelingToolLifecycleTransformer implements ClassFileTransfor
                                 int access, String name, String descriptor, String signature, String[] exceptions) {
                             final MethodVisitor delegate =
                                     super.visitMethod(access, name, descriptor, signature, exceptions);
-                            if (!profile.method().equals(name)
-                                    || !profile.descriptor().equals(descriptor)) return delegate;
                             if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0)
                                 return delegate;
-                            methods[0]++;
-                            return new MethodVisitor(Opcodes.ASM9, delegate) {
-                                @Override
-                                public void visitInsn(int opcode) {
-                                    if (opcode == Opcodes.RETURN) {
-                                        visitVarInsn(Opcodes.ALOAD, 0);
-                                        visitMethodInsn(
-                                                Opcodes.INVOKESTATIC,
-                                                BRIDGE,
-                                                "afterToolChanged",
-                                                "(Ljava/lang/Object;)V",
-                                                false);
+                            if (profile.method().equals(name)
+                                    && profile.descriptor().equals(descriptor)) {
+                                toolMethods[0]++;
+                                return new MethodVisitor(Opcodes.ASM9, delegate) {
+                                    @Override
+                                    public void visitInsn(int opcode) {
+                                        if (opcode == Opcodes.RETURN) {
+                                            visitVarInsn(Opcodes.ALOAD, 0);
+                                            visitMethodInsn(
+                                                    Opcodes.INVOKESTATIC,
+                                                    BRIDGE,
+                                                    "afterToolChanged",
+                                                    "(Ljava/lang/Object;)V",
+                                                    false);
+                                        }
+                                        super.visitInsn(opcode);
                                     }
-                                    super.visitInsn(opcode);
-                                }
-                            };
+                                };
+                            }
+                            if (profile.hookViewChanges()
+                                    && VIEW_CHANGE_METHOD.equals(name)
+                                    && VIEW_CHANGE_DESCRIPTOR.equals(descriptor)) {
+                                viewMethods[0]++;
+                                return new MethodVisitor(Opcodes.ASM9, delegate) {
+                                    @Override
+                                    public void visitInsn(int opcode) {
+                                        if (opcode == Opcodes.RETURN) {
+                                            visitVarInsn(Opcodes.ALOAD, 0);
+                                            visitVarInsn(Opcodes.ALOAD, 1);
+                                            visitMethodInsn(
+                                                    Opcodes.INVOKESTATIC,
+                                                    BRIDGE,
+                                                    "afterViewChanged",
+                                                    "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                                                    false);
+                                        }
+                                        super.visitInsn(opcode);
+                                    }
+                                };
+                            }
+                            return delegate;
                         }
                     },
-                    () -> methods[0] == 1);
+                    () -> toolMethods[0] == 1 && (!profile.hookViewChanges() || viewMethods[0] == 1));
             if (transformed == null)
                 return reject(Outcome.METHOD_SHAPE_MISMATCH, "MODELING_TOOL_METHOD_SHAPE_MISMATCH");
             transformedCount.incrementAndGet();

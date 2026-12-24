@@ -11,13 +11,25 @@ import java.util.List;
  */
 @CubismEditor(from = "5.0.00")
 public interface ArtMeshKeyform {
-    /** Complete coordinates in parameter-GUID order; the returned list is detached. */
+    /**
+     * Complete coordinates in parameter-GUID order; the returned list is detached.
+     *
+     * @return the coordinates
+     */
     List<ArtMeshAuthoringSnapshot.Coordinate> coordinates();
 
-    /** Reads detached stored positions and draw order, not the evaluated current form. */
+    /**
+     * Reads detached stored positions and draw order, not the evaluated current form.
+     *
+     * @return the snapshot
+     */
     ArtMeshAuthoringSnapshot.Form snapshot();
 
-    /** Whether this tuple exactly matches every bound parameter's declared default. */
+    /**
+     * Whether this tuple exactly matches every bound parameter's declared default.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean defaultKeyform();
 
     /**

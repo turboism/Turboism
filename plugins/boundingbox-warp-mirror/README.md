@@ -108,6 +108,7 @@ preserve-descendants checkbox preference in plugin config, and sends nothing any
 
 ### 0.68.5
 
+- Migrate `MirrorDirectionDialog` colors to shared `TurboismThemeTokens` for light and dark host themes with live Look and Feel updates and raise the SDK API floor to `[0.70.19,)`.
 - Parent modal dialogs and notices to the active Cubism Editor window via `TurboismWindowFactory.editorOwner()`.
 
 ### 0.68.4

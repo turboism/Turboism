@@ -607,7 +607,7 @@ public class CoordinatedPluginUpdateService {
 
                 // Strict verification reusing inspectDownloadedJar / inspectDownloadedZip
                 final RuntimePluginAutoUpdater.JarCheckResult check = isZip
-                        ? RuntimePluginAutoUpdater.inspectDownloadedZip(update, tempDownload)
+                        ? RuntimePluginAutoUpdater.inspectDownloadedZip(update, tempDownload, activeCubism, home)
                         : RuntimePluginAutoUpdater.inspectDownloadedJar(update, tempDownload, activeCubism);
                 if (check != RuntimePluginAutoUpdater.JarCheckResult.VALID) {
                     cleanupTemp(tempDownloadFiles, preparedList);

@@ -15,8 +15,15 @@ import java.util.Objects;
 @CubismEditor(from = "5.0.00")
 public record TemporaryDeformRenderScene(List<LineLayer> lineLayers, List<PointLayer> pointLayers) {
 
+    /** Constant for empty. */
     public static final TemporaryDeformRenderScene EMPTY = new TemporaryDeformRenderScene(List.of(), List.of());
 
+    /**
+     * Creates a new {@code TemporaryDeformRenderScene} instance.
+     *
+     * @param lineLayers the line layers
+     * @param pointLayers the point layers
+     */
     public TemporaryDeformRenderScene {
         lineLayers = List.copyOf(Objects.requireNonNull(lineLayers, "lineLayers"));
         lineLayers.forEach(layer -> Objects.requireNonNull(layer, "lineLayer"));
@@ -24,9 +31,22 @@ public record TemporaryDeformRenderScene(List<LineLayer> lineLayers, List<PointL
         pointLayers.forEach(layer -> Objects.requireNonNull(layer, "pointLayer"));
     }
 
-    /** One uniformly styled polyline batch rendered on the modeling canvas. */
+    /**
+     * One uniformly styled polyline batch rendered on the modeling canvas.
+     *
+     * @param polylines the polylines
+     * @param color the color
+     * @param width the width
+     */
     @CubismEditor(from = "5.0.00")
     public record LineLayer(List<List<Point2>> polylines, UiColor color, float width) {
+        /**
+         * Creates a new {@code LineLayer} instance.
+         *
+         * @param polylines the polylines
+         * @param color the color
+         * @param width the width
+         */
         public LineLayer {
             Objects.requireNonNull(polylines, "polylines");
             polylines = polylines.stream()
@@ -39,9 +59,24 @@ public record TemporaryDeformRenderScene(List<LineLayer> lineLayers, List<PointL
         }
     }
 
-    /** One uniformly styled control-point or handle batch rendered on the modeling canvas. */
+    /**
+     * One uniformly styled control-point or handle batch rendered on the modeling canvas.
+     *
+     * @param points the points
+     * @param pixelSize the pixel size
+     * @param fillColor the fill color
+     * @param borderColor the border color
+     */
     @CubismEditor(from = "5.0.00")
     public record PointLayer(List<Point2> points, int pixelSize, UiColor fillColor, UiColor borderColor) {
+        /**
+         * Creates a new {@code PointLayer} instance.
+         *
+         * @param points the points
+         * @param pixelSize the pixel size
+         * @param fillColor the fill color
+         * @param borderColor the border color
+         */
         public PointLayer {
             points = List.copyOf(Objects.requireNonNull(points, "points"));
             points.forEach(point -> Objects.requireNonNull(point, "point"));

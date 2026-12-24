@@ -7,7 +7,16 @@ import java.util.Optional;
 /** Immutable release facts generated from reviewed-releases.json; do not edit. */
 public final class ReviewedReleaseTable {
 
-    /** Exact observed build, Core tuple and explicit full-runtime decision for one release. */
+    /**
+     * Exact observed build, Core tuple and explicit full-runtime decision for one release.
+     *
+     * @param version the reviewed Cubism Editor version string
+     * @param build the observed editor build number
+     * @param coreMajor the Cubism Core major version
+     * @param coreMinor the Cubism Core minor version
+     * @param corePatch the Cubism Core patch version
+     * @param fullRuntime whether full runtime support is admitted for this release
+     */
     public record Release(
             String version, int build, int coreMajor, int coreMinor, int corePatch, boolean fullRuntime) {}
 
@@ -44,7 +53,12 @@ public final class ReviewedReleaseTable {
         return RELEASES.stream().map(Release::version).toList();
     }
 
-    /** @return the exact reviewed release, or empty for an unknown version */
+    /**
+     * Finds the reviewed release entry for the given version.
+     *
+     * @param version the exact Cubism Editor version string
+     * @return the exact reviewed release, or empty for an unknown version
+     */
     public static Optional<Release> find(final String version) {
         Objects.requireNonNull(version, "version");
         return RELEASES.stream()

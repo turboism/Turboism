@@ -45,12 +45,20 @@ final class PsdTemporaryFile {
     }
 
     /**
+     * Resolves only this allocation's private directory after verifying root and directory identity.
+     */
+    Path validatedDirectory() throws IOException {
+        validateDirectory(root, rootKey);
+        validateDirectory(directory, directoryKey);
+        return directory;
+    }
+
+    /**
      * Resolves only this allocation after checking its current type and parent identity.
      * Atomic regular-file replacement by a PSD editor is permitted; links are not.
      */
     Path validatedPath() throws IOException {
-        validateDirectory(root, rootKey);
-        validateDirectory(directory, directoryKey);
+        validatedDirectory();
         if (!attributes(file).isRegularFile()) {
             throw new IOException("PSD temporary target is not a regular file");
         }

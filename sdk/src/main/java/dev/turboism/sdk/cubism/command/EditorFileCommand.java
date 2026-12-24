@@ -16,26 +16,40 @@ import java.util.Set;
 @CubismEditor
 public enum EditorFileCommand {
     // Record scope: cubism.editor-command.file.open-model is pinned on every reviewed release.
+    /** Open option. */
     OPEN(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
     // Record scope: scene-document, scene-content, save-scene and save-model are pinned on every
     // reviewed release.
+    /** Save as option. */
     SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     // Record scope: CSV model ID and parameter selectors are pinned on every reviewed release.
+    /** Csv import model IDs option. */
     CSV_IMPORT_MODEL_IDS(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    /** Csv import model IDs parameter option. */
     CSV_IMPORT_MODEL_IDS_PARAMETER(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    /** Csv export model IDs option. */
     CSV_EXPORT_MODEL_IDS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /** Csv export model IDs parameter option. */
     CSV_EXPORT_MODEL_IDS_PARAMETER(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     // Record scope: timeline scene import exists on Cubism 5.0.03 and later.
+    /** Import scene from animation option. */
     IMPORT_SCENE_FROM_ANIMATION(UserFileMode.READ, ReviewedVersions.since("5.0.03")),
     // Record scope: modeling template export exists on Cubism 5.1.00 and later.
+    /** Export as template option. */
     EXPORT_AS_TEMPLATE(UserFileMode.WRITE, ReviewedVersions.since("5.1.00")),
     // Record scope: official MOC export, motion export, physics export, modeling template load,
     // and animation model/resource replacement selectors are pinned on every reviewed release.
+    /** Export embedded model option. */
     EXPORT_EMBEDDED_MODEL(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /** Export motion option. */
     EXPORT_MOTION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /** Export physics settings option. */
     EXPORT_PHYSICS_SETTINGS(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /** Modeling template option. */
     MODELING_TEMPLATE(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    /** Replace model option. */
     REPLACE_MODEL(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
+    /** Replace model resource option. */
     REPLACE_MODEL_RESOURCE(UserFileMode.READ, ReviewedVersions.since("5.0.00")),
     /**
      * Re-imports an authorized external PSD into the active modeling document, either replacing

@@ -1452,6 +1452,7 @@ public final class PythonHostManager implements AutoCloseable {
     private void dispatchRpcCall(
             final WorkerSession worker, final String type, final long reqId, final Map<?, ?> frame) {
         final int inflight = worker.activeRpcCalls.incrementAndGet();
+        PythonSdkGatewaySession session = null;
         try {
             if (frame.get("shmAck") instanceof Number ack) {
                 worker.lastShmAckedReqId.accumulateAndGet(ack.longValue(), Math::max);
@@ -1461,14 +1462,15 @@ public final class PythonHostManager implements AutoCloseable {
                     && worker.lastShmAckedReqId.get() >= worker.lastShmWriteReqId.get()) {
                 worker.sharedMemory.resetIfBelowThreshold(worker.sharedMemory.capacity() / SHM_LOW_WATER_DIVISOR);
             }
-            final PythonSdkGatewaySession session = resolveGatewaySession(frame);
+            session = resolveGatewaySession(frame);
             if (session == null) {
                 sendRpcError(
                         worker,
                         reqId,
                         "SESSION_EXPIRED",
                         "No active gateway session for SDK request",
-                        new IllegalStateException("Session expired"));
+                        new IllegalStateException("Session expired"),
+                        null);
                 return;
             }
             processPiggybackedReleases(session.ownerId(), frame.get("rel"));
@@ -1476,15 +1478,15 @@ public final class PythonHostManager implements AutoCloseable {
             final Object wireResult;
             if ("INV".equals(type)) {
                 final int methodId = ((Number) frame.get("m")).intValue();
-                final Long handleId = frame.get("h") instanceof Number n ? n.longValue() : null;
+                final Object receiver = frame.get("h");
                 final List<?> args = frame.get("a") instanceof List<?> l ? l : List.of();
-                wireResult = session.handleInvoke(methodId, handleId, args);
+                wireResult = session.handleInvoke(methodId, receiver, args);
             } else if ("OVL".equals(type)) {
                 final String owner = String.valueOf(frame.get("o"));
                 final String member = String.valueOf(frame.get("n"));
-                final Long handleId = frame.get("h") instanceof Number n ? n.longValue() : null;
+                final Object receiver = frame.get("h");
                 final List<?> args = frame.get("a") instanceof List<?> l ? l : List.of();
-                wireResult = session.handleOverload(owner, member, handleId, args);
+                wireResult = session.handleOverload(owner, member, receiver, args);
             } else if ("FUT_CANCEL".equals(type)) {
                 final long futureHandleId = ((Number) frame.get("h")).longValue();
                 wireResult = session.handleFutureCancel(futureHandleId);
@@ -1503,10 +1505,10 @@ public final class PythonHostManager implements AutoCloseable {
             response.put("v", wireResult);
             worker.sendFrame(response);
         } catch (CubismPermissionException denied) {
-            sendRpcError(worker, reqId, "SCRIPT_PERMISSION_DENIED", safeMessage(denied), denied);
+            sendRpcError(worker, reqId, "SCRIPT_PERMISSION_DENIED", safeMessage(denied), denied, session);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            sendRpcError(worker, reqId, "SDK_CALL_FAILED", safeMessage(failure), failure);
+            sendRpcError(worker, reqId, "SDK_CALL_FAILED", safeMessage(failure), failure, session);
         } finally {
             worker.activeRpcCalls.decrementAndGet();
             resetSharedMemoryIfFullyIdle(worker);
@@ -1548,10 +1550,26 @@ public final class PythonHostManager implements AutoCloseable {
             final String code,
             final String message,
             final Throwable cause) {
-        final Map<String, Object> err = new LinkedHashMap<>(4);
+        sendRpcError(worker, reqId, code, message, cause, null);
+    }
+
+    private void sendRpcError(
+            final WorkerSession worker,
+            final long reqId,
+            final String code,
+            final String message,
+            final Throwable cause,
+            final PythonSdkGatewaySession session) {
+        final Map<String, Object> err = new LinkedHashMap<>(6);
         err.put("code", code);
         err.put("msg", message);
         err.put("type", cause != null ? cause.getClass().getName() : RuntimeException.class.getName());
+        if (session != null && cause != null) {
+            final Map<String, Object> fields = session.encodeExceptionFields(cause);
+            if (!fields.isEmpty()) {
+                err.put("fields", fields);
+            }
+        }
         final Map<String, Object> response = new LinkedHashMap<>(4);
         response.put("t", "RES");
         response.put("id", reqId);

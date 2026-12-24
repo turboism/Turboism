@@ -10,7 +10,11 @@ import java.util.Objects;
 public sealed interface DrawableOpacityEvent extends TurboismEvent
         permits DrawableOpacityEvent.Before, DrawableOpacityEvent.On, DrawableOpacityEvent.After {
 
-    /** Returns the detached ArtMesh projection participating in the operation. */
+    /**
+     * Returns the detached ArtMesh projection participating in the operation.
+     *
+     * @return the drawable
+     */
     Drawable drawable();
 
     /** Synchronous state published before the host opacity write. */
@@ -20,6 +24,13 @@ public sealed interface DrawableOpacityEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private float opacity;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param drawable the drawable
+         * @param requestedOpacity the requested opacity
+         * @param opacity the opacity
+         */
         public Before(final Drawable drawable, final float requestedOpacity, final float opacity) {
             this(drawable, requestedOpacity, opacity, null);
         }
@@ -35,7 +46,14 @@ public sealed interface DrawableOpacityEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted opacity edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted opacity edit.
+         *
+         * @param drawable the drawable
+         * @param requestedOpacity the requested opacity
+         * @param opacity the opacity
+         * @return the open callback
+         */
         public static Callback openCallback(
                 final Drawable drawable, final float requestedOpacity, final float opacity) {
             return new Callback(drawable, requestedOpacity, opacity);
@@ -45,16 +63,28 @@ public sealed interface DrawableOpacityEvent extends TurboismEvent
         public Drawable drawable() {
             return drawable;
         }
-        /** Returns the opacity value originally requested by the write call. */
+        /**
+         * Returns the opacity value originally requested by the write call.
+         *
+         * @return the requested opacity
+         */
         public float requestedOpacity() {
             return requestedOpacity;
         }
-        /** Returns the candidate opacity value that will be applied. */
+        /**
+         * Returns the candidate opacity value that will be applied.
+         *
+         * @return the opacity
+         */
         public float opacity() {
             return opacity;
         }
 
-        /** Replaces the candidate opacity value for the current callback. */
+        /**
+         * Replaces the candidate opacity value for the current callback.
+         *
+         * @param opacity the opacity
+         */
         public void setOpacity(final float opacity) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.opacity = opacity;
@@ -70,7 +100,11 @@ public sealed interface DrawableOpacityEvent extends TurboismEvent
                 event = new Before(drawable, requestedOpacity, opacity, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -104,15 +138,39 @@ public sealed interface DrawableOpacityEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful opacity write that changed the value. */
+    /**
+     * State published after a successful opacity write that changed the value.
+     *
+     * @param drawable the drawable
+     * @param oldOpacity the old opacity
+     * @param newOpacity the new opacity
+     */
     record On(Drawable drawable, float oldOpacity, float newOpacity) implements DrawableOpacityEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param drawable the drawable
+         * @param oldOpacity the old opacity
+         * @param newOpacity the new opacity
+         */
         public On {
             drawable = Objects.requireNonNull(drawable, "drawable");
         }
     }
 
-    /** State published after every successful opacity write. */
+    /**
+     * State published after every successful opacity write.
+     *
+     * @param drawable the drawable
+     * @param finalOpacity the final opacity
+     */
     record After(Drawable drawable, float finalOpacity) implements DrawableOpacityEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param drawable the drawable
+         * @param finalOpacity the final opacity
+         */
         public After {
             drawable = Objects.requireNonNull(drawable, "drawable");
         }

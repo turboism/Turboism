@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.palette-label-style
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
 category: appearance
 tags: palette, labels, typography
-turboismApi: "[0.67.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: embedded
 ---
@@ -19,7 +19,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.4` |
+| 버전 | `0.68.5` |
 | 플러그인 ID | `dev.turboism.plugin.palette-label-style` |
 | カテゴリー | `appearance` |
 | 태그 | palette, labels, typography |
@@ -35,7 +35,7 @@ interface: embedded
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.67.0,)`。
+- **SDK API 範囲:** `[0.70.19,)`。
 - **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの正確な Editor アーティファクト `5.0.00` から `5.3.04` を受け入れます。本プラグインは、宣言されたサービスと機能が利用できる場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `embedded`。
 - **プラグイン依存関係:** 宣言されていません。

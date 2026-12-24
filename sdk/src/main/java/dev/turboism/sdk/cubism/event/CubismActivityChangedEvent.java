@@ -19,6 +19,12 @@ import java.util.Objects;
 @CubismEditor
 public record CubismActivityChangedEvent(CubismActivitySnapshot previous, CubismActivitySnapshot current)
         implements TurboismEvent {
+    /**
+     * Creates a new {@code CubismActivityChangedEvent} instance.
+     *
+     * @param previous the previous
+     * @param current the current
+     */
     public CubismActivityChangedEvent {
         previous = Objects.requireNonNull(previous, "previous");
         current = Objects.requireNonNull(current, "current");

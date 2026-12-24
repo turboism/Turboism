@@ -12,6 +12,17 @@ package dev.turboism.sdk.performance;
  * reserved placeholders: this slice does not collect disk I/O, so callers must
  * treat them as unbound/no-data and not draw conclusions from them (planned
  * for a later phase).
+ *
+ * @param timestampEpochMs the timestamp epoch ms
+ * @param cpuPercent the CPU percent
+ * @param jvmHeapBytes the JVM heap bytes
+ * @param jvmNonHeapBytes the JVM non heap bytes
+ * @param fps the FPS
+ * @param renderedFrames the rendered frames
+ * @param diskReadBytes the disk read bytes
+ * @param diskWriteBytes the disk write bytes
+ * @param gcCollections the GC collections
+ * @param gcPauseMillis the GC pause millis
  */
 public record PerformanceSnapshot(
         long timestampEpochMs,
@@ -25,6 +36,20 @@ public record PerformanceSnapshot(
         long gcCollections,
         long gcPauseMillis) {
 
+    /**
+     * Creates a new {@code PerformanceSnapshot} instance.
+     *
+     * @param timestampEpochMs the timestamp epoch ms
+     * @param cpuPercent the CPU percent
+     * @param jvmHeapBytes the JVM heap bytes
+     * @param jvmNonHeapBytes the JVM non heap bytes
+     * @param fps the FPS
+     * @param renderedFrames the rendered frames
+     * @param diskReadBytes the disk read bytes
+     * @param diskWriteBytes the disk write bytes
+     * @param gcCollections the GC collections
+     * @param gcPauseMillis the GC pause millis
+     */
     public PerformanceSnapshot {
         if (timestampEpochMs < 0L) {
             throw new IllegalArgumentException("timestampEpochMs must not be negative");
@@ -62,7 +87,17 @@ public record PerformanceSnapshot(
                 + "]";
     }
 
-    /** Convenience factory for tests and diagnostics; GC counters default to zero. */
+    /**
+     * Convenience factory for tests and diagnostics; GC counters default to zero.
+     *
+     * @param timestampEpochMs the timestamp epoch ms
+     * @param cpuPercent the CPU percent
+     * @param jvmHeapBytes the JVM heap bytes
+     * @param jvmNonHeapBytes the JVM non heap bytes
+     * @param fps the FPS
+     * @param renderedFrames the rendered frames
+     * @return the resulting {@code PerformanceSnapshot}
+     */
     public static PerformanceSnapshot of(
             final long timestampEpochMs,
             final double cpuPercent,
@@ -77,6 +112,9 @@ public record PerformanceSnapshot(
     /**
      * The fail-closed empty snapshot: all metrics are zero and the disk
      * placeholders are unbound. Used by {@link PerformanceProbeService#unavailable()}.
+     *
+     * @param timestampEpochMs the timestamp epoch ms
+     * @return the unavailable
      */
     public static PerformanceSnapshot unavailable(final long timestampEpochMs) {
         return new PerformanceSnapshot(timestampEpochMs, 0.0, 0L, 0L, 0.0, 0L, 0L, 0L, 0L, 0L);

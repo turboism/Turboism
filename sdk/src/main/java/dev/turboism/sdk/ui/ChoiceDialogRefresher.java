@@ -6,6 +6,10 @@ import java.util.List;
 @FunctionalInterface
 public interface ChoiceDialogRefresher {
 
-    /** Returns the replacement option list for the open dialog. */
+    /**
+     * Returns the replacement option list for the open dialog.
+     *
+     * @return the refresh
+     */
     List<ChoiceDialogOption> refresh();
 }

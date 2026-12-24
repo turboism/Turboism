@@ -62,6 +62,7 @@ public interface McpConnectionService {
 
     /** Fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements McpConnectionService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

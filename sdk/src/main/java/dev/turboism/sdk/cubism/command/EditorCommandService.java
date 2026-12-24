@@ -66,13 +66,18 @@ public interface EditorCommandService {
         return true;
     }
 
-    /** Returns the fail-closed service whose commands all report {@code UNAVAILABLE}. */
+    /**
+     * Returns the fail-closed service whose commands all report {@code UNAVAILABLE}.
+     *
+     * @return the unavailable
+     */
     static EditorCommandService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Singleton fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements EditorCommandService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

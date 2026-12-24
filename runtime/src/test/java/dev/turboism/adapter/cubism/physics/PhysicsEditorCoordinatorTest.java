@@ -14,6 +14,7 @@ import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorContribution;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
 import dev.turboism.sdk.plugin.DisposableScope;
+import dev.turboism.sdk.ui.surface.HostPanelItem;
 import dev.turboism.sdk.ui.surface.HostPanelSection;
 import dev.turboism.sdk.ui.surface.HostPanelSurface;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
@@ -21,6 +22,8 @@ import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
 import dev.turboism.sdk.ui.surface.PhysicsSimulatorParameterState;
 import dev.turboism.sdk.ui.surface.SectionTone;
 import dev.turboism.sdk.ui.surface.SlotPosition;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Toolkit;
@@ -46,8 +49,13 @@ import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTable;
+import javax.swing.LookAndFeel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
+import javax.swing.UIDefaults;
+import javax.swing.UIManager;
+import javax.swing.plaf.ColorUIResource;
+import javax.swing.plaf.metal.MetalLookAndFeel;
 import javax.swing.table.DefaultTableModel;
 import javax.tools.FileObject;
 import javax.tools.ForwardingJavaFileManager;
@@ -692,6 +700,124 @@ class PhysicsEditorCoordinatorTest {
     }
 
     @Test
+    void panelSurfaceUpdatesColorsOnLiveLookAndFeelChangeAndDetachesUIManagerListenerOnClose() throws Exception {
+        final LookAndFeel previous = UIManager.getLookAndFeel();
+        final int baselineUIManagerListeners = UIManager.getPropertyChangeListeners().length;
+        try {
+            onEdt(() -> UIManager.setLookAndFeel(themedLookAndFeel("PhysicsLight", new Color(0xFFFFFF))));
+
+            final SimulatorPanelFixture fixture = SimulatorPanelFixture.create();
+            final AtomicBoolean closedFlag = new AtomicBoolean();
+            final NativePhysicsParameterPanelSurface surface = onEdt(() ->
+                    NativePhysicsParameterPanelSurface.tryCreate(fixture.parameterPanel, () -> closedFlag.set(true)));
+            assertNotNull(surface);
+
+            final var slot = surface.attachSectionedContent(
+                    SlotPosition.TOP,
+                    List.of(
+                            new HostPanelSection(
+                                    "neutral",
+                                    "Neutral",
+                                    null,
+                                    SectionTone.NEUTRAL,
+                                    false,
+                                    List.of(new HostPanelItem.Text("n", null))),
+                            new HostPanelSection(
+                                    "warm",
+                                    "Warm",
+                                    null,
+                                    SectionTone.ACCENT_WARM,
+                                    false,
+                                    List.of(new HostPanelItem.Text("w", null))),
+                            new HostPanelSection(
+                                    "cool",
+                                    "Cool",
+                                    null,
+                                    SectionTone.ACCENT_COOL,
+                                    false,
+                                    List.of(new HostPanelItem.Text("c", null))),
+                            new HostPanelSection(
+                                    "positive",
+                                    "Positive",
+                                    null,
+                                    SectionTone.ACCENT_POSITIVE,
+                                    false,
+                                    List.of(new HostPanelItem.Text("p", null)))),
+                    null);
+            flushEdt();
+
+            // Verify light palette applied to slotRoot and section containers/labels
+            final Object slotRoot = fixture.borderPaneTop();
+            assertNotNull(slotRoot);
+            assertEquals(TurboismThemeTokens.surfaceSubtleBackground(false), fixture.boxBackground(slotRoot));
+            final List<Object> lightSections = fixture.boxChildren(slotRoot);
+            assertEquals(4, lightSections.size());
+            assertEquals(TurboismThemeTokens.cardBackground(false), fixture.boxBackground(lightSections.get(0)));
+            assertEquals(
+                    TurboismThemeTokens.textPrimary(false),
+                    fixture.labelColor(fixture.boxChildren(lightSections.get(0)).get(0)));
+            assertEquals(
+                    TurboismThemeTokens.warningBanner(false).background(), fixture.boxBackground(lightSections.get(1)));
+            assertEquals(
+                    TurboismThemeTokens.infoBanner(false).background(), fixture.boxBackground(lightSections.get(2)));
+            assertEquals(
+                    TurboismThemeTokens.successBanner(false).background(), fixture.boxBackground(lightSections.get(3)));
+
+            // Switch live Look and Feel to dark without recreating the surface
+            onEdt(() -> UIManager.setLookAndFeel(themedLookAndFeel("PhysicsDark", new Color(0x202020))));
+            flushEdt();
+
+            assertEquals(TurboismThemeTokens.surfaceSubtleBackground(true), fixture.boxBackground(slotRoot));
+            final List<Object> darkSections = fixture.boxChildren(slotRoot);
+            assertEquals(4, darkSections.size());
+            assertEquals(TurboismThemeTokens.cardBackground(true), fixture.boxBackground(darkSections.get(0)));
+            assertEquals(
+                    TurboismThemeTokens.textPrimary(true),
+                    fixture.labelColor(fixture.boxChildren(darkSections.get(0)).get(0)));
+            assertEquals(
+                    TurboismThemeTokens.warningBanner(true).background(), fixture.boxBackground(darkSections.get(1)));
+            assertEquals(TurboismThemeTokens.infoBanner(true).background(), fixture.boxBackground(darkSections.get(2)));
+            assertEquals(
+                    TurboismThemeTokens.successBanner(true).background(), fixture.boxBackground(darkSections.get(3)));
+
+            slot.close();
+            surface.close();
+            flushEdt();
+            assertTrue(closedFlag.get());
+            assertEquals(
+                    baselineUIManagerListeners,
+                    UIManager.getPropertyChangeListeners().length,
+                    "UIManager lookAndFeel listener must be removed on close()");
+        } finally {
+            onEdt(() -> {
+                if (previous != null) {
+                    UIManager.setLookAndFeel(previous);
+                }
+            });
+        }
+    }
+
+    private static LookAndFeel themedLookAndFeel(final String id, final Color panelBackground) {
+        return new MetalLookAndFeel() {
+            @Override
+            public String getID() {
+                return id;
+            }
+
+            @Override
+            public String getName() {
+                return id;
+            }
+
+            @Override
+            protected void initComponentDefaults(final UIDefaults table) {
+                super.initComponentDefaults(table);
+                table.put("Panel.background", new ColorUIResource(panelBackground));
+            }
+        };
+    }
+
+    @Test
     void legacyOverviewRefreshesOnEventsCoalescesBurstsAndDetachesListenersWhenClosedBeforeDisplayable()
             throws Exception {
         final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
@@ -984,14 +1110,36 @@ class PhysicsEditorCoordinatorTest {
         private static volatile ClassLoader hostLoader;
 
         private final Object parameterPanel;
+        private final Object borderPane;
         private final JPanel borderComponent;
         private final FakePhysicsSettingsSet settingsSet;
 
         private SimulatorPanelFixture(
-                final Object parameterPanel, final JPanel borderComponent, final FakePhysicsSettingsSet settingsSet) {
+                final Object parameterPanel,
+                final Object borderPane,
+                final JPanel borderComponent,
+                final FakePhysicsSettingsSet settingsSet) {
             this.parameterPanel = parameterPanel;
+            this.borderPane = borderPane;
             this.borderComponent = borderComponent;
             this.settingsSet = settingsSet;
+        }
+
+        private Object borderPaneTop() throws Exception {
+            return borderPane.getClass().getMethod("getTop").invoke(borderPane);
+        }
+
+        private Color boxBackground(final Object box) throws Exception {
+            return (Color) box.getClass().getField("backgroundColor").get(box);
+        }
+
+        @SuppressWarnings("unchecked")
+        private List<Object> boxChildren(final Object box) throws Exception {
+            return (List<Object>) box.getClass().getField("children").get(box);
+        }
+
+        private Color labelColor(final Object label) throws Exception {
+            return (Color) label.getClass().getField("textColor").get(label);
         }
 
         private static SimulatorPanelFixture create() throws Exception {
@@ -1019,7 +1167,7 @@ class PhysicsEditorCoordinatorTest {
                             loader.loadClass("com.live2d.cubism.doc.modeling.ui.viewer.ViewerUI_Panel$d"),
                             loader.loadClass("com.live2d.ui.container.CBorderPane"))
                     .newInstance(owner, borderPane);
-            return new SimulatorPanelFixture(parameterPanel, borderComponent, settingsSet);
+            return new SimulatorPanelFixture(parameterPanel, borderPane, borderComponent, settingsSet);
         }
 
         private static ClassLoader hostFixtureClassLoader() throws Exception {
@@ -1076,15 +1224,19 @@ class PhysicsEditorCoordinatorTest {
                     package com.live2d.ui.container;
                     import com.live2d.type.CColor;
                     import com.live2d.type.CInsets;
+                    import java.awt.Color;
                     import java.util.ArrayList;
                     import java.util.List;
                     import javax.swing.JPanel;
                     public final class CVBox {
                         private final JPanel component = new JPanel();
-                        private final List<Object> children = new ArrayList<>();
+                        public final List<Object> children = new ArrayList<>();
+                        public Color backgroundColor;
                         public CVBox() {}
                         public void setOpaque(final boolean opaque) {}
-                        public void setBackgroundColor(final CColor color) {}
+                        public void setBackgroundColor(final CColor color) {
+                            this.backgroundColor = color == null ? null : color.color;
+                        }
                         public void setPadding(final CInsets insets) {}
                         public void setSpacing(final int spacing) {}
                         public void unaryPlus(final Object child) { children.add(child); }
@@ -1098,11 +1250,15 @@ class PhysicsEditorCoordinatorTest {
                     """
                     package com.live2d.ui.control;
                     import com.live2d.type.CColor;
+                    import java.awt.Color;
                     import javax.swing.JLabel;
                     public final class CLabel {
                         private final JLabel label;
+                        public Color textColor;
                         public CLabel(final String text) { this.label = new JLabel(text); }
-                        public void setTextColor(final CColor color) {}
+                        public void setTextColor(final CColor color) {
+                            this.textColor = color == null ? null : color.color;
+                        }
                         public void setToolTipText(final String text) { label.setToolTipText(text); }
                         public void setFontSize(final int size) {}
                         public JLabel getJLabel() { return label; }

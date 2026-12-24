@@ -32,6 +32,12 @@ public record FixedDelayTaskRequest(
      * @throws NullPointerException if any component is {@code null}
      * @throws IllegalArgumentException if {@code initialDelay} is negative or {@code delay} is not
      *     positive
+     * @param id the ID
+     * @param kind the kind
+     * @param priority the priority
+     * @param initialDelay the initial delay
+     * @param delay the delay
+     * @param action the action
      */
     public FixedDelayTaskRequest {
         id = Objects.requireNonNull(id, "id");

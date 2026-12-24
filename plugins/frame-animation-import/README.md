@@ -123,6 +123,7 @@ Plugin lifecycle and diagnostic records appear in Turboism's local session log w
 
 ### 0.68.7
 
+- Migrate `SpriteSheetPreviewPanel` colors to shared `TurboismThemeTokens` for light and dark host themes with live Look and Feel updates and raise the SDK API floor to `[0.70.19,)`.
 - Parent modal dialogs to the active Cubism Editor window via `TurboismWindowFactory.editorOwner()`, decode sprite sheets off the Swing EDT, localize file chooser filters and validation dialogs, and add an empty-state prompt with reactive list action buttons.
 
 ### 0.68.6

@@ -5,9 +5,10 @@ import java.util.List;
 import java.util.Objects;
 
 /**
- * Immutable build-time generic type descriptor passed to {@link SdkValueBridge#fromWire(Object, SdkTypeDescriptor)}
- * for zero-reflection recursive coercion of parameterized containers ({@code Optional}, {@code List},
- * {@code Set}, {@code Collection}, {@code Iterable}, and {@code Map}).
+ * Immutable generic type descriptor passed to {@link SdkValueBridge#fromWire(Object, SdkTypeDescriptor)}
+ * for recursive coercion of parameterized containers ({@code Optional}, {@code List}, {@code Set},
+ * {@code Collection}, {@code Iterable}, and {@code Map}), parameterized callback interfaces, and
+ * resolved callback or hook return types.
  */
 public final class SdkTypeDescriptor {
 

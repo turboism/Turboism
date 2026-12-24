@@ -34,7 +34,6 @@ import dev.turboism.sdk.storage.StorageMutationResult;
 import dev.turboism.sdk.storage.StorageReadResult;
 import dev.turboism.sdk.storage.StorageWriteResult;
 import dev.turboism.sdk.task.FixedDelayTaskRequest;
-import dev.turboism.sdk.task.PluginTaskAction;
 import dev.turboism.sdk.task.PluginTaskRequest;
 import dev.turboism.sdk.task.PluginTaskScheduler;
 import dev.turboism.sdk.task.TaskHandle;
@@ -53,7 +52,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 final class RecentPreviewPluginLifecycleTest {
@@ -363,7 +361,7 @@ final class RecentPreviewPluginLifecycleTest {
     }
 
     @Test
-    void pollTickCapturesTheCurrentDocumentAndDedupesAgainstHooks() throws Exception {
+    void enableDoesNotScheduleFixedDelayPollerAndLifecycleEventsDriveCaptures() throws Exception {
         final List<RecentFileSummary> files = new ArrayList<>(List.of(new RecentFileSummary(
                 new RecentFileId("one"),
                 "One.cmo3",
@@ -374,29 +372,20 @@ final class RecentPreviewPluginLifecycleTest {
         final AtomicInteger refreshes = new AtomicInteger();
         final List<String> warnings = new ArrayList<>();
         final RecordingTaskScheduler tasks = new RecordingTaskScheduler();
-        final AtomicLong now = new AtomicLong(1_000_000L);
         final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
-        plugin.pollClock = now::get;
 
         plugin.init(context(files, renderers, captures, refreshes, warnings, tasks));
         plugin.enable();
 
-        assertEquals(1, tasks.fixedDelay.size(), "enable() must start the poll task");
-        final PluginTaskAction action = tasks.fixedDelay.get(0).action();
+        assertTrue(tasks.fixedDelay.isEmpty(), "enable() must not schedule a fixed-delay polling task");
 
-        // Hook track already captured the opened document; a poll tick with the
-        // same id + lastModified must not double-fire.
+        // Model open triggers a capture.
         plugin.onModelOpened(
                 new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
         awaitCaptures(captures, 1);
-        // A deferred capture finishes on the EDT; the poll tick that must dedupe against it
-        // runs only after that callback cleared the deferred state.
         awaitCondition(() -> !plugin.hasPendingDeferredCapture());
-        action.run(noopToken());
-        assertEquals(1, captures[0], "poll tick must dedupe against the hook capture");
 
-        // The current document's file was rewritten (save happened): the poll
-        // track fires a fresh capture once the emission interval has passed.
+        // Project document save lifecycle event schedules a fresh capture.
         files.set(
                 0,
                 new RecentFileSummary(
@@ -404,52 +393,19 @@ final class RecentPreviewPluginLifecycleTest {
                         "One.cmo3",
                         Optional.of(Instant.parse("2026-08-05T13:00:00Z")),
                         Optional.empty()));
-        now.addAndGet(RecentPreviewPoller.MIN_CAPTURE_INTERVAL.toMillis() + 1);
-        action.run(noopToken());
-        assertEquals(2, captures[0], "a lastModified change must trigger a poll capture");
+        plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SAVE,
+                true,
+                Optional.of("One"),
+                Optional.empty()));
+        awaitCaptures(captures, 2);
 
-        // Disabling closes the repeating task and makes an already-retained action harmless.
         plugin.disable();
-        assertEquals(1, tasks.closedHandles.get());
-        action.run(noopToken());
-        assertEquals(2, captures[0]);
+        assertTrue(tasks.fixedDelay.isEmpty());
     }
 
     @Test
-    void pollRetriesAFailedCaptureWithoutAnotherOpenOrSave() throws Exception {
-        final RecentFileSummary file = new RecentFileSummary(
-                new RecentFileId("one"), "One.cmo3", Optional.of(Instant.EPOCH), Optional.empty());
-        final RecordingTaskScheduler tasks = new RecordingTaskScheduler();
-        final AtomicLong now = new AtomicLong(1_000_000L);
-        final AtomicInteger captures = new AtomicInteger();
-        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
-        final ScreenshotCaptureService screenshots = request -> captures.incrementAndGet() == 1
-                ? CompletableFuture.failedStage(
-                        new dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureTargetUnavailableException())
-                : CompletableFuture.completedStage(
-                        new ScreenshotCaptureResult(request.id(), new ScreenshotImage(1, 1, png())));
-        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
-        plugin.pollClock = now::get;
-        plugin.init(context(List.of(file), renderers, screenshots, new AtomicInteger(), new ArrayList<>(), tasks));
-        plugin.enable();
-        try {
-            final PluginTaskAction action = tasks.fixedDelay.get(0).action();
-            action.run(noopToken());
-            assertEquals(1, captures.get());
-            now.addAndGet(RecentPreviewPoller.MIN_CAPTURE_INTERVAL.toMillis());
-            action.run(noopToken());
-            assertEquals(2, captures.get());
-            assertTrue(renderers.get(0).render(file).isPresent());
-            now.addAndGet(RecentPreviewPoller.MIN_CAPTURE_INTERVAL.toMillis());
-            action.run(noopToken());
-            assertEquals(2, captures.get());
-        } finally {
-            plugin.disable();
-        }
-    }
-
-    @Test
-    void failedPollCaptureClearsHoverLoadingStateAndAllowsRetry() throws Exception {
+    void failedHookCaptureClearsHoverLoadingStateAndAllowsRetry() throws Exception {
         final RecentFileSummary file = new RecentFileSummary(
                 new RecentFileId("one"),
                 "One.cmo3",
@@ -469,19 +425,19 @@ final class RecentPreviewPluginLifecycleTest {
 
         plugin.init(context(List.of(file), renderers, screenshots, refreshes, warnings, tasks));
         plugin.enable();
-        tasks.fixedDelay.get(0).action().run(noopToken());
-        assertEquals(1, captures.get());
+        plugin.onModelOpened(
+                new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+        awaitCondition(() -> captures.get() >= 1);
 
         final RecentPreviewRenderer renderer = renderers.get(0);
-        assertTrue(renderer.render(file).isPresent(), "hover must show loading while the poll capture runs");
-        awaitCondition(() -> captures.get() >= 1);
+        assertTrue(renderer.render(file).isPresent(), "hover must show loading while the capture runs");
         pending.completeExceptionally(new IllegalStateException("capture failed"));
         awaitCondition(() -> refreshes.get() >= 1);
 
         assertTrue(renderer.render(file).isEmpty(), "the completion refresh hides failed loading once");
         assertTrue(renderer.render(file).isPresent(), "a later hover may request capture again");
         awaitCondition(() -> captures.get() >= 2);
-        assertTrue(warnings.stream().anyMatch(value -> value.contains("poll capture failed")));
+        plugin.disable();
     }
 
     @Test
@@ -501,29 +457,7 @@ final class RecentPreviewPluginLifecycleTest {
 
         awaitCondition(() -> refreshes.get() >= 1);
         assertTrue(warnings.isEmpty());
-    }
-
-    @Test
-    void unavailablePollCaptureRefreshesWithoutWarning() throws Exception {
-        final RecentFileSummary file = new RecentFileSummary(
-                new RecentFileId("one"),
-                "One.cmo3",
-                Optional.of(Instant.parse("2026-08-05T12:00:00Z")),
-                Optional.empty());
-        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
-        final AtomicInteger refreshes = new AtomicInteger();
-        final List<String> warnings = new ArrayList<>();
-        final RecordingTaskScheduler tasks = new RecordingTaskScheduler();
-        final ScreenshotCaptureService screenshots = request -> CompletableFuture.failedStage(
-                new dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureTargetUnavailableException());
-        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
-
-        plugin.init(context(List.of(file), renderers, screenshots, refreshes, warnings, tasks));
-        plugin.enable();
-        tasks.fixedDelay.get(0).action().run(noopToken());
-
-        awaitCondition(() -> refreshes.get() >= 1);
-        assertTrue(warnings.isEmpty());
+        plugin.disable();
     }
 
     @Test
@@ -575,6 +509,52 @@ final class RecentPreviewPluginLifecycleTest {
         assertTrue(warnings.stream().anyMatch(w -> w.contains("popup contribution unavailable")));
     }
 
+    @Test
+    void rapidEditingInputDoesNotSpawnExtraDelayedIdleChecks() throws Exception {
+        final RecentFileSummary file = new RecentFileSummary(
+                new RecentFileId("one"), "One.cmo3", Optional.of(Instant.EPOCH), Optional.empty());
+        final List<RecentPreviewRenderer> renderers = new ArrayList<>();
+        final int[] captures = {0};
+        final AtomicInteger refreshes = new AtomicInteger();
+        final List<String> warnings = new ArrayList<>();
+        final AtomicInteger scheduledChecks = new AtomicInteger();
+        final List<Runnable> queuedCallbacks = new ArrayList<>();
+        final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
+        plugin.idleDelayScheduler = (delayMillis, action) -> {
+            scheduledChecks.incrementAndGet();
+            queuedCallbacks.add(action);
+        };
+        plugin.init(context(file, renderers, captures, refreshes, warnings));
+        plugin.enable();
+        final javax.swing.JPanel canvas = new javax.swing.JPanel();
+        try {
+            plugin.onModelSaved(new ProjectContentSnapshot(
+                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            assertEquals(1, scheduledChecks.get(), "initial save must arm exactly one delayed check");
+
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                for (int i = 0; i < 100; i++) {
+                    canvas.dispatchEvent(new java.awt.event.MouseEvent(
+                            canvas,
+                            java.awt.event.MouseEvent.MOUSE_MOVED,
+                            System.currentTimeMillis(),
+                            0,
+                            i,
+                            i,
+                            0,
+                            false));
+                }
+            });
+            assertEquals(
+                    1,
+                    scheduledChecks.get(),
+                    "rapid mouse moves must not enqueue additional delayed tasks while one idle check is armed");
+            assertEquals(1, queuedCallbacks.size());
+        } finally {
+            plugin.disable();
+        }
+    }
+
     private static void awaitCaptures(final int[] captures, final int expected) {
         awaitCondition(() -> captures[0] >= expected);
         assertEquals(expected, captures[0]);
@@ -595,7 +575,6 @@ final class RecentPreviewPluginLifecycleTest {
                     20,
                     0,
                     false)));
-            tasks.fixedDelay.get(0).action().run(noopToken());
             Thread.sleep(RecentPreviewPlugin.SAVE_IDLE_MILLIS / 5);
         }
     }

@@ -12,33 +12,62 @@ import java.util.Optional;
 @CubismEditor(from = "5.2.00")
 public interface TextureAtlasEditorSession {
 
-    /** Summary of the whole active texture atlas (all pages). */
+    /**
+     * Summary of the whole active texture atlas (all pages).
+     *
+     * @return an optional summary
+     */
     Optional<TextureAtlasSummary> summary();
 
-    /** Summary of the texture currently selected in the editor list, if any. */
+    /**
+     * Summary of the texture currently selected in the editor list, if any.
+     *
+     * @return an optional selected texture
+     */
     Optional<TextureAtlasSummary> selectedTexture();
 
-    /** Reports whether the Texture Atlas editor window is currently open and showing. */
+    /**
+     * Reports whether the Texture Atlas editor window is currently open and showing.
+     *
+     * @return {@code true} if is window open, otherwise {@code false}
+     */
     default boolean isWindowOpen() {
         return isAvailable();
     }
 
-    /** Opens the native Texture Atlas editor window for the active model document. */
+    /**
+     * Opens the native Texture Atlas editor window for the active model document.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean openEditor() {
         return false;
     }
 
-    /** Returns every texture page in the open editor window with its placed model images. */
+    /**
+     * Returns every texture page in the open editor window with its placed model images.
+     *
+     * @return the pages
+     */
     default List<TextureAtlasEditorPage> pages() {
         return List.of();
     }
 
-    /** Returns the zero-based index of the currently selected texture page, or -1 if unavailable. */
+    /**
+     * Returns the zero-based index of the currently selected texture page, or -1 if unavailable.
+     *
+     * @return the selected page index
+     */
     default int selectedPageIndex() {
         return -1;
     }
 
-    /** Switches the active texture tab in the open Texture Atlas editor window. */
+    /**
+     * Switches the active texture tab in the open Texture Atlas editor window.
+     *
+     * @param pageIndex the page index
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean selectPage(final int pageIndex) {
         return false;
     }
@@ -77,7 +106,12 @@ public interface TextureAtlasEditorSession {
         return false;
     }
 
-    /** Runs automatic layout on the currently selected texture page using the active algorithm. */
+    /**
+     * Runs automatic layout on the currently selected texture page using the active algorithm.
+     *
+     * @param options the options
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean runAutoLayout(final TextureAtlasAutoLayoutOptions options) {
         Objects.requireNonNull(options, "options");
         return false;
@@ -95,12 +129,20 @@ public interface TextureAtlasEditorSession {
         return 0;
     }
 
-    /** Confirms and closes the open Texture Atlas editor window, committing pending changes. */
+    /**
+     * Confirms and closes the open Texture Atlas editor window, committing pending changes.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     default boolean confirmEditor() {
         return false;
     }
 
-    /** Cancels and closes the open Texture Atlas editor window, discarding pending changes. */
+    /**
+     * Cancels and closes the open Texture Atlas editor window, discarding pending changes.
+     *
+     * @return {@code true} if cancel editor, otherwise {@code false}
+     */
     default boolean cancelEditor() {
         return false;
     }
@@ -126,6 +168,7 @@ public interface TextureAtlasEditorSession {
 
     /** Sentinel returned by {@link #unavailable()}: every read reports empty. */
     enum Unavailable implements TextureAtlasEditorSession {
+        /** Instance option. */
         INSTANCE;
 
         @Override

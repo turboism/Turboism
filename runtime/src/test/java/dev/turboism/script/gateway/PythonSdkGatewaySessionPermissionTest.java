@@ -2,9 +2,12 @@ package dev.turboism.script.gateway;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.GatewayAdapterSurfaceTestFixtures;
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.config.PluginConfigStore;
@@ -40,6 +43,10 @@ import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.appearance.model.DeformerAppearance;
 import dev.turboism.sdk.ui.appearance.model.ParameterAppearance;
+import dev.turboism.sdk.ui.surface.HostPanelSurface;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
+import dev.turboism.sdk.ui.table.HostTableSurface;
+import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.lang.reflect.Method;
@@ -437,6 +444,109 @@ final class PythonSdkGatewaySessionPermissionTest {
             assertThrows(
                     CubismPermissionException.class,
                     () -> session.handleTransactionBatch("denied-id", List.of(deniedIdOp)));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void handleTransactionBatchExecutesAutoCloseableCloseFallbackUnderCapabilityScope() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            dispatcher.rejectMember("close");
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final AuthoringTransactionService txService = new AuthoringTransactionService() {
+                @Override
+                public <T> AuthoringTransactionResult<T> execute(
+                        final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+                    try {
+                        final T value = work.run();
+                        final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                                "tx-close-1",
+                                options.label(),
+                                HistorySnapshot.unavailable(),
+                                HistorySnapshot.unavailable(),
+                                Optional.of("hist-close-1"));
+                        return AuthoringTransactionResult.committed(value, receipt);
+                    } catch (RuntimeException runtime) {
+                        throw runtime;
+                    } catch (Exception checked) {
+                        throw new IllegalStateException(checked);
+                    }
+                }
+            };
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .service(AuthoringTransactionService.class, txService)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final AtomicInteger closeCalls = new AtomicInteger();
+            final java.util.concurrent.atomic.AtomicReference<HandleCapabilityScope> observedScope =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            final Part closeablePart = (Part) Proxy.newProxyInstance(
+                    Part.class.getClassLoader(),
+                    new Class<?>[] {Part.class, AutoCloseable.class},
+                    (proxy, method, args) -> {
+                        if ("close".equals(method.getName()) && (args == null || args.length == 0)) {
+                            closeCalls.incrementAndGet();
+                            final Map<?, ?> childWire = (Map<?, ?>) session.toWire(stubService(Part.class));
+                            final long childId = ((Number) childWire.get("$h")).longValue();
+                            observedScope.set(handles.capabilityScopeOf(OWNER_ID, childId));
+                            return null;
+                        }
+                        return null;
+                    });
+            final long closeableHandle = handles.register(OWNER_ID, closeablePart, Part.class.getName());
+
+            final Map<String, Object> closeOp = new LinkedHashMap<>();
+            closeOp.put("kind", "ov");
+            closeOp.put("o", Part.class.getName());
+            closeOp.put("n", "close");
+            closeOp.put("h", closeableHandle);
+            closeOp.put("a", List.of());
+
+            final Object wireResult = session.handleTransactionBatch("batch-close", List.of(closeOp));
+            final Map<?, ?> wireMap = (Map<?, ?>) wireResult;
+            final AuthoringTransactionResult<?> txResult =
+                    (AuthoringTransactionResult<?>) handles.resolve(OWNER_ID, ((Number) wireMap.get("$h")).longValue());
+            assertTrue(txResult.changed());
+            final List<?> batchValues = (List<?>) txResult.value().orElseThrow();
+            assertEquals(1, batchValues.size());
+            assertNull(batchValues.get(0));
+            assertEquals(1, closeCalls.get(), "AutoCloseable.close() fallback must execute once");
+            assertNotNull(observedScope.get(), "close() must execute under the authorized capability scope");
+            assertEquals(
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    observedScope.get().requiredAllPermissions());
+            assertEquals(0, dispatcher.invocations.size(), "Fallback close must not invoke generated dispatcher");
+
+            // Non-zero-argument close() must still be rejected when absent from the overload table
+            final Map<String, Object> badArityCloseOp = new LinkedHashMap<>();
+            badArityCloseOp.put("kind", "ov");
+            badArityCloseOp.put("o", Part.class.getName());
+            badArityCloseOp.put("n", "close");
+            badArityCloseOp.put("h", closeableHandle);
+            badArityCloseOp.put("a", List.of("unexpected-arg"));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> session.handleTransactionBatch("batch-close-bad-arity", List.of(badArityCloseOp)));
+            assertEquals(1, closeCalls.get(), "Rejected bad-arity close must not invoke close()");
         } finally {
             scope.close();
         }
@@ -1310,6 +1420,227 @@ final class PythonSdkGatewaySessionPermissionTest {
         }
     }
 
+    @Test
+    void writeOnlySessionAllowsScopedAdapterCubismSurfacesAndPreservesCubismDomainChecks() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final HostPanelSurfaceService panelSurfaceService = stubService(HostPanelSurfaceService.class);
+            final HostTableSurfaceService tableSurfaceService = stubService(HostTableSurfaceService.class);
+            final HostPanelSurface adapterPanelSurface = GatewayAdapterSurfaceTestFixtures.newPanelSurface();
+            final HostTableSurface adapterTableSurface = GatewayAdapterSurfaceTestFixtures.newTableSurface();
+            final Object internalAdapterObject = GatewayAdapterSurfaceTestFixtures.newInternalAdapterObject();
+            final CubismModel cubismModel = stubService(CubismModel.class);
+
+            assertTrue(adapterPanelSurface.getClass().getName().contains(".adapter.cubism"));
+            assertTrue(adapterTableSurface.getClass().getName().contains(".adapter.cubism"));
+            assertTrue(internalAdapterObject.getClass().getName().contains(".adapter.cubism"));
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .service(HostPanelSurfaceService.class, panelSurfaceService)
+                    .service(HostTableSurfaceService.class, tableSurfaceService)
+                    .permissions(HIGH_PRIVILEGE_PERMISSIONS.stream()
+                            .map(PythonSdkGatewaySessionPermissionTest::perm)
+                            .toList())
+                    .build();
+
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final java.util.concurrent.atomic.AtomicReference<java.util.function.Consumer<HostPanelSurface>>
+                    panelCallback = new java.util.concurrent.atomic.AtomicReference<>();
+            final java.util.concurrent.atomic.AtomicReference<java.util.function.Consumer<HostTableSurface>>
+                    tableCallback = new java.util.concurrent.atomic.AtomicReference<>();
+            final java.util.concurrent.atomic.AtomicReference<List<Object>> callbackWireArgs =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+
+            final SdkDispatchTable callbackDispatch = new SdkDispatchTable() {
+                @Override
+                @SuppressWarnings("unchecked")
+                public Object invoke(
+                        final int methodId, final Object receiver, final Object[] args, final SdkValueBridge bridge)
+                        throws Exception {
+                    if (methodId == 1) {
+                        panelCallback.set(bridge.fromWire(args[0], java.util.function.Consumer.class));
+                        return null;
+                    }
+                    if (methodId == 2) {
+                        tableCallback.set(bridge.fromWire(args[0], java.util.function.Consumer.class));
+                        return null;
+                    }
+                    return "ok:" + memberName(methodId);
+                }
+
+                @Override
+                public boolean requiresUiThread(final int methodId) {
+                    return false;
+                }
+
+                @Override
+                public String memberName(final int methodId) {
+                    return switch (methodId) {
+                        case 1 -> "subscribeSurfaces";
+                        case 2 -> "subscribeTables";
+                        case 3 -> "surfaceId";
+                        case 4 -> "attachSectionedContent";
+                        case 5 -> "tableId";
+                        case 6 -> "applyRowEnabledStates";
+                        case 7 -> "setName";
+                        default -> "doInternal";
+                    };
+                }
+
+                @Override
+                public int resolveMethodId(
+                        final String ownerBinaryName,
+                        final String memberName,
+                        final Object[] args,
+                        final SdkValueBridge bridge) {
+                    return switch (memberName) {
+                        case "subscribeSurfaces" -> 1;
+                        case "subscribeTables" -> 2;
+                        case "surfaceId" -> 3;
+                        case "attachSectionedContent" -> 4;
+                        case "tableId" -> 5;
+                        case "applyRowEnabledStates" -> 6;
+                        case "setName" -> 7;
+                        default -> 8;
+                    };
+                }
+
+                @Override
+                public Object tryEncodeRecord(final Object value, final SdkValueBridge bridge) {
+                    return null;
+                }
+
+                @Override
+                public Object decodeValueType(
+                        final String binaryTypeName, final Object wirePayload, final SdkValueBridge bridge) {
+                    return wirePayload;
+                }
+
+                @Override
+                public Class<?> resolveSdkClass(final String binaryName) {
+                    return Object.class;
+                }
+            };
+
+            final PythonSdkGatewaySession writeOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    callbackDispatch,
+                    null,
+                    (cb, ctx, args) -> callbackWireArgs.set(args),
+                    Duration.ofSeconds(3));
+
+            final PluginContext narrowed =
+                    (PluginContext) handles.resolve(OWNER_ID, writeOnlySession.rootContextHandleId());
+            assertTrue(narrowed.services().find(HostPanelSurfaceService.class).isPresent());
+            assertTrue(narrowed.services().find(HostTableSurfaceService.class).isPresent());
+
+            final long panelServiceHandle =
+                    handles.register(OWNER_ID, panelSurfaceService, HostPanelSurfaceService.class.getName());
+            final long tableServiceHandle =
+                    handles.register(OWNER_ID, tableSurfaceService, HostTableSurfaceService.class.getName());
+
+            // 1. Scoped HostPanelSurface implemented under .adapter.cubism succeeds in a write-only session
+            writeOnlySession.handleOverload(
+                    HostPanelSurfaceService.class.getName(),
+                    "subscribeSurfaces",
+                    panelServiceHandle,
+                    List.of(Map.of("$cb", 101)));
+            panelCallback.get().accept(adapterPanelSurface);
+            final Map<?, ?> panelArgWire = (Map<?, ?>) callbackWireArgs.get().get(0);
+            final long scopedPanelHandle = ((Number) panelArgWire.get("$h")).longValue();
+            assertEquals(
+                    "ok:surfaceId",
+                    writeOnlySession.handleOverload(
+                            HostPanelSurface.class.getName(), "surfaceId", scopedPanelHandle, List.of()));
+            assertEquals(
+                    "ok:attachSectionedContent",
+                    writeOnlySession.handleOverload(
+                            HostPanelSurface.class.getName(), "attachSectionedContent", scopedPanelHandle, List.of()));
+
+            // 2. Scoped HostTableSurface implemented under .adapter.cubism succeeds in a write-only session
+            writeOnlySession.handleOverload(
+                    HostTableSurfaceService.class.getName(),
+                    "subscribeTables",
+                    tableServiceHandle,
+                    List.of(Map.of("$cb", 102)));
+            tableCallback.get().accept(adapterTableSurface);
+            final Map<?, ?> tableArgWire = (Map<?, ?>) callbackWireArgs.get().get(0);
+            final long scopedTableHandle = ((Number) tableArgWire.get("$h")).longValue();
+            assertEquals(
+                    "ok:tableId",
+                    writeOnlySession.handleOverload(
+                            HostTableSurface.class.getName(), "tableId", scopedTableHandle, List.of()));
+            assertEquals(
+                    "ok:applyRowEnabledStates",
+                    writeOnlySession.handleOverload(
+                            HostTableSurface.class.getName(), "applyRowEnabledStates", scopedTableHandle, List.of()));
+
+            // 3. Unscoped .adapter.cubism surface handles fail closed
+            final long unscopedPanelHandle =
+                    handles.register(OWNER_ID, adapterPanelSurface, HostPanelSurface.class.getName());
+            final long unscopedTableHandle =
+                    handles.register(OWNER_ID, adapterTableSurface, HostTableSurface.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> writeOnlySession.handleOverload(
+                            HostPanelSurface.class.getName(), "surfaceId", unscopedPanelHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> writeOnlySession.handleOverload(
+                            HostTableSurface.class.getName(), "tableId", unscopedTableHandle, List.of()));
+
+            // 4. Internal non-SDK .adapter.cubism objects fail closed even with a capability scope
+            final long scopedInternalHandle = handles.register(
+                    OWNER_ID,
+                    internalAdapterObject,
+                    Object.class.getName(),
+                    HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> writeOnlySession.handleOverload(
+                            Object.class.getName(), "doInternal", scopedInternalHandle, List.of()));
+
+            // 5. True dev.turboism.sdk.cubism.* handles preserve enforceCubismDomain regardless of propagated scope
+            final long scopedCubismModelHandle = handles.register(
+                    OWNER_ID,
+                    cubismModel,
+                    CubismModel.class.getName(),
+                    HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> writeOnlySession.handleOverload(
+                            CubismModel.class.getName(), "setName", scopedCubismModelHandle, List.of("next")));
+
+            // 6. CubismModel with a read-only propagated scope still allows writes when read + write are granted
+            final PythonSdkGatewaySession readWriteSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    callbackDispatch,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final long readScopedCubismModelHandle = handles.register(
+                    OWNER_ID,
+                    cubismModel,
+                    CubismModel.class.getName(),
+                    HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_MODEL_READ));
+            assertEquals(
+                    "ok:setName",
+                    readWriteSession.handleOverload(
+                            CubismModel.class.getName(), "setName", readScopedCubismModelHandle, List.of("next")));
+        } finally {
+            scope.close();
+        }
+    }
+
     private enum SampleConfigKey {
         ALPHA
     }
@@ -1379,10 +1710,15 @@ final class PythonSdkGatewaySessionPermissionTest {
         private final Map<Integer, String> memberById = new LinkedHashMap<>();
         private final Map<Integer, Boolean> readOnlyById = new LinkedHashMap<>();
         private final Map<String, Object> returnValuesByMember = new LinkedHashMap<>();
+        private final Set<String> rejectedMembers = new LinkedHashSet<>();
         private int nextId = 1;
 
         void setReturnValue(final String member, final Object value) {
             returnValuesByMember.put(member, value);
+        }
+
+        void rejectMember(final String member) {
+            rejectedMembers.add(member);
         }
 
         int registerMethod(final String owner, final String member) {
@@ -1432,6 +1768,9 @@ final class PythonSdkGatewaySessionPermissionTest {
                 final String memberName,
                 final Object[] args,
                 final SdkValueBridge bridge) {
+            if (rejectedMembers.contains(memberName)) {
+                return -1;
+            }
             final String key = ownerBinaryName + "#" + memberName;
             final Integer existing = idsByKey.get(key);
             if (existing != null) {

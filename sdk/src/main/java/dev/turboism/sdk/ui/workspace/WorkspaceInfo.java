@@ -12,6 +12,12 @@ import java.util.Objects;
  * @param displayName the label shown to the user, non-null and non-blank
  */
 public record WorkspaceInfo(WorkspaceId id, String displayName) {
+    /**
+     * Creates a new {@code WorkspaceInfo} instance.
+     *
+     * @param id the ID
+     * @param displayName the display name
+     */
     public WorkspaceInfo {
         id = Objects.requireNonNull(id, "id");
         Objects.requireNonNull(displayName, "displayName");

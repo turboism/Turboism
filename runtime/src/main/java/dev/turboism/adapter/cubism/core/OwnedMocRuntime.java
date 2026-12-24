@@ -277,7 +277,7 @@ final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
         @Override
         public List<OwnedDrawable> drawables() {
             final List<OwnedDrawable> values = new ArrayList<>();
-            for (CoreDrawableDefinition drawable : snapshot().drawables()) {
+            for (CoreDrawableDefinition drawable : drawableSnapshot().drawables()) {
                 values.add(new OwnedDrawable(
                         drawable.id(),
                         drawable.constantFlag(),
@@ -303,7 +303,7 @@ final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
         @Override
         public List<OwnedGlue> glues() {
             final List<OwnedGlue> values = new ArrayList<>();
-            for (CoreGlueDefinition glue : snapshot().glues()) {
+            for (CoreGlueDefinition glue : relationSnapshot().glues()) {
                 values.add(
                         new OwnedGlue(glue.id(), glue.drawableA(), glue.drawableB(), List.copyOf(glue.parameters())));
             }
@@ -313,7 +313,7 @@ final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
         @Override
         public List<OwnedDeformer> deformers() {
             final List<OwnedDeformer> values = new ArrayList<>();
-            for (CoreDeformerDefinition deformer : snapshot().deformers()) {
+            for (CoreDeformerDefinition deformer : relationSnapshot().deformers()) {
                 values.add(new OwnedDeformer(
                         deformer.id(), deformer.parentDeformerIndex(), List.copyOf(deformer.parameters())));
             }
@@ -338,20 +338,36 @@ final class OwnedMocRuntime implements MocLoader, OwnedModelParameterWriter {
             }
         }
 
-        private CoreStructuralSnapshot snapshot() {
+        private CoreStructuralSnapshot drawableSnapshot() {
             return read(() -> {
-                if (!fullStructureAvailable()) {
+                if (!drawableGeometryAvailable()) {
                     throw new UnsupportedOperationException(
-                            "Complete Drawable relations, Glue and Deformer reads are unavailable on this Core profile.");
+                            "Core Drawable geometry reads are unavailable on this Core profile.");
                 }
                 return projectSnapshot();
             });
         }
 
+        private CoreStructuralSnapshot relationSnapshot() {
+            return read(() -> {
+                if (!fullStructureAvailable()) {
+                    throw new UnsupportedOperationException(
+                            "Core Glue and Deformer relation reads are unavailable on this Core profile.");
+                }
+                return projectSnapshot();
+            });
+        }
+
+        private boolean drawableGeometryAvailable() {
+            return CorePublicApiSelectorContract.capabilityIdsFor(provider.artifactProfile())
+                    .orElseThrow()
+                    .contains(CorePublicApiSelectorContract.DRAWABLE_GEOMETRY_CAPABILITY_ID);
+        }
+
         private boolean fullStructureAvailable() {
             return CorePublicApiSelectorContract.capabilityIdsFor(provider.artifactProfile())
                     .orElseThrow()
-                    .contains("cubism.geometry.read");
+                    .contains(CorePublicApiSelectorContract.DEFORMER_GLUE_GEOMETRY_CAPABILITY_ID);
         }
 
         private CoreStructuralSnapshot projectSnapshot() {
