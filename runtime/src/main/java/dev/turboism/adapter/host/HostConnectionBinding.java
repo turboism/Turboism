@@ -110,6 +110,11 @@ final class HostConnectionBinding {
         bindParameterSurfaces(candidate);
         bindControlAppearance(candidate);
         bindPhysicsAuthoring(candidate);
+        if (candidate.editorModelResolver() != null) {
+            dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.configureHost(
+                    candidate.editorModelResolver().admittedCubismVersion(),
+                    candidate.editorModelResolver().hostClassLoader());
+        }
     }
 
     private void bindPhysicsAuthoring(final HostAdapterConnection candidate) {

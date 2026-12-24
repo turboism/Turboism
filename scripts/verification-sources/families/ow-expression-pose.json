@@ -1,0 +1,13 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "ow-expression-pose",
+  "records": [ "cubism-5.0.00-ow-expression-pose.json", "cubism-5.0.01-ow-expression-pose.json", "cubism-5.0.02-ow-expression-pose.json", "cubism-5.0.03-ow-expression-pose.json", "cubism-5.0.04-ow-expression-pose.json", "cubism-5.0.05-ow-expression-pose.json", "cubism-5.0.06-ow-expression-pose.json", "cubism-5.1.00-ow-expression-pose.json", "cubism-5.1.01-ow-expression-pose.json", "cubism-5.1.02-ow-expression-pose.json", "cubism-5.1.03-ow-expression-pose.json", "cubism-5.2.00-ow-expression-pose.json", "cubism-5.2.01-ow-expression-pose.json", "cubism-5.2.02-ow-expression-pose.json", "cubism-5.2.03-ow-expression-pose.json", "cubism-5.3.00-ow-expression-pose.json", "cubism-5.3.01-ow-expression-pose.json", "cubism-5.3.02-ow-expression-pose.json", "cubism-5.3.03-ow-expression-pose.json", "cubism-5.3.04-ow-expression-pose.json", "cubism-5.3.05-ow-expression-pose.json" ],
+  "files": [ ],
+  "coverage": false,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}
