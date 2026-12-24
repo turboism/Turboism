@@ -113,4 +113,16 @@ public final class ImageSaveFastPngSupport {
     public static byte[] encodePngIfSupported(final BufferedImage image) throws IOException {
         return FastPngEncoder.encodeLosslessIfSupported(image);
     }
+
+    /**
+     * Encodes {@code image} directly into PNG bytes on the caller thread without parallel strip
+     * fan-out, returning {@code null} when unsupported or interrupted.
+     *
+     * @param image source image
+     * @return encoded PNG bytes, or {@code null} when fallback encoding is required or interrupted
+     * @throws IOException if byte serialization fails
+     */
+    public static byte[] encodePngSequentialIfSupported(final BufferedImage image) throws IOException {
+        return FastPngEncoder.encodeLosslessSequentialIfSupported(image);
+    }
 }
