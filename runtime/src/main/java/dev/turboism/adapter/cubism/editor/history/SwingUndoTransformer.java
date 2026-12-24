@@ -2,13 +2,14 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BiConsumer;
 import org.objectweb.asm.ClassReader;
@@ -28,7 +29,7 @@ import org.objectweb.asm.Opcodes;
  * fault can disturb host undo behaviour. The target owner and method descriptors are supplied
  * exclusively from verified selectors — no obfuscated host symbol is hardcoded here.</p>
  */
-public final class SwingUndoTransformer implements ClassFileTransformer {
+public final class SwingUndoTransformer implements TargetedClassFileTransformer {
 
     private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";
     private static final String BI_CONSUMER_ACCEPT = "accept";
@@ -97,6 +98,11 @@ public final class SwingUndoTransformer implements ClassFileTransformer {
         this.targetsByKey = Map.copyOf(map);
         this.expectedClassLoader = expectedClassLoader;
         this.callbackKey = Requirements.text(callbackKey, "callbackKey");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override
