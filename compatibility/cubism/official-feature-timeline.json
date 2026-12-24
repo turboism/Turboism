@@ -131,6 +131,14 @@
    "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/",
    "relatedCommands": [
     "EditorParameterizedCommand.AUTO_CREATE_DEFORMERS"
+   ],
+   "relatedCapabilities": [
+    "cubism.deformer.lifecycle.auto-create"
+   ],
+   "relatedSdkApis": [
+    "dev.turboism.sdk.cubism.model.Deformers#autoCreate",
+    "dev.turboism.sdk.cubism.model.AutoDeformerSlot",
+    "dev.turboism.sdk.cubism.model.AutoCreateDeformersResult"
    ]
   },
   {
@@ -233,6 +241,15 @@
    "relatedCommands": [
     "EditorCommand.DELETE_DEFORMER_ORIGINAL_SHAPE",
     "EditorCommand.UPDATE_DEFORMER_ORIGINAL_SHAPE"
+   ],
+   "relatedCapabilities": [
+    "cubism.deformer.lifecycle.original-shape"
+   ],
+   "relatedSdkApis": [
+    "dev.turboism.sdk.cubism.model.Deformer#hasOriginalShape",
+    "dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape",
+    "dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape",
+    "dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape"
    ]
   },
   {
@@ -367,6 +384,12 @@
    "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/",
    "relatedCommands": [
     "EditorCommand.EXPAND_WARPDEFORMER"
+   ],
+   "relatedCapabilities": [
+    "cubism.deformer.lifecycle.smart-expand"
+   ],
+   "relatedSdkApis": [
+    "dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand"
    ]
   },
   {

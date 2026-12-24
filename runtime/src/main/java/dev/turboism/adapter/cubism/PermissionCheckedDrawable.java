@@ -563,6 +563,58 @@ final class PermissionCheckedDrawable implements dev.turboism.sdk.cubism.model.D
     }
 
     @Override
+    public boolean autoGenerateMesh(final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions options) {
+        facade.requireModelWrite("artMesh.autoGenerateMesh");
+        final dev.turboism.sdk.cubism.model.NativeAutoMeshOptions checked = Objects.requireNonNull(options, "options");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.AUTO_GENERATE_DRAWABLE_MESH,
+                delegate.id().value(),
+                () -> delegate.autoGenerateMesh(checked),
+                Boolean::booleanValue);
+    }
+
+    @Override
+    public void resizeWithScale(
+            final float scaleX, final float scaleY, final dev.turboism.sdk.cubism.model.Point2 anchor) {
+        facade.requireModelWrite("artMesh.resizeWithScale");
+        final dev.turboism.sdk.cubism.model.Point2 checkedAnchor = Objects.requireNonNull(anchor, "anchor");
+        facade.runSemanticConfirmed(
+                CubismOperation.REPLACE_DRAWABLE_GEOMETRY,
+                delegate.id().value(),
+                () -> delegate.resizeWithScale(scaleX, scaleY, checkedAnchor));
+    }
+
+    @Override
+    public boolean fitMeshContour() {
+        facade.requireModelWrite("artMesh.fitMeshContour");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.AUTO_GENERATE_DRAWABLE_MESH,
+                delegate.id().value(),
+                delegate::fitMeshContour,
+                Boolean::booleanValue);
+    }
+
+    @Override
+    public boolean autoConnectMesh() {
+        facade.requireModelWrite("artMesh.autoConnectMesh");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.REPLACE_DRAWABLE_GEOMETRY,
+                delegate.id().value(),
+                delegate::autoConnectMesh,
+                Boolean::booleanValue);
+    }
+
+    @Override
+    public boolean resetMesh() {
+        facade.requireModelWrite("artMesh.resetMesh");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.REPLACE_DRAWABLE_GEOMETRY,
+                delegate.id().value(),
+                delegate::resetMesh,
+                Boolean::booleanValue);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.IntSequence masks() {
         facade.requireModelRead("artMesh.masks");
         return delegate.masks();

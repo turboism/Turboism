@@ -34,6 +34,10 @@ public final class StreamingXmlArchiveBridge {
     private static final String FUNCTION2_CLASS = "kotlin.jvm.functions.Function2";
     private static final String FUNCTION2_INVOKE_METHOD = "invoke";
     private static final String ADD_FILE_ENTRY_METHOD = "addFileEntry";
+    private static final String OBJECT_TO_STRING_METHOD = "toString";
+    private static final String OBJECT_HASH_CODE_METHOD = "hashCode";
+    private static final String OBJECT_EQUALS_METHOD = "equals";
+    private static final String FALLBACK_WRITER_LABEL = "StreamingXmlArchiveFallbackWriter";
     private static final int FUNCTION2_ARITY = 2;
     private static final int DEFAULT_FAST_ZIP_LEVEL = 1;
     private static final int INITIAL_RAW_BUFFER_SIZE = 64 * 1024;
@@ -195,7 +199,12 @@ public final class StreamingXmlArchiveBridge {
                             out.write(rawXml);
                             return null;
                         }
-                        return method.invoke(proxy, args);
+                        return switch (method.getName()) {
+                            case OBJECT_TO_STRING_METHOD -> FALLBACK_WRITER_LABEL;
+                            case OBJECT_HASH_CODE_METHOD -> System.identityHashCode(proxy);
+                            case OBJECT_EQUALS_METHOD -> args != null && args.length == 1 && proxy == args[0];
+                            default -> throw new UnsupportedOperationException(method.getName());
+                        };
                     });
             return (String) addEntry.invoke(archiveWriter, entryPath, tag, compressOption, writerLambda);
         } catch (final Throwable failure) {

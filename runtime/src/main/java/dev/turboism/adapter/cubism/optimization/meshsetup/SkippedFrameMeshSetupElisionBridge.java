@@ -10,6 +10,7 @@ import java.nio.IntBuffer;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.BiPredicate;
@@ -56,6 +57,8 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     private static final long EMPTY_GENERATION = 0L;
     private static final long INITIAL_GENERATION = 1L;
     private static final int INITIAL_TABLE_CAPACITY = 64;
+    private static final WeakReference<Object> NO_REF = new WeakReference<>(null);
+    private static final WeakReference<Thread> NO_THREAD_REF = new WeakReference<>(null);
 
     private static final int STAT_CALLS = 0;
     private static final int STAT_SKIPPED_CALLS = 1;
@@ -79,10 +82,12 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
 
     private final WeakGenerationTable generations = new WeakGenerationTable(INITIAL_TABLE_CAPACITY);
     private final Object stateLock = new Object();
-    private volatile Object observedGl, observedContext;
+    private volatile WeakReference<Object> observedGl = NO_REF, observedContext = NO_REF;
     private volatile long observedHandle;
     private volatile long generation = INITIAL_GENERATION;
-    private volatile Thread observedThread;
+    private volatile WeakReference<Thread> observedThread = NO_THREAD_REF;
+    private volatile long validatedEpoch;
+    private volatile WeakReference<Object> validatedFrame = NO_REF;
 
     private final AtomicBoolean active = new AtomicBoolean();
     private final BiPredicate<Object, Object> predicate = this::test;
@@ -90,6 +95,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     private final Consumer<Object> failed = this::failed;
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
     private volatile AtomicBoolean skippedFrameSlot;
+    private volatile AtomicLong skippedFrameEpochSlot;
     private Properties installedProperties;
 
     private final AtomicLongArray stats = new AtomicLongArray(STAT_COUNT);
@@ -179,13 +185,16 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
                 return false;
             }
             if (!frameSkipped()) {
+                if (validatedEpoch != 0L || validatedFrame != NO_REF) {
+                    clearValidatedContext();
+                }
                 stats.getAndIncrement(STAT_PASS_NOT_SKIPPED);
                 stats.getAndIncrement(STAT_PASSED);
                 return false;
             }
             stats.getAndIncrement(STAT_SKIPPED_CALLS);
             final Thread current = Thread.currentThread();
-            if (observedThread != current && !claimOrSwitchThread(current)) {
+            if (observedThread.get() != current && !claimOrSwitchThread(current)) {
                 stats.getAndIncrement(STAT_PASS_THREAD);
                 stats.getAndIncrement(STAT_PASSED);
                 return false;
@@ -234,15 +243,15 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
 
     private boolean claimOrSwitchThread(final Thread current) {
         synchronized (stateLock) {
-            final Thread owner = observedThread;
-            if (owner == null) {
-                observedThread = current;
+            final WeakReference<Thread> ownerRef = observedThread;
+            if (ownerRef == NO_THREAD_REF) {
+                observedThread = new WeakReference<>(current);
                 return true;
             }
-            if (owner == current) {
+            if (ownerRef.get() == current) {
                 return true;
             }
-            observedThread = current;
+            observedThread = new WeakReference<>(current);
             stats.getAndIncrement(STAT_THREAD_CHANGES);
             observerFailedLocked();
             return false;
@@ -253,8 +262,8 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     private void complete(final Object mesh) {
         if (!active.get() || mesh == null) return;
         try {
-            final Thread owner = observedThread;
-            if (owner != null && owner != Thread.currentThread()) return;
+            final WeakReference<Thread> ownerRef = observedThread;
+            if (ownerRef != NO_THREAD_REF && ownerRef.get() != Thread.currentThread()) return;
             final long currentGeneration = generation;
             generations.put(mesh, currentGeneration);
             stats.getAndIncrement(STAT_COMPLETIONS);
@@ -279,7 +288,13 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
 
     private void observerFailedLocked() {
         stats.getAndIncrement(STAT_OBSERVER_FAILURES);
+        clearValidatedContext();
         advanceGenerationLocked();
+    }
+
+    private void clearValidatedContext() {
+        validatedEpoch = 0L;
+        validatedFrame = NO_REF;
     }
 
     private void advanceGenerationLocked() {
@@ -293,29 +308,56 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
      * context cannot reuse stale buffer names.
      */
     private boolean validContext(final Object frame) throws Throwable {
+        final long epoch = skippedFrameEpoch();
+        if (epoch != 0L
+                && epoch == validatedEpoch
+                && validatedFrame.get() == frame
+                && observedHandle != 0L
+                && observedGl.get() != null
+                && observedContext.get() != null) {
+            return true;
+        }
         final Object gl = (Object) frameGl.invokeExact(frame);
-        if (gl == null) return false;
+        if (gl == null) {
+            clearValidatedContext();
+            return false;
+        }
         final Object context = (Object) glContext.invokeExact(gl);
-        if (context == null || context != (Object) currentContext.invokeExact()) return false;
+        if (context == null || context != (Object) currentContext.invokeExact()) {
+            clearValidatedContext();
+            return false;
+        }
         if (!(boolean) contextCreated.invokeExact(context)) {
+            clearValidatedContext();
             return false;
         }
         final long handle = (long) contextHandle.invokeExact(context);
-        if (handle == 0L) return false;
-        if (observedGl != gl || observedContext != context || observedHandle != handle) {
+        if (handle == 0L) {
+            clearValidatedContext();
+            return false;
+        }
+        if (observedGl.get() != gl || observedContext.get() != context || observedHandle != handle) {
             recordContextChange(gl, context, handle);
+        }
+        if (epoch != 0L) {
+            if (validatedFrame.get() != frame) {
+                validatedFrame = new WeakReference<>(frame);
+            }
+            validatedEpoch = epoch;
+        } else {
+            clearValidatedContext();
         }
         return true;
     }
 
     private void recordContextChange(final Object gl, final Object context, final long handle) {
         synchronized (stateLock) {
-            if (observedGl == gl && observedContext == context && observedHandle == handle) {
+            if (observedGl.get() == gl && observedContext.get() == context && observedHandle == handle) {
                 return;
             }
-            final boolean hadPrevious = observedGl != null;
-            observedGl = gl;
-            observedContext = context;
+            final boolean hadPrevious = observedHandle != 0L;
+            observedGl = new WeakReference<>(gl);
+            observedContext = new WeakReference<>(context);
             observedHandle = handle;
             if (hadPrevious) {
                 stats.getAndIncrement(STAT_CONTEXT_CHANGES);
@@ -335,6 +377,20 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
         } catch (Throwable denied) {
             FatalErrors.rethrowIfFatal(denied);
             return false;
+        }
+    }
+
+    private long skippedFrameEpoch() {
+        try {
+            final AtomicLong counter = skippedFrameEpochSlot;
+            if (counter != null) return counter.get();
+            final Object slot = System.getProperties().get(ModelUpdateSkipBridge.SKIPPED_FRAME_EPOCH_PROPERTY);
+            if (!(slot instanceof AtomicLong published)) return 0L;
+            skippedFrameEpochSlot = published;
+            return published.get();
+        } catch (Throwable denied) {
+            FatalErrors.rethrowIfFatal(denied);
+            return 0L;
         }
     }
 
@@ -365,11 +421,13 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     public synchronized void close() {
         active.set(false);
         skippedFrameSlot = null;
+        skippedFrameEpochSlot = null;
         synchronized (stateLock) {
-            observedThread = null;
-            observedGl = null;
-            observedContext = null;
+            observedThread = NO_THREAD_REF;
+            observedGl = NO_REF;
+            observedContext = NO_REF;
             observedHandle = 0L;
+            clearValidatedContext();
             advanceGenerationLocked();
         }
         generations.clear();

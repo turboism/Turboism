@@ -35,6 +35,10 @@ public final class SliceRegistry {
             artifact ->
                     CorePublicApiVerificationManifest.require(CorePublicApiVerificationManifest.profileFor(artifact)));
 
+    /** Deformer lifecycle slice descriptor. */
+    public static final SliceDescriptor DEFORMER_LIFECYCLE = new SliceDescriptor(
+            DeformerLifecycleVerificationManifest.ADAPTER_SLICE_ID, DeformerLifecycleVerificationManifest::forArtifact);
+
     /** Typed Editor animation command slice descriptor. */
     public static final SliceDescriptor EDITOR_COMMAND_ANIMATION = new SliceDescriptor(
             EditorCommandAnimationVerificationManifest.ADAPTER_SLICE_ID,
@@ -100,6 +104,7 @@ public final class SliceRegistry {
             CLIP_MASK,
             CONTROL_APPEARANCE,
             CORE_PUBLIC_API,
+            DEFORMER_LIFECYCLE,
             EDITOR_COMMAND_ANIMATION,
             EDITOR_COMMAND_EXPORT,
             EDITOR_COMMAND_MODELING,
