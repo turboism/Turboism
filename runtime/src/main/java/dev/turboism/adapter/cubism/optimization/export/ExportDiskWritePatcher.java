@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -52,7 +53,13 @@ public final class ExportDiskWritePatcher {
     /** One loop owns one artifact sink; a second sink call would escape the batch. */
     private static final int SINGLE_BYTE_SINK = 1;
 
+    private static final SingleTargetPatchTracker COMPLETION = new SingleTargetPatchTracker();
+
     private ExportDiskWritePatcher() {}
+
+    static boolean isCompletedFor(final ClassLoader loader) {
+        return COMPLETION.isCompleted(loader);
+    }
 
     /**
      * Reports whether {@code internalName} can carry the export artifact loop.
@@ -74,7 +81,11 @@ public final class ExportDiskWritePatcher {
      * @return patched bytes, or {@code null} when this class carries no loop to patch
      */
     public static byte[] patch(final String internalName, final byte[] classBytes) {
-        if (!isSupportedTarget(internalName) || classBytes == null) {
+        return patch(internalName, null, classBytes);
+    }
+
+    static byte[] patch(final String internalName, final ClassLoader loader, final byte[] classBytes) {
+        if (!isSupportedTarget(internalName) || classBytes == null || COMPLETION.shouldSkip(loader, internalName)) {
             return null;
         }
         final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
@@ -92,6 +103,7 @@ public final class ExportDiskWritePatcher {
         if (!visitor.flushed()) {
             return null;
         }
+        COMPLETION.markPatched(loader, internalName);
         return writer.toByteArray();
     }
 

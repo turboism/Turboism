@@ -127,9 +127,64 @@ final class VerifiedMeshInterpolationInstallerTest {
 
     @Test
     void bridgeConsolidatesToReviewedArtifactSource() {
-        assertEquals(
-                dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedSha256s(),
-                NativeMeshInterpolationBridge.HOST_SHA256S);
+        final var expected = dev.turboism.mapping.verification.ReviewedHostArtifacts.reviewedSha256s();
+        assertEquals(expected, NativeMeshInterpolationBridge.HOST_SHA256S);
+        assertEquals(NativeMeshInterpolationBridge.HOST_SHA256S, expected);
+        assertEquals(expected.size(), NativeMeshInterpolationBridge.HOST_SHA256S.size());
+        assertEquals(expected.hashCode(), NativeMeshInterpolationBridge.HOST_SHA256S.hashCode());
+        assertThrows(
+                UnsupportedOperationException.class, () -> NativeMeshInterpolationBridge.HOST_SHA256S.add("deadbeef"));
+        assertThrows(UnsupportedOperationException.class, NativeMeshInterpolationBridge.HOST_SHA256S::clear);
+    }
+
+    @Test
+    void disablingBridgeClearsAndRotatesUpdateScratchAndRecoversOnReenable() throws Exception {
+        final var scratchField = NativeMeshInterpolationBridge.class.getDeclaredField("UPDATE_SCRATCH");
+        scratchField.setAccessible(true);
+        try {
+            NativeMeshInterpolationBridge.enabled(true);
+            assertTrue(NativeMeshInterpolationBridge.isEnabled());
+
+            @SuppressWarnings("unchecked")
+            final ThreadLocal<Object> beforeThreadLocal = (ThreadLocal<Object>) scratchField.get(null);
+            final Object beforeScratch = beforeThreadLocal.get();
+            assertNotNull(beforeScratch);
+
+            final var acquireGeometry = beforeScratch.getClass().getDeclaredMethod("acquireGeometryBuffer", int.class);
+            acquireGeometry.setAccessible(true);
+            final int[] acquired = (int[]) acquireGeometry.invoke(beforeScratch, 1024);
+            assertTrue(acquired.length >= 1024);
+
+            NativeMeshInterpolationBridge.enabled(false);
+            assertFalse(NativeMeshInterpolationBridge.isEnabled());
+
+            @SuppressWarnings("unchecked")
+            final ThreadLocal<Object> afterThreadLocal = (ThreadLocal<Object>) scratchField.get(null);
+            assertNotNull(afterThreadLocal);
+            assertNotSame(beforeThreadLocal, afterThreadLocal, "enabled(false) must rotate UPDATE_SCRATCH ThreadLocal");
+
+            try {
+                assertNotSame(
+                        beforeScratch,
+                        beforeThreadLocal.get(),
+                        "enabled(false) must remove the calling thread's UpdateScratch");
+            } finally {
+                beforeThreadLocal.remove();
+            }
+
+            NativeMeshInterpolationBridge.enabled(true);
+            assertTrue(NativeMeshInterpolationBridge.isEnabled());
+            final Object reEnabledScratch = afterThreadLocal.get();
+            assertNotNull(reEnabledScratch);
+            assertNotSame(beforeScratch, reEnabledScratch);
+
+            final var geometryField = reEnabledScratch.getClass().getDeclaredField("geometry");
+            geometryField.setAccessible(true);
+            final int[] freshGeometry = (int[]) geometryField.get(reEnabledScratch);
+            assertEquals(0, freshGeometry.length, "fresh UpdateScratch after re-enable must not retain old geometry");
+        } finally {
+            NativeMeshInterpolationBridge.enabled(false);
+        }
     }
 
     @Test

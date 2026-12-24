@@ -8,11 +8,17 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.nio.file.Path;
+import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.Spliterator;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
@@ -21,7 +27,57 @@ public final class NativeMeshInterpolationBridge {
     /**
      * Exact reviewed host artifacts admitted by the interpolation hook.
      */
-    public static final java.util.Set<String> HOST_SHA256S = ReviewedHostArtifacts.reviewedSha256s();
+    public static final Set<String> HOST_SHA256S = Collections.unmodifiableSet(new LazyReviewedHostSha256Set());
+
+    private static final class ReviewedHostSha256Holder {
+        static final Set<String> VALUES = ReviewedHostArtifacts.reviewedSha256s();
+    }
+
+    private static final class LazyReviewedHostSha256Set extends AbstractSet<String> {
+        private static Set<String> delegate() {
+            return ReviewedHostSha256Holder.VALUES;
+        }
+
+        @Override
+        public Iterator<String> iterator() {
+            return delegate().iterator();
+        }
+
+        @Override
+        public int size() {
+            return delegate().size();
+        }
+
+        @Override
+        public boolean isEmpty() {
+            return delegate().isEmpty();
+        }
+
+        @Override
+        public boolean contains(final Object value) {
+            return delegate().contains(value);
+        }
+
+        @Override
+        public boolean containsAll(final Collection<?> values) {
+            return delegate().containsAll(values);
+        }
+
+        @Override
+        public Object[] toArray() {
+            return delegate().toArray();
+        }
+
+        @Override
+        public <T> T[] toArray(final T[] target) {
+            return delegate().toArray(target);
+        }
+
+        @Override
+        public Spliterator<String> spliterator() {
+            return delegate().spliterator();
+        }
+    }
 
     static dev.turboism.mapping.verification.HostArtifactDigest hostArtifactDigest(final Path artifact)
             throws java.io.IOException {
@@ -81,7 +137,7 @@ public final class NativeMeshInterpolationBridge {
     private static final AtomicLong ACCEPTED = new AtomicLong();
     private static final AtomicLong REFUSED = new AtomicLong();
     private static final AtomicLong DIRECT_UPDATE_BINDINGS = new AtomicLong();
-    private static final ThreadLocal<UpdateScratch> UPDATE_SCRATCH = ThreadLocal.withInitial(UpdateScratch::new);
+    private static volatile ThreadLocal<UpdateScratch> UPDATE_SCRATCH = ThreadLocal.withInitial(UpdateScratch::new);
     private static final ClassValue<Optional<Access>> ACCESS = new ClassValue<>() {
         @Override
         protected Optional<Access> computeValue(Class<?> type) {
@@ -105,6 +161,15 @@ public final class NativeMeshInterpolationBridge {
         enabled = value;
         CURVES.enabled(value);
         LOCAL.enabled(value);
+        if (!value) {
+            clearUpdateScratch();
+        }
+    }
+
+    private static void clearUpdateScratch() {
+        ThreadLocal<UpdateScratch> current = UPDATE_SCRATCH;
+        UPDATE_SCRATCH = ThreadLocal.withInitial(UpdateScratch::new);
+        current.remove();
     }
     /**
      * @return calls that completed a verified ArtMesh, Warp or Rotation interpolation path

@@ -186,6 +186,154 @@ class MaxRectsBssfTextureAtlasPlannerTest {
     }
 
     @Test
+    void prechecksSingleItemBoundsDeterministicallyInIdOrder() {
+        final MaxRectsBssfTextureAtlasPlanner planner = new MaxRectsBssfTextureAtlasPlanner();
+        // page 12x10, edgeMargin 2 -> usable 8x6; itemPadding 1 -> max item 7x5.
+        final TextureAtlasLayoutConstraints constraints =
+                new TextureAtlasLayoutConstraints(12, 10, 2, 1, 4, false, false);
+
+        final TextureAtlasLayoutPlan exactFit =
+                planner.plan(List.of(new TextureAtlasLayoutItem("exact-usable", 7, 5)), constraints);
+        assertEquals(1, exactFit.pageCount());
+        assertEquals(List.of(placement("exact-usable", 2, 2, 7, 5)), exactFit.placements());
+
+        final List<TextureAtlasLayoutItem> mixedUnfit = List.of(
+                new TextureAtlasLayoutItem("z-too-wide", 8, 2),
+                new TextureAtlasLayoutItem("m-fits", 4, 4),
+                new TextureAtlasLayoutItem("a-too-tall", 2, 6));
+        final TextureAtlasPackingException firstById =
+                assertThrows(TextureAtlasPackingException.class, () -> planner.plan(mixedUnfit, constraints));
+        assertEquals("a-too-tall", firstById.textureId());
+        assertEquals(TextureAtlasPackingException.Reason.ITEM_DOES_NOT_FIT, firstById.reason());
+
+        final TextureAtlasPackingException tooWide = assertThrows(
+                TextureAtlasPackingException.class,
+                () -> planner.plan(List.of(new TextureAtlasLayoutItem("z-too-wide", 8, 2)), constraints));
+        assertEquals("z-too-wide", tooWide.textureId());
+        assertEquals(TextureAtlasPackingException.Reason.ITEM_DOES_NOT_FIT, tooWide.reason());
+    }
+
+    @Test
+    void multiPageBranchAndBoundPrunesBranchesAndPreservesDeterminism() {
+        final MaxRectsBssfTextureAtlasPlanner planner = new MaxRectsBssfTextureAtlasPlanner();
+        final TextureAtlasLayoutConstraints constraints =
+                new TextureAtlasLayoutConstraints(20, 20, 1, 1, 6, false, false);
+        // 18 diverse items requiring 4..6 pages where different candidate orders pack distinct subsets.
+        final java.util.Random random = new java.util.Random(1337L);
+        final java.util.ArrayList<TextureAtlasLayoutItem> items = new java.util.ArrayList<>(18);
+        for (int index = 0; index < 18; index++) {
+            final int width = 3 + random.nextInt(9);
+            final int height = 3 + random.nextInt(9);
+            items.add(new TextureAtlasLayoutItem(
+                    String.format(java.util.Locale.ROOT, "part-%02d", index), width, height));
+        }
+
+        final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics serial =
+                org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                        java.time.Duration.ofSeconds(4), () -> planner.planWithMetrics(items, constraints, false));
+        final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics parallel =
+                org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                        java.time.Duration.ofSeconds(4), () -> planner.planWithMetrics(items, constraints, true));
+
+        assertEquals(serial.plan(), parallel.plan());
+        assertEquals(serial.metrics(), parallel.metrics());
+        assertTrue(
+                serial.plan().pageCount() >= 4 && serial.plan().pageCount() <= 6,
+                "expected 4..6 pages, got " + serial.plan().pageCount());
+        assertEquals(items.size(), serial.plan().placements().size());
+        assertTrue(
+                serial.metrics().prunedBranches() > 0,
+                "expected branch-and-bound pruning to skip branches: " + serial.metrics());
+        assertTrue(
+                serial.metrics().memoExactHits() + serial.metrics().memoFailureHits() > 0,
+                "expected memoization hits during multi-page search: " + serial.metrics());
+
+        final java.util.ArrayList<TextureAtlasLayoutItem> reversed = new java.util.ArrayList<>(items);
+        java.util.Collections.reverse(reversed);
+        assertEquals(serial.plan(), planner.plan(reversed, constraints, false));
+
+        // Verify per-page geometry and padding separation across all pages.
+        final List<TextureAtlasPlacement> placements = serial.plan().placements();
+        for (int index = 0; index < placements.size(); index++) {
+            final TextureAtlasPlacement placement = placements.get(index);
+            assertTrue(placement.pageIndex() >= 0
+                    && placement.pageIndex() < serial.plan().pageCount());
+            assertTrue(placement.x() >= constraints.edgeMargin());
+            assertTrue(placement.y() >= constraints.edgeMargin());
+            assertTrue((long) placement.x() + placement.width() <= constraints.pageWidth() - constraints.edgeMargin());
+            assertTrue(
+                    (long) placement.y() + placement.height() <= constraints.pageHeight() - constraints.edgeMargin());
+            for (int previous = 0; previous < index; previous++) {
+                final TextureAtlasPlacement other = placements.get(previous);
+                if (other.pageIndex() == placement.pageIndex()) {
+                    assertPaddingSeparation(placement, other, constraints.itemPadding());
+                }
+            }
+        }
+    }
+
+    @Test
+    void respectsExactPageBudgetBoundaryWithoutFalseFailure() {
+        final MaxRectsBssfTextureAtlasPlanner planner = new MaxRectsBssfTextureAtlasPlanner();
+        final List<TextureAtlasLayoutItem> items = List.of(
+                new TextureAtlasLayoutItem("p0", 9, 5),
+                new TextureAtlasLayoutItem("p1", 5, 9),
+                new TextureAtlasLayoutItem("p2", 8, 6),
+                new TextureAtlasLayoutItem("p3", 6, 8),
+                new TextureAtlasLayoutItem("p4", 7, 7),
+                new TextureAtlasLayoutItem("p5", 7, 7),
+                new TextureAtlasLayoutItem("p6", 6, 6),
+                new TextureAtlasLayoutItem("p7", 6, 6));
+
+        final TextureAtlasLayoutConstraints generous = new TextureAtlasLayoutConstraints(10, 10, 0, 0, 8, false, false);
+        final TextureAtlasLayoutPlan optimal = planner.plan(items, generous, false);
+        assertEquals(optimal, planner.plan(items, generous, true));
+
+        final TextureAtlasLayoutConstraints exactBudget =
+                new TextureAtlasLayoutConstraints(10, 10, 0, 0, optimal.pageCount(), false, false);
+        assertEquals(optimal, planner.plan(items, exactBudget, false));
+        assertEquals(optimal, planner.plan(items, exactBudget, true));
+
+        final TextureAtlasLayoutConstraints tooTight =
+                new TextureAtlasLayoutConstraints(10, 10, 0, 0, optimal.pageCount() - 1, false, false);
+        final TextureAtlasPackingException exhausted =
+                assertThrows(TextureAtlasPackingException.class, () -> planner.plan(items, tooTight, false));
+        assertEquals("p0", exhausted.textureId());
+        assertEquals(TextureAtlasPackingException.Reason.PAGE_BUDGET_EXHAUSTED, exhausted.reason());
+    }
+
+    @Test
+    void reusesMemoizedRelativeSubproblemAcrossDifferentSearchDepths() {
+        final MaxRectsBssfTextureAtlasPlanner planner = new MaxRectsBssfTextureAtlasPlanner();
+        // Page 20x20 (usable area 400). Prefix items have larger area/dimensions than the two
+        // 11x11 tail items (combined area 242 <= 400, yet geometrically requiring 2 pages), so
+        // different candidate orderings reach the same tail subset at different search depths.
+        final TextureAtlasLayoutConstraints constraints =
+                new TextureAtlasLayoutConstraints(20, 20, 0, 0, 6, false, false);
+        final List<TextureAtlasLayoutItem> items = List.of(
+                new TextureAtlasLayoutItem("a-wide", 19, 8),
+                new TextureAtlasLayoutItem("b-tall", 8, 19),
+                new TextureAtlasLayoutItem("c-mid", 12, 12),
+                new TextureAtlasLayoutItem("d-bar", 18, 6),
+                new TextureAtlasLayoutItem("e-col", 6, 18),
+                new TextureAtlasLayoutItem("s-tail-a", 11, 11),
+                new TextureAtlasLayoutItem("s-tail-b", 11, 11));
+
+        final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics serial =
+                planner.planWithMetrics(items, constraints, false);
+        final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics parallel =
+                planner.planWithMetrics(items, constraints, true);
+
+        assertEquals(serial.plan(), parallel.plan());
+        assertEquals(serial.metrics(), parallel.metrics());
+        assertEquals(items.size(), serial.plan().placements().size());
+        assertTrue(
+                serial.metrics().memoExactHits() > 0 && serial.metrics().memoFailureHits() > 0,
+                "expected both exact and failed-budget memoization hits, got " + serial.metrics());
+        assertTrue(serial.metrics().prunedBranches() > 0, "expected branch-and-bound pruning, got " + serial.metrics());
+    }
+
+    @Test
     void largeSeededBatchPreservesDeterministicPlanWithinPrunedBudget() throws Exception {
         final MaxRectsBssfTextureAtlasPlanner planner = new MaxRectsBssfTextureAtlasPlanner();
         final TextureAtlasLayoutConstraints constraints =

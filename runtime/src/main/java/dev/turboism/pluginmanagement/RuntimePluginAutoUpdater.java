@@ -50,9 +50,14 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.jar.JarEntry;
@@ -77,9 +82,12 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
 
     static volatile Runnable testBeforeStageHook;
     static volatile Runnable testBetweenStageAndHotApplyHook;
+    static final int MAX_CONCURRENT_DOWNLOADS = 4;
 
     private static final String DESCRIPTOR_ENTRY = "META-INF/turboism/plugin.json";
     private static final String JAR_SUFFIX = ".jar";
+    private static final long DOWNLOAD_THREAD_KEEP_ALIVE_SECONDS = 30L;
+    private static final AtomicLong INSTALLED_DIRECTORY_SCAN_COUNT = new AtomicLong();
 
     private final Path home;
     private final Path pluginsDirectory;
@@ -99,8 +107,10 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     private final PluginCatalogStateStore stateStore;
     private final PendingPluginOperations pending;
     private final ExecutorService executor;
+    private final ThreadPoolExecutor downloadExecutor;
     private final Object lock = new Object();
     private final CopyOnWriteArrayList<Consumer<Snapshot>> listeners = new CopyOnWriteArrayList<>();
+    private final List<PluginCatalogClient.DownloadControl> activeDownloadControls = new ArrayList<>();
 
     private volatile dev.turboism.kernel.PluginHotReloadCoordinator hotReloadCoordinator;
     private boolean automaticEnabled;
@@ -226,6 +236,21 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         this.pending = new PendingPluginOperations(this.home);
         this.automaticEnabled = preferencesStore.automaticPluginUpdatesEnabled();
         this.executor = RuntimeThreads.serialLane(new PluginUpdaterThreadFactory());
+        this.downloadExecutor = createDownloadExecutor();
+    }
+
+    static long installedDirectoryScanCount() {
+        return INSTALLED_DIRECTORY_SCAN_COUNT.get();
+    }
+
+    private static ThreadPoolExecutor createDownloadExecutor() {
+        final ThreadPoolExecutor lane = RuntimeThreads.fixedLane(
+                MAX_CONCURRENT_DOWNLOADS,
+                new LinkedBlockingQueue<>(),
+                RuntimeThreads.daemonThreads("turboism-plugin-auto-updater-download"));
+        lane.setKeepAliveTime(DOWNLOAD_THREAD_KEEP_ALIVE_SECONDS, TimeUnit.SECONDS);
+        lane.allowCoreThreadTimeOut(true);
+        return lane;
     }
 
     /** Binds the runtime hot-reload coordinator to apply updates without restart when safe. */
@@ -256,6 +281,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     public CoreUpdateService.PreferenceSaveResult saveAutomaticPluginUpdatesEnabled(final boolean enabled) {
         Snapshot toDeliver = null;
         long deliveryGeneration = -1L;
+        List<PluginCatalogClient.DownloadControl> downloadsToCancel = List.of();
         synchronized (lock) {
             if (closed) {
                 return CoreUpdateService.PreferenceSaveResult.failed("Automatic plugin updates are closed.");
@@ -274,6 +300,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                     inFlight = null;
                     inFlightAutomatic = false;
                     inFlightUserInitiated = false;
+                    downloadsToCancel = detachActiveDownloadsLocked();
                     final Snapshot disabled = new Snapshot(Status.DISABLED, Map.of(), false, false);
                     snapshot = disabled;
                     cancelled.complete(disabled);
@@ -300,6 +327,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 }
             }
         }
+        cancelDownloads(downloadsToCancel);
         deliver(toDeliver, deliveryGeneration);
         return CoreUpdateService.PreferenceSaveResult.success();
     }
@@ -348,11 +376,13 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     @Override
     public void close() {
         CompletableFuture<Snapshot> pendingFuture = null;
+        final List<PluginCatalogClient.DownloadControl> downloadsToCancel;
         synchronized (lock) {
             if (closed) return;
             closed = true;
             generation++;
             cancelAutomaticTimerLocked();
+            downloadsToCancel = detachActiveDownloadsLocked();
             final Snapshot closedSnapshot = new Snapshot(Status.CLOSED, Map.of(), false, false);
             if (inFlight != null) {
                 pendingFuture = inFlight;
@@ -364,7 +394,9 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             snapshot = closedSnapshot;
             listeners.clear();
         }
+        cancelDownloads(downloadsToCancel);
         executor.shutdownNow();
+        downloadExecutor.shutdownNow();
     }
 
     private CompletionStage<Snapshot> request(final boolean manual) {
@@ -526,51 +558,183 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             if (planned.isEmpty()) {
                 break;
             }
-            final PlannedUpdate next = planned.get(0);
-            if (!dependenciesSatisfied(next.release(), workingVersions)) {
-                excludedReleaseKeys.add(next.releaseKey());
+            final List<PlannedUpdate> readyWave = planned.stream()
+                    .filter(update -> dependenciesSatisfied(update.release(), workingVersions))
+                    .toList();
+            if (readyWave.isEmpty()) {
+                excludedReleaseKeys.add(planned.get(0).releaseKey());
                 continue;
             }
             if (PluginUpdateGate.isAutoUpdateBlocked(home)) {
                 report("PLUGIN_UPDATE_GATE_LOCKED");
                 break;
             }
-            final StageAttempt attempt = downloadVerifyAndStage(next, activeCubism);
-            if (attempt == StageAttempt.FALLBACK_RELEASE) {
-                excludedReleaseKeys.add(next.releaseKey());
-                continue;
+            final List<DownloadedCandidate> waveResults =
+                    downloadWave(readyWave, activeCubism, operationGeneration, future);
+            boolean gateLocked = false;
+            try {
+                for (DownloadedCandidate candidate : waveResults) {
+                    if (!isOperationCurrent(operationGeneration, future)) {
+                        break;
+                    }
+                    if (candidate.diagnosticCode() != null) {
+                        report(candidate.diagnosticCode());
+                    }
+                    final PlannedUpdate update = candidate.update();
+                    if (candidate.status() == DownloadStatus.CANCELLED) {
+                        break;
+                    }
+                    if (candidate.status() == DownloadStatus.FALLBACK_RELEASE) {
+                        excludedReleaseKeys.add(update.releaseKey());
+                        continue;
+                    }
+                    if (candidate.status() == DownloadStatus.FAILED) {
+                        finalizedPluginIds.add(update.pluginId());
+                        continue;
+                    }
+                    if (PluginUpdateGate.isAutoUpdateBlocked(home)) {
+                        report("PLUGIN_UPDATE_GATE_LOCKED");
+                        gateLocked = true;
+                        break;
+                    }
+                    final StageAttempt attempt = stageAndHotApply(candidate);
+                    if (attempt == StageAttempt.GATE_LOCKED) {
+                        gateLocked = true;
+                        break;
+                    }
+                    finalizedPluginIds.add(update.pluginId());
+                    if (attempt == StageAttempt.HOT_APPLIED) {
+                        workingVersions.put(update.pluginId(), update.targetVersion());
+                    } else if (attempt == StageAttempt.STAGED) {
+                        workingVersions.put(update.pluginId(), update.targetVersion());
+                        stagedUpdates.put(update.pluginId(), update.release().version());
+                        stateStore.recordStagedUpdate(
+                                update.pluginId(), update.release().version());
+                    }
+                }
+            } finally {
+                for (DownloadedCandidate candidate : waveResults) {
+                    deleteTempFileQuietly(candidate.tempFile());
+                }
             }
-            finalizedPluginIds.add(next.pluginId());
-            if (attempt == StageAttempt.HOT_APPLIED) {
-                workingVersions.put(next.pluginId(), next.targetVersion());
-            } else if (attempt == StageAttempt.STAGED) {
-                workingVersions.put(next.pluginId(), next.targetVersion());
-                stagedUpdates.put(next.pluginId(), next.release().version());
-                stateStore.recordStagedUpdate(next.pluginId(), next.release().version());
+            if (gateLocked) {
+                break;
             }
         }
 
+        if (!isOperationCurrent(operationGeneration, future)) {
+            return Outcome.cancelled();
+        }
         return stagedUpdates.isEmpty() ? Outcome.upToDate(Map.of()) : Outcome.staged(stagedUpdates);
     }
 
-    private StageAttempt downloadVerifyAndStage(final PlannedUpdate update, final Optional<String> activeCubism) {
+    private List<DownloadedCandidate> downloadWave(
+            final List<PlannedUpdate> readyWave,
+            final Optional<String> activeCubism,
+            final long operationGeneration,
+            final CompletableFuture<Snapshot> future) {
+        final List<PluginCatalogClient.DownloadControl> waveControls = new ArrayList<>(readyWave.size());
+        for (int i = 0; i < readyWave.size(); i++) {
+            waveControls.add(new PluginCatalogClient.DownloadControl());
+        }
+        synchronized (lock) {
+            if (closed || generation != operationGeneration || inFlight != future) {
+                return List.of();
+            }
+            activeDownloadControls.addAll(waveControls);
+        }
+        final List<CompletableFuture<DownloadedCandidate>> tasks = new ArrayList<>(readyWave.size());
+        try {
+            if (readyWave.size() == 1) {
+                return List.of(downloadAndVerify(
+                        readyWave.get(0), activeCubism, waveControls.get(0), operationGeneration, future));
+            }
+            for (int i = 0; i < readyWave.size(); i++) {
+                final PlannedUpdate update = readyWave.get(i);
+                final PluginCatalogClient.DownloadControl control = waveControls.get(i);
+                tasks.add(CompletableFuture.supplyAsync(
+                        () -> downloadAndVerify(update, activeCubism, control, operationGeneration, future),
+                        downloadExecutor));
+            }
+            CompletableFuture.allOf(tasks.toArray(CompletableFuture[]::new)).get();
+            final List<DownloadedCandidate> results = new ArrayList<>(tasks.size());
+            for (CompletableFuture<DownloadedCandidate> task : tasks) {
+                results.add(task.join());
+            }
+            return results;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            abortWaveTasks(waveControls, tasks);
+            return List.of();
+        } catch (ExecutionException | RuntimeException failure) {
+            abortWaveTasks(waveControls, tasks);
+            return List.of();
+        } finally {
+            synchronized (lock) {
+                activeDownloadControls.removeAll(waveControls);
+            }
+        }
+    }
+
+    private DownloadedCandidate downloadAndVerify(
+            final PlannedUpdate update,
+            final Optional<String> activeCubism,
+            final PluginCatalogClient.DownloadControl control,
+            final long operationGeneration,
+            final CompletableFuture<Snapshot> future) {
+        if (control.isCancelled()
+                || Thread.currentThread().isInterrupted()
+                || !isOperationCurrent(operationGeneration, future)
+                || PluginUpdateGate.isAutoUpdateBlocked(home)) {
+            return DownloadedCandidate.cancelled(update);
+        }
         final CatalogArtifact artifact = update.release().artifact();
         final boolean isZip = artifact.isZip();
         Path tempFile = null;
+        boolean handoff = false;
         try {
             tempFile = createPrivateTempFile(isZip ? ".zip" : JAR_SUFFIX);
-            client.downloadArtifact(artifact, tempFile);
+            client.downloadArtifact(artifact, tempFile, control, ignored -> {});
+            if (control.isCancelled()
+                    || Thread.currentThread().isInterrupted()
+                    || !isOperationCurrent(operationGeneration, future)) {
+                return DownloadedCandidate.cancelled(update);
+            }
             final JarCheckResult check = isZip
                     ? inspectDownloadedZip(update, tempFile, activeCubism, home)
                     : inspectDownloadedJar(update, tempFile, activeCubism);
             if (check == JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE) {
-                report("PLUGIN_UPDATE_CUBISM_SIDECAR_INCOMPATIBLE");
-                return StageAttempt.FALLBACK_RELEASE;
+                return DownloadedCandidate.fallback(update, "PLUGIN_UPDATE_CUBISM_SIDECAR_INCOMPATIBLE");
             }
             if (check != JarCheckResult.VALID) {
-                report(isZip ? "PLUGIN_UPDATE_ZIP_REJECTED" : "PLUGIN_UPDATE_JAR_REJECTED");
-                return StageAttempt.FAILED;
+                return DownloadedCandidate.failed(
+                        update, isZip ? "PLUGIN_UPDATE_ZIP_REJECTED" : "PLUGIN_UPDATE_JAR_REJECTED");
             }
+            handoff = true;
+            return DownloadedCandidate.ready(update, tempFile);
+        } catch (PluginCatalogClient.DownloadFailure failure) {
+            if (control.isCancelled() || "PLUGIN_DOWNLOAD_CANCELLED".equals(failure.code())) {
+                return DownloadedCandidate.cancelled(update);
+            }
+            return DownloadedCandidate.failed(update, "PLUGIN_UPDATE_DOWNLOAD_FAILED");
+        } catch (IOException | RuntimeException failure) {
+            if (control.isCancelled() || Thread.currentThread().isInterrupted()) {
+                return DownloadedCandidate.cancelled(update);
+            }
+            return DownloadedCandidate.failed(update, "PLUGIN_UPDATE_DOWNLOAD_FAILED");
+        } finally {
+            if (!handoff) {
+                deleteTempFileQuietly(tempFile);
+            }
+        }
+    }
+
+    private StageAttempt stageAndHotApply(final DownloadedCandidate candidate) {
+        final PlannedUpdate update = candidate.update();
+        final CatalogArtifact artifact = update.release().artifact();
+        final boolean isZip = artifact.isZip();
+        final Path tempFile = candidate.tempFile();
+        try {
             final Runnable hook = testBeforeStageHook;
             if (hook != null) {
                 hook.run();
@@ -581,7 +745,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
             synchronized (PluginUpdateGate.rootLock(home)) {
                 if (PluginUpdateGate.isAutoUpdateBlocked(home)) {
                     report("PLUGIN_UPDATE_GATE_LOCKED");
-                    return StageAttempt.FAILED;
+                    return StageAttempt.GATE_LOCKED;
                 }
                 final InstalledState current = readInstalledState();
                 if (current == null
@@ -619,19 +783,13 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 if (betweenHook != null) {
                     betweenHook.run();
                 }
-                if (update.release().hotReload()
-                        && hotReloadCoordinator != null
-                        && pending.canHotApply(update.pluginId(), isZip)) {
-                    Optional<Path> resolvedTarget = Optional.empty();
-                    try {
-                        final InstalledPluginResolver.ResolvedInstallation resolved =
-                                InstalledPluginResolver.resolve(confinedFiles, pluginsDirectory, update.pluginId());
-                        if (!resolved.hasOtherArtifactType(isZip)) {
-                            resolvedTarget = resolved.singleTargetFor(isZip);
-                        }
-                    } catch (IOException | RuntimeException resolutionFailure) {
-                        resolvedTarget = Optional.empty();
-                    }
+                if (update.release().hotReload() && hotReloadCoordinator != null) {
+                    final InstalledPluginResolver.ResolvedInstallation resolved =
+                            current.installation(update.pluginId());
+                    final Optional<Path> resolvedTarget = pending.canHotApply(update.pluginId(), isZip, resolved)
+                                    && !resolved.hasOtherArtifactType(isZip)
+                            ? resolved.singleTargetFor(isZip)
+                            : Optional.empty();
                     if (resolvedTarget.isPresent()) {
                         final Path target = resolvedTarget.orElseThrow();
                         Path extractTempDir = null;
@@ -682,16 +840,49 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                 }
                 return StageAttempt.STAGED;
             }
-        } catch (IOException | RuntimeException failure) {
+        } catch (RuntimeException failure) {
             report("PLUGIN_UPDATE_DOWNLOAD_FAILED");
             return StageAttempt.FAILED;
         } finally {
-            if (tempFile != null) {
-                try {
-                    Files.deleteIfExists(tempFile);
-                } catch (IOException ignored) {
-                    // Best-effort cleanup of temp artifact.
+            deleteTempFileQuietly(tempFile);
+        }
+    }
+
+    private List<PluginCatalogClient.DownloadControl> detachActiveDownloadsLocked() {
+        if (activeDownloadControls.isEmpty()) {
+            return List.of();
+        }
+        final List<PluginCatalogClient.DownloadControl> snapshotControls = List.copyOf(activeDownloadControls);
+        activeDownloadControls.clear();
+        return snapshotControls;
+    }
+
+    private static void cancelDownloads(final List<PluginCatalogClient.DownloadControl> controls) {
+        for (PluginCatalogClient.DownloadControl control : controls) {
+            control.cancel();
+        }
+    }
+
+    private static void abortWaveTasks(
+            final List<PluginCatalogClient.DownloadControl> waveControls,
+            final List<CompletableFuture<DownloadedCandidate>> tasks) {
+        cancelDownloads(waveControls);
+        for (CompletableFuture<DownloadedCandidate> task : tasks) {
+            task.cancel(true);
+            task.whenComplete((candidate, error) -> {
+                if (candidate != null) {
+                    deleteTempFileQuietly(candidate.tempFile());
                 }
+            });
+        }
+    }
+
+    private static void deleteTempFileQuietly(final Path tempFile) {
+        if (tempFile != null) {
+            try {
+                Files.deleteIfExists(tempFile);
+            } catch (IOException ignored) {
+                // Best-effort cleanup of temp artifact.
             }
         }
     }
@@ -819,25 +1010,49 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         try {
             confinedFiles.rejectLinks(home);
             final Map<String, PluginVersion> installedVersions = new LinkedHashMap<>();
+            final Map<String, List<Path>> allById = new LinkedHashMap<>();
+            final Map<String, List<Path>> jarsById = new LinkedHashMap<>();
+            final Map<String, List<Path>> pythonDirsById = new LinkedHashMap<>();
             if (Files.isDirectory(pluginsDirectory, LinkOption.NOFOLLOW_LINKS)) {
                 confinedFiles.rejectLinks(pluginsDirectory);
+                INSTALLED_DIRECTORY_SCAN_COUNT.incrementAndGet();
                 try (var entries = Files.list(pluginsDirectory)) {
                     for (Path entry : entries.sorted().toList()) {
-                        final Optional<PluginArchiveMetadata> metadata;
+                        final String pluginId;
+                        final String version;
+                        final boolean isJar;
                         if (Files.isRegularFile(entry, LinkOption.NOFOLLOW_LINKS)
                                 && entry.getFileName().toString().endsWith(JAR_SUFFIX)) {
-                            metadata = PluginArchiveMetadata.read(entry);
+                            final Optional<PluginArchiveMetadata.Identity> identity =
+                                    PluginArchiveMetadata.readIdentity(entry);
+                            if (identity.isEmpty()) continue;
+                            pluginId = identity.orElseThrow().id();
+                            version = identity.orElseThrow().version();
+                            isJar = true;
                         } else if (PythonPluginZipInstaller.isPythonPluginDirectory(entry)) {
-                            metadata = PythonPluginZipInstaller.readMetadata(entry, Locale.ROOT, false);
+                            final Optional<PluginArchiveMetadata> metadata =
+                                    PythonPluginZipInstaller.readMetadata(entry, Locale.ROOT, false);
+                            if (metadata.isEmpty()) continue;
+                            pluginId = metadata.orElseThrow().id();
+                            version = metadata.orElseThrow().version();
+                            isJar = false;
                         } else {
                             continue;
                         }
-                        if (metadata.isEmpty()) continue;
-                        final PluginArchiveMetadata value = metadata.orElseThrow();
+                        allById.computeIfAbsent(pluginId, ignored -> new ArrayList<>())
+                                .add(entry);
+                        if (isJar) {
+                            jarsById.computeIfAbsent(pluginId, ignored -> new ArrayList<>())
+                                    .add(entry);
+                        } else {
+                            pythonDirsById
+                                    .computeIfAbsent(pluginId, ignored -> new ArrayList<>())
+                                    .add(entry);
+                        }
                         try {
-                            final PluginVersion parsedVersion = PluginVersion.parse(value.version());
+                            final PluginVersion parsedVersion = PluginVersion.parse(version);
                             installedVersions.merge(
-                                    value.id(),
+                                    pluginId,
                                     parsedVersion,
                                     (existing, candidate) -> candidate.compareTo(existing) > 0 ? candidate : existing);
                         } catch (IllegalArgumentException ignored) {
@@ -845,6 +1060,16 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                         }
                     }
                 }
+            }
+            final Map<String, InstalledPluginResolver.ResolvedInstallation> installations = new LinkedHashMap<>();
+            for (Map.Entry<String, List<Path>> entry : allById.entrySet()) {
+                final String id = entry.getKey();
+                installations.put(
+                        id,
+                        new InstalledPluginResolver.ResolvedInstallation(
+                                List.copyOf(entry.getValue()),
+                                List.copyOf(pythonDirsById.getOrDefault(id, List.of())),
+                                List.copyOf(jarsById.getOrDefault(id, List.of()))));
             }
             final Set<String> pendingUninstalls = new HashSet<>();
             final Map<String, String> alreadyStaged = new LinkedHashMap<>();
@@ -867,7 +1092,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                     }
                 }
             }
-            return new InstalledState(installedVersions, pendingUninstalls, alreadyStaged);
+            return new InstalledState(installedVersions, pendingUninstalls, alreadyStaged, installations);
         } catch (IOException | RuntimeException failure) {
             report("PLUGIN_INSTALLED_SCAN_FAILED");
             return null;
@@ -1015,8 +1240,34 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     private enum StageAttempt {
         STAGED,
         HOT_APPLIED,
-        FALLBACK_RELEASE,
+        GATE_LOCKED,
         FAILED
+    }
+
+    private enum DownloadStatus {
+        READY,
+        FALLBACK_RELEASE,
+        FAILED,
+        CANCELLED
+    }
+
+    private record DownloadedCandidate(
+            PlannedUpdate update, DownloadStatus status, Path tempFile, String diagnosticCode) {
+        static DownloadedCandidate ready(final PlannedUpdate update, final Path tempFile) {
+            return new DownloadedCandidate(update, DownloadStatus.READY, tempFile, null);
+        }
+
+        static DownloadedCandidate fallback(final PlannedUpdate update, final String diagnosticCode) {
+            return new DownloadedCandidate(update, DownloadStatus.FALLBACK_RELEASE, null, diagnosticCode);
+        }
+
+        static DownloadedCandidate failed(final PlannedUpdate update, final String diagnosticCode) {
+            return new DownloadedCandidate(update, DownloadStatus.FAILED, null, diagnosticCode);
+        }
+
+        static DownloadedCandidate cancelled(final PlannedUpdate update) {
+            return new DownloadedCandidate(update, DownloadStatus.CANCELLED, null, null);
+        }
     }
 
     enum JarCheckResult {
@@ -1028,7 +1279,12 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     private record InstalledState(
             Map<String, PluginVersion> effectiveVersions,
             Set<String> pendingUninstallIds,
-            Map<String, String> alreadyStagedUpdates) {}
+            Map<String, String> alreadyStagedUpdates,
+            Map<String, InstalledPluginResolver.ResolvedInstallation> installations) {
+        InstalledPluginResolver.ResolvedInstallation installation(final String pluginId) {
+            return installations.getOrDefault(pluginId, InstalledPluginResolver.ResolvedInstallation.EMPTY);
+        }
+    }
 
     private record Outcome(Kind kind, Map<String, String> stagedUpdates, String code) {
         enum Kind {

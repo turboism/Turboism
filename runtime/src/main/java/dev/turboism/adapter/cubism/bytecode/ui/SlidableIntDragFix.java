@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import java.awt.event.MouseMotionListener;
 import java.lang.instrument.Instrumentation;
 import java.lang.instrument.UnmodifiableClassException;
@@ -63,6 +64,54 @@ public final class SlidableIntDragFix implements AutoCloseable {
         final String listenerOwner = listenerClass.getName().replace('.', '/');
         final SlidableIntDragTransformer transformer =
                 new SlidableIntDragTransformer(listenerOwner, intFieldOwner, loader);
+        final SlidableIntDragFix fix = new SlidableIntDragFix(instrumentation, transformer, listenerClass);
+        if (BatchRetransform.isWeaveBatchActive()) {
+            try {
+                BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                    @Override
+                    public Instrumentation instrumentation() {
+                        return instrumentation;
+                    }
+
+                    @Override
+                    public List<Class<?>> prepareAndRegister() {
+                        instrumentation.addTransformer(transformer, true);
+                        return List.of(listenerClass);
+                    }
+
+                    @Override
+                    public void finishAfterRetransform() {
+                        if (transformer.guardSites() != EXPECTED_SITE_COUNT
+                                || transformer.repaintSites() != EXPECTED_SITE_COUNT) {
+                            throw new IllegalStateException(
+                                    "SlidableInt drag fix did not match expected sites: " + transformer.failure());
+                        }
+                    }
+
+                    @Override
+                    public void weave() throws Exception {
+                        instrumentation.addTransformer(transformer, true);
+                        try {
+                            instrumentation.retransformClasses(listenerClass);
+                            finishAfterRetransform();
+                        } catch (final RuntimeException | Error | UnmodifiableClassException failure) {
+                            instrumentation.removeTransformer(transformer);
+                            throw failure;
+                        }
+                    }
+
+                    @Override
+                    public void resetAfterBatchRollback() {
+                        instrumentation.removeTransformer(transformer);
+                    }
+                });
+            } catch (final RuntimeException | Error | UnmodifiableClassException failure) {
+                throw failure;
+            } catch (final Exception failure) {
+                throw new IllegalStateException("SlidableInt drag fix deferral failed", failure);
+            }
+            return fix;
+        }
         instrumentation.addTransformer(transformer, true);
         try {
             instrumentation.retransformClasses(listenerClass);
@@ -70,7 +119,7 @@ public final class SlidableIntDragFix implements AutoCloseable {
                 throw new IllegalStateException(
                         "SlidableInt drag fix did not match expected sites: " + transformer.failure());
             }
-            return new SlidableIntDragFix(instrumentation, transformer, listenerClass);
+            return fix;
         } catch (final RuntimeException | Error | UnmodifiableClassException failure) {
             instrumentation.removeTransformer(transformer);
             throw failure;
@@ -108,12 +157,6 @@ public final class SlidableIntDragFix implements AutoCloseable {
         }
         closed = true;
         instrumentation.removeTransformer(transformer);
-        try {
-            if (instrumentation.isModifiableClass(listenerClass)) {
-                instrumentation.retransformClasses(listenerClass);
-            }
-        } catch (final UnmodifiableClassException ignored) {
-            // Best-effort bytecode restoration during shutdown.
-        }
+        BatchRetransform.restoreBestEffortOrDefer(instrumentation, List.of(listenerClass));
     }
 }

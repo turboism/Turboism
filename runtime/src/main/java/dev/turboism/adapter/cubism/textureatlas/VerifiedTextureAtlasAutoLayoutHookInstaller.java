@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -8,6 +9,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import java.lang.instrument.Instrumentation;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -65,6 +67,10 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
     private java.util.function.BiConsumer<Object, Object> scaleLockPaint;
     private java.util.function.Predicate<Object> scaleLockVeto;
     private Class<?> transformedScaleLockClass;
+    private Class<?> stagedScaleLockTarget;
+    private Class<?> stagedCoreTarget;
+    private Class<?> stagedDialogTarget;
+    private Class<?> stagedStatisticsTarget;
 
     private VerifiedTextureAtlasAutoLayoutHookInstaller(
             final Instrumentation instrumentation,
@@ -316,6 +322,37 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
             installed.set(false);
             throw new IllegalStateException("Class retransformation is unavailable.");
         }
+        BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+            @Override
+            public Instrumentation instrumentation() {
+                return instrumentation;
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() throws Exception {
+                return VerifiedTextureAtlasAutoLayoutHookInstaller.this.prepareAndRegister();
+            }
+
+            @Override
+            public void finishAfterRetransform() {
+                VerifiedTextureAtlasAutoLayoutHookInstaller.this.finishAfterRetransform();
+            }
+
+            @Override
+            public void weave() throws Exception {
+                VerifiedTextureAtlasAutoLayoutHookInstaller.this.weaveInline();
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                VerifiedTextureAtlasAutoLayoutHookInstaller.this.close();
+            }
+        });
+        return currentInstallation();
+    }
+
+    private List<Class<?>> prepareAndRegister() throws Exception {
+        installed.set(true);
         nativeInvocations.connect(resolver, scaleLocks);
         System.getProperties().put(CALLBACK_KEY, ingress);
         System.getProperties().put(DIALOG_INGRESS_KEY, dialogIngress);
@@ -364,24 +401,50 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
                         failure);
             }
         }
+        stagedScaleLockTarget = scaleLockTarget;
+        stagedCoreTarget = coreTarget;
+        stagedDialogTarget = dialogTarget;
+        stagedStatisticsTarget = statisticsTarget;
         final LinkedHashSet<Class<?>> batch = new LinkedHashSet<>();
         if (scaleLockTarget != null) batch.add(scaleLockTarget);
         if (coreTarget != null) batch.add(coreTarget);
         if (dialogTarget != null) batch.add(dialogTarget);
         if (statisticsTarget != null) batch.add(statisticsTarget);
+        return batch.isEmpty() ? List.of() : List.copyOf(batch);
+    }
+
+    private void finishAfterRetransform() {
+        transformedScaleLockClass = stagedScaleLockTarget;
+        transformedClass = stagedCoreTarget;
+        transformedDialogClass = stagedDialogTarget;
+        transformedStatisticsClass = stagedStatisticsTarget;
+        stagedScaleLockTarget = null;
+        stagedCoreTarget = null;
+        stagedDialogTarget = null;
+        stagedStatisticsTarget = null;
+    }
+
+    private void weaveInline() throws Exception {
+        final List<Class<?>> batch = prepareAndRegister();
+        final Class<?> scaleLockTarget = stagedScaleLockTarget;
+        final Class<?> coreTarget = stagedCoreTarget;
+        final Class<?> dialogTarget = stagedDialogTarget;
+        final Class<?> statisticsTarget = stagedStatisticsTarget;
         if (!batch.isEmpty()) {
             try {
                 instrumentation.retransformClasses(batch.toArray(Class<?>[]::new));
-                transformedScaleLockClass = scaleLockTarget;
-                transformedClass = coreTarget;
-                transformedDialogClass = dialogTarget;
-                transformedStatisticsClass = statisticsTarget;
+                finishAfterRetransform();
             } catch (Throwable batchFailure) {
                 FatalErrors.rethrowIfFatal(batchFailure);
+                stagedScaleLockTarget = null;
+                stagedCoreTarget = null;
+                stagedDialogTarget = null;
+                stagedStatisticsTarget = null;
                 retransformIndividually(scaleLockTarget, coreTarget, dialogTarget, statisticsTarget);
             }
+        } else {
+            finishAfterRetransform();
         }
-        return currentInstallation();
     }
 
     private Class<?> findLoadedModifiable(final LoadedClassIndex loadedIndex, final String binaryName) {
@@ -448,7 +511,7 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
      *
      * @return the installation outcome for the current call
      */
-    private Installation currentInstallation() {
+    public Installation currentInstallation() {
         return transformedClass == null ? Installation.ARMED_NOT_LOADED : Installation.RETRANSFORMED;
     }
 
@@ -492,6 +555,15 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         addIfModifiable(batch, dialogLoaded);
         addIfModifiable(batch, statisticsLoaded);
         if (batch.isEmpty()) {
+            return;
+        }
+        if (BatchRetransform.isRestoreBatchActive()) {
+            BatchRetransform.restoreOrDefer(
+                    instrumentation,
+                    batch,
+                    null,
+                    failure -> new IllegalStateException(
+                            "Texture-atlas automatic-layout hook restoration failed.", failure));
             return;
         }
         try {

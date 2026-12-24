@@ -99,6 +99,13 @@ public final class ModelOpenAccelerationTransformer implements TargetedClassFile
     }
 
     @Override
+    public boolean isPrefixWorkComplete(final ClassLoader loader) {
+        return DirectTextureUploadPatcher.isCompletedFor(loader)
+                && DeserializeGcElisionPatcher.isAppCtrlCompletedFor(loader)
+                && SaxBuilderFastPatcher.isCompletedFor(loader);
+    }
+
+    @Override
     public byte[] transform(
             final ClassLoader loader,
             final String className,
