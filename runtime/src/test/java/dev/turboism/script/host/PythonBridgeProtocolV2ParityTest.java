@@ -631,14 +631,16 @@ final class PythonBridgeProtocolV2ParityTest {
         assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
 
         final DisposableScope e2eScope = new DisposableScope();
+        final Path dataDir = home.resolve("data/special-params-plugin");
         final PluginContext e2eCtx = FakePluginContext.builder()
                 .disposableScope(e2eScope)
+                .paths(dev.turboism.test.plugin.FakePluginPaths.of(dataDir))
                 .permissions(List.of())
                 .build();
         final Path pluginDir = home.resolve("plugins/special-params-plugin");
         Files.createDirectories(pluginDir);
         final Path entry = pluginDir.resolve("main.py");
-        final Path marker = pluginDir.resolve("special-params-ok.txt");
+        final Path marker = dataDir.resolve("special-params-ok.txt");
         Files.writeString(entry, """
                 from pathlib import Path
                 from turboism.io import BoundedInput, BoundedLineReader

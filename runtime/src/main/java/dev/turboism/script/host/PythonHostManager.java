@@ -7,6 +7,7 @@ import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.home.AnchoredDirectoryTree;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.script.gateway.GeneratedSdkDispatcher;
 import dev.turboism.script.gateway.ObjectHandleRegistry;
@@ -17,6 +18,7 @@ import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginPaths;
 import dev.turboism.sdk.script.ScriptDescriptor;
 import dev.turboism.sdk.script.ScriptExecutionId;
 import java.io.BufferedInputStream;
@@ -57,6 +59,7 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -501,13 +504,15 @@ public final class PythonHostManager implements AutoCloseable {
                 requiresPython != null && !requiresPython.isBlank() ? PythonVersionSpec.parse(requiresPython) : null;
         final Path normalizedVendorDir =
                 vendorDir != null ? vendorDir.toAbsolutePath().normalize() : null;
+        final Path pluginInstallDir = entryPath.toAbsolutePath().normalize().getParent();
+        final List<Path> pluginWriteRoots = collectAndMaterializePluginWriteRoots(pluginContext.paths());
+        final List<Path> readOnlyProtectedRoots = collectReadOnlyProtectedRoots(pluginInstallDir, normalizedVendorDir);
         final String pluginKey = pluginId + ":" + UUID.randomUUID();
         final String ownerId = "plugin:" + pluginKey;
         handles.openBucket(ownerId, pluginScope);
 
-        final Path pluginWriteRoot = entryPath.toAbsolutePath().normalize().getParent();
-        final PythonWorkerSandbox.SandboxPolicy sandboxPolicy = new PythonWorkerSandbox.SandboxPolicy(
-                permissions, pluginWriteRoot != null ? List.of(pluginWriteRoot) : List.of());
+        final PythonWorkerSandbox.SandboxPolicy sandboxPolicy =
+                new PythonWorkerSandbox.SandboxPolicy(permissions, pluginWriteRoots, readOnlyProtectedRoots);
         final WorkerSession worker;
         try {
             worker = spawnWorker(normalizedVendorDir, sandboxPolicy, parsedRequiresPython);
@@ -578,6 +583,70 @@ public final class PythonHostManager implements AutoCloseable {
             worker.closeQuietly();
             throw failure;
         }
+    }
+
+    private static List<Path> collectAndMaterializePluginWriteRoots(final PluginPaths pluginPaths) throws IOException {
+        if (pluginPaths == null) {
+            return List.of();
+        }
+        final LinkedHashSet<Path> requested = new LinkedHashSet<>();
+        addIfNonNull(requested, pluginPaths.configDir());
+        addIfNonNull(requested, pluginPaths.dataDir());
+        addIfNonNull(requested, pluginPaths.cacheDir());
+        addIfNonNull(requested, pluginPaths.stateDir());
+        if (requested.isEmpty()) {
+            return List.of();
+        }
+        final LinkedHashSet<Path> materialized = new LinkedHashSet<>(requested.size() * 2);
+        for (Path dir : requested) {
+            materialized.add(materializePluginWriteRoot(dir));
+        }
+        return List.copyOf(materialized);
+    }
+
+    private static void addIfNonNull(final LinkedHashSet<Path> target, final Path path) {
+        if (path != null) {
+            target.add(path.toAbsolutePath().normalize());
+        }
+    }
+
+    private static Path materializePluginWriteRoot(final Path rawDir) throws IOException {
+        final Path normalized = rawDir.toAbsolutePath().normalize();
+        final Deque<Path> missingSegments = new ArrayDeque<>();
+        Path cursor = normalized;
+        while (cursor != null && !Files.exists(cursor, LinkOption.NOFOLLOW_LINKS)) {
+            final Path name = cursor.getFileName();
+            if (name == null) {
+                throw new IOException("Plugin storage directory has no existing ancestor: " + normalized);
+            }
+            missingSegments.addFirst(name);
+            cursor = cursor.getParent();
+        }
+        if (cursor == null) {
+            throw new IOException("Plugin storage directory has no existing ancestor: " + normalized);
+        }
+        Path current = AnchoredDirectoryTree.anchor(cursor);
+        if (missingSegments.isEmpty()) {
+            AnchoredDirectoryTree.materialize(current);
+            return current;
+        }
+        for (Path segment : missingSegments) {
+            current = current.resolve(segment).normalize();
+            AnchoredDirectoryTree.materialize(current);
+        }
+        return current;
+    }
+
+    private static List<Path> collectReadOnlyProtectedRoots(
+            final Path pluginInstallDir, final Path normalizedVendorDir) {
+        final LinkedHashSet<Path> roots = new LinkedHashSet<>();
+        if (pluginInstallDir != null) {
+            roots.add(pluginInstallDir.toAbsolutePath().normalize());
+        }
+        if (normalizedVendorDir != null && Files.exists(normalizedVendorDir, LinkOption.NOFOLLOW_LINKS)) {
+            roots.add(normalizedVendorDir.toAbsolutePath().normalize());
+        }
+        return List.copyOf(roots);
     }
 
     private static Map<String, Integer> parseDeclaredHooks(final Map<?, ?> response) {

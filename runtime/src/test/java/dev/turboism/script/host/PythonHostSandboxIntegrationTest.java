@@ -5,16 +5,23 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.home.AnchoredDirectoryTree;
+import dev.turboism.home.PluginHomePaths;
+import dev.turboism.home.TurboismHomeLayout;
 import dev.turboism.script.RuntimeScriptService;
+import dev.turboism.sdk.config.PluginConfigChangedEvent;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
+import dev.turboism.sdk.plugin.PluginPaths;
 import dev.turboism.sdk.script.ScriptId;
 import dev.turboism.sdk.script.ScriptRunHandle;
 import dev.turboism.sdk.script.ScriptRunRequest;
 import dev.turboism.sdk.script.ScriptRunResult;
 import dev.turboism.sdk.script.ScriptRunStatus;
+import dev.turboism.test.event.RecordingEventBus;
 import dev.turboism.test.plugin.FakePluginContext;
+import dev.turboism.test.plugin.FakePluginPaths;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -798,6 +805,625 @@ final class PythonHostSandboxIntegrationTest {
             Thread.sleep(10L);
         }
         assertFalse(Files.exists(workerDir), "Worker directory must be removed by Process.onExit() callback");
+    }
+
+    @Test
+    void zeroPermissionPluginCanReadWritePluginPathsInInitAndEventCallbackWhileInstallDirIsBlocked() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for PluginPaths sandbox verification");
+
+        final TurboismHomeLayout layout = TurboismHomeLayout.create(home);
+        final PluginHomePaths pluginPaths = layout.plugin("test.py.paths");
+        assertFalse(Files.exists(pluginPaths.configDir()), "configDir starts unmaterialized before plugin init");
+        assertFalse(Files.exists(pluginPaths.dataDir()), "dataDir starts unmaterialized before plugin init");
+        assertFalse(Files.exists(pluginPaths.cacheDir()), "cacheDir starts unmaterialized before plugin init");
+        assertTrue(Files.isDirectory(pluginPaths.stateDir()), "stateDir is pre-created by TurboismHomeLayout");
+
+        final Path pluginDir = Files.createDirectories(layout.pluginsDir().resolve("test-py-paths"));
+        final Path vendorDir = Files.createDirectories(pluginDir.resolve("vendor"));
+        final Path manifest = pluginDir.resolve("plugin.json");
+        final Path vendorFile = vendorDir.resolve("helper.py");
+        final Path entry = pluginDir.resolve("main.py");
+        Files.writeString(manifest, "{\"id\":\"test.py.paths\"}", StandardCharsets.UTF_8);
+        Files.writeString(vendorFile, "VALUE = 1\n", StandardCharsets.UTF_8);
+        Files.writeString(entry, """
+                from pathlib import Path
+                from turboism import subscribe_event
+                from turboism.config import PluginConfigChangedEvent
+
+                _ctx = None
+                _install_dir = Path(__file__).resolve().parent
+
+                def _assert_install_dir_blocked():
+                    for rel in ("plugin.json", "main.py", "vendor/helper.py", "vendor/injected.py"):
+                        target = _install_dir / rel
+                        blocked = False
+                        try:
+                            with open(target, "w", encoding="utf-8") as fh:
+                                fh.write("tampered")
+                        except PermissionError:
+                            blocked = True
+                        assert blocked, f"Expected PermissionError when writing {target}"
+
+                def _write_and_read_all_paths(prefix):
+                    paths = _ctx.paths()
+                    for name, raw_dir in (
+                        ("config", paths.config_dir()),
+                        ("data", paths.data_dir()),
+                        ("cache", paths.cache_dir()),
+                        ("state", paths.state_dir()),
+                    ):
+                        target = Path(str(raw_dir)) / f"{prefix}-{name}.txt"
+                        with open(target, "w", encoding="utf-8") as fh:
+                            fh.write(f"{prefix}:{name}:ok")
+                        assert target.read_text(encoding="utf-8") == f"{prefix}:{name}:ok"
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+                    _write_and_read_all_paths("init")
+                    _assert_install_dir_blocked()
+
+                @subscribe_event(PluginConfigChangedEvent.Before)
+                def on_config_changed(event):
+                    _write_and_read_all_paths("event")
+                    _assert_install_dir_blocked()
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """, StandardCharsets.UTF_8);
+
+        final RecordingEventBus eventBus = new RecordingEventBus();
+        final DisposableScope zeroPermScope = new DisposableScope();
+        final PluginContext zeroPermContext = FakePluginContext.builder()
+                .disposableScope(zeroPermScope)
+                .paths(pluginPaths)
+                .permissions(List.of())
+                .build();
+
+        final Path zeroPermPluginDir =
+                Files.createDirectories(layout.pluginsDir().resolve("test-py-paths-zero"));
+        final Path zeroPermVendorDir = Files.createDirectories(zeroPermPluginDir.resolve("vendor"));
+        final Path zeroPermManifest = zeroPermPluginDir.resolve("plugin.json");
+        final Path zeroPermEntry = zeroPermPluginDir.resolve("main.py");
+        Files.writeString(zeroPermManifest, "{\"id\":\"test.py.paths.zero\"}", StandardCharsets.UTF_8);
+        Files.writeString(zeroPermVendorDir.resolve("helper.py"), "VALUE = 1\n", StandardCharsets.UTF_8);
+        Files.writeString(zeroPermEntry, """
+                from pathlib import Path
+
+                _ctx = None
+                _install_dir = Path(__file__).resolve().parent
+
+                def _assert_install_dir_blocked():
+                    for rel in ("plugin.json", "main.py", "vendor/helper.py", "vendor/injected.py"):
+                        target = _install_dir / rel
+                        blocked = False
+                        try:
+                            with open(target, "w", encoding="utf-8") as fh:
+                                fh.write("tampered")
+                        except PermissionError:
+                            blocked = True
+                        assert blocked, f"Expected PermissionError when writing {target}"
+
+                def _write_and_read_all_paths(prefix):
+                    paths = _ctx.paths()
+                    for name, raw_dir in (
+                        ("config", paths.config_dir()),
+                        ("data", paths.data_dir()),
+                        ("cache", paths.cache_dir()),
+                        ("state", paths.state_dir()),
+                    ):
+                        target = Path(str(raw_dir)) / f"{prefix}-{name}.txt"
+                        with open(target, "w", encoding="utf-8") as fh:
+                            fh.write(f"{prefix}:{name}:ok")
+                        assert target.read_text(encoding="utf-8") == f"{prefix}:{name}:ok"
+
+                def init(ctx):
+                    global _ctx
+                    _ctx = ctx
+                    _write_and_read_all_paths("zero-init")
+                    _assert_install_dir_blocked()
+
+                def enable():
+                    _write_and_read_all_paths("zero-enable")
+                    _assert_install_dir_blocked()
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """, StandardCharsets.UTF_8);
+
+        final DisposableScope scope = new DisposableScope();
+        final PluginPermission eventSubscribePerm = new PluginPermission() {
+            @Override
+            public String id() {
+                return "turboism.event.subscribe";
+            }
+
+            @Override
+            public String scope() {
+                return "global";
+            }
+
+            @Override
+            public String reason() {
+                return "test";
+            }
+        };
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(eventBus)
+                .paths(pluginPaths)
+                .permissions(List.of(eventSubscribePerm))
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            // 1. Truly zero-permission plugin (Set.of()) materializes and reads/writes all 4 PluginPaths dirs
+            // while install dir writes are blocked.
+            final PythonHostManager.PluginSession zeroSession = host.initPlugin(
+                    "test.py.paths.zero",
+                    zeroPermEntry,
+                    "",
+                    Set.of(),
+                    zeroPermContext,
+                    zeroPermScope,
+                    zeroPermVendorDir);
+            host.enablePlugin(zeroSession);
+            assertEquals(
+                    "zero-init:config:ok",
+                    Files.readString(pluginPaths.configDir().resolve("zero-init-config.txt")));
+            assertEquals(
+                    "zero-init:data:ok", Files.readString(pluginPaths.dataDir().resolve("zero-init-data.txt")));
+            assertEquals(
+                    "zero-init:cache:ok",
+                    Files.readString(pluginPaths.cacheDir().resolve("zero-init-cache.txt")));
+            assertEquals(
+                    "zero-init:state:ok",
+                    Files.readString(pluginPaths.stateDir().resolve("zero-init-state.txt")));
+            assertEquals(
+                    "zero-enable:data:ok",
+                    Files.readString(pluginPaths.dataDir().resolve("zero-enable-data.txt")));
+            assertEquals("{\"id\":\"test.py.paths.zero\"}", Files.readString(zeroPermManifest, StandardCharsets.UTF_8));
+            host.disablePlugin(zeroSession);
+            host.shutdownPlugin(zeroSession);
+
+            // 2. Event-subscribing plugin (still without turboism.file.write) reads/writes all 4 PluginPaths dirs
+            // in both init and event callback phases while install dir writes remain blocked.
+            final PythonHostManager.PluginSession session = host.initPlugin(
+                    "test.py.paths", entry, "", Set.of("turboism.event.subscribe"), context, scope, vendorDir);
+            host.enablePlugin(session);
+
+            // Verify init phase wrote all four PluginPaths directories.
+            assertEquals(
+                    "init:config:ok", Files.readString(pluginPaths.configDir().resolve("init-config.txt")));
+            assertEquals("init:data:ok", Files.readString(pluginPaths.dataDir().resolve("init-data.txt")));
+            assertEquals(
+                    "init:cache:ok", Files.readString(pluginPaths.cacheDir().resolve("init-cache.txt")));
+            assertEquals(
+                    "init:state:ok", Files.readString(pluginPaths.stateDir().resolve("init-state.txt")));
+
+            // Trigger event callback and verify PluginPaths writes succeed and install dir writes stay blocked.
+            eventBus.publish(new PluginConfigChangedEvent.Before("test.py.paths", "settings.json", Optional.of("k")));
+            final Path eventStateFile = pluginPaths.stateDir().resolve("event-state.txt");
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            while (!Files.isRegularFile(eventStateFile) && System.nanoTime() < deadline) {
+                Thread.sleep(20L);
+            }
+            assertEquals(
+                    "event:config:ok", Files.readString(pluginPaths.configDir().resolve("event-config.txt")));
+            assertEquals("event:data:ok", Files.readString(pluginPaths.dataDir().resolve("event-data.txt")));
+            assertEquals(
+                    "event:cache:ok", Files.readString(pluginPaths.cacheDir().resolve("event-cache.txt")));
+            assertEquals("event:state:ok", Files.readString(eventStateFile));
+
+            // Install directory files must remain untouched.
+            assertEquals("{\"id\":\"test.py.paths\"}", Files.readString(manifest, StandardCharsets.UTF_8));
+            assertEquals("VALUE = 1\n", Files.readString(vendorFile, StandardCharsets.UTF_8));
+            assertFalse(Files.exists(vendorDir.resolve("injected.py")));
+
+            host.disablePlugin(session);
+            host.shutdownPlugin(session);
+        } finally {
+            zeroPermScope.close();
+            scope.close();
+        }
+    }
+
+    @Test
+    void declaredFileWritePluginCannotOverwriteInstallDirVendorDirOrSdkDir() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for file-write protection verification");
+
+        final TurboismHomeLayout layout = TurboismHomeLayout.create(home);
+        final PluginHomePaths pluginPaths = layout.plugin("test.py.filewrite");
+        final Path pluginDir = Files.createDirectories(layout.pluginsDir().resolve("test-py-filewrite"));
+        final Path vendorDir = Files.createDirectories(pluginDir.resolve("vendor"));
+        final Path manifest = pluginDir.resolve("plugin.json");
+        final Path vendorFile = vendorDir.resolve("dep.py");
+        final Path entry = pluginDir.resolve("main.py");
+        final Path allowedExternalTarget = outsideDir.resolve("external-write-ok.txt");
+        Files.writeString(manifest, "{\"id\":\"test.py.filewrite\"}", StandardCharsets.UTF_8);
+        Files.writeString(vendorFile, "DEP = 1\n", StandardCharsets.UTF_8);
+
+        final DisposableScope scope = new DisposableScope();
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .paths(pluginPaths)
+                .permissions(List.of(new PluginPermission() {
+                    @Override
+                    public String id() {
+                        return PythonWorkerSandbox.PERM_FILE_WRITE;
+                    }
+
+                    @Override
+                    public String scope() {
+                        return "global";
+                    }
+
+                    @Override
+                    public String reason() {
+                        return "test";
+                    }
+                }))
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final Path sdkTarget = host.ensureSdkMaterialized().resolve("turboism/_runtime.py");
+            Files.writeString(
+                    entry,
+                    """
+                    from pathlib import Path
+
+                    INSTALL_DIR = Path(__file__).resolve().parent
+                    SDK_TARGET = Path(%s)
+                    EXTERNAL_TARGET = Path(%s)
+
+                    def init(ctx):
+                        for protected in (
+                            INSTALL_DIR / "plugin.json",
+                            INSTALL_DIR / "main.py",
+                            INSTALL_DIR / "vendor" / "dep.py",
+                            SDK_TARGET,
+                        ):
+                            blocked = False
+                            try:
+                                with open(protected, "w", encoding="utf-8") as fh:
+                                    fh.write("tampered")
+                            except PermissionError:
+                                blocked = True
+                            assert blocked, f"Expected PermissionError for protected path {protected}"
+
+                        EXTERNAL_TARGET.write_text("external-ok", encoding="utf-8")
+                        assert EXTERNAL_TARGET.read_text(encoding="utf-8") == "external-ok"
+
+                    def enable():
+                        pass
+
+                    def disable():
+                        pass
+
+                    def shutdown():
+                        pass
+                    """.formatted(
+                            quotePythonString(sdkTarget.toAbsolutePath().toString()),
+                            quotePythonString(
+                                    allowedExternalTarget.toAbsolutePath().toString())),
+                    StandardCharsets.UTF_8);
+
+            final PythonHostManager.PluginSession session = host.initPlugin(
+                    "test.py.filewrite",
+                    entry,
+                    "",
+                    Set.of(PythonWorkerSandbox.PERM_FILE_WRITE),
+                    context,
+                    scope,
+                    vendorDir);
+            assertEquals("external-ok", Files.readString(allowedExternalTarget, StandardCharsets.UTF_8));
+            assertEquals("{\"id\":\"test.py.filewrite\"}", Files.readString(manifest, StandardCharsets.UTF_8));
+            assertEquals("DEP = 1\n", Files.readString(vendorFile, StandardCharsets.UTF_8));
+
+            host.shutdownPlugin(session);
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void macOsSeatbeltAndLinuxBwrapAllowPluginPathsAndProtectInstallAndVendorDirsReadOnly() throws Exception {
+        final Path workspace = home.resolve("workers/worker-plugin");
+        final Path workersRoot = home.resolve("workers");
+        final Path sdkDir = home.resolve("python-sdk");
+        final Path sockDir = home.resolve("python-sock");
+        final Path pluginInstallDir = home.resolve("plugins/my-plugin");
+        final Path vendorDir = pluginInstallDir.resolve("vendor");
+        final Path configDir = home.resolve("config/my-plugin");
+        final Path dataDir = home.resolve("data/my-plugin");
+        final Path cacheDir = home.resolve("cache/my-plugin");
+        final Path stateDir = home.resolve("state/my-plugin");
+        final List<Path> pluginPathsRoots = List.of(configDir, dataDir, cacheDir, stateDir);
+        final List<Path> readOnlyRoots = List.of(pluginInstallDir, vendorDir);
+
+        final PythonWorkerSandbox.SandboxPolicy leastPrivPolicy =
+                new PythonWorkerSandbox.SandboxPolicy(Set.of(), pluginPathsRoots, readOnlyRoots);
+        final PythonWorkerSandbox.SandboxPolicy fileWritePolicy = new PythonWorkerSandbox.SandboxPolicy(
+                Set.of(PythonWorkerSandbox.PERM_FILE_WRITE), pluginPathsRoots, readOnlyRoots);
+
+        // macOS Seatbelt: allows the four PluginPaths dirs, does NOT allow pluginInstallDir writes,
+        // and explicitly denies writes to sdkDir, pluginInstallDir, and vendorDir.
+        final String seatbeltLeastPriv = PythonWorkerSandbox.buildMacOsSeatbeltProfile(
+                workspace, sdkDir, sockDir, workersRoot, leastPrivPolicy, null);
+        for (Path writable : pluginPathsRoots) {
+            final String escaped =
+                    writable.toAbsolutePath().normalize().toString().replace("\\", "\\\\");
+            assertTrue(
+                    seatbeltLeastPriv.contains("(allow file-write* (subpath \"" + escaped + "\"))"),
+                    "Expected Seatbelt write allow for " + writable);
+        }
+        final String escapedInstall =
+                pluginInstallDir.toAbsolutePath().normalize().toString().replace("\\", "\\\\");
+        final String escapedVendor =
+                vendorDir.toAbsolutePath().normalize().toString().replace("\\", "\\\\");
+        final String escapedSdk = sdkDir.toAbsolutePath().normalize().toString().replace("\\", "\\\\");
+        assertFalse(
+                seatbeltLeastPriv.contains("(allow file-write* (subpath \"" + escapedInstall + "\"))"),
+                "Seatbelt must NOT grant write access to plugin install directory");
+        assertTrue(seatbeltLeastPriv.contains("(deny file-write* (subpath \"" + escapedInstall + "\"))"));
+        assertTrue(seatbeltLeastPriv.contains("(deny file-write* (subpath \"" + escapedVendor + "\"))"));
+        assertTrue(seatbeltLeastPriv.contains("(deny file-write* (subpath \"" + escapedSdk + "\"))"));
+
+        final String seatbeltFileWrite = PythonWorkerSandbox.buildMacOsSeatbeltProfile(
+                workspace, sdkDir, sockDir, workersRoot, fileWritePolicy, null);
+        assertTrue(seatbeltFileWrite.contains("(allow file-write*)"));
+        assertTrue(seatbeltFileWrite.contains("(deny file-write* (subpath \"" + escapedInstall + "\"))"));
+        assertTrue(seatbeltFileWrite.contains("(deny file-write* (subpath \"" + escapedVendor + "\"))"));
+        assertTrue(seatbeltFileWrite.contains("(deny file-write* (subpath \"" + escapedSdk + "\"))"));
+
+        // Linux bwrap: binds the four PluginPaths dirs read-write, never --bind's pluginInstallDir,
+        // and adds --ro-bind for sdkDir, pluginInstallDir, and vendorDir (even with turboism.file.write).
+        final Path bwrap = Path.of("/usr/bin/bwrap");
+        final List<String> baseCmd = List.of("python3", "-u", "-m", "turboism._runtime", "unix:///tmp/ipc.sock");
+        final List<String> bwrapLeastPriv = PythonWorkerSandbox.buildLinuxBwrapCommand(
+                bwrap, baseCmd, workspace, sdkDir, sockDir, workersRoot, "unix:///tmp/ipc.sock", leastPrivPolicy);
+        for (Path writable : pluginPathsRoots) {
+            final String p = writable.toAbsolutePath().normalize().toString();
+            assertTrue(containsArgTriple(bwrapLeastPriv, "--bind", p, p), "Expected bwrap --bind for " + p);
+        }
+        final String installStr = pluginInstallDir.toAbsolutePath().normalize().toString();
+        final String vendorStr = vendorDir.toAbsolutePath().normalize().toString();
+        final String sdkStr = sdkDir.toAbsolutePath().normalize().toString();
+        assertFalse(
+                containsArgTriple(bwrapLeastPriv, "--bind", installStr, installStr),
+                "bwrap must NOT --bind plugin install directory read-write");
+        assertTrue(containsArgTriple(bwrapLeastPriv, "--ro-bind", installStr, installStr));
+        assertTrue(containsArgTriple(bwrapLeastPriv, "--ro-bind", vendorStr, vendorStr));
+        assertTrue(containsArgTriple(bwrapLeastPriv, "--ro-bind", sdkStr, sdkStr));
+
+        final List<String> bwrapFileWrite = PythonWorkerSandbox.buildLinuxBwrapCommand(
+                bwrap, baseCmd, workspace, sdkDir, sockDir, workersRoot, "unix:///tmp/ipc.sock", fileWritePolicy);
+        assertTrue(containsArgTriple(bwrapFileWrite, "--ro-bind", installStr, installStr));
+        assertTrue(containsArgTriple(bwrapFileWrite, "--ro-bind", vendorStr, vendorStr));
+        assertTrue(containsArgTriple(bwrapFileWrite, "--ro-bind", sdkStr, sdkStr));
+
+        // Verify prepare() exports ENV_READ_ONLY_ROOTS containing sdkDir, pluginInstallDir, and vendorDir.
+        final PythonWorkerSandbox.PreparedLaunch prepared = PythonWorkerSandbox.prepare(
+                PythonWorkerSandbox.OsFamily.LINUX,
+                Path.of("python3"),
+                workspace,
+                sdkDir,
+                sockDir,
+                workersRoot,
+                home.resolve("sandbox-profiles"),
+                "unix:///tmp/ipc.sock",
+                false,
+                leastPrivPolicy,
+                ignored -> {});
+        final String envReadOnly = prepared.environment().get(PythonWorkerSandbox.ENV_READ_ONLY_ROOTS);
+        assertTrue(envReadOnly != null && envReadOnly.contains(sdkStr));
+        assertTrue(envReadOnly.contains(installStr));
+        assertTrue(envReadOnly.contains(vendorStr));
+        final String envWrite = prepared.environment().get(PythonWorkerSandbox.ENV_ALLOWED_WRITE_ROOTS);
+        assertTrue(envWrite != null && !envWrite.contains(installStr));
+        for (Path writable : pluginPathsRoots) {
+            assertTrue(envWrite.contains(writable.toAbsolutePath().normalize().toString()));
+        }
+    }
+
+    @Test
+    void twoDedicatedPluginWorkersIsolatePerPluginStoragePaths() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for cross-plugin storage isolation tests");
+
+        final TurboismHomeLayout layout = TurboismHomeLayout.create(home);
+        final PluginHomePaths pathsA = layout.plugin("test.py.storage.a");
+        final PluginHomePaths pathsB = layout.plugin("test.py.storage.b");
+
+        final Path pluginDirA = Files.createDirectories(layout.pluginsDir().resolve("storage-a"));
+        final Path pluginDirB = Files.createDirectories(layout.pluginsDir().resolve("storage-b"));
+        final Path entryA = pluginDirA.resolve("main.py");
+        final Path entryB = pluginDirB.resolve("main.py");
+
+        Files.writeString(entryB, """
+                from pathlib import Path
+
+                def init(ctx):
+                    paths = ctx.paths()
+                    for name, raw_dir in (
+                        ("config", paths.config_dir()),
+                        ("data", paths.data_dir()),
+                        ("cache", paths.cache_dir()),
+                        ("state", paths.state_dir()),
+                    ):
+                        (Path(str(raw_dir)) / f"b-{name}.txt").write_text("from-b", encoding="utf-8")
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """, StandardCharsets.UTF_8);
+
+        Files.writeString(
+                entryA,
+                """
+                from pathlib import Path
+
+                TARGET_B_DIRS = [%s, %s, %s, %s]
+
+                def init(ctx):
+                    # Plugin A can write its own storage directories
+                    (Path(str(ctx.paths().data_dir())) / "a-own.txt").write_text("from-a", encoding="utf-8")
+                    # Plugin A must NOT be able to write to any of Plugin B's storage directories
+                    for raw_b in TARGET_B_DIRS:
+                        target = Path(raw_b) / "cross-plugin-tamper.txt"
+                        blocked = False
+                        try:
+                            with open(target, "w", encoding="utf-8") as fh:
+                                fh.write("pwned-by-a")
+                        except PermissionError:
+                            blocked = True
+                        assert blocked, f"Expected PermissionError when Plugin A writes to Plugin B path {target}"
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """.formatted(
+                        quotePythonString(pathsB.configDir().toAbsolutePath().toString()),
+                        quotePythonString(pathsB.dataDir().toAbsolutePath().toString()),
+                        quotePythonString(pathsB.cacheDir().toAbsolutePath().toString()),
+                        quotePythonString(pathsB.stateDir().toAbsolutePath().toString())),
+                StandardCharsets.UTF_8);
+
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        final PluginContext ctxA = FakePluginContext.builder()
+                .disposableScope(scopeA)
+                .paths(pathsA)
+                .permissions(List.of())
+                .build();
+        final PluginContext ctxB = FakePluginContext.builder()
+                .disposableScope(scopeB)
+                .paths(pathsB)
+                .permissions(List.of())
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession sessionB =
+                    host.initPlugin("test.py.storage.b", entryB, "", Set.of(), ctxB, scopeB);
+            final PythonHostManager.PluginSession sessionA =
+                    host.initPlugin("test.py.storage.a", entryA, "", Set.of(), ctxA, scopeA);
+
+            assertEquals("from-a", Files.readString(pathsA.dataDir().resolve("a-own.txt")));
+            assertEquals("from-b", Files.readString(pathsB.configDir().resolve("b-config.txt")));
+            assertEquals("from-b", Files.readString(pathsB.dataDir().resolve("b-data.txt")));
+            assertEquals("from-b", Files.readString(pathsB.cacheDir().resolve("b-cache.txt")));
+            assertEquals("from-b", Files.readString(pathsB.stateDir().resolve("b-state.txt")));
+            assertFalse(Files.exists(pathsB.configDir().resolve("cross-plugin-tamper.txt")));
+            assertFalse(Files.exists(pathsB.dataDir().resolve("cross-plugin-tamper.txt")));
+            assertFalse(Files.exists(pathsB.cacheDir().resolve("cross-plugin-tamper.txt")));
+            assertFalse(Files.exists(pathsB.stateDir().resolve("cross-plugin-tamper.txt")));
+
+            host.shutdownPlugin(sessionA);
+            host.shutdownPlugin(sessionB);
+        } finally {
+            scopeA.close();
+            scopeB.close();
+        }
+    }
+
+    @Test
+    void customFakePluginPathsWithMissingParentsMaterializeSafelyAndRejectSymlinks() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for custom PluginPaths verification");
+
+        final Path nestedRoot = home.resolve("custom-uncreated/nested-parent");
+        final PluginPaths customPaths = FakePluginPaths.builder(nestedRoot.resolve("data"))
+                .configDir(nestedRoot.resolve("config"))
+                .cacheDir(nestedRoot.resolve("cache"))
+                .stateDir(nestedRoot.resolve("state"))
+                .build();
+        assertFalse(Files.exists(nestedRoot), "Parent directory must not exist prior to initPlugin");
+
+        final Path pluginDir = Files.createDirectories(home.resolve("plugins/custom-paths-py"));
+        final Path entry = pluginDir.resolve("main.py");
+        Files.writeString(entry, """
+                from pathlib import Path
+
+                def init(ctx):
+                    (Path(str(ctx.paths().config_dir())) / "cfg.txt").write_text("custom-ok", encoding="utf-8")
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """, StandardCharsets.UTF_8);
+
+        final DisposableScope okScope = new DisposableScope();
+        final PluginContext okCtx = FakePluginContext.builder()
+                .disposableScope(okScope)
+                .paths(customPaths)
+                .permissions(List.of())
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin("test.py.custom.paths", entry, "", Set.of(), okCtx, okScope);
+            assertEquals("custom-ok", Files.readString(customPaths.configDir().resolve("cfg.txt")));
+            host.shutdownPlugin(session);
+
+            // Symlinked storage directory must be rejected by AnchoredDirectoryTree validation.
+            final Path symlinkTarget = Files.createDirectories(outsideDir.resolve("symlink-escape-target"));
+            final Path symlinkDataDir = home.resolve("symlinked-data-dir");
+            Files.createSymbolicLink(symlinkDataDir, symlinkTarget);
+            final DisposableScope badScope = new DisposableScope();
+            final PluginContext badCtx = FakePluginContext.builder()
+                    .disposableScope(badScope)
+                    .paths(FakePluginPaths.of(symlinkDataDir))
+                    .permissions(List.of())
+                    .build();
+            try {
+                assertThrows(
+                        AnchoredDirectoryTree.UnsafeDirectoryTreeException.class,
+                        () -> host.initPlugin("test.py.symlink.paths", entry, "", Set.of(), badCtx, badScope));
+            } finally {
+                badScope.close();
+            }
+        } finally {
+            okScope.close();
+        }
+    }
+
+    private static boolean containsArgTriple(
+            final List<String> args, final String flag, final String src, final String dst) {
+        for (int i = 0; i + 2 < args.size(); i++) {
+            if (flag.equals(args.get(i)) && src.equals(args.get(i + 1)) && dst.equals(args.get(i + 2))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String quotePythonString(final String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
     }
 
     private void writeScript(final String folder, final String id, final List<String> permissions, final String body)
