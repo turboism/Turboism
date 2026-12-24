@@ -182,20 +182,6 @@ public enum CubismOperation {
     SET_ART_PATH_INVERT_CLIPPING_MASK("cubism.model.art-path.set-invert-clipping-mask"),
     /** Replaces ArtPath control points on the active or default form. */
     SET_ART_PATH_CONTROL_POINTS("cubism.model.art-path.set-control-points"),
-    /** Changes ArtPath color composition / blend mode. */
-    SET_ART_PATH_COLOR_COMPOSITION("cubism.model.art-path.set-color-composition"),
-    /** Changes ArtPath multiply (base) color. */
-    SET_ART_PATH_MULTIPLY_COLOR("cubism.model.art-path.set-multiply-color"),
-    /** Changes ArtPath screen (effect) color. */
-    SET_ART_PATH_SCREEN_COLOR("cubism.model.art-path.set-screen-color"),
-    /** Changes ArtPath user data text. */
-    SET_ART_PATH_USER_DATA("cubism.model.art-path.set-user-data"),
-    /** Creates a custom ArtPath brush preset in the model brush catalog. */
-    CREATE_ART_PATH_BRUSH("cubism.model.art-path.brush.create"),
-    /** Updates a custom ArtPath brush preset in the model brush catalog. */
-    UPDATE_ART_PATH_BRUSH("cubism.model.art-path.brush.update"),
-    /** Deletes an unused custom ArtPath brush preset from the model brush catalog. */
-    DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete"),
 
     /** Updates model-level settings such as name, edit level, or target version. */
     UPDATE_MODEL_SETTINGS("cubism.model.settings.update"),
@@ -256,7 +242,21 @@ public enum CubismOperation {
     /** Creates, updates, removes, imports, converts, splits, reverses, or reorders Parameter Controllers. */
     MANAGE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.manage"),
     /** Runs a Parameter Controller preview bake onto animation curves. */
-    BAKE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.bake");
+    BAKE_PARAMETER_CONTROLLERS("cubism.model.parameter-controller.bake"),
+    /** Changes ArtPath color composition / blend mode. */
+    SET_ART_PATH_COLOR_COMPOSITION("cubism.model.art-path.set-color-composition"),
+    /** Changes ArtPath multiply (base) color. */
+    SET_ART_PATH_MULTIPLY_COLOR("cubism.model.art-path.set-multiply-color"),
+    /** Changes ArtPath screen (effect) color. */
+    SET_ART_PATH_SCREEN_COLOR("cubism.model.art-path.set-screen-color"),
+    /** Changes ArtPath user data text. */
+    SET_ART_PATH_USER_DATA("cubism.model.art-path.set-user-data"),
+    /** Creates a custom ArtPath brush preset in the model brush catalog. */
+    CREATE_ART_PATH_BRUSH("cubism.model.art-path.brush.create"),
+    /** Updates a custom ArtPath brush preset in the model brush catalog. */
+    UPDATE_ART_PATH_BRUSH("cubism.model.art-path.brush.update"),
+    /** Deletes an unused custom ArtPath brush preset from the model brush catalog. */
+    DELETE_ART_PATH_BRUSH("cubism.model.art-path.brush.delete");
 
     private final String id;
 

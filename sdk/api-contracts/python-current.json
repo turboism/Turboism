@@ -11822,6 +11822,11 @@
             "SdkRecord"
           ],
           "fields": {
+            "blend_mode": {
+              "annotation": "_sdk_cubism_model.BlendMode | None",
+              "has_default": true,
+              "order": 9
+            },
             "brush_guid": {
               "annotation": "str | None",
               "has_default": true,
@@ -11847,6 +11852,11 @@
               "has_default": true,
               "order": 8
             },
+            "multiply_color": {
+              "annotation": "_sdk_cubism_model.Color | None",
+              "has_default": true,
+              "order": 10
+            },
             "name": {
               "annotation": "str",
               "has_default": true,
@@ -11866,6 +11876,16 @@
               "annotation": "_sdk_cubism_model.PartId | None",
               "has_default": true,
               "order": 1
+            },
+            "screen_color": {
+              "annotation": "_sdk_cubism_model.Color | None",
+              "has_default": true,
+              "order": 11
+            },
+            "user_data": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 12
             }
           },
           "is_dataclass": true,
@@ -15068,6 +15088,11 @@
               "has_default": false,
               "order": 68
             },
+            "CREATE_ART_PATH_BRUSH": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 116
+            },
             "CREATE_DRAWABLE_MORPH_KEYFORM": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -15102,6 +15127,11 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 69
+            },
+            "DELETE_ART_PATH_BRUSH": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 118
             },
             "DELETE_PARAMETER_BINDING_POINT": {
               "annotation": "CubismOperation",
@@ -15303,6 +15333,11 @@
               "has_default": false,
               "order": 78
             },
+            "SET_ART_PATH_COLOR_COMPOSITION": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 112
+            },
             "SET_ART_PATH_CONTROL_POINTS": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -15333,6 +15368,11 @@
               "has_default": false,
               "order": 73
             },
+            "SET_ART_PATH_MULTIPLY_COLOR": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 113
+            },
             "SET_ART_PATH_NAME": {
               "annotation": "CubismOperation",
               "has_default": false,
@@ -15342,6 +15382,16 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 74
+            },
+            "SET_ART_PATH_SCREEN_COLOR": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 114
+            },
+            "SET_ART_PATH_USER_DATA": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 115
             },
             "SET_ART_PATH_VISIBLE": {
               "annotation": "CubismOperation",
@@ -15507,6 +15557,11 @@
               "annotation": "CubismOperation",
               "has_default": false,
               "order": 107
+            },
+            "UPDATE_ART_PATH_BRUSH": {
+              "annotation": "CubismOperation",
+              "has_default": false,
+              "order": 117
             },
             "UPDATE_AUTO_YURE_BINDING": {
               "annotation": "CubismOperation",
@@ -31159,6 +31214,14 @@
                 "return_annotation": "ArtPathAuthoringSnapshot"
               }
             ],
+            "blend_mode": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "BlendMode"
+              }
+            ],
             "brush_guid": [
               {
                 "is_async": false,
@@ -31295,6 +31358,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Color"
+              }
+            ],
             "name": [
               {
                 "is_async": false,
@@ -31342,6 +31413,14 @@
                 "return_annotation": "PartId | None"
               }
             ],
+            "screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Color"
+              }
+            ],
             "set_brush_guid": [
               {
                 "is_async": false,
@@ -31379,6 +31458,21 @@
                 "params": [
                   {
                     "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_color_composition": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ColorComposition",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
@@ -31469,6 +31563,21 @@
                 "params": [
                   {
                     "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
@@ -31568,6 +31677,36 @@
                 "return_annotation": "None"
               }
             ],
+            "set_screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_user_data": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_visible": [
               {
                 "is_async": false,
@@ -31581,6 +31720,14 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "user_data": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
               }
             ],
             "visible": [
@@ -31752,10 +31899,20 @@
               "has_default": true,
               "order": 0
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 3
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -31795,6 +31952,11 @@
               "has_default": true,
               "order": 3
             },
+            "fix_width_data": {
+              "annotation": "ArtPathBrushPreset.FixWidthData | None",
+              "has_default": true,
+              "order": 6
+            },
             "guid": {
               "annotation": "str",
               "has_default": true,
@@ -31810,10 +31972,171 @@
               "has_default": true,
               "order": 1
             },
+            "texture_input": {
+              "annotation": "ArtPathBrushPreset.TextureInput | None",
+              "has_default": true,
+              "order": 7
+            },
+            "texture_uv_data": {
+              "annotation": "ArtPathBrushPreset.TextureUvData | None",
+              "has_default": true,
+              "order": 5
+            },
             "width_coefficient": {
               "annotation": "float",
               "has_default": true,
               "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathBrushPreset.FixWidthData": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "down_fixed_width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "up_fixed_width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathBrushPreset.TextureInput": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "KIND_MODEL_IMAGE": {
+              "annotation": "ClassVar[str]",
+              "has_default": false,
+              "order": 2
+            },
+            "KIND_TEXTURE_ATLAS_REGION": {
+              "annotation": "ClassVar[str]",
+              "has_default": false,
+              "order": 3
+            },
+            "kind": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "resource_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathBrushPreset.TextureUvData": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "center": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "down": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "down_inter": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "in_start": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5
+            },
+            "out_end": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 8
+            },
+            "repeat_end": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 7
+            },
+            "repeat_start": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6
+            },
+            "up": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            },
+            "up_inter": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ArtPathBrushSpec": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "clear_texture_input": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            },
+            "drawing_curve_type": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 2
+            },
+            "fix_width_data": {
+              "annotation": "ArtPathBrushPreset.FixWidthData | None",
+              "has_default": true,
+              "order": 5
+            },
+            "id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1
+            },
+            "name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 0
+            },
+            "texture_input": {
+              "annotation": "ArtPathBrushPreset.TextureInput | None",
+              "has_default": true,
+              "order": 6
+            },
+            "texture_uv_data": {
+              "annotation": "ArtPathBrushPreset.TextureUvData | None",
+              "has_default": true,
+              "order": 4
+            },
+            "width_coefficient": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 3
             }
           },
           "is_dataclass": true,
@@ -31901,6 +32224,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_opacity": [
               {
                 "is_async": false,
@@ -31908,6 +32246,21 @@
                 "params": [
                   {
                     "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
@@ -31951,10 +32304,20 @@
               "has_default": true,
               "order": 1
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 4
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 6
             }
           },
           "is_dataclass": true,
@@ -32138,6 +32501,21 @@
                 "return_annotation": "ArtPath"
               }
             ],
+            "create_brush": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ArtPathBrushSpec",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "ArtPathBrushPreset"
+              }
+            ],
             "find": [
               {
                 "is_async": false,
@@ -32187,6 +32565,42 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "remove_brush": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "update_brush": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "ArtPathBrushSpec",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "ArtPathBrushPreset"
               }
             ]
           }
@@ -45590,6 +46004,9 @@
         "FileAsset": {
           "annotation": null
         },
+        "FixWidthData": {
+          "annotation": null
+        },
         "Geometry": {
           "annotation": null
         },
@@ -45692,6 +46109,12 @@
         "TextAsset": {
           "annotation": null
         },
+        "TextureInput": {
+          "annotation": null
+        },
+        "TextureUvData": {
+          "annotation": null
+        },
         "UseCaseType": {
           "annotation": null
         },
@@ -45740,6 +46163,7 @@
         "ArtPath",
         "ArtPathAuthoringSnapshot",
         "ArtPathBrushPreset",
+        "ArtPathBrushSpec",
         "ArtPathGeometry",
         "ArtPathKeyform",
         "ArtPathKeyformValues",
@@ -45801,6 +46225,7 @@
         "EffectParameterGroups",
         "EntryKind",
         "FileAsset",
+        "FixWidthData",
         "FloatSequence",
         "Geometry",
         "Glue",
@@ -45918,11 +46343,13 @@
         "SourceKind",
         "SyncType",
         "TextAsset",
+        "TextureInput",
         "TextureInputBinding",
         "TexturePixels",
         "TextureRelationsSnapshot",
         "TextureSourceQuery",
         "TextureSourcesSnapshot",
+        "TextureUvData",
         "UseCaseType",
         "UserFileBakeRequest",
         "WarpAuthoringSnapshot",
