@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
@@ -78,16 +79,23 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
         return delegate.editable();
     }
 
+    private String subjectId() {
+        final String guid = delegate.guid();
+        return guid != null && !guid.isBlank() ? guid : delegate.id();
+    }
+
     @Override
     public void setActive(final boolean active) {
         facade.requireModelWrite("model.animationAttribute.setActive");
-        delegate.setActive(active);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setActive(active));
     }
 
     @Override
     public void setEditable(final boolean editable) {
         facade.requireModelWrite("model.animationAttribute.setEditable");
-        delegate.setEditable(editable);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setEditable(editable));
     }
 
     @Override
@@ -99,99 +107,146 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
     @Override
     public void setKeyframe(final int frame, final double value) {
         facade.requireModelWrite("model.animationAttribute.setKeyframe");
-        delegate.setKeyframe(frame, value);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setKeyframe(frame, value));
     }
 
     @Override
     public int setKeyframes(final Map<Integer, Double> keyframesByFrame) {
         facade.requireModelWrite("model.animationAttribute.setKeyframes");
-        return delegate.setKeyframes(keyframesByFrame);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setKeyframes(keyframesByFrame),
+                count -> count > 0);
     }
 
     @Override
     public void setKeyframe(final int frame, final double value, final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationAttribute.setKeyframeCurve");
-        delegate.setKeyframe(frame, value, curveType);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setKeyframe(frame, value, curveType));
     }
 
     @Override
     public void setKeyframe(final int frame, final float x, final float y) {
         facade.requireModelWrite("model.animationAttribute.setKeyframePoint");
-        delegate.setKeyframe(frame, x, y);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setKeyframe(frame, x, y));
     }
 
     @Override
     public void removeKeyframe(final int frame) {
         facade.requireModelWrite("model.animationAttribute.removeKeyframe");
-        delegate.removeKeyframe(frame);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.removeKeyframe(frame));
     }
 
     @Override
     public int offsetKeyframes(final int frameDelta) {
         facade.requireModelWrite("model.animationAttribute.offsetKeyframes");
-        return delegate.offsetKeyframes(frameDelta);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.offsetKeyframes(frameDelta),
+                count -> count > 0);
     }
 
     @Override
     public int scaleKeyframeTimes(final double factor, final int originFrame) {
         facade.requireModelWrite("model.animationAttribute.scaleKeyframeTimes");
-        return delegate.scaleKeyframeTimes(factor, originFrame);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.scaleKeyframeTimes(factor, originFrame),
+                count -> count > 0);
     }
 
     @Override
     public int quantizeKeyframes(final int stepFrames) {
         facade.requireModelWrite("model.animationAttribute.quantizeKeyframes");
-        return delegate.quantizeKeyframes(stepFrames);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.quantizeKeyframes(stepFrames),
+                count -> count > 0);
     }
 
     @Override
     public int copyKeyframesFrom(final AnimationAttribute source, final boolean replace) {
         facade.requireModelWrite("model.animationAttribute.copyKeyframesFrom");
         Objects.requireNonNull(source, "source");
-        return delegate.copyKeyframesFrom(facade.unwrapAnimationAttribute(owner, source), replace);
+        final AnimationAttribute unwrapped = facade.unwrapAnimationAttribute(owner, source);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.copyKeyframesFrom(unwrapped, replace),
+                count -> count > 0);
     }
 
     @Override
     public int applyCurveType(final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationAttribute.applyCurveType");
-        return delegate.applyCurveType(curveType);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.applyCurveType(curveType),
+                count -> count > 0);
     }
 
     @Override
     public int applyCurveType(final AnimationCurveType curveType, final int fromFrame, final int toFrame) {
         facade.requireModelWrite("model.animationAttribute.applyCurveTypeRange");
-        return delegate.applyCurveType(curveType, fromFrame, toFrame);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.applyCurveType(curveType, fromFrame, toFrame),
+                count -> count > 0);
     }
 
     @Override
     public void recordKeyframe(final int frame, final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationAttribute.recordKeyframe");
-        delegate.recordKeyframe(frame, curveType);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.recordKeyframe(frame, curveType));
     }
 
     @Override
     public int bakeEvaluated(
             final int fromFrame, final int toFrame, final int stepFrames, final AnimationCurveType curveType) {
         facade.requireModelWrite("model.animationAttribute.bakeEvaluated");
-        return delegate.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType);
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType),
+                count -> count > 0);
     }
 
     @Override
     public void setBezierHandles(
             final int frame, final AnimationBezierHandle inHandle, final AnimationBezierHandle outHandle) {
         facade.requireModelWrite("model.animationAttribute.setBezierHandles");
-        delegate.setBezierHandles(frame, inHandle, outHandle);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setBezierHandles(frame, inHandle, outHandle));
     }
 
     @Override
     public void setInHandle(final int frame, final AnimationBezierHandle handle) {
         facade.requireModelWrite("model.animationAttribute.setInHandle");
-        delegate.setInHandle(frame, handle);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setInHandle(frame, handle));
     }
 
     @Override
     public void setOutHandle(final int frame, final AnimationBezierHandle handle) {
         facade.requireModelWrite("model.animationAttribute.setOutHandle");
-        delegate.setOutHandle(frame, handle);
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setOutHandle(frame, handle));
     }
 }

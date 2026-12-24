@@ -122,6 +122,9 @@ final class EditSubtreeCoordinator {
         fastMeshTransformThread.remove();
         activeEditSourcesScratch.remove();
         mutatedDeformerSourcesScratch.remove();
+        if (parallelExecutor != null) {
+            parallelExecutor.clearCaches();
+        }
     }
 
     /** Records that one deformer keyform or source was mutated outside incremental evaluation. */

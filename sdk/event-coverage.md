@@ -245,6 +245,57 @@ The project/document, command, and model-maintenance operation values
 - `SET_PARAMETER_GROUP_LABEL_COLOR`: classified structurally from decoded
   native `PropertyUndo` entries targeting a parameter group's `labelColor`.
 
+### Expanded `TURBOISM_API` wrapper coverage
+
+All write methods across the `PermissionChecked*` model and animation wrappers
+now emit `CubismOperationLifecycleEvent` (`Before`/`On`/`After`) with
+`CubismOperationOrigin.TURBOISM_API` and the target entity ID as `subjectId`,
+using `SemanticOperationLifecycleCoordinator.runWithOutcome` so observer
+exceptions never alter return values or side effects and `On` is emitted only
+when the operation confirms state change:
+
+- **Reused operations now also emitted by `TURBOISM_API` wrappers**:
+  `SET_DRAWABLE_COLOR` (`PermissionCheckedDrawable.setMultiplyColor`/`setScreenColor`),
+  `SET_HIERARCHY_PARENT` (`setParent`/`setTargetDeformer` on `PermissionCheckedPart`,
+  `PermissionCheckedDrawable`, `PermissionCheckedDeformer`, and `PermissionCheckedArtPath`),
+  `UPDATE_PHYSICS_SETTINGS` (`PermissionCheckedModel.replacePhysicsSettings`),
+  `CHANGE_SELECTION` (`PermissionCheckedModel.drawables().select`), and
+  `REPLACE_WARP_DEFORMER_GRID` (`PermissionCheckedWarpDeformer.replaceBezierGrid`).
+- **Model settings, clip masks, and textures**:
+  `UPDATE_MODEL_SETTINGS` (`PermissionCheckedModel` metadata/version/edit-level setters),
+  `REPLACE_CLIP_MASKS` (`PermissionCheckedModel.replaceArtMeshClipMasks`), and
+  `UPDATE_MODEL_TEXTURES` (`PermissionCheckedModel.textures()` atlas, image group, raw-image, and PSD replacement writes).
+- **Parameters, parameter groups, and interpolation**:
+  `MANAGE_PARAMETERS` (`PermissionCheckedModel.parameters()` create/copy/remove/reorder),
+  `MANAGE_PARAMETER_GROUPS` (`PermissionCheckedModel.parameterGroups()` add/remove/move),
+  `RENAME_PARAMETER_GROUP` (`PermissionCheckedParameterGroup.rename`), and
+  `SET_PARAMETER_INTERPOLATION` (`PermissionCheckedModel.parameterBindings(...).setInterpolation` and `parameterBindingBatch().setInterpolations`).
+- **Parts, drawables, deformers, glues, and art paths**:
+  `MANAGE_PARTS` (`PermissionCheckedModel.parts()` create/remove),
+  `UPDATE_PART_PROPERTIES` (`PermissionCheckedPart` visibility/lock/shortName/editColor/sketch/defaultOrder/id),
+  `UPDATE_PART_COMPOSITING` (`PermissionCheckedPart` masks, alpha composition, offscreen, invert clipping mask, draw-order group, multiply/screen color),
+  `MANAGE_DRAWABLES` (`PermissionCheckedModel.drawables()` create/remove),
+  `UPDATE_DRAWABLE_PROPERTIES` (`PermissionCheckedDrawable` name/id/culling/blendMode/clipMasks/invertMask/defaultOrder/editColor/sketch/mesh),
+  `AUTO_GENERATE_DRAWABLE_MESH` (`PermissionCheckedDrawable.autoGenerateMesh`, confirming `On` only when the delegate returns `true`),
+  `MANAGE_DEFORMERS` (`PermissionCheckedModel.deformers()` create/remove and `renameDeformers`),
+  `UPDATE_DEFORMER_PROPERTIES` (`PermissionCheckedDeformer` and `PermissionCheckedWarpDeformer` property and global Bezier edit type setters),
+  `MANAGE_GLUES` (`PermissionCheckedModel.glues()` create/remove),
+  `UPDATE_GLUE_PROPERTIES` (`PermissionCheckedGlue` property and vertex-binding setters),
+  `CREATE_ART_PATH` / `DELETE_ART_PATH` (`PermissionCheckedModel.artPaths()` create/remove), and
+  `SET_ART_PATH_*` (`PermissionCheckedArtPath` property, geometry, and clipping-mask setters).
+- **Cubism 5 feature domains**:
+  `UPDATE_BLEND_SHAPE_BINDING` (`BlendShapeOperations` bind/unbind/deleteKey/moveKey),
+  `UPDATE_BLEND_SHAPE_KEYFORM` (`BlendShapeOperations` geometry/opacity/drawOrder/color writes),
+  `REPLACE_EFFECT_PARAMETER_GROUPS` (`PermissionCheckedModel.replaceEffectParameterGroups`),
+  `REPLACE_MOTION_SYNC_SETTINGS` (`PermissionCheckedModel.replaceMotionSyncSettings`),
+  `BAKE_MOTION_SYNC` (`PermissionCheckedModel.bakeMotionSync`), and
+  `UPDATE_AUTO_YURE_BINDING` (`PermissionCheckedModel.autoYure()` applyBinding/removeBinding).
+- **Animation documents, scenes, tracks, and attributes**:
+  `MANAGE_ANIMATION_SCENES` (`PermissionCheckedAnimationDocument` create/duplicate/reorder/delete),
+  `UPDATE_ANIMATION_SCENE` (`PermissionCheckedAnimationScene` metadata/timeline/marker/track writes),
+  `UPDATE_ANIMATION_TRACK` (`PermissionCheckedAnimationTrack` visibility/lock/solo/expand/name/attribute writes), and
+  `UPDATE_ANIMATION_ATTRIBUTE` (`PermissionCheckedAnimationAttribute` active/editable/keyframe/handle writes, confirming `On` on count-returning batch methods only when count > 0).
+
 Remaining `HOST_UI` gaps: host-UI native menu exports (`EXPORT_PROJECT`),
 native menu imports (`IMPORT_PROJECT`), Save As (`SAVE_DOCUMENT_AS`), and CSV
 parameter transfers (`IMPORT_PARAMETER_VALUES`, `EXPORT_PARAMETER_VALUES`)

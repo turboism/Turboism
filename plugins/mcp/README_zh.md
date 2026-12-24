@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.29
+version: 0.68.30
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.29` |
+| 版本 | `0.68.30` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 130 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -130,7 +130,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.model_objects.read` | 读取活动模型对象并返回带 CAS 版本的 `state`（用于后续写入校验）。 |
 | `turboism.model_objects.write` | 带 `expectedState` CAS 校验地应用有序创建、重命名、重新设定父级和删除操作（`transactionEligible: true`，删除需 `confirmDelete: true`）。 |
 | `turboism.parameters.write` | 带 `expectedState` CAS 校验地应用类型化参数值、创建、分组和标签颜色操作（`transactionEligible: true`）。 |
-| `turboism.parameters.update_definition` | 带 `expectedState` CAS 校验与独立原生 Undo 更新已有参数定义（`transactionEligible: false`）。 |
+| `turboism.parameters.update_definition` | 带 `expectedState` CAS 校验与原生 Undo 更新已有参数定义（`transactionEligible: true`）。 |
 | `turboism.parameters.structure.read` | 读取有界参数文件夹混合顺序、定义和显式 Combined 状态。 |
 | `turboism.parameters.structure.plan` | 预览顺序结构编辑、批内新建引用和完整删除影响。 |
 | `turboism.parameters.structure.apply` | 按会话计划核对状态，在独立原生 authoring 事务中应用。 |
@@ -155,7 +155,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.glues.read` | 列出或读取精确版本路由的 Glue 创作状态。 |
 | `turboism.glues.write` | 应用一次带原生撤销能力的 Glue 修改。 |
 | `turboism.textures.read` | 读取有数量上限的纹理库元数据和当前状态前置条件。 |
-| `turboism.textures.write` | 执行一次受状态校验保护、支持独立原生撤销的纹理库操作。 |
+| `turboism.textures.write` | 执行一次受状态校验保护、支持原生撤销的纹理库操作（`transactionEligible: true`）。 |
 | `turboism.assets.binding.read` | 依据 authoring 快照读取 ArtMesh 当前图像/图集绑定和有界模型图像候选。 |
 | `turboism.assets.binding.bind` | 完整 CAS 下绑定一张已发现的现有模型图像，独立 SDK 事务与精确回读。 |
 | `turboism.assets.binding.result` | 读取会话内保留的历史绑定结果，不查询宿主。 |
@@ -232,7 +232,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 该操作不是单参数反转，也不反转混合形状绑定。结果包含操作范围和受影响的参数 ID；回读成功时还包含全部受影响的普通绑定。不接受 `parameterId` 字段。单参数反转需要独立的、已验证的 Provider 契约。
 
-类型化的 `turboism.model_objects.write`、`turboism.parameters.write` 与 `turboism.parameter_bindings.write` 已取代旧版 `.apply` 端点，三者均强制校验 `expectedState` 且 `transactionEligible: true`，可直接加入 `turboism.transaction.execute` 分组创作事务。参数定义修改独立拆分至 `turboism.parameters.update_definition`（`transactionEligible: false`，独立原生 Undo）。各工具的效果、事务资格与覆盖账本均可通过 `turboism.capabilities.read` 查询。
+类型化的 `turboism.model_objects.write`、`turboism.parameters.write`、`turboism.parameters.update_definition` 与 `turboism.parameter_bindings.write` 已取代旧版 `.apply` 端点，四者均强制校验 `expectedState` 且 `transactionEligible: true`，可直接加入 `turboism.transaction.execute` 分组创作事务。各工具的效果、事务资格与覆盖账本均可通过 `turboism.capabilities.read` 查询。
 
 #### 纹理库创作
 
@@ -242,7 +242,7 @@ url = "http://127.0.0.1:43123/mcp"
 
 名称和 ID 上限为 256 个 Unicode 码点，图集每边尺寸为 1–16384 像素。读取时，每个顶层集合最多 1024 项，嵌套模型图像总数最多 1024；超限返回错误而非静默截断。成功写入后的回读失败保留结果标识，返回 `APPLIED_WITH_READBACK_WARNING` 和 `postState: null`。无法证明结果的原生异常返回 `OUTCOME_UNKNOWN`，不会误称 `NOT_APPLIED`，也不会建议自动重试或泄露宿主异常中的路径。
 
-这些操作有独立原生 Undo，但 `transactionEligible` 仍为 `false`；覆盖账本使用 `MCP_WRITE_STANDALONE_UNDO` 区分它们与可加入分组事务的操作。删除原始图像仅处理指定原始图像及其输入连接，保留模型图像、ArtMesh 和图集；5.2 的实现组合原生 Undo 操作，不调用删除对话框。
+这些操作支持原生 Undo 且 `transactionEligible` 为 `true`（`MCP_WRITE_UNDOABLE`），可直接加入 `turboism.transaction.execute` 分组创作事务。删除原始图像仅处理指定原始图像及其输入连接，保留模型图像、ArtMesh 和图集；5.2 的实现组合原生 Undo 操作，不调用删除对话框。
 
 这是纹理库增删，不是像素上传、任意文件导入导出或通过 MCP 应用图集布局。版本元数据说明运行时适配与测试范围；实机验收单独记录，不能由接口注解或单元测试推断已通过实机验证。
 
@@ -306,7 +306,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 130 个类型化工具工作流。 |
+| `mcp.tools` | 发布 136 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
@@ -377,6 +377,10 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.30
+
+- 新增原生 3D 旋转（`turboism.rotate_3d.read`、`turboism.rotate_3d.apply`，Cubism 5.1.00–5.3.05）、参数控制器（`turboism.parameter_controller.read`、`turboism.parameter_controller.apply`，Cubism 5.2.00–5.3.05）与面部动作自动生成（`turboism.auto_face.status`、`turboism.auto_face.apply`，Cubism 5.0.00–5.3.05）工具域，支持 `expectedState` 乐观并发令牌与独立原生撤销回读封包。
 
 ### 0.68.29
 

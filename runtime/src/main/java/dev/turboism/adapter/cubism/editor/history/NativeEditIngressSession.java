@@ -27,30 +27,13 @@ import java.util.function.Consumer;
  * <p>The native Editor's app-controller singleton does not exist yet when the host session
  * connects: the runtime admits the host as soon as the project-workspace classes are available,
  * which is before the Editor has built its own controllers, so the very first resolve returns
- * nothing. Binding therefore retries for a bounded window instead of treating that first miss as
- * "this host has no history", which would leave the ingress dead for the whole session and look
- * exactly like a host where nobody ever edited anything.</p>
+ * nothing. Host lifecycle callbacks (editor UI readiness, editor startup, and model open/create)
+ * invoke {@link #retryBinding()} once the host or document is ready so the ingress attaches
+ * without any background polling thread.</p>
  */
 public final class NativeEditIngressSession implements AutoCloseable {
 
     private static final String COMPONENT = "native-edit-ingress";
-
-    /** How long to keep re-resolving the native document after the connection admits the host. */
-    static final RetryPolicy DEFAULT_RETRY = new RetryPolicy(1_000L, 120);
-
-    /**
-     * Bounded retry budget for the startup race.
-     *
-     * @param intervalMillis pause between attempts
-     * @param maxAttempts total attempts before the session reports that it stayed inactive
-     */
-    record RetryPolicy(long intervalMillis, int maxAttempts) {
-        RetryPolicy {
-            if (intervalMillis <= 0L || maxAttempts <= 0) {
-                throw new IllegalArgumentException("retry interval and attempts must be positive");
-            }
-        }
-    }
 
     private final NativeEditIngress.Publisher publisher;
     private final NativeEditBeginBridge.BeforeSink beforeSink;
@@ -60,13 +43,10 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private final AtomicBoolean drainScheduled = new AtomicBoolean();
     private final AtomicBoolean rebindScheduled = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
-    private final RetryPolicy retry;
 
     private final Object bindLock = new Object();
     private volatile BindingRequest requested;
     private BindingRequest queuedRebind;
-    private volatile Pending pending;
-    private RetryTask retryTask;
     private NativeEditIngress ingress;
     private Object manager;
     private long generation = -1;
@@ -87,7 +67,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             final NativeEditIngress.Publisher publisher,
             final NativeEditBeginBridge.BeforeSink beforeSink,
             final Consumer<Runnable> eventThread) {
-        this(publisher, beforeSink, eventThread, DEFAULT_RETRY);
+        this(publisher, beforeSink, eventThread, new HistoryLifecycleEvents(), detail -> {});
     }
 
     /**
@@ -103,7 +83,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             final NativeEditBeginBridge.BeforeSink beforeSink,
             final Consumer<Runnable> eventThread,
             final HistoryLifecycleEvents historyEvents) {
-        this(publisher, beforeSink, eventThread, DEFAULT_RETRY, historyEvents, detail -> {});
+        this(publisher, beforeSink, eventThread, historyEvents, detail -> {});
     }
 
     /**
@@ -122,28 +102,9 @@ public final class NativeEditIngressSession implements AutoCloseable {
             final Consumer<Runnable> eventThread,
             final HistoryLifecycleEvents historyEvents,
             final Consumer<HistoryEntryDetail> observedDetailConsumer) {
-        this(publisher, beforeSink, eventThread, DEFAULT_RETRY, historyEvents, observedDetailConsumer);
-    }
-
-    NativeEditIngressSession(
-            final NativeEditIngress.Publisher publisher,
-            final NativeEditBeginBridge.BeforeSink beforeSink,
-            final Consumer<Runnable> eventThread,
-            final RetryPolicy retry) {
-        this(publisher, beforeSink, eventThread, retry, new HistoryLifecycleEvents(), detail -> {});
-    }
-
-    private NativeEditIngressSession(
-            final NativeEditIngress.Publisher publisher,
-            final NativeEditBeginBridge.BeforeSink beforeSink,
-            final Consumer<Runnable> eventThread,
-            final RetryPolicy retry,
-            final HistoryLifecycleEvents historyEvents,
-            final Consumer<HistoryEntryDetail> observedDetailConsumer) {
         this.publisher = Objects.requireNonNull(publisher, "publisher");
         this.beforeSink = Objects.requireNonNull(beforeSink, "beforeSink");
         this.eventThread = Objects.requireNonNull(eventThread, "eventThread");
-        this.retry = Objects.requireNonNull(retry, "retry");
         this.historyEvents = Objects.requireNonNull(historyEvents, "historyEvents");
         this.observedDetailConsumer = Objects.requireNonNull(observedDetailConsumer, "observedDetailConsumer");
     }
@@ -162,17 +123,14 @@ public final class NativeEditIngressSession implements AutoCloseable {
     public boolean bind(final long generation, final VerifiedMemberResolver resolver) {
         Objects.requireNonNull(resolver, "resolver");
         final BindingRequest request;
-        final Thread obsoleteRetry;
         synchronized (bindLock) {
             if (closed.get()) return false;
             request = new BindingRequest(generation, resolver);
-            obsoleteRetry = supersedeRetryLocked();
             requested = request;
             if (ingress != null && this.generation != generation) {
                 closeLocked();
             }
         }
-        interrupt(obsoleteRetry);
         return attemptBind(request);
     }
 
@@ -247,54 +205,43 @@ public final class NativeEditIngressSession implements AutoCloseable {
             resolved = EditorHistoryNativeBindings.undoManager(request.resolver());
         } catch (RuntimeException unavailable) {
             // The Editor builds its own controllers later than the host connection is admitted, so
-            // the first resolve legitimately finds nothing. Treating that as "this host has no
-            // history" would leave the ingress dead for the whole session.
-            scheduleRetry(request, unavailable);
+            // the first resolve legitimately finds nothing. Host UI and document lifecycle
+            // callbacks invoke retryBinding() when the document becomes ready.
             return false;
         }
-        Thread obsoleteRetry = null;
         synchronized (bindLock) {
             if (!isCurrentLocked(request)) return false;
-            pending = null;
             if (ingress != null && this.manager == resolved && this.generation == request.generation()) {
-                obsoleteRetry = finishRetryLocked(request);
-            } else {
-                closeLocked();
-                final NativeEditIngress candidate = new NativeEditIngress(
-                        request.resolver(),
-                        resolved,
-                        publisher,
-                        this::requestDrain,
-                        historyEvents,
-                        observedDetailConsumer);
-                try {
-                    candidate.attach();
-                } catch (RuntimeException refused) {
-                    attachFailureCount++;
-                    candidate.close();
-                    RuntimeDiagnostics.warn(
-                            COMPONENT,
-                            "Native edit ingress listener was refused on "
-                                    + resolved.getClass().getName() + ": " + describe(refused));
-                    return false;
-                }
-                ingress = candidate;
-                // The hook fires from the host's edit entry, which is not the listener's thread
-                // contract, so the bridge only queues and asks this session for the same coalesced
-                // drain. Binding it here keeps one drain order: observed starts first, then the
-                // observation that the commit produced.
-                NativeEditBeginBridge.bind(beforeSink, this::requestDrain);
-                manager = resolved;
-                this.generation = request.generation();
-                bindCount++;
-                RuntimeDiagnostics.info(
-                        COMPONENT,
-                        "Native edit ingress listening on "
-                                + resolved.getClass().getName() + " for editor-UI generation " + request.generation());
-                obsoleteRetry = finishRetryLocked(request);
+                return true;
             }
+            closeLocked();
+            final NativeEditIngress candidate = new NativeEditIngress(
+                    request.resolver(), resolved, publisher, this::requestDrain, historyEvents, observedDetailConsumer);
+            try {
+                candidate.attach();
+            } catch (RuntimeException refused) {
+                attachFailureCount++;
+                candidate.close();
+                RuntimeDiagnostics.warn(
+                        COMPONENT,
+                        "Native edit ingress listener was refused on "
+                                + resolved.getClass().getName() + ": " + describe(refused));
+                return false;
+            }
+            ingress = candidate;
+            // The hook fires from the host's edit entry, which is not the listener's thread
+            // contract, so the bridge only queues and asks this session for the same coalesced
+            // drain. Binding it here keeps one drain order: observed starts first, then the
+            // observation that the commit produced.
+            NativeEditBeginBridge.bind(beforeSink, this::requestDrain);
+            manager = resolved;
+            this.generation = request.generation();
+            bindCount++;
+            RuntimeDiagnostics.info(
+                    COMPONENT,
+                    "Native edit ingress listening on " + resolved.getClass().getName() + " for editor-UI generation "
+                            + request.generation());
         }
-        interrupt(obsoleteRetry);
         return true;
     }
 
@@ -305,8 +252,8 @@ public final class NativeEditIngressSession implements AutoCloseable {
      * connect repairs, so detaching must not be terminal.</p>
      */
     public void deactivate() {
-        cancelRetry();
         synchronized (bindLock) {
+            clearPendingRebindLocked();
             closeLocked();
         }
     }
@@ -315,8 +262,8 @@ public final class NativeEditIngressSession implements AutoCloseable {
     @Override
     public void close() {
         closed.set(true);
-        cancelRetry();
         synchronized (bindLock) {
+            clearPendingRebindLocked();
             closeLocked();
         }
     }
@@ -417,105 +364,10 @@ public final class NativeEditIngressSession implements AutoCloseable {
         return message == null || message.isBlank() ? type : type + ": " + message;
     }
 
-    /**
-     * Starts the bounded retry for a binding whose native document is not available yet.
-     *
-     * <p>At most one retry thread exists at a time and every request supersedes the previous one,
-     * so a later connection never races an older attempt onto the ingress.</p>
-     */
-    @SuppressWarnings("ReferenceEquality")
-    private void scheduleRetry(final BindingRequest request, final RuntimeException cause) {
-        final Thread obsoleteRetry;
-        final Thread thread;
-        synchronized (bindLock) {
-            if (!isCurrentLocked(request)) return;
-            pending = new Pending(request, cause);
-            if (retryTask != null && retryTask.request() == request) return;
-            obsoleteRetry = retryTask == null ? null : retryTask.thread();
-            retryTask = null;
-            thread = new Thread(() -> retryUntilBound(request), "turboism-native-edit-ingress-bind");
-            thread.setDaemon(true);
-            retryTask = new RetryTask(request, thread);
-        }
-        interrupt(obsoleteRetry);
-        try {
-            thread.start();
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            synchronized (bindLock) {
-                if (retryTask != null && retryTask.request() == request && retryTask.thread() == thread) {
-                    retryTask = null;
-                    if (pending != null && pending.request() == request) pending = null;
-                }
-            }
-            throw failure;
-        }
-    }
-
-    @SuppressWarnings("ReferenceEquality")
-    private void retryUntilBound(final BindingRequest request) {
-        RuntimeException lastFailure = null;
-        try {
-            for (int attempt = 1; attempt <= retry.maxAttempts(); attempt++) {
-                Thread.sleep(retry.intervalMillis());
-                if (!isCurrent(request)) return;
-                if (attemptBind(request)) {
-                    RuntimeDiagnostics.info(
-                            COMPONENT,
-                            "Native edit ingress attached on deferred attempt " + attempt
-                                    + " once the Editor document was ready");
-                    return;
-                }
-                final Pending current = pending;
-                if (!isCurrent(request) || current == null || current.request() != request) return;
-                lastFailure = current.cause();
-            }
-            RuntimeDiagnostics.warn(
-                    COMPONENT,
-                    "Native edit ingress stayed inactive after " + retry.maxAttempts() + " deferred attempts: "
-                            + describe(lastFailure));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } finally {
-            synchronized (bindLock) {
-                if (retryTask != null
-                        && retryTask.request() == request
-                        && retryTask.thread() == Thread.currentThread()) {
-                    retryTask = null;
-                    if (pending != null && pending.request() == request) pending = null;
-                }
-            }
-        }
-    }
-
-    private void cancelRetry() {
-        final Thread thread;
-        synchronized (bindLock) {
-            requested = null;
-            queuedRebind = null;
-            pending = null;
-            final RetryTask task = retryTask;
-            retryTask = null;
-            thread = task == null ? null : task.thread();
-        }
+    private void clearPendingRebindLocked() {
+        requested = null;
+        queuedRebind = null;
         rebindScheduled.set(false);
-        interrupt(thread);
-    }
-
-    private Thread supersedeRetryLocked() {
-        final RetryTask task = retryTask;
-        retryTask = null;
-        pending = null;
-        return task == null ? null : task.thread();
-    }
-
-    @SuppressWarnings("ReferenceEquality")
-    private Thread finishRetryLocked(final BindingRequest request) {
-        if (retryTask == null || retryTask.request() != request) return null;
-        final Thread thread = retryTask.thread();
-        retryTask = null;
-        pending = null;
-        return thread;
     }
 
     @SuppressWarnings("ReferenceEquality")
@@ -529,16 +381,6 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private boolean isCurrentLocked(final BindingRequest request) {
         return !closed.get() && requested == request;
     }
-
-    private static void interrupt(final Thread thread) {
-        if (thread != null && thread != Thread.currentThread()) thread.interrupt();
-    }
-
-    /** One binding request whose native document could not be resolved yet. */
-    private record Pending(BindingRequest request, RuntimeException cause) {}
-
-    /** One retry worker owned by one binding request. */
-    private record RetryTask(BindingRequest request, Thread thread) {}
 
     /** One generation-aware request; identity is the stale-work fence. */
     private record BindingRequest(long generation, VerifiedMemberResolver resolver) {}

@@ -51,40 +51,45 @@ final class ArchiveAndMocRuntimeParityTest {
 
     @Test
     void mocIndexAcceleratorPreservesFirstSeenIndexOfAndInternSemantics() {
-        final List<String> list = new ArrayList<>();
-        for (int i = 0; i < 50; i++) {
-            list.add("item-" + (i % 20));
-        }
-        assertEquals(list.indexOf("item-0"), MocExportIndexAccelerator.indexOf(list, "item-0"));
-        assertEquals(list.indexOf("item-19"), MocExportIndexAccelerator.indexOf(list, "item-19"));
-        assertEquals(-1, MocExportIndexAccelerator.indexOf(list, "missing"));
+        MocExportIndexAccelerator.enterExportCacheScope();
+        try {
+            final List<String> list = new ArrayList<>();
+            for (int i = 0; i < 50; i++) {
+                list.add("item-" + (i % 20));
+            }
+            assertEquals(list.indexOf("item-0"), MocExportIndexAccelerator.indexOf(list, "item-0"));
+            assertEquals(list.indexOf("item-19"), MocExportIndexAccelerator.indexOf(list, "item-19"));
+            assertEquals(-1, MocExportIndexAccelerator.indexOf(list, "missing"));
 
-        // Incremental appends invalidate cached bound cleanly.
-        list.add("item-new");
-        assertEquals(50, MocExportIndexAccelerator.indexOf(list, "item-new"));
+            // Incremental appends invalidate cached bound cleanly.
+            list.add("item-new");
+            assertEquals(50, MocExportIndexAccelerator.indexOf(list, "item-new"));
 
-        final List<String> internList = new ArrayList<>();
-        final String canonical = new String("shared-value");
-        final String duplicate = new String("shared-value");
-        for (int i = 0; i < 25; i++) {
-            final String v = "v-" + i;
-            assertSame(v, MocExportIndexAccelerator.intern(internList, v));
-        }
-        assertSame(canonical, MocExportIndexAccelerator.intern(internList, canonical));
-        assertSame(canonical, MocExportIndexAccelerator.intern(internList, duplicate));
-        assertEquals(26, internList.size());
+            final List<String> internList = new ArrayList<>();
+            final String canonical = new String("shared-value");
+            final String duplicate = new String("shared-value");
+            for (int i = 0; i < 25; i++) {
+                final String v = "v-" + i;
+                assertSame(v, MocExportIndexAccelerator.intern(internList, v));
+            }
+            assertSame(canonical, MocExportIndexAccelerator.intern(internList, canonical));
+            assertSame(canonical, MocExportIndexAccelerator.intern(internList, duplicate));
+            assertEquals(26, internList.size());
 
-        // Verify mutated list identity caching remains O(1) without rehashing the entire list.
-        final List<String> growing = new ArrayList<>();
-        final long startNs = System.nanoTime();
-        for (int i = 0; i < 4_000; i++) {
-            final String unique = "entry-" + i;
-            assertSame(unique, MocExportIndexAccelerator.intern(growing, unique));
-            assertEquals(i, MocExportIndexAccelerator.indexOf(growing, unique));
+            // Verify mutated list identity caching remains O(1) without rehashing the entire list.
+            final List<String> growing = new ArrayList<>();
+            final long startNs = System.nanoTime();
+            for (int i = 0; i < 4_000; i++) {
+                final String unique = "entry-" + i;
+                assertSame(unique, MocExportIndexAccelerator.intern(growing, unique));
+                assertEquals(i, MocExportIndexAccelerator.indexOf(growing, unique));
+            }
+            final long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
+            assertTrue(elapsedMs < 1_000L, "Expected O(1) identity-cached intern/indexOf, took " + elapsedMs + "ms");
+        } finally {
+            MocExportIndexAccelerator.exitExportCacheScope();
         }
-        final long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
-        assertTrue(elapsedMs < 1_000L, "Expected O(1) identity-cached intern/indexOf, took " + elapsedMs + "ms");
-        MocExportIndexAccelerator.exitMocBufferScope();
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
     }
 
     @Test
@@ -171,12 +176,28 @@ final class ArchiveAndMocRuntimeParityTest {
             dupList.set(2, "not-dup");
             assertEquals(15, MocExportIndexAccelerator.indexOf(dupList, "dup"));
 
+            // Interior probe replacement at constant size must be detected immediately on a previously unseen target.
+            final int mid = list.size() >>> 1;
+            list.set(mid, "interior-brand-new");
+            assertEquals(mid, MocExportIndexAccelerator.indexOf(list, "interior-brand-new"));
+
+            final int quarter = list.size() >>> 2;
+            list.set(quarter, "quarter-brand-new");
+            assertEquals(quarter, MocExportIndexAccelerator.indexOf(list, "quarter-brand-new"));
+
             // Intern verification under in-place set, swap, and remove+add at constant size.
             final List<String> internList = new ArrayList<>();
             for (int i = 0; i < 24; i++) {
                 internList.add("val-" + i);
             }
             assertSame(internList.get(5), MocExportIndexAccelerator.intern(internList, new String("val-5")));
+
+            final int internMid = internList.size() >>> 1;
+            final String interiorReplaced = new String("intern-interior-new");
+            internList.set(internMid, interiorReplaced);
+            assertSame(
+                    interiorReplaced, MocExportIndexAccelerator.intern(internList, new String("intern-interior-new")));
+            assertEquals(24, internList.size());
 
             final String replacedCanonical = new String("val-5");
             internList.set(5, replacedCanonical);
@@ -201,6 +222,7 @@ final class ArchiveAndMocRuntimeParityTest {
         } finally {
             MocExportIndexAccelerator.exitExportCacheScope();
         }
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
     }
 
     private static String stockGetFreeFilePath(final HashSet<String> set, final String rawPath) {

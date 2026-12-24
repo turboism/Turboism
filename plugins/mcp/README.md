@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.29
+version: 0.68.30
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,9 +20,9 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.29` |
+| Version | `0.68.30` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 130 tools · 23 resources · 2 templates · 11 prompts |
+| Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -146,7 +146,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.model_objects.read` | Reads bounded active model objects and returns the CAS `state` (`documentId`, `modelId`, `historyGeneration`, `historyRevision`) for guarded writes. |
 | `turboism.model_objects.write` | Applies ordered create, rename, reparent, and delete operations with `expectedState` CAS validation (`transactionEligible: true`; `delete` requires `confirmDelete: true`). |
 | `turboism.parameters.write` | Applies typed parameter value, creation, group, native `labelColor`, and optional `labelTextColor` operations with `expectedState` CAS validation (`transactionEligible: true`). |
-| `turboism.parameters.update_definition` | Updates an existing parameter definition with `expectedState` CAS validation and standalone native Undo (`transactionEligible: false`). |
+| `turboism.parameters.update_definition` | Updates an existing parameter definition with `expectedState` CAS validation (`transactionEligible: true`). |
 | `turboism.parameters.structure.read` | Read bounded parameter folder mixed order, definitions and explicit Combined metadata. |
 | `turboism.parameters.structure.plan` | Preview sequential folder/parameter organization edits, created references and exact deletion effects. |
 | `turboism.parameters.structure.apply` | Conditionally apply a session plan inside one owned native authoring transaction. |
@@ -182,7 +182,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.glues.read` | Lists or reads exact-version Glue authoring state and vertex weights. |
 | `turboism.glues.write` | Applies one Undo-aware Glue mutation, including `set_vertex_bindings`. |
 | `turboism.textures.read` | Reads bounded texture-library metadata and a fresh state token. |
-| `turboism.textures.write` | Applies one guarded texture-library operation with standalone native Undo. |
+| `turboism.textures.write` | Applies one guarded texture-library operation with native Undo (`transactionEligible: true`). |
 | `turboism.assets.binding.read` | Read an ArtMesh authored image/atlas input and bounded registered image candidates against an authoring snapshot. |
 | `turboism.assets.binding.bind` | Bind one discovered existing model image with full CAS, exact native readback and an owned SDK transaction. |
 | `turboism.assets.binding.result` | Read retained historical binding results without querying the host. |
@@ -273,6 +273,12 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.effect_parameter_groups.apply` | Replaces Eye Blink and Lip Sync effect parameter groups with CAS validation and native Undo. |
 | `turboism.motion_sync.read` | Reads active model MotionSync settings across Cubism 5.1.00–5.3.05. |
 | `turboism.motion_sync.apply` | Replaces MotionSync settings or runs non-dialog WAV MotionSync baking from an authorized audio grant. |
+| `turboism.rotate_3d.read` | Reads native Apply 3D Rotation Expression (`CRotate3DExtension`) bindings across Cubism 5.1.00–5.3.05 with a fresh CAS state token. |
+| `turboism.rotate_3d.apply` | Applies or removes 3D Rotation bindings on deformers, ArtMeshes, or ArtPaths with `expectedState` CAS validation and standalone native Undo (`5.1.00–5.3.05`). |
+| `turboism.parameter_controller.read` | Reads Cubism 5.2.00–5.3.05 Animation Parameter Controllers on the active model track and optionally exports `.paramctrl3.json`. |
+| `turboism.parameter_controller.apply` | Creates, updates, removes, or imports `.paramctrl3.json` Parameter Controllers with `expectedState` CAS validation and standalone native Undo (`5.2.00–5.3.05`). |
+| `turboism.auto_face.status` | Checks local Auto Facial Motion ONNX model readiness without network downloads across Cubism 5.0.00–5.3.05 and returns a fresh CAS state token. |
+| `turboism.auto_face.apply` | Generates facial deformers or XY/4-corner facial motion keyforms headlessly inside standalone native Undo after verifying local ONNX models (`5.0.00–5.3.05`). |
 | `turboism.export.animation.plan` | Plans bounded `.motion3.json` and `.userdata3.json` exports with full `RuntimeAnimationExporter` parity across Cubism 5.0.00–5.3.05. |
 | `turboism.export.animation.execute` | Executes a planned animation export to an authorized WRITE grant. |
 | `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |
@@ -329,7 +335,7 @@ The ambiguous parameter-binding operation `invert` is rejected before dispatch. 
 
 This is not single-parameter inversion and does not invert blend-shape bindings. The receipt includes the scope and affected parameter IDs; successful readback includes all affected normal bindings. A `parameterId` field is not accepted for this operation. Single-parameter inversion requires a separate verified provider contract.
 
-The typed `turboism.model_objects.write`, `turboism.parameters.write`, and `turboism.parameter_bindings.write` tools replace the removed legacy `.apply` endpoints; all three enforce `expectedState` CAS checks and are `transactionEligible: true`, so `turboism.transaction.execute` can group them into one authoring transaction. Parameter definition changes are isolated in `turboism.parameters.update_definition` (`transactionEligible: false`, standalone native Undo) because `AuthoringTransactionService` rejects definition mutations inside ambient edits. `turboism.capabilities.read` exposes each tool's exact effect, transaction eligibility, and coverage ledger entry.
+The typed `turboism.model_objects.write`, `turboism.parameters.write`, `turboism.parameters.update_definition`, and `turboism.parameter_bindings.write` tools replace the removed legacy `.apply` endpoints; all four enforce `expectedState` CAS checks and are `transactionEligible: true`, so `turboism.transaction.execute` can group them into one authoring transaction. `turboism.capabilities.read` exposes each tool's exact effect, transaction eligibility, and coverage ledger entry.
 
 ### Texture-library authoring
 
@@ -349,8 +355,7 @@ Confirmed write receipts remain non-retryable even if observational readback fai
 returns `OUTCOME_UNKNOWN`, not a false `NOT_APPLIED`. Host exception messages are not exposed.
 Native history must be available before a guarded write is admitted.
 
-These writes have individual native Undo but remain `transactionEligible: false`.
-`MCP_WRITE_STANDALONE_UNDO` in the coverage ledger distinguishes them from grouped transaction children.
+These writes support native Undo and are `transactionEligible: true` (`MCP_WRITE_UNDOABLE`), so they can join `turboism.transaction.execute` authoring transactions.
 Raw-image removal clears only the selected raw image and its input connections, retaining model
 images, ArtMeshes and atlases. Exact5.2 composes native Undo factories without opening a dialog.
 This is library CRUD, not arbitrary pixel upload, file import/export or MCP layout-plan application.
@@ -474,7 +479,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 130 typed tool workflows. |
+| `mcp.tools` | Publishes 136 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
@@ -550,6 +555,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.30
+
+- Add native 3D Rotation (`turboism.rotate_3d.read`, `turboism.rotate_3d.apply`, Cubism 5.1.00–5.3.05), Parameter Controllers (`turboism.parameter_controller.read`, `turboism.parameter_controller.apply`, Cubism 5.2.00–5.3.05), and Auto Facial Motion (`turboism.auto_face.status`, `turboism.auto_face.apply`, Cubism 5.0.00–5.3.05) domains with `expectedState` optimistic concurrency tokens and standalone native-Undo readback envelopes.
 
 ### 0.68.29
 

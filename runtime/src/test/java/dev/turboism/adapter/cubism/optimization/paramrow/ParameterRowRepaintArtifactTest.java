@@ -188,7 +188,9 @@ public class ParameterRowRepaintArtifactTest {
                 TEST_HIGHLIGHT_FIELD,
                 TEST_SHOW_KEYFORMS_METHOD);
 
-        try (ParameterRowRepaintBridge bridge = new ParameterRowRepaintBridge(syntheticLoader, target)) {
+        final var signaled = new java.util.concurrent.atomic.AtomicBoolean();
+        try (var subscription = ParameterRowSelectionSignals.subscribe(() -> signaled.set(true));
+                ParameterRowRepaintBridge bridge = new ParameterRowRepaintBridge(syntheticLoader, target)) {
             bridge.install();
             final Predicate<Object[]> selectionUpdate = (Predicate<Object[]>)
                     System.getProperties().get(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
@@ -202,6 +204,7 @@ public class ParameterRowRepaintArtifactTest {
 
             // 1. Cold baseline updates all rows, double-row layout, and group header once.
             assertTrue(selectionUpdate.test(args));
+            assertTrue(signaled.getAndSet(false));
             assertEquals(1L, bridge.snapshot().get(STAT_BASELINE_PASSES));
             assertEquals(1L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertEquals(0L, bridge.snapshot().get(STAT_KEYFORM_ELIDED_PASSES));
@@ -331,7 +334,9 @@ public class ParameterRowRepaintArtifactTest {
 
             // 11. Canvas selection change updates selectedObjects$cubism and repaints parameter rows, not group.
             fixture.toggleSelectedObject();
+            assertFalse(signaled.get());
             assertTrue(selectionUpdate.test(args));
+            assertTrue(signaled.getAndSet(false));
             assertTrue(fixture.selectedObjectsUpdates() >= SIBLING_ROW_COUNT);
             assertEquals(0, fixture.groupRepaintCount());
             fixture.clearCounters();
@@ -389,13 +394,18 @@ public class ParameterRowRepaintArtifactTest {
 
             // 17. Fail-closed fallback: non-CModelingDocument doc always hashes keyforms without throwing.
             final Object[] opaqueDocArgs = {fixture.controller, new Object(), fixture.model};
+            signaled.set(false);
             assertTrue(selectionUpdate.test(opaqueDocArgs));
+            assertTrue(signaled.getAndSet(false));
             assertEquals(3L, bridge.snapshot().get(STAT_BASELINE_PASSES));
             assertEquals(11L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
             assertEquals(1, fixture.keyformScanCount());
             fixture.clearCounters();
             assertTrue(selectionUpdate.test(opaqueDocArgs));
             assertEquals(12L, bridge.snapshot().get(STAT_KEYFORM_HASHED_PASSES));
+            assertFalse(signaled.get());
+            ParameterRowRepaintBridge.releaseRetainedState();
+            assertTrue(signaled.get());
             assertEquals(1, fixture.keyformScanCount());
             assertEquals(0L, bridge.snapshot().get(STAT_FAILURES));
             assertEquals(0, fixture.backgroundColorCallCount());

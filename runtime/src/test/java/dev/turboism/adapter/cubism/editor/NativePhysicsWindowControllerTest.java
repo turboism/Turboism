@@ -6,8 +6,13 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import java.awt.Toolkit;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JDialog;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
@@ -94,6 +99,137 @@ class NativePhysicsWindowControllerTest {
                 () -> NativePhysicsWindowController.triggerRandomPose(
                         new NativePhysicsWindowController.ViewerWindow(null, viewerWithoutMenu)),
                 "missing viewer menu item must fail closed");
+    }
+
+    @Test
+    void openWindowReturnsImmediatelyWhenAlreadyOpenAndCleansUpListeners() {
+        final int baselineAwtListeners = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
+        final PhysicsSimulatorService.SimulatorWindowState openState = fakeOpenState();
+
+        final PhysicsSimulatorService.SimulatorWindowState result =
+                NativePhysicsWindowController.openWindow(() -> openState, () -> null, ignored -> closedState(), 1_000L);
+
+        assertTrue(result.open());
+        assertEquals(0, NativePhysicsWindowController.openWaiterCountForTest());
+        assertEquals(baselineAwtListeners, Toolkit.getDefaultToolkit().getAWTEventListeners().length);
+    }
+
+    @Test
+    void openWindowCompletesOnDeferredPreviewPanelRegistrationAndCleansUpListeners() {
+        final int baselineAwtListeners = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
+        final AtomicReference<NativePhysicsWindowController.ViewerWindow> discovered = new AtomicReference<>();
+        final NativePhysicsWindowController.ViewerWindow liveWindow =
+                new NativePhysicsWindowController.ViewerWindow(null, new FakeViewer());
+
+        final PhysicsSimulatorService.SimulatorWindowState result = NativePhysicsWindowController.openWindow(
+                () -> {
+                    SwingUtilities.invokeLater(() -> {
+                        discovered.set(liveWindow);
+                        NativePhysicsWindowController.notifyOpenWaiters();
+                    });
+                    return closedState();
+                },
+                discovered::get,
+                window -> window == null ? closedState() : fakeOpenState(),
+                3_000L);
+
+        assertTrue(result.open(), "registerPreviewPanel/notifyOpenWaiters must wake the open waiter");
+        assertEquals(0, NativePhysicsWindowController.openWaiterCountForTest());
+        assertEquals(baselineAwtListeners, Toolkit.getDefaultToolkit().getAWTEventListeners().length);
+    }
+
+    @Test
+    void openWindowCompletesOnDeferredAwtWindowOpenedEventAndCleansUpListeners() throws Exception {
+        final int baselineAwtListeners = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
+        final AtomicReference<NativePhysicsWindowController.ViewerWindow> discovered = new AtomicReference<>();
+        final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
+        try {
+            final PhysicsSimulatorService.SimulatorWindowState result = NativePhysicsWindowController.openWindow(
+                    () -> {
+                        SwingUtilities.invokeLater(() -> {
+                            final JDialog dialog = new JDialog();
+                            dialog.setSize(100, 100);
+                            discovered.set(new NativePhysicsWindowController.ViewerWindow(dialog, new FakeViewer()));
+                            dialogRef.set(dialog);
+                            dialog.setVisible(true);
+                        });
+                        return closedState();
+                    },
+                    discovered::get,
+                    window -> window == null ? closedState() : fakeOpenState(),
+                    3_000L);
+
+            assertTrue(result.open(), "AWT WINDOW_OPENED / SHOWING_CHANGED must wake the open waiter");
+            assertEquals(0, NativePhysicsWindowController.openWaiterCountForTest());
+            assertEquals(baselineAwtListeners, Toolkit.getDefaultToolkit().getAWTEventListeners().length);
+        } finally {
+            final JDialog dialog = dialogRef.get();
+            if (dialog != null) {
+                SwingUtilities.invokeAndWait(dialog::dispose);
+            }
+        }
+    }
+
+    @Test
+    void openWindowTimesOutAndCleansUpListenersWhenWindowNeverAppears() {
+        final int baselineAwtListeners = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
+
+        final PhysicsSimulatorService.SimulatorWindowState result =
+                NativePhysicsWindowController.openWindow(this::closedState, () -> null, ignored -> closedState(), 150L);
+
+        assertFalse(result.open(), "timeout must return closed window state");
+        assertEquals(0, NativePhysicsWindowController.openWaiterCountForTest());
+        assertEquals(baselineAwtListeners, Toolkit.getDefaultToolkit().getAWTEventListeners().length);
+    }
+
+    @Test
+    void openWindowPreservesInterruptFlagAndCleansUpListenersWhenInterrupted() throws Exception {
+        final int baselineAwtListeners = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
+        final CountDownLatch triggered = new CountDownLatch(1);
+        final AtomicReference<PhysicsSimulatorService.SimulatorWindowState> result = new AtomicReference<>();
+        final AtomicBoolean interruptedAfterReturn = new AtomicBoolean(false);
+        final Thread caller = new Thread(
+                () -> {
+                    result.set(NativePhysicsWindowController.openWindow(
+                            () -> {
+                                triggered.countDown();
+                                return closedState();
+                            },
+                            () -> null,
+                            ignored -> closedState(),
+                            5_000L));
+                    interruptedAfterReturn.set(Thread.currentThread().isInterrupted());
+                },
+                "test-physics-open-interrupt");
+        caller.start();
+        assertTrue(triggered.await(3, TimeUnit.SECONDS));
+        caller.interrupt();
+        caller.join(3_000L);
+
+        assertFalse(caller.isAlive(), "interrupted openWindow must return promptly");
+        assertFalse(result.get().open(), "interrupted openWindow must return closed state");
+        assertTrue(interruptedAfterReturn.get(), "interrupt flag must be restored");
+        assertEquals(0, NativePhysicsWindowController.openWaiterCountForTest());
+        assertEquals(baselineAwtListeners, Toolkit.getDefaultToolkit().getAWTEventListeners().length);
+    }
+
+    private PhysicsSimulatorService.SimulatorWindowState closedState() {
+        return PhysicsSimulatorService.SimulatorWindowState.closed(true);
+    }
+
+    private PhysicsSimulatorService.SimulatorWindowState fakeOpenState() {
+        final FakeSettingsSet settingsSet = new FakeSettingsSet();
+        final NativePhysicsSimulatorBridge.HostContext context = new NativePhysicsSimulatorBridge.HostContext(
+                getClass().getClassLoader(),
+                new Object(),
+                new Object(),
+                new Object(),
+                new Object(),
+                new Object(),
+                settingsSet,
+                new Object());
+        return NativePhysicsWindowController.snapshot(
+                context, new NativePhysicsWindowController.ViewerWindow(null, new FakeViewer()));
     }
 
     public static final class FakeSettingsSet {

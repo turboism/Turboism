@@ -11,8 +11,6 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
-import dev.turboism.test.concurrent.Await;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -129,99 +127,41 @@ public class NativeEditIngressSessionTest {
     }
 
     @Test
-    void anEditorThatIsStillStartingIsBoundOnceItsDocumentAppears() throws Exception {
+    void anEditorThatIsStillStartingDoesNotSpawnARetryThreadAndBindsWhenSignaled() {
         // The runtime admits a host as soon as its classes are available, which is before the
         // Editor has built its app controller. The first resolve therefore finds nothing, and the
-        // session must not treat that as a host that will never have history.
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(25L, 40));
-        App.current = null;
+        // session must stay quiescent until an explicit host/document readiness signal arrives.
+        final Fixture fixture = new Fixture();
+        App.clearForTest();
 
         assertFalse(fixture.session.bind(1L, fixture.resolver));
         assertFalse(fixture.session.isAttached(), "nothing is attached while the Editor is starting");
-
-        fixture.makeEditorReady();
-
-        awaitAttached(fixture);
-        assertEquals(1, fixture.session.bindCount());
-        assertEquals(1, fixture.manager.listenerCount(), "the real listener is registered");
-    }
-
-    @Test
-    void aDeferredRetryStopsWhenTheDisconnectCleansUp() throws Exception {
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(25L, 40));
-        App.current = null;
-        assertFalse(fixture.session.bind(1L, fixture.resolver));
-
-        fixture.session.deactivate();
-        fixture.makeEditorReady();
-        awaitRetryStopped(fixture);
-
-        assertFalse(fixture.session.isAttached(), "cleanup must not be undone by a retry that was already in flight");
-        assertEquals(0, fixture.manager.listenerCount());
-    }
-
-    @Test
-    void closingStopsTheDeferredRetryPermanently() throws Exception {
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(25L, 40));
-        App.current = null;
-        assertFalse(fixture.session.bind(1L, fixture.resolver));
-
-        fixture.session.close();
-        fixture.makeEditorReady();
-        awaitRetryStopped(fixture);
-
-        assertFalse(fixture.session.isAttached());
-        assertFalse(fixture.session.bind(2L, fixture.resolver), "a closed session stays closed");
-        assertEquals(0, fixture.manager.listenerCount());
-    }
-
-    @Test
-    void aDeferredRetryIsBounded() throws Exception {
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(10L, 3));
-        App.current = null;
-
-        assertFalse(fixture.session.bind(1L, fixture.resolver));
-        awaitRetryStopped(fixture);
-
-        assertFalse(fixture.session.isAttached(), "a host that never becomes ready stays inactive");
-        assertFalse(fixture.retryStillRunning(), "the retry thread must not outlive its budget");
-    }
-
-    @Test
-    void aLateDocumentCanBeRecoveredAfterTheStartupBudgetByARebindSignal() throws Exception {
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(10L, 2));
-        App.current = null;
-
-        assertFalse(fixture.session.bind(1L, fixture.resolver));
-        awaitRetryStopped(fixture);
+        assertFalse(fixture.retryThreadRunning(), "no background retry polling thread may be spawned");
 
         fixture.makeEditorReady();
         fixture.session.retryBinding();
-
-        assertEquals(1, fixture.posted.size(), "the recovery signal is posted once");
+        assertEquals(1, fixture.posted.size(), "the readiness signal is posted once");
         fixture.runPosted();
 
-        assertTrue(fixture.session.isAttached(), "a late document must re-arm the ingress");
+        assertTrue(fixture.session.isAttached(), "the readiness signal binds the ingress");
         assertEquals(1, fixture.session.bindCount());
-        assertEquals(1, fixture.manager.listenerCount());
+        assertEquals(1, fixture.manager.listenerCount(), "the real listener is registered");
         fixture.session.close();
     }
 
     @Test
-    void aLatestGenerationRecoverySignalIsNotLostBehindAnOlderQueuedSignal() throws Exception {
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(10L, 2));
-        App.current = null;
+    void aLatestGenerationRecoverySignalIsNotLostBehindAnOlderQueuedSignal() {
+        final Fixture fixture = new Fixture();
+        App.clearForTest();
 
         assertFalse(fixture.session.bind(1L, fixture.resolver));
-        awaitRetryStopped(fixture);
         fixture.makeEditorReady();
         fixture.session.retryBinding();
         assertEquals(1, fixture.posted.size(), "generation A recovery is queued");
 
         fixture.replaceManager();
-        App.current = null;
+        App.clearForTest();
         assertFalse(fixture.session.bind(2L, fixture.resolver));
-        awaitRetryStopped(fixture);
 
         fixture.makeEditorReady();
         fixture.session.retryBinding();
@@ -236,12 +176,11 @@ public class NativeEditIngressSessionTest {
     }
 
     @Test
-    void repeatedRebindSignalsDoNotQueueOrAttachAnotherListener() throws Exception {
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(10L, 2));
-        App.current = null;
+    void repeatedRebindSignalsDoNotQueueOrAttachAnotherListener() {
+        final Fixture fixture = new Fixture();
+        App.clearForTest();
 
         assertFalse(fixture.session.bind(1L, fixture.resolver));
-        awaitRetryStopped(fixture);
         fixture.makeEditorReady();
 
         fixture.session.retryBinding();
@@ -258,12 +197,11 @@ public class NativeEditIngressSessionTest {
     }
 
     @Test
-    void queuedRebindFromAnOlderGenerationCannotReplaceTheNewBinding() throws Exception {
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(10L, 2));
-        App.current = null;
+    void queuedRebindFromAnOlderGenerationCannotReplaceTheNewBinding() {
+        final Fixture fixture = new Fixture();
+        App.clearForTest();
 
         assertFalse(fixture.session.bind(1L, fixture.resolver));
-        awaitRetryStopped(fixture);
         fixture.session.retryBinding();
         assertEquals(1, fixture.posted.size());
 
@@ -277,46 +215,40 @@ public class NativeEditIngressSessionTest {
     }
 
     @Test
-    void closingCancelsAQueuedRebind() throws Exception {
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(10L, 2));
-        App.current = null;
+    void closingCancelsAQueuedRebindAndIgnoresSubsequentSignals() {
+        final Fixture fixture = new Fixture();
+        App.clearForTest();
 
         assertFalse(fixture.session.bind(1L, fixture.resolver));
-        awaitRetryStopped(fixture);
         fixture.makeEditorReady();
         fixture.session.retryBinding();
         fixture.session.close();
         fixture.runPosted();
+        fixture.session.retryBinding();
 
+        assertTrue(fixture.posted.isEmpty(), "a closed session must not enqueue retries");
         assertFalse(fixture.session.isAttached());
         assertEquals(0, fixture.manager.listenerCount());
     }
 
     @Test
-    void deactivationCancelsAQueuedRebindButAllowsALaterExplicitBind() throws Exception {
-        final Fixture fixture = new Fixture(new NativeEditIngressSession.RetryPolicy(10L, 2));
-        App.current = null;
+    void deactivationCancelsAQueuedRebindButAllowsALaterExplicitBind() {
+        final Fixture fixture = new Fixture();
+        App.clearForTest();
 
         assertFalse(fixture.session.bind(1L, fixture.resolver));
-        awaitRetryStopped(fixture);
         fixture.makeEditorReady();
         fixture.session.retryBinding();
         fixture.session.deactivate();
         fixture.runPosted();
+        fixture.session.retryBinding();
 
+        assertTrue(fixture.posted.isEmpty(), "a deactivated session must not enqueue retries");
         assertFalse(fixture.session.isAttached());
         assertEquals(0, fixture.manager.listenerCount());
         assertTrue(fixture.session.bind(2L, fixture.resolver));
         assertEquals(1, fixture.manager.listenerCount());
         fixture.session.close();
-    }
-
-    private static void awaitAttached(final Fixture fixture) {
-        Await.condition("the deferred bind never attached", fixture.session::isAttached, Duration.ofSeconds(5));
-    }
-
-    private static void awaitRetryStopped(final Fixture fixture) {
-        Await.condition("the startup retry did not finish", () -> !fixture.retryStillRunning(), Duration.ofSeconds(5));
     }
 
     @Test
@@ -433,18 +365,13 @@ public class NativeEditIngressSessionTest {
         private boolean failPublications;
 
         Fixture() {
-            this(NativeEditIngressSession.DEFAULT_RETRY);
-        }
-
-        Fixture(final NativeEditIngressSession.RetryPolicy retry) {
             this.session = new NativeEditIngressSession(
                     (operation, origin, subject, label) -> {
                         if (failPublications) throw new IllegalStateException("publication failure");
                         published.add(new Published(operation, origin, subject, label));
                     },
                     starts::add,
-                    posted::add,
-                    retry);
+                    posted::add);
         }
 
         /** Simulates the Editor finishing its own startup and publishing its app controller. */
@@ -452,7 +379,7 @@ public class NativeEditIngressSessionTest {
             new App(manager);
         }
 
-        boolean retryStillRunning() {
+        boolean retryThreadRunning() {
             for (final Thread thread : Thread.getAllStackTraces().keySet()) {
                 if (thread.getName().equals("turboism-native-edit-ingress-bind") && thread.isAlive()) {
                     return true;
@@ -612,6 +539,10 @@ public class NativeEditIngressSessionTest {
 
         public static App instance() {
             return current;
+        }
+
+        public static void clearForTest() {
+            current = null;
         }
 
         public Document currentDocument() {
