@@ -11,10 +11,13 @@ import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Concurrently pre-encodes dirty {@code CImageResource} buffers before {@code UUSerialize}
@@ -56,6 +59,10 @@ public final class ImageSavePreEncoder {
      * @param rootObject serialized model or document root passed into {@code UUSerialize.serialize_exe}
      */
     public static void preEncodeBeforeSerialize(final Object rootObject) {
+        preEncodeBeforeSerialize(rootObject, null);
+    }
+
+    static void preEncodeBeforeSerialize(final Object rootObject, final ExecutorService overridePool) {
         if (rootObject == null
                 || !MODEL_SOURCE_CLASS.equals(rootObject.getClass().getName())) {
             return;
@@ -68,33 +75,64 @@ public final class ImageSavePreEncoder {
         if (candidates.size() < MIN_PARALLEL_RESOURCES) {
             return;
         }
-        final ExecutorService pool = getOrCreatePool(handles.loader);
-        final List<CompletableFuture<byte[]>> futures = new ArrayList<>(candidates.size());
-        for (final PendingEncode task : candidates) {
-            try {
-                futures.add(CompletableFuture.supplyAsync(() -> encodeCandidate(task, handles), pool));
-            } catch (final RejectedExecutionException saturated) {
-                futures.add(CompletableFuture.completedFuture(encodeCandidate(task, handles)));
-            }
-        }
+        final ExecutorService pool = overridePool != null ? overridePool : getOrCreatePool(handles.loader);
+        final List<Future<byte[]>> futures = new ArrayList<>(candidates.size());
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
         long addedByteCount = 0L;
-        for (int i = 0; i < candidates.size(); i++) {
-            final byte[] encoded = awaitFutureQuietly(futures.get(i));
-            if (encoded == null) {
-                continue;
-            }
-            final Object resource = candidates.get(i).resource;
-            synchronized (resource) {
+        try {
+            for (final PendingEncode task : candidates) {
+                if (isCancelledOrInterrupted(cancelled)) {
+                    cancelled.set(true);
+                    break;
+                }
                 try {
-                    if (!(boolean) handles.isDisposed.invoke(resource)
-                            && (byte[]) handles.getImageFileBuf.invoke(resource) == null) {
-                        handles.setImageFileBuf.invoke(resource, encoded);
-                        addedByteCount += encoded.length;
+                    futures.add(pool.submit(() -> encodeCandidate(task, handles, cancelled)));
+                } catch (final RejectedExecutionException saturated) {
+                    if (isCancelledOrInterrupted(cancelled)) {
+                        cancelled.set(true);
+                        break;
                     }
-                } catch (final Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
+                    futures.add(CompletableFuture.completedFuture(encodeCandidate(task, handles, cancelled)));
                 }
             }
+            for (int i = 0; i < futures.size(); i++) {
+                if (cancelled.get()) {
+                    break;
+                }
+                final byte[] encoded;
+                try {
+                    encoded = futures.get(i).get();
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    cancelled.set(true);
+                    break;
+                } catch (final ExecutionException failed) {
+                    if (failed.getCause() != null) {
+                        FatalErrors.rethrowIfFatal(failed.getCause());
+                    }
+                    continue;
+                } catch (final CancellationException ignored) {
+                    continue;
+                }
+                if (encoded == null) {
+                    continue;
+                }
+                final Object resource = candidates.get(i).resource;
+                synchronized (resource) {
+                    try {
+                        if (!(boolean) handles.isDisposed.invoke(resource)
+                                && (byte[]) handles.getImageFileBuf.invoke(resource) == null) {
+                            handles.setImageFileBuf.invoke(resource, encoded);
+                            addedByteCount += encoded.length;
+                        }
+                    } catch (final Throwable failure) {
+                        FatalErrors.rethrowIfFatal(failure);
+                    }
+                }
+            }
+        } finally {
+            cancelled.set(true);
+            cancelPendingFutures(futures);
         }
         if (addedByteCount > 0L && handles.getByteDataBytes != null && handles.setByteDataBytes != null) {
             try {
@@ -106,29 +144,44 @@ public final class ImageSavePreEncoder {
         }
     }
 
-    private static byte[] awaitFutureQuietly(final CompletableFuture<byte[]> future) {
-        try {
-            return future.get();
-        } catch (final InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return null;
-        } catch (final ExecutionException failed) {
-            if (failed.getCause() != null) {
-                FatalErrors.rethrowIfFatal(failed.getCause());
+    private static void cancelPendingFutures(final List<Future<byte[]>> futures) {
+        boolean cancelledAny = false;
+        for (final Future<byte[]> future : futures) {
+            if (!future.isDone()) {
+                future.cancel(true);
+                cancelledAny = true;
             }
-            return null;
+        }
+        if (cancelledAny) {
+            synchronized (BUDGET_LOCK) {
+                BUDGET_LOCK.notifyAll();
+            }
         }
     }
 
-    private static byte[] encodeCandidate(final PendingEncode candidate, final SaveHandles handles) {
+    private static boolean isCancelledOrInterrupted(final AtomicBoolean cancelled) {
+        return cancelled.get() || Thread.currentThread().isInterrupted();
+    }
+
+    private static byte[] encodeCandidate(
+            final PendingEncode candidate, final SaveHandles handles, final AtomicBoolean cancelled) {
+        if (isCancelledOrInterrupted(cancelled)) {
+            return null;
+        }
         final long pixels = (long) candidate.bufferedImage.getWidth() * candidate.bufferedImage.getHeight();
-        if (!acquirePixelBudget(pixels)) {
+        if (!acquirePixelBudget(pixels, cancelled)) {
             return null;
         }
         try {
-            final byte[] fast = ImageSaveFastPngSupport.encodePngIfSupported(candidate.bufferedImage);
+            if (isCancelledOrInterrupted(cancelled)) {
+                return null;
+            }
+            final byte[] fast = ImageSaveFastPngSupport.encodePngSequentialIfSupported(candidate.bufferedImage);
             if (fast != null) {
                 return fast;
+            }
+            if (isCancelledOrInterrupted(cancelled)) {
+                return null;
             }
             return (byte[]) handles.getPngBytes.invoke(candidate.writableImage);
         } catch (final Throwable failure) {
@@ -260,15 +313,20 @@ public final class ImageSavePreEncoder {
         }
     }
 
-    private static boolean acquirePixelBudget(final long pixels) {
+    private static boolean acquirePixelBudget(final long pixels, final AtomicBoolean cancelled) {
         synchronized (BUDGET_LOCK) {
-            while (inFlightPixels > 0L && inFlightPixels + pixels > MAX_IN_FLIGHT_PIXELS) {
+            while (!isCancelledOrInterrupted(cancelled)
+                    && inFlightPixels > 0L
+                    && inFlightPixels + pixels > MAX_IN_FLIGHT_PIXELS) {
                 try {
                     BUDGET_LOCK.wait();
                 } catch (final InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     return false;
                 }
+            }
+            if (isCancelledOrInterrupted(cancelled)) {
+                return false;
             }
             inFlightPixels += pixels;
             return true;
@@ -279,6 +337,12 @@ public final class ImageSavePreEncoder {
         synchronized (BUDGET_LOCK) {
             inFlightPixels = Math.max(0L, inFlightPixels - pixels);
             BUDGET_LOCK.notifyAll();
+        }
+    }
+
+    static long currentInFlightPixels() {
+        synchronized (BUDGET_LOCK) {
+            return inFlightPixels;
         }
     }
 
@@ -320,7 +384,7 @@ public final class ImageSavePreEncoder {
 
     private static SaveHandles buildHandles(final ClassLoader loader) {
         try {
-            final MethodHandles.Lookup lookup = MethodHandles.lookup();
+            final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final Class<?> modelSourceClass = Class.forName(MODEL_SOURCE_CLASS, false, loader);
             final Class<?> textureManagerClass = Class.forName(TEXTURE_MANAGER_CLASS, false, loader);
             final Class<?> textureAtlasClass = Class.forName(TEXTURE_ATLAS_CLASS, false, loader);

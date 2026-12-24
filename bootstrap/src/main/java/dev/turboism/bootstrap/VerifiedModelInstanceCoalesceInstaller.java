@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceBridge;
@@ -8,6 +9,7 @@ import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoal
 import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoalesceTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -143,31 +145,80 @@ final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseable {
 
     synchronized void install() throws Exception {
         if (installed) return;
+        BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+            @Override
+            public Instrumentation instrumentation() {
+                return instrumentation;
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() throws Exception {
+                return VerifiedModelInstanceCoalesceInstaller.this.prepareAndRegister();
+            }
+
+            @Override
+            public void finishAfterRetransform() {
+                VerifiedModelInstanceCoalesceInstaller.this.finishAfterRetransform();
+            }
+
+            @Override
+            public void weave() throws Exception {
+                VerifiedModelInstanceCoalesceInstaller.this.weaveInline();
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                VerifiedModelInstanceCoalesceInstaller.this.resetAfterBatchRollback();
+            }
+        });
+    }
+
+    private synchronized List<Class<?>> prepareAndRegister() throws Exception {
+        if (installed) {
+            return List.of();
+        }
         for (final Class<?> type : List.of(source, editMode, undoManager)) {
             if (!instrumentation.isModifiableClass(type)) {
                 throw new IllegalStateException("model-instance coalescer target unmodifiable: " + type.getName());
             }
         }
         bridge.install();
+        HookInstrumentation.addTargetedTransformer(
+                instrumentation,
+                transformer,
+                true,
+                Set.of(
+                        ModelInstanceCoalesceTarget.SOURCE_OWNER,
+                        ModelInstanceCoalesceTarget.EDIT_MODE_OWNER,
+                        ModelInstanceCoalesceTarget.UNDO_MANAGER_OWNER));
+        installed = true;
+        return List.of(source, editMode, undoManager);
+    }
+
+    private synchronized void finishAfterRetransform() {
+        if (transformer.matches() != 4 || transformer.failure() != null) {
+            throw new IllegalStateException("model-instance coalescer seams not admitted: " + transformer.failure());
+        }
+    }
+
+    private synchronized void weaveInline() throws Exception {
+        if (installed) return;
         try {
-            HookInstrumentation.addTargetedTransformer(
-                    instrumentation,
-                    transformer,
-                    true,
-                    Set.of(
-                            ModelInstanceCoalesceTarget.SOURCE_OWNER,
-                            ModelInstanceCoalesceTarget.EDIT_MODE_OWNER,
-                            ModelInstanceCoalesceTarget.UNDO_MANAGER_OWNER));
-            installed = true;
-            instrumentation.retransformClasses(source, editMode, undoManager);
-            if (transformer.matches() != 4 || transformer.failure() != null) {
-                throw new IllegalStateException(
-                        "model-instance coalescer seams not admitted: " + transformer.failure());
+            final List<Class<?>> targets = prepareAndRegister();
+            if (!targets.isEmpty()) {
+                instrumentation.retransformClasses(targets.toArray(Class<?>[]::new));
             }
+            finishAfterRetransform();
         } catch (Exception | Error failure) {
             VerifiedHookInstallerSupport.closeOnInstallFailure(failure, this);
             throw failure;
         }
+    }
+
+    private synchronized void resetAfterBatchRollback() {
+        close();
+        transformer.resetState();
+        restored = false;
     }
 
     @Override
@@ -180,17 +231,22 @@ final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseable {
             installed = false;
             return;
         }
-        try {
-            for (final Class<?> type : List.of(source, editMode, undoManager)) {
-                if (!woven.contains(type.getName().replace('.', '/'))) continue;
-                if (!instrumentation.isModifiableClass(type)) continue;
-                instrumentation.retransformClasses(type);
+        final List<Class<?>> targets = new ArrayList<>(3);
+        for (final Class<?> type : List.of(source, editMode, undoManager)) {
+            if (woven.contains(type.getName().replace('.', '/')) && instrumentation.isModifiableClass(type)) {
+                targets.add(type);
             }
-            restored = true;
-            installed = false;
-        } catch (Exception failure) {
-            throw new IllegalStateException("model-instance coalescer restoration failed", failure);
         }
+        BatchRetransform.restoreOrDefer(
+                instrumentation,
+                targets,
+                () -> {
+                    synchronized (VerifiedModelInstanceCoalesceInstaller.this) {
+                        restored = true;
+                        installed = false;
+                    }
+                },
+                failure -> new IllegalStateException("model-instance coalescer restoration failed", failure));
     }
 
     boolean restored() {

@@ -6,6 +6,7 @@ Bridge Protocol v2 Wire Envelopes & Frames:
 - ``{"$map": [[k, v], ...]}``: Typed map entry-pair envelope preserving non-string keys (int, bool, enum, record).
 - ``{"$err": type, "msg": text, ...}``: Marshaled ``Throwable`` / ``SdkException`` envelope.
 - ``{"$fut": handle_id, "done": bool, ...}``: Non-blocking handle-backed ``CompletionStage`` future.
+- ``{"$p": token, "v": display}``: Session-scoped host-issued ``Path`` token envelope decoded as an immutable ``str`` subclass.
 - ``FUT_DONE`` (host -> worker): Asynchronous completion notification for a pending ``$fut`` handle.
 - ``FUT_CANCEL`` (worker -> host): Request to cancel a pending ``$fut`` handle on the host.
 - ``{"$stream": handle_id, "chunkSize": int}``: Chunked handle-backed proxy for a host ``java.io.InputStream``.
@@ -45,7 +46,7 @@ MAX_PROTOCOL_VERSION = 3
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
 _RESERVED_WIRE_TAGS = frozenset(
-    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream"}
+    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream", "$p"}
 )
 DEFAULT_STREAM_CHUNK_BYTES = 256 * 1024
 MAX_STREAM_CHUNK_BYTES = 4 * 1024 * 1024
@@ -905,6 +906,25 @@ class SdkEnumValue(SdkEnum):
 
     def __init__(self, enum_type: str, name: str) -> None:
         super().__init__(enum_type, name)
+
+
+class _HostPathStr(str):
+    """Immutable ``str`` subclass carrying a host-issued session path token for safe round-tripping."""
+
+    _host_path_conn_ref: weakref.ReferenceType[BridgeConnection]
+    _host_path_token: str
+
+    def __new__(cls, display: str, conn: BridgeConnection, token: str) -> _HostPathStr:
+        instance = super().__new__(cls, display)
+        object.__setattr__(instance, "_host_path_conn_ref", weakref.ref(conn))
+        object.__setattr__(instance, "_host_path_token", token)
+        return instance
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("_HostPathStr is immutable")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError("_HostPathStr is immutable")
 
 
 class SdkRecord:
@@ -2183,6 +2203,11 @@ class BridgeConnection:
 
     def to_wire(self, val: Any) -> Any:
         """Convert a Python SDK value into its Bridge Protocol v2 wire representation."""
+        if isinstance(val, _HostPathStr):
+            owner_conn = val._host_path_conn_ref()
+            if owner_conn is self and not getattr(self, "_closed", False):
+                return {"$p": val._host_path_token}
+            return str(val)
         if val is None or isinstance(val, (bool, int, float, str, bytes, bytearray)):
             return bytes(val) if isinstance(val, bytearray) else val
         if isinstance(val, Path):
@@ -2363,6 +2388,8 @@ class BridgeConnection:
             if "$cls" in raw:
                 cname = str(raw["$cls"])
                 return _GENERATED_CLASSES.get(cname, cname)
+            if "$p" in raw and isinstance(raw["$p"], str) and isinstance(raw.get("v"), str):
+                return _HostPathStr(raw["v"], self, raw["$p"])
             return {self.from_wire(k): self.from_wire(v) for k, v in raw.items()}
         return raw
 

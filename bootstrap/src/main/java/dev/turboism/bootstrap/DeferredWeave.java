@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import java.lang.instrument.Instrumentation;
 import java.util.List;
 
@@ -53,6 +54,46 @@ interface DeferredWeave {
      */
     static DeferredWeave of(final VerifiedInstall<?> hook) {
         return new VerifiedWeave(hook);
+    }
+
+    /**
+     * Adapts a {@code runtime}-module {@link BatchRetransform.Participant} to the phase scheduling
+     * contract.
+     *
+     * @param participant a runtime installer weave unit
+     * @return the scheduling view of that participant
+     */
+    static DeferredWeave of(final BatchRetransform.Participant participant) {
+        return new ParticipantWeave(participant);
+    }
+
+    /** Runtime installer weave participant behind the scheduling contract. */
+    record ParticipantWeave(BatchRetransform.Participant participant) implements DeferredWeave {
+
+        @Override
+        public Instrumentation instrumentation() {
+            return participant.instrumentation();
+        }
+
+        @Override
+        public List<Class<?>> prepareAndRegister() throws Exception {
+            return participant.prepareAndRegister();
+        }
+
+        @Override
+        public void finishAfterRetransform() throws Exception {
+            participant.finishAfterRetransform();
+        }
+
+        @Override
+        public void weave() throws Exception {
+            participant.weave();
+        }
+
+        @Override
+        public void resetAfterBatchRollback() {
+            participant.resetAfterBatchRollback();
+        }
     }
 
     /**

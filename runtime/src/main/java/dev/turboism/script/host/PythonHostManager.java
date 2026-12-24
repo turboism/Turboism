@@ -366,6 +366,7 @@ public final class PythonHostManager implements AutoCloseable {
         executionScope.register(() -> {
             sessionsByOwner.remove(ownerId);
             sessionsByContextHandle.remove(ctxHandle);
+            gatewaySession.close();
         });
 
         final ActiveExecution active = new ActiveExecution(executionId, ownerId, executionScope, future, worker);
@@ -683,6 +684,7 @@ public final class PythonHostManager implements AutoCloseable {
         pluginSessionsByWorker.remove(session.worker, session);
         sessionsByOwner.remove(session.ownerId);
         sessionsByContextHandle.remove(session.ctxHandle);
+        session.gatewaySession.close();
         handles.releaseOwner(session.ownerId);
     }
 

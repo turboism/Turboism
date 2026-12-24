@@ -58,11 +58,11 @@ final class SwingUndoHookContributor implements HookContributor {
             installer = VerifiedSwingUndoHookInstaller.fromVerifiedResolver(
                     environment.instrumentation(), swingResolver.orElseThrow(), host.classLoader());
             installer.install(SwingUndoBridge.ingress());
-            NativeOptimizationHookContributor.log(
+            final VerifiedSwingUndoHookInstaller installed = installer;
+            WeaveDeferral.afterWeave(() -> NativeOptimizationHookContributor.log(
                     environment,
                     "TURBOISM_SWING_UNDO_HOOK installation=COMPLETE retransformed="
-                            + String.join(",", installer.retransformedClassNames()));
-            final VerifiedSwingUndoHookInstaller installed = installer;
+                            + String.join(",", installed.retransformedClassNames())));
             return () -> {
                 SwingUndoBridge.unbind();
                 installed.close();

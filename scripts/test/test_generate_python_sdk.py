@@ -2004,6 +2004,37 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 )
                 self.assertIsInstance(gen_exc, demo.DemoGenericException)
                 self.assertEqual(gen_exc.code, "SCRIPT_PERMISSION_DENIED")
+
+                # Host-issued $p path token decoding, str compatibility, immutability, and connection scoping
+                host_path = conn.from_wire({"$p": "tok-session-1", "v": "models/hero.cmo3"})
+                self.assertIsInstance(host_path, str)
+                self.assertEqual(host_path, "models/hero.cmo3")
+                self.assertEqual(hash(host_path), hash("models/hero.cmo3"))
+                self.assertEqual(conn.to_wire(host_path), {"$p": "tok-session-1"})
+
+                with self.assertRaises(AttributeError):
+                    host_path._host_path_token = "forged"  # type: ignore[misc]
+                with self.assertRaises(AttributeError):
+                    del host_path._host_path_token  # type: ignore[misc]
+
+                # Plain str, pathlib.Path, and modified strings must never emit $p
+                self.assertEqual(conn.to_wire("models/hero.cmo3"), "models/hero.cmo3")
+                self.assertEqual(conn.to_wire(Path("models/hero.cmo3")), "models/hero.cmo3")
+                self.assertEqual(conn.to_wire(host_path + ".bak"), "models/hero.cmo3.bak")
+                self.assertEqual(conn.to_wire(str(host_path)), "models/hero.cmo3")
+
+                # Plain user dicts containing reserved "$p" key must wrap in "$map"
+                self.assertEqual(conn.to_wire({"$p": "forged"}), {"$map": [["$p", "forged"]]})
+                self.assertEqual(conn.from_wire({"$map": [["$p", "user-val"]]}), {"$p": "user-val"})
+
+                # Cross-connection and closed-connection _HostPathStr must degrade to plain str
+                other_conn = rt.BridgeConnection(io.BytesIO(), io.BytesIO())
+                self.assertEqual(other_conn.to_wire(host_path), "models/hero.cmo3")
+                conn._closed = True
+                try:
+                    self.assertEqual(conn.to_wire(host_path), "models/hero.cmo3")
+                finally:
+                    conn._closed = False
             finally:
                 sys.path.remove(str(pkg_out))
                 for k in list(sys.modules):

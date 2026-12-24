@@ -98,7 +98,7 @@ final class HookInstallPipeline {
         final Map<HookContributor, BoundHook> bound;
         final List<HookContributor> installed;
         try {
-            bound = bindPhaseHooks(ordered, environment);
+            bound = bindPhaseHooks(phase, ordered, environment);
             installed = weavePhaseHooks(ordered, bound, environment);
         } finally {
             environment.endPhase();
@@ -183,10 +183,12 @@ final class HookInstallPipeline {
 
     /**
      * Binds every hook of one phase. Contributors that defer their weave bind concurrently, because
-     * bridge construction is independent per hook; the rest install inline exactly as before.
+     * bridge construction is independent per hook; {@link HookContributor.Phase#RUNTIME_STARTED}
+     * serial contributors also open a deferred weave batch so their retransformations coalesce into
+     * one phase-level safepoint while keeping serial preparation order.
      */
     private Map<HookContributor, BoundHook> bindPhaseHooks(
-            final List<HookContributor> ordered, final HookEnvironment environment) {
+            final HookContributor.Phase phase, final List<HookContributor> ordered, final HookEnvironment environment) {
         final Map<HookContributor, BoundHook> bound = new IdentityHashMap<>();
         final List<HookContributor> parallel = new ArrayList<>();
         for (HookContributor contributor : ordered) {
@@ -198,12 +200,21 @@ final class HookInstallPipeline {
             bindConcurrently(parallel, environment, bound);
         } else {
             for (HookContributor contributor : parallel) {
-                bindHook(contributor, environment, bound, null);
+                try (WeaveDeferral.Batch batch = WeaveDeferral.begin(true)) {
+                    bindHook(contributor, environment, bound, batch);
+                }
             }
         }
+        final boolean batchSerialWeaves = phase == HookContributor.Phase.RUNTIME_STARTED;
         for (HookContributor contributor : ordered) {
             if (!contributor.defersWeave()) {
-                bindHook(contributor, environment, bound, null);
+                if (batchSerialWeaves) {
+                    try (WeaveDeferral.Batch batch = WeaveDeferral.begin(false)) {
+                        bindHook(contributor, environment, bound, batch);
+                    }
+                } else {
+                    bindHook(contributor, environment, bound, null);
+                }
             }
         }
         return bound;
@@ -222,7 +233,7 @@ final class HookInstallPipeline {
         try {
             for (HookContributor contributor : contributors) {
                 pool.execute(() -> {
-                    try (WeaveDeferral.Batch batch = WeaveDeferral.begin();
+                    try (WeaveDeferral.Batch batch = WeaveDeferral.begin(true);
                             ArtifactJarSession ignoredSession = ArtifactJarSession.join(parentScope)) {
                         bindHook(contributor, environment, bound, batch);
                     } catch (Throwable failure) {
@@ -302,9 +313,11 @@ final class HookInstallPipeline {
         }
         final List<BoundHook> preparedHooks = new ArrayList<>(deferredOrder.size());
         final Set<Class<?>> batchTargets = new LinkedHashSet<>();
-        for (BoundHook pending : deferredOrder) {
-            if (prepareBoundHook(pending, environment, batchTargets)) {
-                preparedHooks.add(pending);
+        try (HookInstrumentation.BatchPrepareScope ignored = HookInstrumentation.beginBatchPrepare()) {
+            for (BoundHook pending : deferredOrder) {
+                if (prepareBoundHook(pending, environment, batchTargets)) {
+                    preparedHooks.add(pending);
+                }
             }
         }
         final WeaveRetransform.Gateway gateway = batchGateway.orElseThrow();

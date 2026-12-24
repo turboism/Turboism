@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.partstree;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator;
@@ -72,35 +73,75 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
         if (!instrumentation.isRetransformClassesSupported()) {
             throw new IllegalStateException(RETRANSFORM_UNAVAILABLE_MESSAGE);
         }
+        BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+            @Override
+            public Instrumentation instrumentation() {
+                return instrumentation;
+            }
+
+            @Override
+            public List<Class<?>> prepareAndRegister() throws Exception {
+                return PartsTreeCustomObjectHookInstaller.this.prepareAndRegister();
+            }
+
+            @Override
+            public void finishAfterRetransform() {
+                PartsTreeCustomObjectHookInstaller.this.finishAfterRetransform();
+            }
+
+            @Override
+            public void weave() throws Exception {
+                PartsTreeCustomObjectHookInstaller.this.weaveInline();
+            }
+
+            @Override
+            public void resetAfterBatchRollback() {
+                PartsTreeCustomObjectHookInstaller.this.close();
+            }
+        });
+    }
+
+    private synchronized List<Class<?>> prepareAndRegister() throws Exception {
+        if (installed) {
+            return List.of();
+        }
         bridge.install();
+        instrumentation.addTransformer(transformer, true);
+        installed = true;
+        targetClasses.clear();
+        final Class<?> panelClass = Class.forName(profile.partsPanelOwner().replace('/', '.'), false, hostLoader);
+        targetClasses.add(panelClass);
         try {
-            instrumentation.addTransformer(transformer, true);
-            installed = true;
-            final Class<?> panelClass = Class.forName(profile.partsPanelOwner().replace('/', '.'), false, hostLoader);
-            targetClasses.add(panelClass);
-            try {
-                final Class<?> tableModelClass =
-                        Class.forName(profile.partsTableModelOwner().replace('/', '.'), false, hostLoader);
-                targetClasses.add(tableModelClass);
-            } catch (final ClassNotFoundException ignored) {
-                // Optional on host builds without the separate Parts table-model class.
+            final Class<?> tableModelClass =
+                    Class.forName(profile.partsTableModelOwner().replace('/', '.'), false, hostLoader);
+            targetClasses.add(tableModelClass);
+        } catch (final ClassNotFoundException ignored) {
+            // Optional on host builds without the separate Parts table-model class.
+        }
+        try {
+            final Class<?> inspectorCtrlClass =
+                    Class.forName(profile.inspectorCtrlOwner().replace('/', '.'), false, hostLoader);
+            targetClasses.add(inspectorCtrlClass);
+        } catch (final ClassNotFoundException ignored) {
+            // Optional on host builds without the Inspector palette controller class.
+        }
+        collectTreeCellRendererTargets();
+        return BatchRetransform.collectModifiable(instrumentation, targetClasses);
+    }
+
+    private synchronized void finishAfterRetransform() {
+        if (transformer.panelSites() != 2) {
+            throw new IllegalStateException(PARTS_PANEL_NOT_PATCHED_MESSAGE);
+        }
+    }
+
+    private synchronized void weaveInline() throws Exception {
+        try {
+            final List<Class<?>> targets = prepareAndRegister();
+            if (!targets.isEmpty()) {
+                BatchRetransform.retransformWithFallback(instrumentation, targets);
             }
-            try {
-                final Class<?> inspectorCtrlClass =
-                        Class.forName(profile.inspectorCtrlOwner().replace('/', '.'), false, hostLoader);
-                targetClasses.add(inspectorCtrlClass);
-            } catch (final ClassNotFoundException ignored) {
-                // Optional on host builds without the Inspector palette controller class.
-            }
-            collectTreeCellRendererTargets();
-            for (final Class<?> target : targetClasses) {
-                if (instrumentation.isModifiableClass(target)) {
-                    instrumentation.retransformClasses(target);
-                }
-            }
-            if (transformer.panelSites() != 2) {
-                throw new IllegalStateException(PARTS_PANEL_NOT_PATCHED_MESSAGE);
-            }
+            finishAfterRetransform();
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             try {
@@ -124,16 +165,9 @@ public final class PartsTreeCustomObjectHookInstaller implements AutoCloseable {
         }
         installed = false;
         instrumentation.removeTransformer(transformer);
-        for (final Class<?> target : targetClasses) {
-            try {
-                if (instrumentation.isModifiableClass(target)) {
-                    instrumentation.retransformClasses(target);
-                }
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-            }
-        }
+        final List<Class<?>> restore = List.copyOf(targetClasses);
         targetClasses.clear();
+        BatchRetransform.restoreBestEffortOrDefer(instrumentation, restore);
     }
 
     private void collectTreeCellRendererTargets() {

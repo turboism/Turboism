@@ -46,6 +46,9 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
     /** Slot property for overlay shape rendering ({@code Predicate<Object[]>}). */
     public static final String OVERLAY_RENDER_PROPERTY = "turboism.atlas-interactive.overlay-render";
 
+    /** Slot property for host-driven overlay geometry dirty notifications ({@code Predicate<Object>}). */
+    public static final String GEOMETRY_DIRTY_PROPERTY = "turboism.atlas-interactive.geometry-dirty";
+
     /** Slot property for eliding redundant 500 ms trailing canvas repaints ({@code Predicate<Object>}). */
     public static final String ELIDE_TRAILING_REPAINT_PROPERTY = "turboism.atlas-interactive.elide-trailing-repaint";
 
@@ -111,6 +114,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
     private final Map<Object, PendingCameraSync> pendingCameras = new WeakHashMap<>();
 
     private final Predicate<Object[]> overlayRenderCallback = this::renderOverlay;
+    private final Predicate<Object> geometryDirtyCallback = this::markGeometryDirty;
     private final Predicate<Object> elideTrailingRepaintCallback = this::shouldElideTrailingRepaint;
     private final BiPredicate<Object, Object> clipBackgroundCallback = this::clipBackgroundDraw;
     private final Predicate<Object> enterDragSyncCallback = this::enterDragSync;
@@ -170,6 +174,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             throw new IllegalStateException(SLOTS_OCCUPIED_MESSAGE);
         }
         properties.put(OVERLAY_RENDER_PROPERTY, overlayRenderCallback);
+        properties.put(GEOMETRY_DIRTY_PROPERTY, geometryDirtyCallback);
         properties.put(ELIDE_TRAILING_REPAINT_PROPERTY, elideTrailingRepaintCallback);
         properties.put(CLIP_BG_PROPERTY, clipBackgroundCallback);
         properties.put(ENTER_DRAG_SYNC_PROPERTY, enterDragSyncCallback);
@@ -194,6 +199,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         ACTIVE_BRIDGE.compareAndSet(this, null);
         if (installedProperties != null) {
             removeIfSame(installedProperties, OVERLAY_RENDER_PROPERTY, overlayRenderCallback);
+            removeIfSame(installedProperties, GEOMETRY_DIRTY_PROPERTY, geometryDirtyCallback);
             removeIfSame(installedProperties, ELIDE_TRAILING_REPAINT_PROPERTY, elideTrailingRepaintCallback);
             removeIfSame(installedProperties, CLIP_BG_PROPERTY, clipBackgroundCallback);
             removeIfSame(installedProperties, ENTER_DRAG_SYNC_PROPERTY, enterDragSyncCallback);
@@ -255,6 +261,8 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             map.put("overlaySpriteBuilds", spriteMetrics.spriteBuilds);
             map.put("overlayDirectDrawn", spriteMetrics.directDrawn);
             map.put("overlayFrustumCulled", spriteMetrics.frustumCulled);
+            map.put("overlayFingerprintSkips", spriteMetrics.fingerprintSkips);
+            map.put("overlayDirtyRevalidations", spriteMetrics.dirtyRevalidations);
             map.put("overlayFallbacks", overlayFallbacks);
             map.put("trailingRepaintsElided", trailingRepaintsElided);
             map.put("backgroundDrawsClipped", backgroundDrawsClipped);
@@ -302,7 +310,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
                 overlayCalls++;
             }
             final boolean handled =
-                    spriteCache.renderOverlay(g2d, shapes, savedTx, fill, stroke, isIconPass, spriteMetrics);
+                    spriteCache.renderOverlay(g2d, shapes, savedTx, fill, stroke, isIconPass, spriteMetrics, true);
             if (!handled) {
                 synchronized (statsLock) {
                     overlayFallbacks++;
@@ -311,11 +319,17 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
             return handled;
         } catch (final Throwable t) {
             FatalErrors.rethrowIfFatal(t);
+            spriteCache.markGeometryDirty();
             synchronized (statsLock) {
                 failures++;
             }
             return false;
         }
+    }
+
+    private boolean markGeometryDirty(final Object ignored) {
+        spriteCache.markGeometryDirty();
+        return true;
     }
 
     private boolean shouldElideTrailingRepaint(final Object canvas) {
@@ -371,6 +385,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
     }
 
     private boolean enterDragSync(final Object layerUpdateEvent) {
+        spriteCache.markGeometryDirty();
         final boolean enabled = isEnabled();
         final boolean dragging = enabled && layerUpdateEvent != null && host.isEventDragging(layerUpdateEvent);
         boolean allowTextThisPass = true;
@@ -683,6 +698,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
 
     private static boolean anySlotOccupied(final Properties properties) {
         return properties.containsKey(OVERLAY_RENDER_PROPERTY)
+                || properties.containsKey(GEOMETRY_DIRTY_PROPERTY)
                 || properties.containsKey(ELIDE_TRAILING_REPAINT_PROPERTY)
                 || properties.containsKey(CLIP_BG_PROPERTY)
                 || properties.containsKey(ENTER_DRAG_SYNC_PROPERTY)

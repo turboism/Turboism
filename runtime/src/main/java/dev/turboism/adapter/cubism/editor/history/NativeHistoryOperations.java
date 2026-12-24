@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
-import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDomainCatalog;
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryOperationCatalog;
 import dev.turboism.adapter.cubism.editor.history.decoder.SemanticHistoryOperationCatalog;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryChange;
@@ -81,7 +81,7 @@ public final class NativeHistoryOperations {
         final String targetType = detail.targets().get(0).type();
         CubismOperation resolved = null;
         for (final HistoryChange change : detail.changes()) {
-            final Optional<CubismOperation> next = propertyOperation(targetType, change);
+            final Optional<CubismOperation> next = changeOperation(targetType, change);
             if (next.isEmpty()) {
                 return Optional.empty();
             }
@@ -90,7 +90,7 @@ public final class NativeHistoryOperations {
                 return Optional.empty();
             }
         }
-        if (resolved == null) {
+        if (resolved == null || resolved == CubismOperation.EXECUTE_EDITOR_COMMAND) {
             return Optional.empty();
         }
         return Optional.of(new Resolution(resolved, subjectOf(detail)));
@@ -134,13 +134,8 @@ public final class NativeHistoryOperations {
         if (combined == null) {
             return Optional.empty();
         }
-        if (combined == CubismOperation.CHANGE_SELECTION) {
-            return Optional.of(new Resolution(combined, sameSubject ? sharedSubject : Optional.empty()));
-        }
-        if (!sameSubject || sharedSubject == null || sharedSubject.isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(new Resolution(combined, sharedSubject));
+        return Optional.of(
+                new Resolution(combined, sameSubject && sharedSubject != null ? sharedSubject : Optional.empty()));
     }
 
     /**
@@ -169,107 +164,28 @@ public final class NativeHistoryOperations {
      */
     private static Optional<CubismOperation> moveOperation(final HistoryEntryDetail detail) {
         final String targetType = detail.targets().get(0).type();
-        return switch (targetType) {
-            case "ART_MESH", "ART_PATH" -> Optional.of(CubismOperation.MOVE_DRAWABLE);
-            case "WARP_DEFORMER", "ROTATION_DEFORMER" -> Optional.of(CubismOperation.MOVE_DEFORMER);
-            default -> Optional.empty();
-        };
+        return NativeHistoryOperationCatalog.instance().operationForMove(targetType);
     }
 
     /**
-     * Maps one admitted property change on a single target type to its semantic operation.
+     * Maps one admitted property or target-level ADD/REMOVE change to its declared semantic operation.
      */
-    private static Optional<CubismOperation> propertyOperation(final String targetType, final HistoryChange change) {
-        if (change.operation() != HistoryChange.Operation.SET
-                || change.relation().isPresent()
-                || change.property().isEmpty()) {
+    private static Optional<CubismOperation> changeOperation(final String targetType, final HistoryChange change) {
+        if (change.relation().isPresent()) {
+            return Optional.empty();
+        }
+        final HistoryChange.Operation changeOp = change.operation();
+        if (changeOp == HistoryChange.Operation.ADD || changeOp == HistoryChange.Operation.REMOVE) {
+            return NativeHistoryOperationCatalog.instance().operationForTarget(targetType, changeOp);
+        }
+        if (changeOp != HistoryChange.Operation.SET || change.property().isEmpty()) {
             return Optional.empty();
         }
         final String property = change.property().orElseThrow();
         if (SemanticHistoryOperationCatalog.descriptor(targetType, property).isEmpty()) {
             return Optional.empty();
         }
-        if (SemanticHistoryOperationCatalog.isColorChannel(targetType, property)) {
-            return "ART_MESH".equals(targetType) ? Optional.of(CubismOperation.SET_DRAWABLE_COLOR) : Optional.empty();
-        }
-        if (SemanticHistoryOperationCatalog.isOpacityChannel(targetType, property)) {
-            return switch (targetType) {
-                case "ART_MESH" -> Optional.of(CubismOperation.SET_DRAWABLE_OPACITY);
-                case "ART_PATH" -> Optional.of(CubismOperation.SET_ART_PATH_OPACITY);
-                case "WARP_DEFORMER", "ROTATION_DEFORMER" -> Optional.of(CubismOperation.SET_DEFORMER_OPACITY);
-                case "PART" -> Optional.of(CubismOperation.SET_PART_OPACITY);
-                default -> Optional.empty();
-            };
-        }
-        if (SemanticHistoryOperationCatalog.isDrawOrderChannel(targetType, property)) {
-            return "ART_PATH".equals(targetType)
-                    ? Optional.of(CubismOperation.SET_ART_PATH_DRAW_ORDER)
-                    : Optional.of(CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDER);
-        }
-        return switch (targetType) {
-            case "ART_MESH" ->
-                switch (property) {
-                    case "visible" -> Optional.of(CubismOperation.SET_DRAWABLE_VISIBLE);
-                    case "locked" -> Optional.of(CubismOperation.SET_DRAWABLE_LOCKED);
-                    case "culling", "invertClippingMask" -> Optional.of(CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
-                    case "vertexPositions" -> Optional.of(CubismOperation.SET_DRAWABLE_KEYFORM_POSITIONS);
-                    case "meshTopology" -> Optional.of(CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
-                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
-                    default -> Optional.empty();
-                };
-            case "ART_PATH" ->
-                switch (property) {
-                    case "name" -> Optional.of(CubismOperation.SET_ART_PATH_NAME);
-                    case "id" -> Optional.of(CubismOperation.SET_ART_PATH_ID);
-                    case "visible" -> Optional.of(CubismOperation.SET_ART_PATH_VISIBLE);
-                    case "locked" -> Optional.of(CubismOperation.SET_ART_PATH_LOCKED);
-                    case "brushGuid" -> Optional.of(CubismOperation.SET_ART_PATH_BRUSH_GUID);
-                    case "curveType" -> Optional.of(CubismOperation.SET_ART_PATH_CURVE_TYPE);
-                    case "controlPointPositions" -> Optional.of(CubismOperation.SET_ART_PATH_CONTROL_POINTS);
-                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
-                    default -> Optional.empty();
-                };
-            case "WARP_DEFORMER" ->
-                switch (property) {
-                    case "visible" -> Optional.of(CubismOperation.SET_DEFORMER_VISIBLE);
-                    case "locked" -> Optional.of(CubismOperation.SET_DEFORMER_LOCKED);
-                    case "controlPointPositions", "col", "row" ->
-                        Optional.of(CubismOperation.REPLACE_WARP_DEFORMER_GRID);
-                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
-                    default -> Optional.empty();
-                };
-            case "ROTATION_DEFORMER" ->
-                switch (property) {
-                    case "visible" -> Optional.of(CubismOperation.SET_DEFORMER_VISIBLE);
-                    case "locked" -> Optional.of(CubismOperation.SET_DEFORMER_LOCKED);
-                    case "angle" -> Optional.of(CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE);
-                    case "origin", "scale", "reflectX", "reflectY" ->
-                        Optional.of(CubismOperation.REPLACE_ROTATION_DEFORMER_FORM);
-                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
-                    default -> Optional.empty();
-                };
-            case "PART" ->
-                switch (property) {
-                    case "name" -> Optional.of(CubismOperation.SET_PART_NAME);
-                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
-                    default -> Optional.empty();
-                };
-            case "GLUE" ->
-                switch (property) {
-                    case "intensity", "drawableA", "drawableB" -> Optional.of(CubismOperation.UPDATE_GLUE_PROPERTIES);
-                    case "keyforms" -> Optional.of(CubismOperation.BIND_PARAMETER);
-                    default -> Optional.empty();
-                };
-            case "PARAMETER" ->
-                "value".equals(property) ? Optional.of(CubismOperation.SET_PARAMETER_VALUE) : Optional.empty();
-            case "PARAMETER_GROUP" ->
-                "labelColor".equals(property)
-                        ? Optional.of(CubismOperation.SET_PARAMETER_GROUP_LABEL_COLOR)
-                        : Optional.empty();
-            case "DOCUMENT" ->
-                "selection".equals(property) ? Optional.of(CubismOperation.CHANGE_SELECTION) : Optional.empty();
-            default -> NativeHistoryDomainCatalog.instance().operationFor(targetType, property);
-        };
+        return NativeHistoryOperationCatalog.instance().operationForProperty(targetType, changeOp, property);
     }
 
     /**
