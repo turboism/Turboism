@@ -350,6 +350,8 @@ public final class EditSubtreeBridge implements AutoCloseable {
         KEYFORM_SCRATCH.remove();
         if (editSubtreeCoordinator != null) {
             editSubtreeCoordinator.clearCaches();
+        } else if (parallelExecutor != null) {
+            parallelExecutor.clearCaches();
         }
     }
 
