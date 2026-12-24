@@ -98,4 +98,49 @@ class BytecodeContractValidatorTest {
         assertTrue(errors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_BAD_SCRATCH_SLOTS")));
         assertTrue(errors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_BAD_SHAPE")));
     }
+
+    @Test
+    void rejectsVacuousVerifiedWildcardStubButAllowsDraftStub() throws Exception {
+        final JsonNode verifiedStub = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "vacuous-stub",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.02",
+                  "methods": {
+                    "default": {
+                      "owner": "*",
+                      "method": "*",
+                      "descriptor": "*",
+                      "scratchSlots": { "budget": 0, "safetyMargin": 0 }
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> verifiedErrors = validator.validate(verifiedStub, "vacuous.json");
+        assertTrue(
+                verifiedErrors.stream().anyMatch(e -> e.code().equals("BYTECODE_CONTRACT_VACUOUS")),
+                "Expected BYTECODE_CONTRACT_VACUOUS but got: " + verifiedErrors);
+
+        final JsonNode draftStub = MAPPER.readTree("""
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "draft-stub",
+                  "status": "DRAFT",
+                  "cubismVersion": "5.3.02",
+                  "methods": {
+                    "default": {
+                      "owner": "*",
+                      "method": "*",
+                      "descriptor": "*",
+                      "scratchSlots": { "budget": 0, "safetyMargin": 0 }
+                    }
+                  }
+                }
+                """);
+        final List<SchemaValidationError> draftErrors = validator.validate(draftStub, "draft.json");
+        assertTrue(draftErrors.isEmpty(), "Expected DRAFT stub to validate cleanly but got: " + draftErrors);
+    }
 }
