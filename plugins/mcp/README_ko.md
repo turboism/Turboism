@@ -50,7 +50,6 @@ interface: swing
 - 파트 알파合成 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Blend modes (independent RGB & Alpha composition) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 파트 클리핑 마스크 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 파트 불투명도 쓰기 에서만 5.3.00–5.3.05（[Cubism 5.3.00에 Part offscreen drawing (part opacity and clipping masks) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
-- 네이티브 아틀라스 편집기 세션 액세스 에서만 5.2.00–5.3.05（5.0.00–5.1.03 미확인）
 - 외부 편집 세션 API(edit()) 제외 5.0.00–5.0.06（[Cubism 5.1.00에 External application integration (WebSocket API) 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 자동 흔들림 제외 5.0.00–5.0.06（[Cubism 5.1.00에 Auto sway (Yure) generation 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 자동 흔들림 바인딩 제외 5.0.00–5.0.06（[Cubism 5.1.00에 Auto sway (Yure) generation 추가](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）

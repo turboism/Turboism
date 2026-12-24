@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -25,7 +25,7 @@ supported hosts (`5.2.00`–`5.3.04`).
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | Category | `modeling` |
 | Tags | texture-atlas, packing, polygon, auto-layout |
@@ -61,8 +61,7 @@ supported hosts (`5.2.00`–`5.3.04`).
 
 <!-- compatibility:begin -->
 **Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
-Full feature set (reviewed versions): 5.2.00–5.2.03, 5.3.00–5.3.05.
-- Polygon-aware atlas layout only on 5.2.00–5.3.05（earlier Cubism versions lack the feature entirely）
+Full feature set (reviewed versions): 5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05.
 Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 <!-- compatibility:end -->
 
@@ -212,6 +211,10 @@ No telemetry is sent by this plugin.
 | Layout is not applied | Check the Turboism log for validation failure; plans are rejected atomically. |
 
 ## Changelog
+
+### 0.68.6
+
+- Expand declared Cubism Editor compatibility to 5.0.00–5.3.05 (all 21 reviewed versions).
 
 ### 0.68.5
 
