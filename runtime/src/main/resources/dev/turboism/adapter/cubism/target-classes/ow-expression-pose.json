@@ -1,44 +1,10 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer",
-    "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame",
-    "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame",
-    "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project",
-    "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget",
-    "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWPoseSettingWidget",
-    "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWSetting_forPose",
-    "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/PoseTableModel"
-  ],
+  "default": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWPoseSettingWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWSetting_forPose", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/PoseTableModel" ],
   "overrides": {
-    "5.0.00..5.1.03": [
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/expression/OWData_Expression",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/pose/OWData_Pose",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWExprSettingWidget",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWSetting_forExpr",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWPoseSettingWidget",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWSetting_forPose",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/PoseTableModel"
-    ],
-    "5.2.00..5.3.05": [
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/OWPoseEditableEntry",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/expression/OWExpressionMotionEditableEntry",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWWidgetExpression",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWPoseSettingWidget",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWSetting_forPose",
-      "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/PoseTableModel"
-    ]
+    "5.0.00..5.1.03": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/expression/OWData_Expression", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/pose/OWData_Pose", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWExprSettingWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWSetting_forExpr", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWPoseSettingWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWSetting_forPose", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/PoseTableModel" ],
+    "5.2.00..5.3.05": [ "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewer$LWViewerMainFrame", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/OWViewerDropFrame", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/OWPoseEditableEntry", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/expression/OWExpressionMotionEditableEntry", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/OWData_Project", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/preview/OWPreviewWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/expr/OWWidgetExpression", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWPoseSettingWidget", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/OWSetting_forPose", "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/setting/pose/PoseTableModel" ]
   },
   "values": {
     "default": {
