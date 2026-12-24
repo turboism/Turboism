@@ -6119,6 +6119,52 @@
     },
     "turboism.cubism.command": {
       "classes": {
+        "EditorAddParameterForRotationDeformerRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "angle_range": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "insert_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "parameter_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorAnimatedGifExportOptions": {
           "bases": [
             "SdkRecord"
@@ -6192,6 +6238,88 @@
             ]
           }
         },
+        "EditorAutoBlend4CornerRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_deformer": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "blend_draw_order": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "blend_mesh": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "blend_opacity": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorAutoCreateDeformersRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "include_hidden_objects": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "root_deformer_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorCanvasSettingsRequest": {
           "bases": [
             "SdkRecord"
@@ -6203,6 +6331,68 @@
               "order": 1
             },
             "width_pixels": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorChangeAllMeshDrawOrderRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "draw_order": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorChangeMeshDrawOrderRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "draw_order": {
               "annotation": "int",
               "has_default": true,
               "order": 0
@@ -6292,6 +6482,16 @@
               "annotation": "EditorCommand",
               "has_default": false,
               "order": 11
+            },
+            "CHANGE_SYNC_PARAMETER_TO_SAME_MODEL": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 195
+            },
+            "CHANGE_VISIBLE_GUIDE_IMAGE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 196
             },
             "COPY": {
               "annotation": "EditorCommand",
@@ -6502,6 +6702,11 @@
               "annotation": "EditorCommand",
               "has_default": false,
               "order": 53
+            },
+            "HIDE_PALETTE": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 197
             },
             "HIDE_PARAMETER_BOOKMARK_LABEL": {
               "annotation": "EditorCommand",
@@ -7148,6 +7353,11 @@
               "has_default": false,
               "order": 182
             },
+            "TOOL_MODE_MESH_EDIT_DEFORM_BRUSH": {
+              "annotation": "EditorCommand",
+              "has_default": false,
+              "order": 198
+            },
             "TOOL_MODE_MESH_EDIT_ERASER": {
               "annotation": "EditorCommand",
               "has_default": false,
@@ -7498,6 +7708,174 @@
             ]
           }
         },
+        "EditorEditExtensionInterpolationRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "division_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "interpolation_type": {
+              "annotation": "EditorEditExtensionInterpolationRequest.InterpolationType",
+              "has_default": true,
+              "order": 1
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "radius": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorEditExtensionInterpolationRequest.InterpolationType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ELLIPTICAL": {
+              "annotation": "EditorEditExtensionInterpolationRequest.InterpolationType",
+              "has_default": false,
+              "order": 1
+            },
+            "LINEAR": {
+              "annotation": "EditorEditExtensionInterpolationRequest.InterpolationType",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "EditorEditMultiKeyForArtPathRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 1
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorEditMultiKeyRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "draw_order": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 1
+            },
+            "opacity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorEditReverseAllKeysRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorEmbeddedModelExportOptions": {
           "bases": [
             "SdkRecord"
@@ -7654,6 +8032,42 @@
               "annotation": "int",
               "has_default": true,
               "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorFadeSettingRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "fade_in_millis": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "fade_out_millis": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
             }
           },
           "is_dataclass": true,
@@ -7877,6 +8291,88 @@
             ]
           }
         },
+        "EditorGenerateMeshInMeshEditorModeRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "inner_density": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "outer_density": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorGenerateMeshInModelingModeRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "inner_density": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "outer_density": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorGridSettingsRequest": {
           "bases": [
             "SdkRecord"
@@ -7891,6 +8387,88 @@
               "annotation": "int",
               "has_default": true,
               "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorInversionOfMovementRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "invert_horizontal": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "invert_vertical": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorLipSyncRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "invert": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "model_track_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "relative": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -8800,6 +9378,78 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "EditorReflectFadeRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "apply_fade_in": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "apply_fade_out": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorResizeArtMeshWithScaleRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "scale_x": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            },
+            "scale_y": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorResizeModelRequest": {
           "bases": [
             "SdkRecord"
@@ -8941,6 +9591,9 @@
         "Axis": {
           "annotation": null
         },
+        "InterpolationType": {
+          "annotation": null
+        },
         "Mode": {
           "annotation": null
         },
@@ -8954,20 +9607,34 @@
       "exports": [
         "Availability",
         "Axis",
+        "EditorAddParameterForRotationDeformerRequest",
         "EditorAnimatedGifExportOptions",
+        "EditorAutoBlend4CornerRequest",
+        "EditorAutoCreateDeformersRequest",
         "EditorCanvasSettingsRequest",
+        "EditorChangeAllMeshDrawOrderRequest",
+        "EditorChangeMeshDrawOrderRequest",
         "EditorCommand",
         "EditorCommandResult",
         "EditorCommandService",
         "EditorCreateSceneFromSoundsRequest",
+        "EditorEditExtensionInterpolationRequest",
+        "EditorEditMultiKeyForArtPathRequest",
+        "EditorEditMultiKeyRequest",
+        "EditorEditReverseAllKeysRequest",
         "EditorEmbeddedModelExportOptions",
         "EditorExportModelAsPngRequest",
         "EditorExportModelAsPsdRequest",
         "EditorExternalAppSettingsRequest",
+        "EditorFadeSettingRequest",
         "EditorFileCommand",
         "EditorFileCommandOptions",
         "EditorFileCommandRequest",
+        "EditorGenerateMeshInMeshEditorModeRequest",
+        "EditorGenerateMeshInModelingModeRequest",
         "EditorGridSettingsRequest",
+        "EditorInversionOfMovementRequest",
+        "EditorLipSyncRequest",
         "EditorModelTrackSelectionOptions",
         "EditorModelTrackTarget",
         "EditorModelingReflectionRequest",
@@ -8979,8 +9646,11 @@
         "EditorParameterizedRequest",
         "EditorPngSequenceExportOptions",
         "EditorPsdReimportOptions",
+        "EditorReflectFadeRequest",
+        "EditorResizeArtMeshWithScaleRequest",
         "EditorResizeModelRequest",
         "EditorVideoExportOptions",
+        "InterpolationType",
         "Mode",
         "SdkEnum",
         "SdkException",
@@ -27490,6 +28160,22 @@
                 "return_annotation": "str"
               }
             ],
+            "fade_in_millis": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ],
+            "fade_out_millis": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ],
             "guid": [
               {
                 "is_async": false,
@@ -27682,6 +28368,57 @@
                 "params": [
                   {
                     "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_fade_in_millis": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_fade_millis": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_fade_out_millis": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int | None",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
@@ -28028,6 +28765,40 @@
             ]
           }
         },
+        "AnimationEyeBlinkEffect": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "invert": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "relative": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "target_parameter_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "AnimationFormAnimation": {
           "bases": [
             "SdkObject"
@@ -28297,12 +29068,97 @@
                 "return_annotation": "AnimationBezierHandle | None"
               }
             ],
+            "point": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframe"
+              }
+            ],
             "point_value": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "Point2 | None"
+              }
+            ],
+            "scalar": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframe"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "AnimationCurveType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_4"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframe"
               }
             ],
             "value": [
@@ -28314,6 +29170,45 @@
               }
             ]
           }
+        },
+        "AnimationLipSyncEffect": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "active": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "invert": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "relative": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "sync_track_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 3
+            },
+            "target_parameter_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "AnimationScene": {
           "bases": [
@@ -28389,6 +29284,66 @@
                   }
                 ],
                 "return_annotation": "AnimationTrack"
+              }
+            ],
+            "apply_template": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationTemplate",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  }
+                ],
+                "return_annotation": "AnimationTemplateApplyResult"
+              }
+            ],
+            "capture_template": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "AnimationTemplate"
               }
             ],
             "current": [
@@ -28764,6 +29719,88 @@
             ]
           }
         },
+        "AnimationTemplate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "rows": {
+              "annotation": "list[AnimationTemplateRow]",
+              "has_default": true,
+              "order": 2
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTemplateApplyResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "matched_attributes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "unmatched_attribute_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            },
+            "written_keyframes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTemplateRow": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "attribute_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "keyframes": {
+              "annotation": "list[AnimationKeyframe]",
+              "has_default": true,
+              "order": 1
+            },
+            "order_number": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 4
+            },
+            "range_max": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 3
+            },
+            "range_min": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "AnimationTrack": {
           "bases": [
             "SdkObject"
@@ -28879,6 +29916,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "eye_blink_effect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationEyeBlinkEffect | None"
+              }
+            ],
             "form_animation": [
               {
                 "is_async": false,
@@ -28925,6 +29970,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str | None"
+              }
+            ],
+            "lip_sync_effect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationLipSyncEffect | None"
               }
             ],
             "move_child": [
@@ -29024,6 +30077,36 @@
                 "params": [
                   {
                     "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_eye_blink_effect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationEyeBlinkEffect",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_lip_sync_effect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationLipSyncEffect",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
@@ -31387,6 +32470,154 @@
             ]
           }
         },
+        "AutoCreateDeformersResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "created_deformers": {
+              "annotation": "dict[AutoDeformerSlot, _sdk_cubism_id.DeformerId]",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AutoDeformerSlot": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BREATH": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 3
+            },
+            "FACE": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 9
+            },
+            "FACE_ROT": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 8
+            },
+            "LEFT_ARM_ROT": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 5
+            },
+            "LEFT_EAR": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 13
+            },
+            "LEFT_EYE": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 22
+            },
+            "LEFT_EYE_BALL": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 23
+            },
+            "LEFT_EYE_BROWS": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 17
+            },
+            "LEFT_EYE_BROWS_POS": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 18
+            },
+            "LEFT_EYE_BROWS_ROT": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 19
+            },
+            "LOWER_BODY": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 0
+            },
+            "MOUTH": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 11
+            },
+            "NECK": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 7
+            },
+            "NECK_POS": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 6
+            },
+            "NOSE": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 10
+            },
+            "NOTHING": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 24
+            },
+            "RIGHT_ARM_ROT": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 4
+            },
+            "RIGHT_EAR": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 12
+            },
+            "RIGHT_EYE": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 20
+            },
+            "RIGHT_EYE_BALL": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 21
+            },
+            "RIGHT_EYE_BROWS": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 14
+            },
+            "RIGHT_EYE_BROWS_POS": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 15
+            },
+            "RIGHT_EYE_BROWS_ROT": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 16
+            },
+            "UPPER_BODY_Y": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 2
+            },
+            "UPPER_BODY_Z": {
+              "annotation": "AutoDeformerSlot",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "AutoFace": {
           "bases": [
             "SdkObject"
@@ -33121,6 +34352,21 @@
                 "return_annotation": "None"
               }
             ],
+            "shift_draw_orders": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[DrawOrderShift]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "statistics": [
               {
                 "is_async": false,
@@ -33321,6 +34567,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "delete_original_shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
             "get_combined_parameter_bindings": [
               {
                 "is_async": false,
@@ -33359,6 +34613,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[ParameterBinding]"
+              }
+            ],
+            "has_original_shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ],
             "id": [
@@ -33463,6 +34725,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "int"
+              }
+            ],
+            "restore_original_shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
               }
             ],
             "screen_color": [
@@ -33641,6 +34911,14 @@
                 "return_annotation": "_sdk_ui_appearance_model.DeformerAppearance"
               }
             ],
+            "update_original_shape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
             "visible": [
               {
                 "is_async": false,
@@ -33658,6 +34936,222 @@
               }
             ]
           }
+        },
+        "DeformerContainmentReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "checked_child_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "checked_vertex_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "out_of_bounds_vertex_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "parent_deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId",
+              "has_default": true,
+              "order": 0
+            },
+            "violations": {
+              "annotation": "list[DeformerContainmentViolation]",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "contained": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "DeformerContainmentValidator": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "DEFAULT_MAX_VIOLATIONS": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "validate_all": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "list[DeformerContainmentReport]"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "list[DeformerContainmentReport]"
+              }
+            ],
+            "validate_child_points": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "WarpEvaluationSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "list[Point2]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_4"
+                  }
+                ],
+                "return_annotation": "DeformerContainmentReport"
+              }
+            ],
+            "validate_warp": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "WarpDeformer",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "DeformerContainmentReport"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "WarpDeformer",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "DeformerContainmentReport"
+              }
+            ]
+          }
+        },
+        "DeformerContainmentViolation": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "child_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "child_kind": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "distance_outside": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5
+            },
+            "evaluated_position": {
+              "annotation": "Point2",
+              "has_default": true,
+              "order": 4
+            },
+            "parent_deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId",
+              "has_default": true,
+              "order": 0
+            },
+            "vertex_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "DeformerRename": {
           "bases": [
@@ -33732,6 +35226,21 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "auto_create": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "dict[_sdk_cubism_id.ArtMeshId, AutoDeformerSlot]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "AutoCreateDeformersResult"
               }
             ],
             "create_rotation": [
@@ -33866,8 +35375,142 @@
                 ],
                 "return_annotation": "None"
               }
+            ],
+            "validate_containment": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[DeformerContainmentReport]"
+              }
             ]
           }
+        },
+        "DrawOrderShift": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4
+            },
+            "MIN_DRAW_ORDER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3
+            },
+            "art_mesh_id": {
+              "annotation": "_sdk_cubism_id.ArtMeshId",
+              "has_default": true,
+              "order": 0
+            },
+            "mode": {
+              "annotation": "DrawOrderShift.Mode",
+              "has_default": true,
+              "order": 1
+            },
+            "value": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "absolute": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "DrawOrderShift"
+              }
+            ],
+            "relative": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_id.ArtMeshId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "DrawOrderShift"
+              }
+            ],
+            "require_unique": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[DrawOrderShift]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "list[DrawOrderShift]"
+              }
+            ],
+            "resolve": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "DrawOrderShift.Mode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ABSOLUTE": {
+              "annotation": "DrawOrderShift.Mode",
+              "has_default": false,
+              "order": 1
+            },
+            "RELATIVE_DELTA": {
+              "annotation": "DrawOrderShift.Mode",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "Drawable": {
           "bases": [
@@ -33884,7 +35527,28 @@
                 "return_annotation": "ArtMeshAuthoringSnapshot"
               }
             ],
+            "auto_connect_mesh": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
             "auto_generate_mesh": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "NativeAutoMeshOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "bool"
+              },
               {
                 "is_async": false,
                 "kind": "method",
@@ -33982,6 +35646,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "DrawableEvaluationState"
+              }
+            ],
+            "fit_mesh_contour": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ],
             "geometry": [
@@ -34238,6 +35910,41 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "reset_mesh": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "resize_with_scale": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "Point2",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
                   }
                 ],
                 "return_annotation": "None"
@@ -37716,6 +39423,103 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "NativeAutoMeshOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "density_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5
+            },
+            "inner_density": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "inner_margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "min_bounds_pt": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "min_margin": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "outer_density": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "threshold_alpha": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "deformation": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "NativeAutoMeshOptions"
+              }
+            ],
+            "for_preset": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "NativeAutoMeshOptions"
+              }
+            ],
+            "heavy": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "NativeAutoMeshOptions"
+              }
+            ],
+            "light": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "NativeAutoMeshOptions"
+              }
+            ],
+            "standard": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "NativeAutoMeshOptions"
+              }
+            ]
+          }
         },
         "OrdinaryKeyformWriteSupport": {
           "bases": [
@@ -41725,6 +43529,33 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "add_rotation_parameter": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_id.ParameterId",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_id.ParameterId"
+              }
+            ],
             "authoring_snapshot": [
               {
                 "is_async": false,
@@ -42969,6 +44800,21 @@
                 "return_annotation": "None"
               }
             ],
+            "reshape": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_current_keyform_canvas_positions": [
               {
                 "is_async": false,
@@ -43045,6 +44891,22 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "smart_expand": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "validate_containment": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformerContainmentReport"
               }
             ]
           }
@@ -43614,6 +45476,9 @@
         "Method": {
           "annotation": null
         },
+        "Mode": {
+          "annotation": null
+        },
         "ModelImageSource": {
           "annotation": null
         },
@@ -43703,13 +45568,18 @@
         "AnimationBezierHandle",
         "AnimationCurveType",
         "AnimationDocument",
+        "AnimationEyeBlinkEffect",
         "AnimationFormAnimation",
         "AnimationFormKeyframe",
         "AnimationFormObjectTrack",
         "AnimationFormPoint",
         "AnimationFormScope",
         "AnimationKeyframe",
+        "AnimationLipSyncEffect",
         "AnimationScene",
+        "AnimationTemplate",
+        "AnimationTemplateApplyResult",
+        "AnimationTemplateRow",
         "AnimationTrack",
         "AnimationTrackAssetBinding",
         "AnimationTrackKind",
@@ -43738,6 +45608,8 @@
         "AtlasTexture",
         "AudioParameter",
         "AuthorizedImageContent",
+        "AutoCreateDeformersResult",
+        "AutoDeformerSlot",
         "AutoFace",
         "AutoFaceDeformerRequest",
         "AutoFaceModelStatus",
@@ -43774,10 +45646,14 @@
         "CubismRenderedPixels",
         "CurveMode",
         "Deformer",
+        "DeformerContainmentReport",
+        "DeformerContainmentValidator",
+        "DeformerContainmentViolation",
         "DeformerEntry",
         "DeformerRename",
         "Deformers",
         "DetailAvailability",
+        "DrawOrderShift",
         "Drawable",
         "DrawableEvaluationState",
         "Drawables",
@@ -43800,6 +45676,7 @@
         "MappingItem",
         "MappingType",
         "Method",
+        "Mode",
         "ModelEditLevel",
         "ModelImageBinding",
         "ModelImageEntry",
@@ -43825,6 +45702,7 @@
         "MorphTarget",
         "MorphTargets",
         "MotionSyncSettings",
+        "NativeAutoMeshOptions",
         "Operation",
         "OrdinaryKeyformWriteSupport",
         "OutputBinding",
@@ -53386,6 +55264,20 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ProjectWorkTimeChangedEvent": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "snapshot": {
+              "annotation": "ProjectWorkTimeSnapshot",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "ProjectWorkTimeService": {
           "bases": [
             "SdkObject"
@@ -53575,6 +55467,7 @@
       "constants": {},
       "exports": [
         "ProjectWorkTime",
+        "ProjectWorkTimeChangedEvent",
         "ProjectWorkTimeService",
         "ProjectWorkTimeSnapshot",
         "SdkEnum",

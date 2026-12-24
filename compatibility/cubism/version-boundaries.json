@@ -1914,6 +1914,262 @@
         "version": "5.1.00",
         "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
       }
+    },
+    {
+      "id": "cubism.editor-model.deformer.auto-create",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06"
+      ],
+      "reason": "Auto-create deformers (autoDeformerCreate) was introduced in Cubism Editor 5.1.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.1.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.AutoDeformerSlot",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06"
+      ],
+      "reason": "Auto-create deformers slot taxonomy was introduced in Cubism Editor 5.1.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.1.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.AutoCreateDeformersResult",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06"
+      ],
+      "reason": "Auto-create deformers was introduced in Cubism Editor 5.1.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.1.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformers#autoCreate",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06"
+      ],
+      "reason": "Auto-create deformers was introduced in Cubism Editor 5.1.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.1.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/"
+      }
+    },
+    {
+      "id": "cubism.editor-model.deformer.original-shape.read",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "CDeformerOriginalShapeExtension and original-shape storage were introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "cubism.editor-model.deformer.original-shape.write",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "CDeformerOriginalShapeExtension and original-shape operations were introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#hasOriginalShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape storage was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#restoreOriginalShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape restore was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#updateOriginalShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape update was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.Deformer#deleteOriginalShape",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03"
+      ],
+      "reason": "Deformer original-shape deletion was introduced in Cubism Editor 5.2.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.2.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/"
+      }
+    },
+    {
+      "id": "cubism.editor-model.deformer.smart-expand",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Smart warp deformer expansion was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
+    },
+    {
+      "id": "dev.turboism.sdk.cubism.model.WarpDeformer#smartExpand",
+      "absentOn": [
+        "5.0.00",
+        "5.0.01",
+        "5.0.02",
+        "5.0.03",
+        "5.0.04",
+        "5.0.05",
+        "5.0.06",
+        "5.1.00",
+        "5.1.01",
+        "5.1.02",
+        "5.1.03",
+        "5.2.00",
+        "5.2.01",
+        "5.2.02",
+        "5.2.03"
+      ],
+      "reason": "Smart warp deformer expansion was introduced in Cubism Editor 5.3.00.",
+      "source": "bytecode review + official feature timeline",
+      "officialSource": {
+        "version": "5.3.00",
+        "url": "https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/"
+      }
     }
   ],
   "knownLimitations": [

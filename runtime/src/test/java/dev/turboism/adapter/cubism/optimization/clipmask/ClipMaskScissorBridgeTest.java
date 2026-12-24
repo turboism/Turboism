@@ -396,6 +396,79 @@ final class ClipMaskScissorBridgeTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void pooledFrameContainersReleaseHostReferencesAfterEndedFrameAndClose() throws Exception {
+        final Loader loader = syntheticHost();
+        final ClipMaskScissorBridge bridge = new ClipMaskScissorBridge(loader, "5.3.04");
+        bridge.install();
+        try {
+            final Function<Object, Consumer<Boolean>> clearSlot = (Function<Object, Consumer<Boolean>>)
+                    System.getProperties().get(ClipMaskScissorBridge.CLEAR_PROPERTY);
+
+            // Frame 1: populate frame caches and recycle containers into the pools on endedFrame().
+            final WeakReference<?>[] frame1Refs = runCompletedPassAndDropAllHostRefs(bridge, clearSlot, loader);
+            bridge.endedFrame();
+            assertCollected(frame1Refs[0], "Frame 1 GRenderTexture after endedFrame()");
+            assertCollected(frame1Refs[1], "Frame 1 GL after endedFrame()");
+            assertCollected(frame1Refs[2], "Frame 1 GCamera after endedFrame()");
+            assertCollected(frame1Refs[3], "Frame 1 matrix values after endedFrame()");
+
+            // Frame 2: borrow pooled containers, complete the pass, and recycle back into pools on endedFrame().
+            final WeakReference<?>[] frame2Refs = runCompletedPassAndDropAllHostRefs(bridge, clearSlot, loader);
+            bridge.endedFrame();
+            assertCollected(frame2Refs[0], "Frame 2 GRenderTexture after endedFrame()");
+            assertCollected(frame2Refs[1], "Frame 2 GL after endedFrame()");
+            assertCollected(frame2Refs[2], "Frame 2 GCamera after endedFrame()");
+            assertCollected(frame2Refs[3], "Frame 2 matrix values after endedFrame()");
+
+            // Frame 3: borrow pooled containers in an in-flight pass, then close() must clear pools and release all.
+            final WeakReference<?>[] inFlightRefs = beginInFlightPassAndDropAllHostRefs(bridge, clearSlot, loader);
+            bridge.close();
+            assertCollected(inFlightRefs[0], "in-flight GRenderTexture after close()");
+            assertCollected(inFlightRefs[1], "in-flight GL after close()");
+            assertCollected(inFlightRefs[2], "in-flight GCamera after close()");
+            assertCollected(inFlightRefs[3], "in-flight matrix values after close()");
+        } finally {
+            bridge.close();
+        }
+    }
+
+    private static WeakReference<?>[] runCompletedPassAndDropAllHostRefs(
+            final ClipMaskScissorBridge bridge,
+            final Function<Object, Consumer<Boolean>> clearSlot,
+            final Loader loader)
+            throws Exception {
+        final Object gl = newSyntheticGl(loader, 1000, 1000);
+        final Object texture = newSyntheticTexture(loader, 1000, 1000, 7);
+        final SyntheticScene scene = newSyntheticScene(loader, gl, texture);
+        runSinglePass(bridge, clearSlot, scene, Boolean.TRUE);
+        return new WeakReference<?>[] {
+            new WeakReference<>(texture),
+            new WeakReference<>(gl),
+            new WeakReference<>(scene.camera()),
+            new WeakReference<>(scene.matrixValues())
+        };
+    }
+
+    private static WeakReference<?>[] beginInFlightPassAndDropAllHostRefs(
+            final ClipMaskScissorBridge bridge,
+            final Function<Object, Consumer<Boolean>> clearSlot,
+            final Loader loader)
+            throws Exception {
+        final Object gl = newSyntheticGl(loader, 1000, 1000);
+        final Object texture = newSyntheticTexture(loader, 1000, 1000, 7);
+        final SyntheticScene scene = newSyntheticScene(loader, gl, texture);
+        bridge.beganPass(scene.renderSystem(), scene.clippedRenderer());
+        assertNotNull(clearSlot.apply(scene.context()));
+        return new WeakReference<?>[] {
+            new WeakReference<>(texture),
+            new WeakReference<>(gl),
+            new WeakReference<>(scene.camera()),
+            new WeakReference<>(scene.matrixValues())
+        };
+    }
+
     private static WeakReference<?>[] runCompletedPassAndDropReferences(
             final ClipMaskScissorBridge bridge,
             final Function<Object, Consumer<Boolean>> clearSlot,
@@ -601,7 +674,7 @@ final class ClipMaskScissorBridgeTest {
                 loader,
                 new Class<?>[] {loader.loadClass("com.live2d.graphics3d.component.AGRenderer")},
                 (proxy, method, args) -> clippedEntity);
-        return new SyntheticScene(renderSystem, clippedRenderer, context);
+        return new SyntheticScene(renderSystem, clippedRenderer, context, camera, identity);
     }
 
     private static void assertCollected(final WeakReference<?> ref, final String label) {
@@ -617,7 +690,8 @@ final class ClipMaskScissorBridgeTest {
         assertNull(ref.get(), label + " should be garbage-collectible");
     }
 
-    private record SyntheticScene(Object renderSystem, Object clippedRenderer, Object context) {}
+    private record SyntheticScene(
+            Object renderSystem, Object clippedRenderer, Object context, Object camera, float[] matrixValues) {}
 
     private static Loader syntheticHost() throws Exception {
         final Loader loader = new Loader();

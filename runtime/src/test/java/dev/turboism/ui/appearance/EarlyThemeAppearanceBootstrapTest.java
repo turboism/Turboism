@@ -148,6 +148,81 @@ class EarlyThemeAppearanceBootstrapTest {
     }
 
     @Test
+    void waitForFlatLafWakesOnHostDefaultsReadySignalWithoutPeriodicEdtPolling() throws Exception {
+        SwingUtilities.invokeAndWait(() -> installLookAndFeel(new javax.swing.plaf.metal.MetalLookAndFeel()));
+        final EarlyThemeAppearanceBootstrap bootstrap = newBootstrap();
+        final AtomicReference<Thread> waitThread = new AtomicReference<>();
+        final Future<Boolean> wait = workers.submit(() -> {
+            waitThread.set(Thread.currentThread());
+            return bootstrap.waitForFlatLafWithTimeout(5_000L);
+        });
+        Await.condition(
+                "waiter parked in event-driven host defaults wait",
+                () -> waitThread.get() != null && isPollingWait(waitThread.get()),
+                java.time.Duration.ofSeconds(2));
+        Await.condition(
+                "early-theme property change listener registered",
+                EarlyThemeAppearanceBootstrapTest::hasEarlyThemeListener,
+                java.time.Duration.ofSeconds(2));
+
+        // Remove the lookAndFeel PropertyChangeListener so installing FlatLaf does not wake via UIManager events.
+        // Without a periodic EDT polling loop, waitForFlatLaf must remain parked until notifyHostDefaultsReady fires.
+        for (final PropertyChangeListener listener : UIManager.getPropertyChangeListeners()) {
+            if (listener.getClass().getName().contains(EarlyThemeAppearanceBootstrap.class.getName())) {
+                UIManager.removePropertyChangeListener(listener);
+            }
+        }
+        SwingUtilities.invokeAndWait(() -> installLookAndFeel(new TestCubismLightTheme()));
+        Thread.sleep(250L);
+        assertFalse(wait.isDone(), "waitForFlatLaf must not poll the EDT periodically while waiting");
+
+        SwingFlatLafHostOperations.notifyHostDefaultsReady();
+        assertTrue(wait.get(2, TimeUnit.SECONDS), "notifyHostDefaultsReady must wake waitForFlatLaf immediately");
+        assertFalse(hasEarlyThemeListener(), "waitForFlatLaf must leave no property change listener registered");
+    }
+
+    @Test
+    void waitForFlatLafRespectsBoundedTimeoutAndRemovesListener() throws Exception {
+        SwingUtilities.invokeAndWait(() -> installLookAndFeel(new javax.swing.plaf.metal.MetalLookAndFeel()));
+        final EarlyThemeAppearanceBootstrap bootstrap = newBootstrap();
+        final long startNanos = System.nanoTime();
+        assertFalse(bootstrap.waitForFlatLafWithTimeout(120L));
+        final long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startNanos);
+        assertTrue(elapsedMs >= 100L && elapsedMs < 2_000L, "expected bounded timeout, elapsed=" + elapsedMs + "ms");
+        assertFalse(hasEarlyThemeListener(), "waitForFlatLaf must remove its listener on timeout");
+    }
+
+    @Test
+    void waitForFlatLafExitsCleanlyOnInterruptionAndRemovesListener() throws Exception {
+        SwingUtilities.invokeAndWait(() -> installLookAndFeel(new javax.swing.plaf.metal.MetalLookAndFeel()));
+        final EarlyThemeAppearanceBootstrap bootstrap = newBootstrap();
+        final AtomicReference<Thread> waitThread = new AtomicReference<>();
+        final AtomicReference<Boolean> interruptedAfterReturn = new AtomicReference<>(false);
+        final Future<Boolean> wait = workers.submit(() -> {
+            waitThread.set(Thread.currentThread());
+            final boolean ready = bootstrap.waitForFlatLafWithTimeout(5_000L);
+            interruptedAfterReturn.set(Thread.currentThread().isInterrupted());
+            return ready;
+        });
+        Await.condition(
+                "waiter parked in event-driven host defaults wait",
+                () -> waitThread.get() != null && isPollingWait(waitThread.get()),
+                java.time.Duration.ofSeconds(2));
+        waitThread.get().interrupt();
+        assertFalse(wait.get(2, TimeUnit.SECONDS), "interrupted waitForFlatLaf must return false");
+        assertTrue(interruptedAfterReturn.get(), "waitForFlatLaf must preserve the thread interrupt flag");
+        assertFalse(hasEarlyThemeListener(), "waitForFlatLaf must remove its listener on interruption");
+    }
+
+    @Test
+    void waitForFlatLafDefinesNoPollingIntervalConstant() {
+        for (final var field : EarlyThemeAppearanceBootstrap.class.getDeclaredFields()) {
+            assertFalse(
+                    "LOOK_AND_FEEL_POLL_MILLIS".equals(field.getName()), "LOOK_AND_FEEL_POLL_MILLIS must be removed");
+        }
+    }
+
+    @Test
     void captureNativeOffCanvasBackgroundDispatchesUIManagerAccessToTheEdt() throws Exception {
         final Color nativeBackground = new Color(222, 223, 224);
         SwingUtilities.invokeAndWait(() -> UIManager.put("CubismCommon.gl.viewArea.background", nativeBackground));
@@ -517,14 +592,15 @@ class EarlyThemeAppearanceBootstrapTest {
 
     private static boolean isPollingWait(final StackTraceElement[] stack) {
         boolean waiting = false;
-        boolean polling = false;
+        boolean waitingForFlatLaf = false;
         for (StackTraceElement element : stack) {
-            waiting |= "java.util.concurrent.CountDownLatch".equals(element.getClassName())
-                    && "await".equals(element.getMethodName());
-            polling |= EarlyThemeAppearanceBootstrap.class.getName().equals(element.getClassName())
-                    && "waitForFlatLaf".equals(element.getMethodName());
+            waiting |= SwingFlatLafHostOperations.class.getName().equals(element.getClassName())
+                    && "awaitHostDefaultsSignal".equals(element.getMethodName());
+            waitingForFlatLaf |= EarlyThemeAppearanceBootstrap.class.getName().equals(element.getClassName())
+                    && ("waitForFlatLaf".equals(element.getMethodName())
+                            || "waitForFlatLafWithTimeout".equals(element.getMethodName()));
         }
-        return waiting && polling;
+        return waiting && waitingForFlatLaf;
     }
 
     private static boolean hasEarlyThemeListener() {

@@ -1,0 +1,17 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "deformer-lifecycle",
+  "records": [ "cubism-5.0.00-deformer-lifecycle.json", "cubism-5.0.01-deformer-lifecycle.json", "cubism-5.0.02-deformer-lifecycle.json", "cubism-5.0.03-deformer-lifecycle.json", "cubism-5.0.04-deformer-lifecycle.json", "cubism-5.0.05-deformer-lifecycle.json", "cubism-5.0.06-deformer-lifecycle.json", "cubism-5.1.00-deformer-lifecycle.json", "cubism-5.1.01-deformer-lifecycle.json", "cubism-5.1.02-deformer-lifecycle.json", "cubism-5.1.03-deformer-lifecycle.json", "cubism-5.2.00-deformer-lifecycle.json", "cubism-5.2.01-deformer-lifecycle.json", "cubism-5.2.02-deformer-lifecycle.json", "cubism-5.2.03-deformer-lifecycle.json", "cubism-5.3.00-deformer-lifecycle.json", "cubism-5.3.01-deformer-lifecycle.json", "cubism-5.3.02-deformer-lifecycle.json", "cubism-5.3.03-deformer-lifecycle.json", "cubism-5.3.04-deformer-lifecycle.json", "cubism-5.3.05-deformer-lifecycle.json" ],
+  "files": [ "dev/turboism/mapping/verification/DeformerLifecycleVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "aliases": {
+    "className": "DeformerLifecycleAliases",
+    "prefix": "cubism.deformer-lifecycle."
+  },
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}

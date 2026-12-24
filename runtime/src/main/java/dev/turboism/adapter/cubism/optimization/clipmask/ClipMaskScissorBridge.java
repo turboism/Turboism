@@ -9,6 +9,7 @@ import java.lang.ref.Reference;
 import java.lang.ref.ReferenceQueue;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.util.ArrayDeque;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -113,6 +114,10 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     /** Per-frame memo: camera -> {projection, worldToCamera} values. */
     private final Map<Object, float[][]> matricesByCamera = new IdentityHashMap<>();
 
+    private final ArrayDeque<float[]> localBoundsPool = new ArrayDeque<>();
+    private final ArrayDeque<ProjectedRect> projectedRectPool = new ArrayDeque<>();
+    private final ArrayDeque<float[][]> cameraMatricesPool = new ArrayDeque<>();
+
     private final WeakDirtyTextureMap dirtyTextures = new WeakDirtyTextureMap();
     private final int[] viewport = new int[4];
     private final int[] clearRect = new int[ClipMaskScissorGeometry.RECT_VALUES];
@@ -140,6 +145,12 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     private int viewportTextureWidth = -1;
     private int viewportTextureHeight = -1;
     private boolean viewportValid;
+    private Object scissorStateGl;
+    private int scissorStateTextureWidth = -1;
+    private int scissorStateTextureHeight = -1;
+    private boolean scissorStateValid;
+    private boolean cachedScissorEnabled;
+    private final int[] cachedScissorBox = new int[4];
     private boolean pendingActive;
     private boolean enabled = configuredDefault;
     private Properties installedProperties;
@@ -292,6 +303,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         currentRenderSystem = null;
         currentRenderer = null;
         dropFrameCaches();
+        clearFramePools();
         dirtyTextures.clear();
         final Properties properties = installedProperties;
         installedProperties = null;
@@ -479,6 +491,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
             countClear(pending.clearPixels, !pending.fullClear, pending.baselinePixels);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
+            invalidateScissorState();
             observeFailure(failure);
         } finally {
             pending.reset();
@@ -526,7 +539,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         if (viewport[2] <= 0 || viewport[3] <= 0) {
             viewport[2] = 0;
             viewport[3] = 0;
-            if (!rectByMaskEntity.isEmpty()) rectByMaskEntity.clear();
+            invalidateScissorState();
+            clearProjectedRects();
             return false;
         }
         if (!wasValid
@@ -534,7 +548,7 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
                 || viewport[1] != previousY
                 || viewport[2] != previousWidth
                 || viewport[3] != previousHeight) {
-            if (!rectByMaskEntity.isEmpty()) rectByMaskEntity.clear();
+            clearProjectedRects();
         }
         viewportGl = gl;
         viewportTextureWidth = width;
@@ -590,8 +604,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         }
         if (!projectRenderer(maskRenderer, matrices)) return false;
         if (memo == null) {
-            if (rectByMaskEntity.size() >= MAX_FRAME_ENTRIES) rectByMaskEntity.clear();
-            rectByMaskEntity.put(maskRenderer, new ProjectedRect(camera, viewport, projectedRect));
+            if (rectByMaskEntity.size() >= MAX_FRAME_ENTRIES) clearProjectedRects();
+            rectByMaskEntity.put(maskRenderer, borrowProjectedRect(camera, viewport, projectedRect));
         } else {
             memo.update(camera, viewport, projectedRect);
         }
@@ -640,8 +654,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         if (positions == null) return null;
         final int step = (int) meshStep.invokeExact(meshObject);
         if (!ClipMaskScissorGeometry.localBounds(positions, step, localBounds)) return null;
-        final float[] bounds = localBounds.clone();
-        if (localBoundsByMesh.size() >= MAX_FRAME_ENTRIES) localBoundsByMesh.clear();
+        if (localBoundsByMesh.size() >= MAX_FRAME_ENTRIES) clearLocalBounds();
+        final float[] bounds = borrowLocalBounds(localBounds);
         localBoundsByMesh.put(meshObject, bounds);
         return bounds;
     }
@@ -655,8 +669,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         final float[] projectionValues = (float[]) matrixValues.invokeExact(projection);
         final float[] viewValues = (float[]) matrixValues.invokeExact(worldToCamera);
         if (projectionValues == null || viewValues == null) return null;
-        final float[][] entry = {projectionValues, viewValues};
-        if (matricesByCamera.size() >= MAX_FRAME_ENTRIES) matricesByCamera.clear();
+        if (matricesByCamera.size() >= MAX_FRAME_ENTRIES) clearCameraMatrices();
+        final float[][] entry = borrowCameraMatrices(projectionValues, viewValues);
         matricesByCamera.put(camera, entry);
         return entry;
     }
@@ -672,12 +686,48 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         return null;
     }
 
+    private void loadScissorState(final Object gl, final int width, final int height) throws Throwable {
+        if (!scissorStateValid
+                || scissorStateGl != gl
+                || scissorStateTextureWidth != width
+                || scissorStateTextureHeight != height) {
+            invalidateScissorState();
+            final boolean wasEnabled = (boolean) glIsEnabled.invokeExact(gl, GL_SCISSOR_TEST);
+            if (wasEnabled) {
+                glGetIntegerv.invokeExact(gl, GL_SCISSOR_BOX, cachedScissorBox, 0);
+            }
+            cachedScissorEnabled = wasEnabled;
+            scissorStateGl = gl;
+            scissorStateTextureWidth = width;
+            scissorStateTextureHeight = height;
+            scissorStateValid = true;
+        }
+        pending.previousScissorEnabled = cachedScissorEnabled;
+        if (cachedScissorEnabled) {
+            pending.previousBox[0] = cachedScissorBox[0];
+            pending.previousBox[1] = cachedScissorBox[1];
+            pending.previousBox[2] = cachedScissorBox[2];
+            pending.previousBox[3] = cachedScissorBox[3];
+        }
+    }
+
+    private void invalidateScissorState() {
+        scissorStateValid = false;
+        scissorStateGl = null;
+        scissorStateTextureWidth = -1;
+        scissorStateTextureHeight = -1;
+        cachedScissorEnabled = false;
+        cachedScissorBox[0] = 0;
+        cachedScissorBox[1] = 0;
+        cachedScissorBox[2] = 0;
+        cachedScissorBox[3] = 0;
+    }
+
     private boolean applyScissor(final Object gl) throws Throwable {
         final int width = clearRect[2] - clearRect[0];
         final int height = clearRect[3] - clearRect[1];
         if (width < 0 || height < 0) return false;
-        pending.previousScissorEnabled = (boolean) glIsEnabled.invokeExact(gl, GL_SCISSOR_TEST);
-        if (pending.previousScissorEnabled) glGetIntegerv.invokeExact(gl, GL_SCISSOR_BOX, pending.previousBox, 0);
+        loadScissorState(gl, pending.textureWidth, pending.textureHeight);
         glEnable.invokeExact(gl, GL_SCISSOR_TEST);
         pending.scissorChanged = true;
         glScissor.invokeExact(gl, clearRect[0], clearRect[1], width, height);
@@ -685,9 +735,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     }
 
     private boolean disableScissorForFullClear(final Object gl) throws Throwable {
-        pending.previousScissorEnabled = (boolean) glIsEnabled.invokeExact(gl, GL_SCISSOR_TEST);
+        loadScissorState(gl, pending.textureWidth, pending.textureHeight);
         if (!pending.previousScissorEnabled) return true;
-        glGetIntegerv.invokeExact(gl, GL_SCISSOR_BOX, pending.previousBox, 0);
         glDisable.invokeExact(gl, GL_SCISSOR_TEST);
         pending.scissorChanged = true;
         return true;
@@ -749,11 +798,13 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
 
     private void invalidatePending() {
         pending.invalid = true;
+        invalidateScissorState();
     }
 
     private void abortPending() {
         if (!pendingActive) return;
         pendingActive = false;
+        invalidateScissorState();
         try {
             dropDirty(pending);
             if (!pending.scissorChanged) return;
@@ -771,9 +822,77 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         viewportGl = null;
         viewportTextureWidth = -1;
         viewportTextureHeight = -1;
-        if (!localBoundsByMesh.isEmpty()) localBoundsByMesh.clear();
-        if (!rectByMaskEntity.isEmpty()) rectByMaskEntity.clear();
-        if (!matricesByCamera.isEmpty()) matricesByCamera.clear();
+        invalidateScissorState();
+        clearLocalBounds();
+        clearProjectedRects();
+        clearCameraMatrices();
+    }
+
+    private ProjectedRect borrowProjectedRect(final Object camera, final int[] viewport, final int[] source) {
+        final ProjectedRect pooled = projectedRectPool.pollLast();
+        if (pooled != null) {
+            pooled.update(camera, viewport, source);
+            return pooled;
+        }
+        return new ProjectedRect(camera, viewport, source);
+    }
+
+    private float[] borrowLocalBounds(final float[] source) {
+        float[] pooled = localBoundsPool.pollLast();
+        if (pooled == null) {
+            pooled = new float[6];
+        }
+        System.arraycopy(source, 0, pooled, 0, 6);
+        return pooled;
+    }
+
+    private float[][] borrowCameraMatrices(final float[] projectionValues, final float[] viewValues) {
+        float[][] pooled = cameraMatricesPool.pollLast();
+        if (pooled == null) {
+            pooled = new float[2][];
+        }
+        pooled[0] = projectionValues;
+        pooled[1] = viewValues;
+        return pooled;
+    }
+
+    private void clearLocalBounds() {
+        if (localBoundsByMesh.isEmpty()) return;
+        for (final float[] bounds : localBoundsByMesh.values()) {
+            if (localBoundsPool.size() < MAX_FRAME_ENTRIES) {
+                localBoundsPool.addLast(bounds);
+            }
+        }
+        localBoundsByMesh.clear();
+    }
+
+    private void clearProjectedRects() {
+        if (rectByMaskEntity.isEmpty()) return;
+        for (final ProjectedRect entry : rectByMaskEntity.values()) {
+            entry.reset();
+            if (projectedRectPool.size() < MAX_FRAME_ENTRIES) {
+                projectedRectPool.addLast(entry);
+            }
+        }
+        rectByMaskEntity.clear();
+    }
+
+    private void clearCameraMatrices() {
+        if (matricesByCamera.isEmpty()) return;
+        for (final float[][] pair : matricesByCamera.values()) {
+            pair[0] = null;
+            pair[1] = null;
+            if (cameraMatricesPool.size() < MAX_FRAME_ENTRIES) {
+                cameraMatricesPool.addLast(pair);
+            }
+        }
+        matricesByCamera.clear();
+    }
+
+    private void clearFramePools() {
+        localBoundsPool.clear();
+        projectedRectPool.clear();
+        cameraMatricesPool.clear();
     }
 
     private void observeFailure(final Throwable failure) {
@@ -830,6 +949,14 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
             this.viewportWidth = viewport[2];
             this.viewportHeight = viewport[3];
             ClipMaskScissorGeometry.copy(source, rect);
+        }
+
+        void reset() {
+            this.camera = null;
+            this.viewportX = 0;
+            this.viewportY = 0;
+            this.viewportWidth = 0;
+            this.viewportHeight = 0;
         }
     }
 

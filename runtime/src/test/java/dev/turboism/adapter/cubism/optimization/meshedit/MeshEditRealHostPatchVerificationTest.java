@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -380,6 +381,301 @@ final class MeshEditRealHostPatchVerificationTest {
                     EditableMeshRenderOptimizer.isOverlayCacheValid(
                             entity, displayMesh, baseSetting, drawSetting, null),
                     "Overlay cache must invalidate when any edge type changes");
+        }
+    }
+
+    @Test
+    void renderPassReusesDigestsPointCacheAndExactHandlesAcrossIdleMutatedAndStandalonePasses(
+            @TempDir final Path tempDir) throws Exception {
+        final List<Path> jars = discoverAllTwentyOneJars();
+        Assumptions.assumeTrue(
+                jars.size() == EXPECTED_TOTAL_JARS,
+                "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
+
+        for (final Path jarPath : jars) {
+            final String version = versionLabel(jarPath);
+            final Path patchedDir = tempDir.resolve("patched-render-pass-" + version);
+            Files.createDirectories(patchedDir);
+
+            final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
+            try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
+                for (final String internalName : List.of(
+                        MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
+                        MeshEditGeometryPatcher.DRAW_EDITABLE_MESH_INTERNAL)) {
+                    final byte[] original = jar.getInputStream(jar.getJarEntry(internalName + CLASS_SUFFIX))
+                            .readAllBytes();
+                    final byte[] patched = transformer.transform(null, internalName, null, null, original);
+                    assertNotNull(patched, version + " " + internalName);
+                    final Path out = patchedDir.resolve(internalName + CLASS_SUFFIX);
+                    Files.createDirectories(out.getParent());
+                    Files.write(out, patched);
+                }
+            }
+
+            try (PatchedJarLoader optLoader =
+                    new PatchedJarLoader(jarPath, patchedDir, getClass().getClassLoader())) {
+                verifyRenderPassDigestReuseAndExactHandles(optLoader, version);
+            }
+        }
+    }
+
+    private static void verifyRenderPassDigestReuseAndExactHandles(
+            final PatchedJarLoader optLoader, final String version) throws Exception {
+        final Class<?> meshCls = Class.forName("com.live2d.graphics3d.editableMesh.GEditableMesh2", true, optLoader);
+        final Class<?> ptType = Class.forName("com.live2d.graphics3d.editableMesh.MPoint2$PointType", true, optLoader);
+        final Class<?> edgeType = Class.forName("com.live2d.graphics3d.editableMesh.MEdge$EdgeType", true, optLoader);
+        final Class<?> coordTypeCls = Class.forName("com.live2d.doc.CoordType", true, optLoader);
+        final Class<?> cColorCls = Class.forName("com.live2d.type.CColor", true, optLoader);
+        final Class<?> iEditModeCls = Class.forName("com.live2d.doc.IEditMode", true, optLoader);
+        final Class<?> artMeshSelCls =
+                Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.ArtMeshSelection", true, optLoader);
+        final Class<?> iPointRefCls = Class.forName("com.live2d.doc.selection.IPointRef", true, optLoader);
+
+        final Object normalPt = enumConstant(ptType, "NORMAL");
+        final Object normalEdge = enumConstant(edgeType, "NORMAL");
+        final Object lockedEdge = enumConstant(edgeType, "LOCKED");
+        final Object coordCompanion = coordTypeCls.getField("Companion").get(null);
+        final Object canvasCoord = coordCompanion.getClass().getMethod("c").invoke(coordCompanion);
+
+        final Method addPoint = meshCls.getMethod("addPoint", float.class, float.class, ptType, long.class);
+        final Method addEdge =
+                meshCls.getMethod("addEdge", int.class, int.class, edgeType, boolean.class, boolean.class);
+        final Method initByEditableMesh =
+                meshCls.getMethod("initByEditableMesh", meshCls, float[].class, boolean.class, coordTypeCls);
+        final Method posVersion = meshCls.getMethod("get_postion_edit_version");
+        final Method edgeVersion = meshCls.getMethod("get_edge_edit_version");
+
+        final Object sourceMesh = meshCls.getConstructor().newInstance();
+        final int vertexCount = 16;
+        final float[] canvasPositions = new float[vertexCount * STRIDE_XY];
+        for (int i = 0; i < vertexCount; i++) {
+            final float x = (float) i;
+            final float y = (float) (i % 4);
+            addPoint.invoke(sourceMesh, x, y, normalPt, TEST_UID_BASE + i);
+            canvasPositions[i * STRIDE_XY] = x;
+            canvasPositions[i * STRIDE_XY + 1] = y;
+        }
+        // Leave last vertex isolated so both connected and isolated arrays are non-empty.
+        for (int i = 0; i < vertexCount - 2; i++) {
+            addEdge.invoke(sourceMesh, i, i + 1, normalEdge, false, false);
+        }
+
+        final Object displayMesh = meshCls.getConstructor().newInstance();
+        initByEditableMesh.invoke(displayMesh, sourceMesh, canvasPositions, true, canvasCoord);
+
+        final Object colorObj = cColorCls
+                .getConstructor(float.class, float.class, float.class, float.class)
+                .newInstance(0.25f, 0.5f, 0.75f, 1.0f);
+        final Object baseSetting = new ColorSettingBox(colorObj, 1);
+        final ColorSettingBox drawSetting = new ColorSettingBox(colorObj, 2);
+
+        final Object editModeProxy =
+                Proxy.newProxyInstance(optLoader, new Class<?>[] {iEditModeCls}, (proxy, method, args) -> null);
+        final Object pack = defineEditModePack(optLoader, iEditModeCls, editModeProxy);
+
+        final Object selection = artMeshSelCls.getConstructor().newInstance();
+        final Object selector = artMeshSelCls.getMethod("getPointSelector").invoke(selection);
+        final Object ref1 = definePointRefSubclass(optLoader, DRAGGED_VERTEX_INDEX);
+        selector.getClass()
+                .getMethod("add", iPointRefCls, float.class, boolean.class)
+                .invoke(selector, ref1, 0.75f, false);
+
+        final Object entity = new Object();
+        final ToggleEntityStub highlightEntity = new ToggleEntityStub();
+
+        // 1. Cold mutated pass: single O(P + E) build scan reused across isolated extract, overlay record, and
+        // selection stages.
+        EditableMeshRenderOptimizer.resetScanCountsForTest();
+        assertFalse(
+                EditableMeshRenderOptimizer.isOverlayCacheValid(
+                        entity, displayMesh, baseSetting, drawSetting, highlightEntity),
+                version + " cold overlay cache must be invalid");
+        final float[] coldConnected = EditableMeshRenderOptimizer.extractPointPositions(displayMesh, true);
+        final float[] coldIsolated = EditableMeshRenderOptimizer.extractPointPositions(displayMesh, false);
+        assertNotNull(coldConnected);
+        assertNotNull(coldIsolated);
+        assertEquals((vertexCount - 1) * STRIDE_XY, coldConnected.length);
+        assertEquals(STRIDE_XY, coldIsolated.length);
+        EditableMeshRenderOptimizer.recordOverlayUpdate(entity, displayMesh, baseSetting, drawSetting);
+        assertFalse(
+                EditableMeshRenderOptimizer.isSelectionCacheValid(
+                        entity, pack, displayMesh, selection, drawSetting, highlightEntity),
+                version + " cold selection cache must be invalid");
+        EditableMeshRenderOptimizer.recordSelectionUpdate(entity, pack, displayMesh, selection, drawSetting);
+        assertEquals(0, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " cold point scans");
+        assertEquals(0, EditableMeshRenderOptimizer.edgeDigestScanCountForTest(), version + " cold edge scans");
+        assertEquals(1, EditableMeshRenderOptimizer.pointCacheBuildCountForTest(), version + " cold cache builds");
+        assertEquals(2, EditableMeshRenderOptimizer.snapshotDigestCountForTest(), version + " cold setting snapshots");
+
+        // 2. Idle pass: 1 point digest scan, 1 edge digest scan, 0 cache builds, 2 setting snapshots (base + draw).
+        EditableMeshRenderOptimizer.resetScanCountsForTest();
+        assertTrue(
+                EditableMeshRenderOptimizer.isOverlayCacheValid(
+                        entity, displayMesh, baseSetting, drawSetting, highlightEntity),
+                version + " idle overlay cache must be valid");
+        assertTrue(
+                EditableMeshRenderOptimizer.isSelectionCacheValid(
+                        entity, pack, displayMesh, selection, drawSetting, highlightEntity),
+                version + " idle selection cache must be valid");
+        assertEquals(1, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " idle point scans");
+        assertEquals(1, EditableMeshRenderOptimizer.edgeDigestScanCountForTest(), version + " idle edge scans");
+        assertEquals(0, EditableMeshRenderOptimizer.pointCacheBuildCountForTest(), version + " idle cache builds");
+        assertEquals(2, EditableMeshRenderOptimizer.snapshotDigestCountForTest(), version + " idle setting snapshots");
+
+        // 3. In-place initByEditableMesh vertex drag without version bump: 1 validation point scan + 1 build scan.
+        final int posVerBefore = (int) posVersion.invoke(displayMesh);
+        final int edgeVerBefore = (int) edgeVersion.invoke(displayMesh);
+        canvasPositions[DRAGGED_VERTEX_INDEX * STRIDE_XY] += DRAG_DELTA_X;
+        canvasPositions[DRAGGED_VERTEX_INDEX * STRIDE_XY + 1] += DRAG_DELTA_Y;
+        initByEditableMesh.invoke(displayMesh, sourceMesh, canvasPositions, true, canvasCoord);
+        assertEquals(posVerBefore, (int) posVersion.invoke(displayMesh));
+
+        EditableMeshRenderOptimizer.resetScanCountsForTest();
+        assertFalse(
+                EditableMeshRenderOptimizer.isOverlayCacheValid(
+                        entity, displayMesh, baseSetting, drawSetting, highlightEntity),
+                version + " dragged overlay cache must invalidate");
+        final float[] draggedConnected = EditableMeshRenderOptimizer.extractPointPositions(displayMesh, true);
+        final float[] draggedIsolated = EditableMeshRenderOptimizer.extractPointPositions(displayMesh, false);
+        assertNotNull(draggedConnected);
+        assertNotNull(draggedIsolated);
+        assertEquals(
+                canvasPositions[DRAGGED_VERTEX_INDEX * STRIDE_XY],
+                draggedConnected[DRAGGED_VERTEX_INDEX * STRIDE_XY],
+                FLOAT_TOL);
+        EditableMeshRenderOptimizer.recordOverlayUpdate(entity, displayMesh, baseSetting, drawSetting);
+        assertFalse(
+                EditableMeshRenderOptimizer.isSelectionCacheValid(
+                        entity, pack, displayMesh, selection, drawSetting, highlightEntity),
+                version + " dragged selection cache must invalidate");
+        EditableMeshRenderOptimizer.recordSelectionUpdate(entity, pack, displayMesh, selection, drawSetting);
+        assertEquals(1, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " drag point scans");
+        assertEquals(0, EditableMeshRenderOptimizer.edgeDigestScanCountForTest(), version + " drag edge scans");
+        assertEquals(1, EditableMeshRenderOptimizer.pointCacheBuildCountForTest(), version + " drag cache builds");
+        assertEquals(2, EditableMeshRenderOptimizer.snapshotDigestCountForTest(), version + " drag setting snapshots");
+
+        // 4. In-place initByEditableMesh edge type edit without version bump: 1 point scan, 1 edge scan, 1 build scan.
+        @SuppressWarnings("unchecked")
+        final List<Object> sourceEdges =
+                (List<Object>) meshCls.getMethod("getEdges").invoke(sourceMesh);
+        final Class<?> edgeCls = Class.forName("com.live2d.graphics3d.editableMesh.MEdge", true, optLoader);
+        final Object replacedEdge = edgeCls.getConstructor(int.class, int.class, edgeType)
+                .newInstance(DRAGGED_VERTEX_INDEX, DRAGGED_VERTEX_INDEX + 1, lockedEdge);
+        sourceEdges.set(DRAGGED_VERTEX_INDEX, replacedEdge);
+        initByEditableMesh.invoke(displayMesh, sourceMesh, canvasPositions, true, canvasCoord);
+        assertEquals(edgeVerBefore, (int) edgeVersion.invoke(displayMesh));
+
+        EditableMeshRenderOptimizer.resetScanCountsForTest();
+        assertFalse(
+                EditableMeshRenderOptimizer.isOverlayCacheValid(
+                        entity, displayMesh, baseSetting, drawSetting, highlightEntity),
+                version + " edge type edit must invalidate overlay");
+        assertNotNull(EditableMeshRenderOptimizer.extractPointPositions(displayMesh, true));
+        assertNotNull(EditableMeshRenderOptimizer.extractPointPositions(displayMesh, false));
+        EditableMeshRenderOptimizer.recordOverlayUpdate(entity, displayMesh, baseSetting, drawSetting);
+        assertTrue(
+                EditableMeshRenderOptimizer.isSelectionCacheValid(
+                        entity, pack, displayMesh, selection, drawSetting, highlightEntity),
+                version + " selection cache remains valid when only edge type changes");
+        assertEquals(1, EditableMeshRenderOptimizer.pointDigestScanCountForTest(), version + " edge edit point scans");
+        assertEquals(1, EditableMeshRenderOptimizer.edgeDigestScanCountForTest(), version + " edge edit edge scans");
+        assertEquals(1, EditableMeshRenderOptimizer.pointCacheBuildCountForTest(), version + " edge edit cache builds");
+
+        // 5. Real CColor mutation must invalidate drawSetting digest via ColorAccess.invokeExact.
+        drawSetting.color = cColorCls
+                .getConstructor(float.class, float.class, float.class, float.class)
+                .newInstance(0.9f, 0.1f, 0.2f, 1.0f);
+        assertFalse(
+                EditableMeshRenderOptimizer.isOverlayCacheValid(
+                        entity, displayMesh, baseSetting, drawSetting, highlightEntity),
+                version + " CColor change must invalidate overlay");
+        assertFalse(
+                EditableMeshRenderOptimizer.isSelectionCacheValid(
+                        entity, pack, displayMesh, selection, drawSetting, highlightEntity),
+                version + " CColor change must invalidate selection");
+
+        // 6. Standalone helper calls without isOverlayCacheValid must detect in-place mutations immediately.
+        EditableMeshRenderOptimizer.invalidateRenderState(entity);
+        final int isolatedIdx = vertexCount - 1;
+        canvasPositions[isolatedIdx * STRIDE_XY] += DRAG_DELTA_X;
+        canvasPositions[isolatedIdx * STRIDE_XY + 1] += DRAG_DELTA_Y;
+        initByEditableMesh.invoke(displayMesh, sourceMesh, canvasPositions, true, canvasCoord);
+        final float[] standaloneIsolated = EditableMeshRenderOptimizer.extractPointPositions(displayMesh, false);
+        assertNotNull(standaloneIsolated);
+        assertEquals(canvasPositions[isolatedIdx * STRIDE_XY], standaloneIsolated[0], FLOAT_TOL);
+        assertEquals(canvasPositions[isolatedIdx * STRIDE_XY + 1], standaloneIsolated[1], FLOAT_TOL);
+
+        // 7. Verify ENTITY_SET_ENABLED invokeExact disables highlightEntity when isolated vertices are empty.
+        addEdge.invoke(sourceMesh, vertexCount - 2, isolatedIdx, normalEdge, false, false);
+        initByEditableMesh.invoke(displayMesh, sourceMesh, canvasPositions, true, canvasCoord);
+        EditableMeshRenderOptimizer.recordOverlayUpdate(entity, displayMesh, baseSetting, drawSetting);
+        highlightEntity.enabled = true;
+        assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(
+                entity, displayMesh, baseSetting, drawSetting, highlightEntity));
+        assertFalse(highlightEntity.enabled, version + " highlightEntity must be disabled via invokeExact");
+        EditableMeshRenderOptimizer.invalidateRenderState(entity);
+    }
+
+    private static Object defineEditModePack(
+            final PatchedJarLoader loader, final Class<?> iEditModeCls, final Object editModeInstance)
+            throws Exception {
+        final String packInternal = "com/live2d/doc/TurboismTestEditModePack";
+        final String modeDesc = "L" + iEditModeCls.getName().replace('.', '/') + ";";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, packInternal, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "mode", modeDesc, null, null)
+                .visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + modeDesc + ")V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitVarInsn(Opcodes.ALOAD, 1);
+        init.visitFieldInsn(Opcodes.PUTFIELD, packInternal, "mode", modeDesc);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor getter = cw.visitMethod(Opcodes.ACC_PUBLIC, "getEditMode", "()" + modeDesc, null, null);
+        getter.visitCode();
+        getter.visitVarInsn(Opcodes.ALOAD, 0);
+        getter.visitFieldInsn(Opcodes.GETFIELD, packInternal, "mode", modeDesc);
+        getter.visitInsn(Opcodes.ARETURN);
+        getter.visitMaxs(0, 0);
+        getter.visitEnd();
+
+        cw.visitEnd();
+        final Class<?> packCls = loader.defineHostClass(packInternal.replace('/', '.'), cw.toByteArray());
+        return packCls.getConstructor(iEditModeCls).newInstance(editModeInstance);
+    }
+
+    private static final class ColorSettingBox {
+
+        @SuppressWarnings("unused")
+        Object color;
+
+        @SuppressWarnings("unused")
+        final int tag;
+
+        ColorSettingBox(final Object color, final int tag) {
+            this.color = color;
+            this.tag = tag;
+        }
+    }
+
+    /** Public test stub exposing {@code setEnabled(boolean)} for {@code MethodHandles.publicLookup()}. */
+    public static final class ToggleEntityStub {
+
+        boolean enabled = true;
+
+        /**
+         * Updates enabled state.
+         *
+         * @param value new enabled flag
+         */
+        public void setEnabled(final boolean value) {
+            this.enabled = value;
         }
     }
 

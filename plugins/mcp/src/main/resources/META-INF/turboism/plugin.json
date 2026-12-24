@@ -71,6 +71,10 @@
     "scope": "application",
     "reason": "Executes native Undo-wrapped Deform Path and Skinning authoring mutations requested through MCP."
   }, {
+    "id": "turboism.cubism.mesh.automesh.contribute",
+    "scope": "application",
+    "reason": "Inspects, selects, configures, and executes registered AutoMesh algorithms requested through MCP."
+  }, {
     "id": "turboism.file.read",
     "scope": "application",
     "reason": "Verify connection metadata and read authorized files for SHA-256 inspection, PNG registration and PSD clipping relationships. Keep paths and bytes private."
@@ -87,7 +91,7 @@
     "scope": "application",
     "reason": "Allows the typed external-application settings command requested through MCP."
   } ],
-  "capabilities": [ "mcp.streamable-http", "mcp.tools", "mcp.resources", "mcp.prompts", "cubism.model.objects.read", "cubism.workspace.read", "cubism.model.objects.write", "cubism.parameter.read", "cubism.parameter.write", "cubism.parameter-bindings.read", "cubism.parameter-bindings.write", "cubism.editor-history.read", "cubism.editor-history.move", "cubism.editor-commands.execute", "ui.appearance.modify" ],
+  "capabilities": [ "mcp.streamable-http", "mcp.tools", "mcp.resources", "mcp.prompts", "cubism.model.objects.read", "cubism.workspace.read", "cubism.model.objects.write", "cubism.parameter.read", "cubism.parameter.write", "cubism.parameter-bindings.read", "cubism.parameter-bindings.write", "cubism.editor-history.read", "cubism.editor-history.move", "cubism.editor-commands.execute", "cubism.mesh.automesh-algorithms", "ui.appearance.modify" ],
   "environment": {
     "requiresCubism": true,
     "ui": "swing"
