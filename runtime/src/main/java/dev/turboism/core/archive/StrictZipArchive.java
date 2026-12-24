@@ -1,6 +1,7 @@
 package dev.turboism.core.archive;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -108,26 +109,97 @@ public final class StrictZipArchive implements AutoCloseable {
      * accepted when the counted size and CRC match the central record exactly.
      */
     public Observation consume(final Entry entry, final OutputStream target) throws Exception {
+        return consume(entry, target, null);
+    }
+
+    /**
+     * Streams the entry through {@code target} while invoking {@code onChunk} before
+     * opening and after each non-empty chunk read (for example to check caller
+     * cancellation), counting expanded bytes and verifying the CRC against the central
+     * record.
+     *
+     * @param entry the validated archive entry to stream
+     * @param target the optional destination stream for expanded bytes, or {@code null} to discard
+     * @param onChunk optional callback invoked before opening and after each non-empty chunk read
+     * @return the observed expanded byte count and CRC-32 checksum
+     * @throws Exception if the entry fails structural verification or writing fails
+     */
+    public Observation consume(final Entry entry, final OutputStream target, final Runnable onChunk) throws Exception {
+        return consume(entry, target, limits.entryMax(), onChunk);
+    }
+
+    /**
+     * Reads the full entry into a byte array with the archive's per-entry limit and full
+     * CRC/size verification.
+     *
+     * @param entry the validated archive entry to read
+     * @return the verified expanded entry bytes
+     * @throws Exception if the entry exceeds the per-entry limit or fails structural verification
+     */
+    public byte[] readBytes(final Entry entry) throws Exception {
+        final long maxBytes = Math.min(limits.entryMax(), Integer.MAX_VALUE);
+        if (entry.expanded() > maxBytes) {
+            StrictZipSupport.invalid("ARCHIVE_ENTRY_TOO_LARGE", entry.name());
+        }
+        final ByteArrayOutputStream output = new ByteArrayOutputStream((int) entry.expanded());
+        consume(entry, output, maxBytes, null);
+        return output.toByteArray();
+    }
+
+    /**
+     * Reads the full entry into a byte array, rejecting entries larger than {@code maxBytes}
+     * (or the archive's per-entry limit, whichever is smaller) with full CRC/size
+     * verification.
+     *
+     * @param entry the validated archive entry to read
+     * @param maxBytes the maximum number of expanded bytes permitted for this read
+     * @return the verified expanded entry bytes
+     * @throws Exception if the entry exceeds the limit or fails structural verification
+     */
+    public byte[] readBytes(final Entry entry, final int maxBytes) throws Exception {
+        if (maxBytes < 0) {
+            throw new IllegalArgumentException("maxBytes must be non-negative");
+        }
+        final long effectiveMax = Math.min(limits.entryMax(), maxBytes);
+        if (entry.expanded() > effectiveMax) {
+            StrictZipSupport.invalid("ARCHIVE_ENTRY_TOO_LARGE", entry.name());
+        }
+        final ByteArrayOutputStream output = new ByteArrayOutputStream((int) entry.expanded());
+        consume(entry, output, effectiveMax, null);
+        return output.toByteArray();
+    }
+
+    private Observation consume(
+            final Entry entry, final OutputStream target, final long entryMax, final Runnable onChunk)
+            throws Exception {
         final CRC32 crc = new CRC32();
-        final long size = stream(entry, target, crc);
+        final long size = stream(entry, target, crc, entryMax, onChunk);
         if (size != entry.expanded() || crc.getValue() != entry.crc()) {
             StrictZipSupport.invalid("ARCHIVE_CRC_SIZE_MISMATCH", entry.name());
         }
         return new Observation(size, crc.getValue());
     }
 
-    private long stream(final Entry entry, final OutputStream target, final CRC32 crc) throws Exception {
+    private long stream(
+            final Entry entry, final OutputStream target, final CRC32 crc, final long entryMax, final Runnable onChunk)
+            throws Exception {
+        if (onChunk != null) {
+            onChunk.run();
+        }
         long size = 0;
         final byte[] buffer = new byte[STREAM_BUFFER_BYTES];
         try (InputStream input = stream(entry)) {
             for (int read; (read = input.read(buffer)) >= 0; ) {
                 if (read == 0) continue;
+                if (onChunk != null) {
+                    onChunk.run();
+                }
                 if (size > entry.expanded() - read) {
                     // The entry over-delivers beyond its central record — the same
                     // CRC/size verdict the post-read check would reach, earlier.
                     StrictZipSupport.invalid("ARCHIVE_CRC_SIZE_MISMATCH", entry.name());
                 }
-                if (size > limits.entryMax() - read) {
+                if (size > entryMax - read) {
                     StrictZipSupport.invalid("ARCHIVE_ENTRY_TOO_LARGE", entry.name());
                 }
                 size += read;

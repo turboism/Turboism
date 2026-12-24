@@ -169,12 +169,23 @@ public final class JavaSourceScan {
             Pattern.compile("(?<![\\w$])dev\\.turboism\\.internal(?:\\.[A-Za-z_$][\\w$]*)+(?![\\w$])");
 
     /*
-     * Runtime thread and JSON construction is owned by two canonical factories. Every other
-     * runtime source must call them, so thread ownership, daemon flags, shutdown order and
-     * Jackson hardening stay reviewable in one place instead of thirty.
+     * Runtime thread, JSON, and ZIP archive construction is owned by canonical factories. Every
+     * other runtime source must call them, so thread ownership, daemon flags, shutdown order,
+     * Jackson hardening, and strict ZIP structural validation stay reviewable in one place.
+     *
+     * Three reviewed host-artifact optimization classes are explicitly allowlisted for raw ZIP
+     * access: ArchiveReadBridge (host model-open ZipInputStream fallback bridge),
+     * LazyTriangulationEdgePreparation (trusted host/Kotlin bytecode inspection), and
+     * TextureAtlasTriangleSetTransformer (trusted host JAR class lookup).
      */
     private static final String RUNTIME_EXEC_FACTORY = RUNTIME_JAVA + "runtime/exec/RuntimeThreads.java";
     private static final String RUNTIME_JSON_FACTORY = RUNTIME_JAVA + "runtime/json/RuntimeJson.java";
+    private static final String RUNTIME_ZIP_OWNER = RUNTIME_JAVA + "core/archive/StrictZipArchive.java";
+    private static final Set<String> RUNTIME_ZIP_OWNERS = Set.of(
+            RUNTIME_ZIP_OWNER,
+            RUNTIME_JAVA + "adapter/cubism/optimization/modelopen/ArchiveReadBridge.java",
+            RUNTIME_JAVA + "adapter/cubism/optimization/triangulation/LazyTriangulationEdgePreparation.java",
+            RUNTIME_JAVA + "adapter/cubism/optimization/triangulation/TextureAtlasTriangleSetTransformer.java");
 
     private static final List<OwnedConstruction> OWNED_CONSTRUCTIONS = List.of(
             new OwnedConstruction(
@@ -201,15 +212,29 @@ public final class JavaSourceScan {
                     Pattern.compile("\\bJsonMapper\\s*\\.\\s*builder\\s*\\("),
                     "JsonMapper.builder()",
                     Set.of(RUNTIME_JSON_FACTORY),
-                    "use RuntimeJson so Jackson hardening stays canonical"));
+                    "use RuntimeJson so Jackson hardening stays canonical"),
+            new OwnedConstruction(
+                    Pattern.compile("\\bnew\\s+(?:java\\s*\\.\\s*util\\s*\\.\\s*zip\\s*\\.\\s*)?ZipFile\\s*\\("),
+                    "new ZipFile",
+                    RUNTIME_ZIP_OWNERS,
+                    "use StrictZipArchive so EOCD, CEN/LOC, CRC, and ratio checks stay canonical"),
+            new OwnedConstruction(
+                    Pattern.compile("\\bnew\\s+(?:java\\s*\\.\\s*util\\s*\\.\\s*zip\\s*\\.\\s*)?ZipInputStream\\s*\\("),
+                    "new ZipInputStream",
+                    RUNTIME_ZIP_OWNERS,
+                    "use StrictZipArchive so EOCD, CEN/LOC, CRC, and ratio checks stay canonical"));
 
     /**
-     * Rejects direct executor and {@code ObjectMapper} construction inside {@code :runtime}.
+     * Rejects direct executor, {@code ObjectMapper}, and raw ZIP construction inside
+     * {@code :runtime}.
      *
-     * <p>Only {@code runtime/exec/RuntimeThreads.java} may build a thread pool and only
-     * {@code runtime/json/RuntimeJson.java} may build a mapper. Comments and string literals are
-     * stripped first, so a Javadoc mention of {@code new ObjectMapper()} stays legal while a real
-     * construction does not.
+     * <p>Only {@code runtime/exec/RuntimeThreads.java} may build a thread pool, only
+     * {@code runtime/json/RuntimeJson.java} may build a mapper, and only
+     * {@code core/archive/StrictZipArchive.java} (plus the three explicitly allowlisted
+     * host-artifact optimization classes) may construct {@code ZipFile} or {@code ZipInputStream}.
+     * Comments and string literals are stripped first, so a Javadoc mention of
+     * {@code new ObjectMapper()} or {@code new ZipFile(...)} stays legal while a real construction
+     * does not.
      *
      * @param file a source file already read from disk
      * @return one message per construction, in source order
