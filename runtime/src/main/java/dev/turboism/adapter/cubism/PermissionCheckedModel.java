@@ -214,13 +214,21 @@ final class PermissionCheckedModel implements CubismModel {
             @Override
             public void applyBinding(final BindingSpec binding) {
                 facade.requireModelWrite("model.rotate3d.applyBinding");
-                rotate3d.applyBinding(java.util.Objects.requireNonNull(binding, "binding"));
+                final BindingSpec checked = java.util.Objects.requireNonNull(binding, "binding");
+                facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_SETTINGS,
+                        checked.targetId(),
+                        () -> rotate3d.applyBinding(checked));
             }
 
             @Override
             public void removeBinding(final String targetId) {
                 facade.requireModelWrite("model.rotate3d.removeBinding");
-                rotate3d.removeBinding(java.util.Objects.requireNonNull(targetId, "targetId"));
+                final String checkedTarget = java.util.Objects.requireNonNull(targetId, "targetId");
+                facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_MODEL_SETTINGS,
+                        checkedTarget,
+                        () -> rotate3d.removeBinding(checkedTarget));
             }
         };
     }
@@ -239,13 +247,20 @@ final class PermissionCheckedModel implements CubismModel {
             @Override
             public void upsertController(final ControllerSpec spec) {
                 facade.requireModelWrite("model.parameterControllers.upsertController");
-                controllers.upsertController(java.util.Objects.requireNonNull(spec, "spec"));
+                final ControllerSpec checked = java.util.Objects.requireNonNull(spec, "spec");
+                final String subject = checked.controllerGuid() != null ? checked.controllerGuid() : checked.name();
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_PARAMETERS, subject, () -> controllers.upsertController(checked));
             }
 
             @Override
             public void removeController(final String controllerGuid) {
                 facade.requireModelWrite("model.parameterControllers.removeController");
-                controllers.removeController(java.util.Objects.requireNonNull(controllerGuid, "controllerGuid"));
+                final String checkedGuid = java.util.Objects.requireNonNull(controllerGuid, "controllerGuid");
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_PARAMETERS,
+                        checkedGuid,
+                        () -> controllers.removeController(checkedGuid));
             }
 
             @Override
@@ -257,7 +272,9 @@ final class PermissionCheckedModel implements CubismModel {
             @Override
             public void importJson(final String json) {
                 facade.requireModelWrite("model.parameterControllers.importJson");
-                controllers.importJson(java.util.Objects.requireNonNull(json, "json"));
+                final String checkedJson = java.util.Objects.requireNonNull(json, "json");
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_PARAMETERS, delegate.name(), () -> controllers.importJson(checkedJson));
             }
         };
     }
@@ -276,13 +293,21 @@ final class PermissionCheckedModel implements CubismModel {
             @Override
             public void generateDeformers(final dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest request) {
                 facade.requireModelWrite("model.autoFace.generateDeformers");
-                autoFace.generateDeformers(java.util.Objects.requireNonNull(request, "request"));
+                final dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest checked =
+                        java.util.Objects.requireNonNull(request, "request");
+                facade.runSemanticConfirmed(
+                        CubismOperation.MANAGE_DEFORMERS, delegate.name(), () -> autoFace.generateDeformers(checked));
             }
 
             @Override
             public void generateMotion(final dev.turboism.sdk.cubism.model.AutoFaceMotionRequest request) {
                 facade.requireModelWrite("model.autoFace.generateMotion");
-                autoFace.generateMotion(java.util.Objects.requireNonNull(request, "request"));
+                final dev.turboism.sdk.cubism.model.AutoFaceMotionRequest checked =
+                        java.util.Objects.requireNonNull(request, "request");
+                facade.runSemanticConfirmed(
+                        CubismOperation.UPDATE_ANIMATION_SCENE,
+                        delegate.name(),
+                        () -> autoFace.generateMotion(checked));
             }
         };
     }

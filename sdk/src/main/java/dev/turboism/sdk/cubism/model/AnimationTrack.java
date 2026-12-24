@@ -1,9 +1,12 @@
 package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /** One track on an {@link AnimationScene} timeline. */
 @CubismEditor
@@ -257,5 +260,43 @@ public interface AnimationTrack {
         }
         throw new UnsupportedOperationException(
                 "Animation track hierarchy writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Writes scalar keyframes across multiple parameter attributes on this track — and optionally
+     * updates the track duration — inside one host undo step.
+     *
+     * <p>Parameters not present among this track's attributes (or mapped to empty frame maps) are
+     * skipped. When {@code durationFrames} is present, it must be positive and is applied in the
+     * same undo step as the keyframe mutations so a single host Undo reverts both duration and
+     * keyframes together.</p>
+     *
+     * @param parameterKeyframes ordered map from {@link ParameterId} to frame-to-value keyframe maps
+     * @param durationFrames optional positive track duration in frames to apply in the same undo step
+     * @return total number of keyframes written across matched parameter attributes
+     * @throws NullPointerException when {@code parameterKeyframes}, {@code durationFrames}, or any entry is {@code null}
+     * @throws IllegalArgumentException when {@code durationFrames} is present and {@code <= 0}, or any keyframe value is not finite
+     * @throws UnsupportedOperationException when track batch keyframe writes lack exact verified host evidence
+     */
+    default int setParameterKeyframes(
+            final Map<ParameterId, Map<Integer, Double>> parameterKeyframes, final OptionalInt durationFrames) {
+        Objects.requireNonNull(parameterKeyframes, "parameterKeyframes");
+        Objects.requireNonNull(durationFrames, "durationFrames");
+        if (durationFrames.isPresent() && durationFrames.getAsInt() <= 0) {
+            throw new IllegalArgumentException("durationFrames must be > 0");
+        }
+        for (final Map.Entry<ParameterId, Map<Integer, Double>> entry : parameterKeyframes.entrySet()) {
+            Objects.requireNonNull(entry.getKey(), "parameterId");
+            final Map<Integer, Double> frames = Objects.requireNonNull(entry.getValue(), "keyframes");
+            for (final Map.Entry<Integer, Double> kf : frames.entrySet()) {
+                Objects.requireNonNull(kf.getKey(), "frame");
+                final Double value = Objects.requireNonNull(kf.getValue(), "value");
+                if (!Double.isFinite(value)) {
+                    throw new IllegalArgumentException("keyframe value must be finite");
+                }
+            }
+        }
+        throw new UnsupportedOperationException(
+                "Animation track batch keyframe writes are unavailable without exact verified host evidence.");
     }
 }

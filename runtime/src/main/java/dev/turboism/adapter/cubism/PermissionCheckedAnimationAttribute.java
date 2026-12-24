@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -108,6 +109,16 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
         facade.requireModelWrite("model.animationAttribute.setKeyframe");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setKeyframe(frame, value));
+    }
+
+    @Override
+    public int setKeyframes(final Map<Integer, Double> keyframesByFrame) {
+        facade.requireModelWrite("model.animationAttribute.setKeyframes");
+        return facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setKeyframes(keyframesByFrame),
+                count -> count > 0);
     }
 
     @Override
