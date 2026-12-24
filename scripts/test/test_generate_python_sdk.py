@@ -1518,6 +1518,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
             user_file_req = sdk_by_name["dev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest"]
             self.assertFalse(gen.descriptor_allowed_for_record(bake_req, admitted))
             self.assertTrue(gen.descriptor_allowed_for_record(user_file_req, admitted))
+            kinds = gen._classify_admitted_classes(admitted)
+            self.assertEqual(kinds[bake_req.name], "rec")
+            self.assertEqual(kinds[user_file_req.name], "rec")
             bake_members = [
                 m
                 for m in members

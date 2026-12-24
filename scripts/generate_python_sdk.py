@@ -54,6 +54,23 @@ FORBIDDEN_DESCRIPTOR_TOKENS = (
 FORBIDDEN_PARAM_TYPES = (
     "java/nio/file/Path",
 )
+# Records that were already published as Python @dataclass(SdkRecord) types in
+# sdk/api-contracts/python-current.json before transitive FORBIDDEN_PARAM_TYPES
+# filtering was added. Kept as Python dataclasses solely for SDK API backward
+# compatibility; they remain excluded from GeneratedSdkDispatcher.java so they
+# cannot be decoded or dispatched over the gateway.
+LEGACY_PYTHON_COMPAT_RECORDS: frozenset[str] = frozenset({
+    "dev/turboism/sdk/cubism/model/MotionSyncSettings$BakeRequest",
+})
+# Deprecated .pyi overloads retained solely for SDK API backward compatibility
+# with sdk/api-contracts/python-current.json when a pre-existing method's only
+# parameter type was replaced by a capability-safe overload. The runtime .py
+# wrapper and GeneratedSdkDispatcher.java still dispatch only admitted overloads.
+LEGACY_PYTHON_COMPAT_PYI_OVERLOADS: dict[tuple[str, str], tuple[str, ...]] = {
+    ("dev/turboism/sdk/cubism/model/CubismModel", "bake_motion_sync"): (
+        "def bake_motion_sync(self, arg_0: MotionSyncSettings.BakeRequest) -> MotionSyncSettings.BakeResult: ...",
+    ),
+}
 
 PYTHON_RESERVED = set(keyword.kwlist) | {"None", "True", "False", "self", "cls"}
 
@@ -2223,7 +2240,10 @@ def _classify_admitted_classes(
     for cls in admitted_classes:
         if cls.access & ACC_ENUM:
             kinds[cls.name] = "enum"
-        elif cls.is_record and descriptor_allowed_for_record(cls, admitted_classes):
+        elif cls.is_record and (
+            descriptor_allowed_for_record(cls, admitted_classes)
+            or cls.name in LEGACY_PYTHON_COMPAT_RECORDS
+        ):
             kinds[cls.name] = "rec"
         elif (cls.super_name or "").endswith("Exception") or cls.name.endswith("Exception"):
             kinds[cls.name] = "exc"
@@ -2752,6 +2772,7 @@ def render_class_def(
             emitted_name = candidate
             used_names.add(emitted_name)
 
+        legacy_pyi_overloads = LEGACY_PYTHON_COMPAT_PYI_OVERLOADS.get((cls.name, emitted_name), ())
         if len(overloads) == 1:
             m = overloads[0]
             ret_hint = python_type_hint(
@@ -2774,8 +2795,14 @@ def render_class_def(
                     f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds)}"
                     for idx, (pn, pt) in enumerate(zip(m.param_names, m.params))
                 )
+                if legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
                 pyi_lines.append(f"{indent}    @staticmethod")
                 pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    @staticmethod")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
                 sig_params = ", ".join(["self", *m.param_names])
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
@@ -2790,7 +2817,12 @@ def render_class_def(
                         ],
                     ]
                 )
+                if legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
                 pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
         else:
             java_name = overloads[0].name
             owner_bname = overloads[0].owner_binary
@@ -2799,16 +2831,21 @@ def render_class_def(
             common_ret = next(iter(ret_bins)) if len(ret_bins) == 1 else ""
             ret_kw = f', return_type="{common_ret}"' if (not ov_read_only and common_ret) else ""
             deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
+            has_multi_pyi = len(deduped) + len(legacy_pyi_overloads) > 1
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
                 py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
                 py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint in deduped:
                     typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
-                    if len(deduped) > 1:
+                    if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    @staticmethod")
                     pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    @staticmethod")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
             else:
                 py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
                 py_lines.append(f'{indent}        return self._invoke_overload("{owner_bname}", "{java_name}", args, read_only={ov_read_only!r}{ret_kw})')
@@ -2816,9 +2853,12 @@ def render_class_def(
                     typed_params = ", ".join(
                         ["self", *[f"{pn}: {ph}" for pn, ph in typed_param_list]]
                     )
-                    if len(deduped) > 1:
+                    if has_multi_pyi:
                         pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
+                for legacy_sig in legacy_pyi_overloads:
+                    pyi_lines.append(f"{indent}    @overload")
+                    pyi_lines.append(f"{indent}    {legacy_sig}")
 
     return py_lines, pyi_lines, deferred_py_classes
 
