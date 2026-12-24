@@ -22,7 +22,7 @@ val codeQualityJavaHome = JavaToolchainHomes.compilerHome(project, 17)
 val DEFAULT_CODE_QUALITY_RULES =
     "javadoc,javadoc-constructors,javadoc-members,javadoc-tags,javadoc-packages," +
         "naming,assets,edt-dispatch,controlchars,startup-dialogs,no-timers," +
-        "python-runtime-docstrings,validation-catalog"
+        "host-mapping-externalization,python-runtime-docstrings,validation-catalog"
 
 /*
  * Every catch (Throwable) site must classify through FatalErrors.rethrowIfFatal, a preceding
@@ -68,6 +68,7 @@ tasks.register<Exec>("checkCodeQuality") {
     inputs.files(
         "scripts/test/check_code_quality.py",
         "scripts/test/timer-guardrail-allowlist.json",
+        "scripts/test/host-mapping-guardrail-allowlist.json",
         "scripts/python_sdk_template/_runtime.py",
         "scripts/preview/host-validation-tasks.json",
         "scripts/compat_matrix/constants.py",

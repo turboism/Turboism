@@ -1,0 +1,4 @@
+{
+  "description": "Explicitly audited legacy production Java files permitted to retain hardcoded obfuscated Cubism class/member names or version-dependent host mappings until migrated to JSON (target-classes/*.json, host-symbols.json, or scripts/verification-sources/). All 15 legacy candidates from compatibility/cubism/host-mapping-inventory.md have been migrated to JSON, so this baseline is held at zero. Any temporary entry must shrink or be removed once migrated; stale or underutilized entries fail closed in checkCodeQuality.",
+  "entries": { }
+}

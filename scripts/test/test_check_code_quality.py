@@ -1328,6 +1328,153 @@ def case_validation_catalog_passes_and_fails_closed_on_parity_drift(root: Path) 
     assert "deleted-alias" in stale.stdout
 
 
+def case_host_mapping_rejects_hardcoded_obfuscated_mappings(root: Path) -> None:
+    samples = [
+        (
+            "runtime/src/main/java/dev/turboism/sample/ObfuscatedClassBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ObfuscatedClassBad {\n"
+            '    static final String OWNER = "com/live2d/cubism/view/palette/parameter/Q";\n'
+            "}\n",
+        ),
+        (
+            "bootstrap/src/main/java/dev/turboism/sample/ObfuscatedPackageBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ObfuscatedPackageBad {\n"
+            '    static final String DESC = "Lcom/live2d/cubism/doc/gameData/a/Model;";\n'
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ObfuscatedInnerBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ObfuscatedInnerBad {\n"
+            '    static final String INNER = "com.live2d.cubism.view.context.action.L$b";\n'
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ObfuscatedReflectBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ObfuscatedReflectBad {\n"
+            '    Object read(Class<?> c) throws Exception { return c.getDeclaredField("a"); }\n'
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ObfuscatedAsmBad.java",
+            "package dev.turboism.sample;\n"
+            "public final class ObfuscatedAsmBad {\n"
+            "    void emit(Object mv) {\n"
+            '        visitMethodInsn(182, "com/live2d/cubism/CEAppCtrl", "aP", "()V", false);\n'
+            "    }\n"
+            "    void visitMethodInsn(int op, String o, String n, String d, boolean i) {}\n"
+            "}\n",
+        ),
+        (
+            "plugins/demo/src/main/java/dev/turboism/plugin/demo/VersionBranchHostBad.java",
+            "package dev.turboism.plugin.demo;\n"
+            "public final class VersionBranchHostBad {\n"
+            "    String resolve(String v) {\n"
+            '        if (v.equals("5.3.03")) return "com/live2d/cubism/CEAppCtrl";\n'
+            '        return "com/live2d/cubism/CEAppCtrl";\n'
+            "    }\n"
+            "}\n",
+        ),
+    ]
+    for rel_path, content in samples:
+        write(root, rel_path, content)
+    result = run(root, "host-mapping-externalization")
+    assert result.returncode == 1, f"hardcoded host mappings must fail, got:\n{result.stdout}"
+    for rel_path, _ in samples:
+        assert rel_path in result.stdout, f"expected {rel_path} in output:\n{result.stdout}"
+
+
+def case_host_mapping_allows_json_backed_non_obfuscated_and_comments(root: Path) -> None:
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/sample/CleanHostAdapter.java",
+        "package dev.turboism.sample;\n"
+        "// Legacy obfuscated class com/live2d/cubism/view/palette/parameter/Q lives in JSON now.\n"
+        "/* Also ignores getDeclaredMethod(\"a\") in comments. */\n"
+        "public final class CleanHostAdapter {\n"
+        '    static final String STABLE = "com/live2d/cubism/CEAppCtrl";\n'
+        '    static final String UI_CLASS = "com/live2d/ui/control/CButton";\n'
+        '    static final String ID_CLASS = "com/live2d/core/id/Id";\n'
+        '    Object method(Class<?> c) throws Exception { return c.getDeclaredMethod("getInstance"); }\n'
+        "}\n",
+    )
+    write(
+        root,
+        "runtime/src/test/java/dev/turboism/sample/HostMappingFixtureTest.java",
+        "package dev.turboism.sample;\n"
+        "public final class HostMappingFixtureTest {\n"
+        '    static final String FIXTURE = "com/live2d/cubism/h";\n'
+        "}\n",
+    )
+    result = run(root, "host-mapping-externalization")
+    assert result.returncode == 0, f"clean non-obfuscated code and comments must pass, got:\n{result.stdout}"
+
+
+def case_host_mapping_allowlist_ceilings_and_stale_rejection(root: Path) -> None:
+    rel_path = "runtime/src/main/java/dev/turboism/sample/LegacyHostProfile.java"
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.sample;\n"
+        "public final class LegacyHostProfile {\n"
+        '    static final String OWNER = "com/live2d/cubism/view/palette/parameter/Q";\n'
+        "}\n",
+    )
+    write(
+        root,
+        "scripts/test/host-mapping-guardrail-allowlist.json",
+        '{"entries": {"'
+        + rel_path
+        + '": {"category": "legacy-host-mapping", "rationale": "pending JSON migration", "maxOccurrences": 1}}}\n',
+    )
+    allowed = run(root, "host-mapping-externalization")
+    assert allowed.returncode == 0, f"allowlisted legacy file must pass, got:\n{allowed.stdout}"
+
+    # Adding a second hardcoded entry must fail when maxOccurrences is 1.
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.sample;\n"
+        "public final class LegacyHostProfile {\n"
+        '    static final String OWNER_A = "com/live2d/cubism/view/palette/parameter/Q";\n'
+        '    static final String OWNER_B = "com/live2d/cubism/view/palette/parameter/ab";\n'
+        "}\n",
+    )
+    exceeded = run(root, "host-mapping-externalization")
+    assert exceeded.returncode == 1, f"exceeding maxOccurrences must fail, got:\n{exceeded.stdout}"
+    assert "exceeds allowlisted maxOccurrences (1)" in exceeded.stdout
+
+    # Shrinking below maxOccurrences must fail so the ceiling stays tight.
+    write(
+        root,
+        "scripts/test/host-mapping-guardrail-allowlist.json",
+        '{"entries": {"'
+        + rel_path
+        + '": {"category": "legacy-host-mapping", "rationale": "pending JSON migration", "maxOccurrences": 3}}}\n',
+    )
+    under = run(root, "host-mapping-externalization")
+    assert under.returncode == 1, f"underutilized maxOccurrences must fail, got:\n{under.stdout}"
+    assert "lower maxOccurrences from 3" in under.stdout
+
+    # Removing all hardcoded mappings without removing the allowlist entry must fail closed as stale.
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.sample;\npublic final class LegacyHostProfile {}\n",
+    )
+    stale = run(root, "host-mapping-externalization")
+    assert stale.returncode == 1, f"stale allowlist entry must fail closed, got:\n{stale.stdout}"
+    assert "stale host-mapping-guardrail allowlist entry" in stale.stdout
+
+    # Malformed allowlist must fail closed with exit code 2.
+    write(root, "scripts/test/host-mapping-guardrail-allowlist.json", '{"entries": {"bad": {}}}\n')
+    malformed = run(root, "host-mapping-externalization")
+    assert malformed.returncode == 2, f"malformed allowlist must fail closed with rc=2, got:\n{malformed.stderr}"
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -1381,6 +1528,9 @@ CASES = (
     case_no_timers_rejects_forbidden_primitives,
     case_no_timers_ignores_comments_strings_and_tests,
     case_no_timers_allowlist_and_stale_entry_rejection,
+    case_host_mapping_rejects_hardcoded_obfuscated_mappings,
+    case_host_mapping_allows_json_backed_non_obfuscated_and_comments,
+    case_host_mapping_allowlist_ceilings_and_stale_rejection,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
 )
 

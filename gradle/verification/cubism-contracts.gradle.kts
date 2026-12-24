@@ -219,6 +219,53 @@ val checkReviewedReleases by
         commandLine("python3", "scripts/check_reviewed_releases.py", rootDir.absolutePath)
     }
 
+val checkCubismVersionCoverage by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Verifies all reviewed Cubism releases have VERIFIED_STATIC coverage across " +
+                "verification families and runs static JAR selector checks when host " +
+                "artifacts are available."
+        workingDir(rootDir)
+        inputs.files(
+            "scripts/check_cubism_version_coverage.py",
+            "scripts/cubism-version-coverage-boundaries.json",
+            "scripts/materialize_verification_records.py",
+            "scripts/preview/reviewed_host_artifacts.py",
+            "scripts/dev/cubism_matrix/bytecode.py",
+            "compatibility/cubism/reviewed-releases.json",
+            "compatibility/cubism/version-boundaries.json",
+            fileTree("compatibility/cubism/verification-src") { include("*.json") },
+            fileTree("scripts/verification-sources/families") { include("*.json") },
+        )
+        val cubismRefProp = providers.gradleProperty("turboismCubismRef")
+        val cubismRefEnv = providers.environmentVariable("TURBOISM_CUBISM_REF")
+        val requireJarsProp = providers.gradleProperty("turboismRequireCubismJars")
+        val resolvedCubismRef = cubismRefProp.orElse(cubismRefEnv).orElse("")
+        val resolvedRequireJars =
+            requireJarsProp.map { it.equals("true", ignoreCase = true) }.orElse(false)
+        inputs.property("cubismRef", resolvedCubismRef)
+        inputs.property("requireCubismJars", resolvedRequireJars)
+        val rootPath = rootDir.absolutePath
+        VerificationStamps.apply(this)
+        doFirst {
+            val args =
+                mutableListOf(
+                    "python3",
+                    "scripts/check_cubism_version_coverage.py",
+                    rootPath,
+                )
+            val cubismRef = resolvedCubismRef.get().trim()
+            if (cubismRef.isNotEmpty()) {
+                args.addAll(listOf("--cubism-ref", cubismRef))
+            }
+            if (resolvedRequireJars.get()) {
+                args.add("--require-jars")
+            }
+            commandLine(args)
+        }
+    }
+
 /*
  * The compatibility matrix JSON, the localized compatibility Markdown pages, and
  * the generated blocks inside plugin READMEs are derived artifacts: every
