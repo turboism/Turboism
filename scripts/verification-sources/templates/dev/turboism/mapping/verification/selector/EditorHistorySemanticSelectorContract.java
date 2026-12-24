@@ -101,6 +101,24 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-model.deformer-form.screen-color"
     );
 
+    /** Optional form-level selectors for ArtPath; checked independently so missing ArtPath selectors fail closed. */
+    public static final Set<String> ART_PATH_FORM_REQUIRED_ALIASES = union(
+        FORM_CONTEXT_ALIASES,
+        Set.of(
+            "cubism.editor-model.art-path-form.class",
+            "cubism.editor-history.semantic.art-path-form.source",
+            "cubism.editor-model.drawable-form.opacity",
+            "cubism.editor-model.drawable-form.draw-order",
+            "cubism.editor-model.art-path-form.positions",
+            "cubism.editor-model.art-path-point.class",
+            "cubism.editor-model.art-path-point.curve-position",
+            "cubism.editor-model.spline-curve-point.point",
+            "cubism.editor-model.vector.x",
+            "cubism.editor-model.vector.y"
+        ),
+        Set.of()
+    );
+
     public static final Set<String> WARP_FORM_REQUIRED_ALIASES = union(
         FORM_CONTEXT_ALIASES,
         DEFORMER_FORM_SCALARS,
@@ -178,6 +196,7 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-model.part-source.id",
         "cubism.editor-model.part-id.value",
         "cubism.editor-model.art-mesh-source.class",
+        "cubism.editor-model.art-path-source.class",
         "cubism.editor-model.warp-source.class",
         "cubism.editor-model.rotation-source.class",
         "cubism.editor-model.parameter-controllable-source.id",
@@ -278,6 +297,7 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-history.semantic.basic-data.glue.class",
         "cubism.editor-model.art-mesh-source.class",
         "cubism.editor-model.art-mesh-source.culling",
+        "cubism.editor-model.art-path-source.class",
         "cubism.editor-model.warp-source.class",
         "cubism.editor-model.warp-source.col",
         "cubism.editor-model.warp-source.row",
@@ -291,6 +311,12 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-model.parameter-controllable-source.visible",
         "cubism.editor-model.parameter-controllable-source.locked",
         "cubism.editor-model.id.value"
+    );
+
+    /** Optional basic-data selectors for ArtPath; checked independently so missing ArtPath selectors fail closed. */
+    public static final Set<String> BASIC_DATA_ART_PATH_REQUIRED_ALIASES = Set.of(
+        "cubism.editor-history.semantic.basic-data.art-path.class",
+        "cubism.editor-model.art-path-source.class"
     );
 
     public static final Set<String> ART_MESH_TOPOLOGY_REQUIRED_ALIASES = Set.of(
@@ -311,6 +337,7 @@ public final class EditorHistorySemanticSelectorContract {
         "cubism.editor-history.semantic.keyform-grid-undo.before",
         "cubism.editor-history.semantic.keyform-grid-undo.after",
         "cubism.editor-model.art-mesh-source.class",
+        "cubism.editor-model.art-path-source.class",
         "cubism.editor-model.warp-source.class",
         "cubism.editor-model.rotation-source.class",
         "cubism.editor-model.part-source.class",
@@ -457,6 +484,7 @@ public final class EditorHistorySemanticSelectorContract {
         SIMPLE_REQUIRED_ALIASES,
         LIST_REQUIRED_ALIASES,
         ART_MESH_FORM_REQUIRED_ALIASES,
+        ART_PATH_FORM_REQUIRED_ALIASES,
         WARP_FORM_REQUIRED_ALIASES,
         ROTATION_FORM_REQUIRED_ALIASES,
         GLUE_FORM_REQUIRED_ALIASES,
@@ -470,6 +498,7 @@ public final class EditorHistorySemanticSelectorContract {
         PART_MEMBERSHIP_REQUIRED_ALIASES,
         SELECTION_REQUIRED_ALIASES,
         BASIC_DATA_REQUIRED_ALIASES,
+        BASIC_DATA_ART_PATH_REQUIRED_ALIASES,
         ART_MESH_TOPOLOGY_REQUIRED_ALIASES,
         KEYFORM_GRID_REQUIRED_ALIASES,
         SELECTION_PROJECTION_REQUIRED_ALIASES,

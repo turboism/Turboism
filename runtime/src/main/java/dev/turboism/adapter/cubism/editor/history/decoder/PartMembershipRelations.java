@@ -23,6 +23,7 @@ final class PartMembershipRelations {
 
     private static final List<String> SOURCE_TYPE_ALIASES = List.of(
             "cubism.editor-model.art-mesh-source.class",
+            "cubism.editor-model.art-path-source.class",
             "cubism.editor-model.warp-source.class",
             "cubism.editor-model.rotation-source.class");
 
@@ -42,7 +43,7 @@ final class PartMembershipRelations {
             return partTarget(resolver, source);
         }
         for (final String alias : SOURCE_TYPE_ALIASES) {
-            if (resolver.isInstance(alias, source)) {
+            if (resolver.hasAlias(alias) && resolver.isInstance(alias, source)) {
                 return targetFor(resolver, source, typeOf(alias));
             }
         }
@@ -156,6 +157,7 @@ final class PartMembershipRelations {
     private static String typeOf(final String sourceTypeAlias) {
         return switch (sourceTypeAlias) {
             case "cubism.editor-model.art-mesh-source.class" -> "ART_MESH";
+            case "cubism.editor-model.art-path-source.class" -> "ART_PATH";
             case "cubism.editor-model.warp-source.class" -> "WARP_DEFORMER";
             case "cubism.editor-model.rotation-source.class" -> "ROTATION_DEFORMER";
             default -> throw new IllegalArgumentException("unsupported native source type");

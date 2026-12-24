@@ -1,0 +1,248 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_VALUE_LENGTH;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.invoke;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
+
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryOrigin;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.Collection;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Read-only Tier-2 decoder for Physics sub-editor Swing undo edits ({@code CPhysicsSettingsSource},
+ * {@code CPhysicsPreset}, and {@code CPhysicsSettingsSourceSet}).
+ */
+final class SwingPhysicsUndoDecoder {
+
+    private static final Set<String> SETTING_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_GUID_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_BEFORE_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_AFTER_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTING_NAME_ALIAS);
+
+    private static final Set<String> PRESET_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_CLASS_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_BEFORE_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_AFTER_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_PRESET_MODEL_GROUP_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_PRESET_INPUT_GROUP_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_PRESET_OUTPUT_GROUP_ALIAS);
+
+    private static final Set<String> SETTINGS_SET_ALIASES = Set.of(
+            EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_CLASS_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_BEFORE_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_AFTER_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_FPS_ALIAS,
+            EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_SOURCES_ALIAS);
+
+    Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        if (authorized(resolver, SETTING_ALIASES)
+                && isExactInstance(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_CLASS_ALIAS, edit)) {
+            return Optional.of(decodeSettingEdit(resolver, edit, label));
+        }
+        if (authorized(resolver, PRESET_ALIASES)
+                && isExactInstance(resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_CLASS_ALIAS, edit)) {
+            return Optional.of(decodePresetEdit(resolver, edit, label));
+        }
+        if (authorized(resolver, SETTINGS_SET_ALIASES)
+                && isExactInstance(
+                        resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_CLASS_ALIAS, edit)) {
+            return Optional.of(decodeSettingsSetEdit(resolver, edit, label));
+        }
+        return Optional.empty();
+    }
+
+    private HistoryEntryDetail decodeSettingEdit(
+            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        final Optional<String> guid = readField(
+                        resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_GUID_ALIAS, edit)
+                .flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+        final Optional<Object> beforeObj =
+                readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_BEFORE_ALIAS, edit);
+        final Optional<Object> afterObj =
+                readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_EDIT_AFTER_ALIAS, edit);
+
+        final Optional<String> beforeName = settingName(resolver, beforeObj);
+        final Optional<String> afterName = settingName(resolver, afterObj);
+        final HistoryTarget target = new HistoryTarget("PHYSICS_SETTINGS", guid, afterName.or(() -> beforeName));
+
+        if (beforeName.isPresent() && afterName.isPresent()) {
+            final HistoryChange change =
+                    HistoryChange.set(0, "physicsSettings", beforeName.orElseThrow(), afterName.orElseThrow());
+            return new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(change),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+        final HistoryChange partialChange = new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of("physicsSettings"),
+                beforeName,
+                afterName,
+                OBJECT_CONTEXT);
+        return new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(partialChange),
+                Optional.empty(),
+                Optional.of("history.swing.physics.settings-partial"));
+    }
+
+    private HistoryEntryDetail decodePresetEdit(
+            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        final Optional<Object> beforeObj =
+                readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_BEFORE_ALIAS, edit);
+        final Optional<Object> afterObj =
+                readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_EDIT_AFTER_ALIAS, edit);
+
+        final Optional<String> beforeSummary = presetSummary(resolver, beforeObj);
+        final Optional<String> afterSummary = presetSummary(resolver, afterObj);
+        final HistoryTarget target =
+                new HistoryTarget("PHYSICS_PRESET", Optional.empty(), afterSummary.or(() -> beforeSummary));
+
+        if (beforeSummary.isPresent() && afterSummary.isPresent()) {
+            final HistoryChange change =
+                    HistoryChange.set(0, "physicsPreset", beforeSummary.orElseThrow(), afterSummary.orElseThrow());
+            return new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(change),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+        final HistoryChange partialChange = new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of("physicsPreset"),
+                beforeSummary,
+                afterSummary,
+                OBJECT_CONTEXT);
+        return new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(partialChange),
+                Optional.empty(),
+                Optional.of("history.swing.physics.preset-partial"));
+    }
+
+    private HistoryEntryDetail decodeSettingsSetEdit(
+            final VerifiedMemberResolver resolver, final Object edit, final String label) {
+        final Optional<Object> beforeObj =
+                readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_BEFORE_ALIAS, edit);
+        final Optional<Object> afterObj =
+                readField(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_EDIT_AFTER_ALIAS, edit);
+
+        final Optional<String> beforeVal = settingsSetSummary(resolver, beforeObj);
+        final Optional<String> afterVal = settingsSetSummary(resolver, afterObj);
+        final HistoryTarget target = new HistoryTarget("PHYSICS_SETTINGS_SET", Optional.empty(), Optional.empty());
+
+        if (beforeVal.isPresent() && afterVal.isPresent()) {
+            final HistoryChange change =
+                    HistoryChange.set(0, "physicsSettingsSet", beforeVal.orElseThrow(), afterVal.orElseThrow());
+            return new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(change),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+        final HistoryChange partialChange = new HistoryChange(
+                HistoryChange.Operation.SET,
+                Optional.of(0),
+                Optional.of("physicsSettingsSet"),
+                beforeVal,
+                afterVal,
+                OBJECT_CONTEXT);
+        return new HistoryEntryDetail(
+                summary(label),
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(target),
+                List.of(partialChange),
+                Optional.empty(),
+                Optional.of("history.swing.physics.settings-set-partial"));
+    }
+
+    private static Optional<String> settingName(
+            final VerifiedMemberResolver resolver, final Optional<Object> settingObj) {
+        return settingObj
+                .flatMap(s -> invoke(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTING_NAME_ALIAS, s))
+                .flatMap(v -> optionalText(v, MAX_VALUE_LENGTH));
+    }
+
+    private static Optional<String> presetSummary(
+            final VerifiedMemberResolver resolver, final Optional<Object> presetObj) {
+        if (presetObj.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object preset = presetObj.orElseThrow();
+        final Optional<String> modelGroup = invoke(
+                        resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_MODEL_GROUP_ALIAS, preset)
+                .flatMap(SwingPhysicsUndoDecoder::formatGroupSummary);
+        final Optional<String> inputGroup = invoke(
+                        resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_INPUT_GROUP_ALIAS, preset)
+                .flatMap(SwingPhysicsUndoDecoder::formatGroupSummary);
+        final Optional<String> outputGroup = invoke(
+                        resolver, EditorSwingHistorySliceLoader.PHYSICS_PRESET_OUTPUT_GROUP_ALIAS, preset)
+                .flatMap(SwingPhysicsUndoDecoder::formatGroupSummary);
+        if (modelGroup.isEmpty() && inputGroup.isEmpty() && outputGroup.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of("model=" + modelGroup.orElse("?")
+                + ",input=" + inputGroup.orElse("?")
+                + ",output=" + outputGroup.orElse("?"));
+    }
+
+    private static Optional<String> formatGroupSummary(final Object value) {
+        if (value instanceof Collection<?> collection) {
+            return Optional.of(String.valueOf(collection.size()));
+        }
+        return optionalText(value, 80);
+    }
+
+    private static Optional<String> settingsSetSummary(
+            final VerifiedMemberResolver resolver, final Optional<Object> setObj) {
+        if (setObj.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object set = setObj.orElseThrow();
+        final Optional<String> fps = invoke(resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_FPS_ALIAS, set)
+                .flatMap(SwingUndoDecoderSupport::formatScalar);
+        final Optional<String> count = invoke(
+                        resolver, EditorSwingHistorySliceLoader.PHYSICS_SETTINGS_SET_SOURCES_ALIAS, set)
+                .filter(Collection.class::isInstance)
+                .map(c -> String.valueOf(((Collection<?>) c).size()));
+        if (fps.isEmpty() && count.isEmpty()) {
+            return Optional.empty();
+        }
+        return Optional.of("count=" + count.orElse("?") + ",fps=" + fps.orElse("?"));
+    }
+}

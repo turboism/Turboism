@@ -271,6 +271,8 @@ class PartMembershipDecoderTest {
         all.add(method("cubism.editor-model.part-id.value", PartId.class, "value", "()Ljava/lang/String;"));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-model.art-mesh-source.class", internal(ArtMeshDouble.class)));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-path-source.class", internal(ArtPathDouble.class)));
         all.add(StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(WarpDouble.class)));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-model.rotation-source.class", internal(RotationDouble.class)));
@@ -330,6 +332,12 @@ class PartMembershipDecoderTest {
     public static final class ArtMeshDouble extends Controllable {
         ArtMeshDouble(final String localName) {
             super(localName, "mesh-1");
+        }
+    }
+
+    public static final class ArtPathDouble extends Controllable {
+        ArtPathDouble(final String localName) {
+            super(localName, "artpath-1");
         }
     }
 

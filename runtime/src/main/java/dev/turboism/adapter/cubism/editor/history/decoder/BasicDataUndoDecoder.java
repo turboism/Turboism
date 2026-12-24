@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 /** Decodes {@code SimpleUndo} entries backed by {@code BasicData_forUndo} or {@code ArtMeshTopology_forUndo}. */
 final class BasicDataUndoDecoder {
@@ -22,6 +23,7 @@ final class BasicDataUndoDecoder {
     private static final String BASIC_LOCKED = "cubism.editor-history.semantic.basic-data.locked";
     private static final String BASIC_ART_MESH_CLASS = "cubism.editor-history.semantic.basic-data.art-mesh.class";
     private static final String BASIC_ART_MESH_CULLING = "cubism.editor-history.semantic.basic-data.art-mesh.culling";
+    private static final String BASIC_ART_PATH_CLASS = "cubism.editor-history.semantic.basic-data.art-path.class";
     private static final String BASIC_WARP_CLASS = "cubism.editor-history.semantic.basic-data.warp.class";
     private static final String BASIC_WARP_COL = "cubism.editor-history.semantic.basic-data.warp.col";
     private static final String BASIC_WARP_ROW = "cubism.editor-history.semantic.basic-data.warp.row";
@@ -299,23 +301,31 @@ final class BasicDataUndoDecoder {
     }
 
     private enum BasicFamily {
-        ART_MESH(BASIC_ART_MESH_CLASS, ModelTargetProjection.TYPE_ART_MESH),
-        WARP_DEFORMER(BASIC_WARP_CLASS, ModelTargetProjection.TYPE_WARP_DEFORMER),
-        ROTATION_DEFORMER(BASIC_ROTATION_CLASS, ModelTargetProjection.TYPE_ROTATION_DEFORMER),
-        PART(BASIC_PART_CLASS, ModelTargetProjection.TYPE_PART),
-        GLUE(BASIC_GLUE_CLASS, ModelTargetProjection.TYPE_GLUE);
+        ART_MESH(BASIC_ART_MESH_CLASS, ModelTargetProjection.TYPE_ART_MESH, Set.of()),
+        ART_PATH(
+                BASIC_ART_PATH_CLASS,
+                ModelTargetProjection.TYPE_ART_PATH,
+                EditorHistorySemanticSelectorContract.BASIC_DATA_ART_PATH_REQUIRED_ALIASES),
+        WARP_DEFORMER(BASIC_WARP_CLASS, ModelTargetProjection.TYPE_WARP_DEFORMER, Set.of()),
+        ROTATION_DEFORMER(BASIC_ROTATION_CLASS, ModelTargetProjection.TYPE_ROTATION_DEFORMER, Set.of()),
+        PART(BASIC_PART_CLASS, ModelTargetProjection.TYPE_PART, Set.of()),
+        GLUE(BASIC_GLUE_CLASS, ModelTargetProjection.TYPE_GLUE, Set.of());
 
         private final String classAlias;
         private final String targetType;
+        private final Set<String> extraRequiredAliases;
 
-        BasicFamily(final String classAlias, final String targetType) {
+        BasicFamily(final String classAlias, final String targetType, final Set<String> extraRequiredAliases) {
             this.classAlias = classAlias;
             this.targetType = targetType;
+            this.extraRequiredAliases = extraRequiredAliases;
         }
 
         static BasicFamily of(final VerifiedMemberResolver resolver, final Object value) {
             for (final BasicFamily family : values()) {
-                if (resolver.isExactInstance(family.classAlias, value)) {
+                if ((family.extraRequiredAliases.isEmpty()
+                                || NativeHistoryDecoderRegistry.authorized(resolver, family.extraRequiredAliases))
+                        && resolver.isExactInstance(family.classAlias, value)) {
                     return family;
                 }
             }

@@ -196,6 +196,65 @@ class HistoryPanelI18nTest {
         assertEquals("203 条", chinese.format(new Object[] {203}));
     }
 
+    @Test
+    void everyCatalogedTargetAndPropertyHasKeysInEveryLocaleAndBaseline() throws IOException {
+        final java.util.List<String> requiredKeys = java.util.List.of(
+                // Target types
+                "history.target.art-mesh",
+                "history.target.art-path",
+                "history.target.warp-deformer",
+                "history.target.rotation-deformer",
+                "history.target.part",
+                "history.target.glue",
+                "history.target.parameter",
+                "history.target.parameter-group",
+                "history.target.document",
+                // Properties
+                "history.property.opacity",
+                "history.property.draw-order",
+                "history.property.multiply-color",
+                "history.property.screen-color",
+                "history.property.vertex-positions",
+                "history.property.control-point-positions",
+                "history.property.translation",
+                "history.property.name",
+                "history.property.id",
+                "history.property.visible",
+                "history.property.locked",
+                "history.property.culling",
+                "history.property.mesh-topology",
+                "history.property.keyforms",
+                "history.property.label-color",
+                "history.property.brush-guid",
+                "history.property.curve-type",
+                "history.property.value",
+                "history.property.intensity",
+                "history.property.drawable-a",
+                "history.property.drawable-b",
+                "history.property.col",
+                "history.property.row",
+                "history.property.angle",
+                "history.property.origin",
+                "history.property.scale",
+                "history.property.reflect-x",
+                "history.property.reflect-y",
+                "history.property.selection");
+
+        for (final String localeId : CATALOGS.keySet()) {
+            final Properties properties = readCatalog(localeId);
+            for (final String key : requiredKeys) {
+                final String value = properties.getProperty(key);
+                assertTrue(
+                        value != null && !value.isBlank(), "Locale " + localeId + " missing or blank i18n key: " + key);
+            }
+        }
+
+        final Set<String> baselineKeys = readBaselineKeys();
+        for (final String key : requiredKeys) {
+            assertTrue(baselineKeys.contains(key), "baseline-keys.txt missing key: " + key);
+        }
+    }
+
     private static Set<String> readBaselineKeys() throws IOException {
         final Set<String> keys = new TreeSet<>();
         for (final String line : readResourceText(BASELINE_KEYS_RESOURCE).split("\\R")) {

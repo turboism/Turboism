@@ -69158,6 +69158,82 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-history.semantic.art-path-form.source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm",
+        "memberName": "getSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathSource;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.art_path_form_source"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.art_path_form_source"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.art_path_form_source"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.basic-data.art-path.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource$ArtPathBasicData_forUndo",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.class.basic_data_art_path_class"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.class.basic_data_art_path_class"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.class.basic_data_art_path_class"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-history.semantic.selection-snapshot.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/selection/ACGuidSelector$a",
@@ -71631,7 +71707,9 @@
         1812,
         1813,
         1814,
-        1815
+        1815,
+        1816,
+        1817
       ]
     },
     {
@@ -73039,7 +73117,9 @@
         1812,
         1813,
         1814,
-        1815
+        1815,
+        1816,
+        1817
       ]
     },
     {
@@ -74448,7 +74528,9 @@
         1812,
         1813,
         1814,
-        1815
+        1815,
+        1816,
+        1817
       ]
     },
     {
@@ -75857,7 +75939,9 @@
         1812,
         1813,
         1814,
-        1815
+        1815,
+        1816,
+        1817
       ]
     },
     {
@@ -77433,7 +77517,9 @@
         1812,
         1813,
         1814,
-        1815
+        1815,
+        1816,
+        1817
       ]
     },
     {
@@ -79011,7 +79097,9 @@
         1812,
         1813,
         1814,
-        1815
+        1815,
+        1816,
+        1817
       ]
     },
     {
@@ -80589,7 +80677,9 @@
         1812,
         1813,
         1814,
-        1815
+        1815,
+        1816,
+        1817
       ]
     },
     {
@@ -82224,7 +82314,9 @@
         1812,
         1813,
         1814,
-        1815
+        1815,
+        1816,
+        1817
       ]
     },
     {
@@ -83859,7 +83951,9 @@
         1812,
         1813,
         1814,
-        1815
+        1815,
+        1816,
+        1817
       ]
     },
     {
@@ -85530,7 +85624,9 @@
         1821,
         1822,
         1823,
-        1824
+        1824,
+        1825,
+        1826
       ]
     },
     {
@@ -87210,7 +87306,9 @@
         1821,
         1822,
         1823,
-        1824
+        1824,
+        1825,
+        1826
       ]
     },
     {
@@ -88890,7 +88988,9 @@
         1821,
         1822,
         1823,
-        1824
+        1824,
+        1825,
+        1826
       ]
     },
     {
@@ -90562,15 +90662,17 @@
         1813,
         1814,
         1815,
-        1825,
-        1826,
+        1816,
+        1817,
         1827,
         1828,
         1829,
         1830,
         1831,
         1832,
-        1833
+        1833,
+        1834,
+        1835
       ]
     },
     {
@@ -92242,15 +92344,17 @@
         1813,
         1814,
         1815,
-        1825,
-        1826,
+        1816,
+        1817,
         1827,
         1828,
         1829,
         1830,
         1831,
         1832,
-        1833
+        1833,
+        1834,
+        1835
       ]
     }
   ],

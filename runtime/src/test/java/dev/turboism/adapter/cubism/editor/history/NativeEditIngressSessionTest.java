@@ -495,6 +495,7 @@ public class NativeEditIngressSessionTest {
         all.add(method("cubism.editor-model.part-id.value", PartId.class, "value", "()Ljava/lang/String;"));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-model.art-mesh-source.class", internal(ArtMeshDouble.class)));
+        all.add(StaticSelector.classSelector("cubism.editor-model.art-path-source.class", internal(PartId.class)));
         all.add(StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(WarpDouble.class)));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-model.rotation-source.class", internal(RotationDouble.class)));
