@@ -262,6 +262,27 @@ public record PluginCatalog(
                     Optional.empty());
         }
 
+        /**
+         * Creates a catalog release with no explicit Python runtime constraint.
+         *
+         * @param version release version string
+         * @param channel release channel identifier
+         * @param status release lifecycle status
+         * @param publishedAt release publication timestamp
+         * @param category plugin catalog category
+         * @param tags searchable release tags
+         * @param turboismApi required Turboism API version range
+         * @param requiresCubism whether Cubism Editor is required
+         * @param cubismVersions supported Cubism Editor versions
+         * @param platforms supported distribution platforms
+         * @param dependencies required plugin dependencies
+         * @param permissions requested plugin permissions
+         * @param releaseUrl release notes URL
+         * @param sourceRevision optional source commit revision
+         * @param artifact downloadable release artifact metadata
+         * @param hotReload whether hot reload is supported
+         * @param runtime plugin runtime identifier
+         */
         public CatalogRelease(
                 String version,
                 String channel,

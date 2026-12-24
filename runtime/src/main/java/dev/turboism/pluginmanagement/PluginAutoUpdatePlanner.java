@@ -66,7 +66,15 @@ public final class PluginAutoUpdatePlanner {
         this(channel, cubismVersion, turboismApiVersion, targetApiVersion, null);
     }
 
-    /** Creates a planner with dual API versions and optional Turboism home for Python preflight. */
+    /**
+     * Creates a planner with dual API versions and optional Turboism home for Python preflight.
+     *
+     * @param channel active framework release channel
+     * @param cubismVersion active Cubism Editor version, if known
+     * @param turboismApiVersion current runtime Turboism API version
+     * @param targetApiVersion prospective target Turboism API version for coordinated updates
+     * @param turboismHome optional Turboism home directory for Python runtime preflight
+     */
     public PluginAutoUpdatePlanner(
             final FrameworkBuildInfo.Channel channel,
             final Optional<String> cubismVersion,
