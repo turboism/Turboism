@@ -101,7 +101,7 @@ final class RecentPreviewPluginLifecycleTest {
     }
 
     @Test
-    void documentSwitchSchedulesAnIdleSafeCaptureOfTheActiveDocument() {
+    void documentSwitchSchedulesAnIdleSafeCaptureOfTheActiveDocument() throws Exception {
         final RecentFileSummary file = new RecentFileSummary(new RecentFileId("one"), "One.cmo3");
         final List<RecentPreviewRenderer> renderers = new ArrayList<>();
         final int[] captures = {0};
@@ -111,13 +111,19 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.init(context(file, renderers, captures, refreshes, List.of()));
         plugin.enable();
 
+        final java.awt.Component canvas = new javax.swing.JPanel();
+        pressMouseButton(canvas);
         plugin.onProjectDocumentLifecycle(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
                 dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
                 true,
-                Optional.of("content-1"),
+                Optional.of("One"),
                 Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
 
-        assertTrue(plugin.hasPendingDeferredCapture(), "a document switch must arm the idle-safe capture");
+        assertTrue(plugin.hasPendingDeferredCapture(), "a document switch must arm the deferred capture while busy");
+        assertEquals(0, captures[0], "held input must defer document-switch capture");
+
+        releaseMouseButton(canvas);
+        awaitCaptures(captures, 1);
         plugin.shutdown();
     }
 
@@ -267,6 +273,8 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.init(context(List.of(file), renderers, captures, refreshes, warnings, tasks));
         plugin.enable();
 
+        final java.awt.Component canvas = new javax.swing.JPanel();
+        pressMouseButton(canvas);
         plugin.beforeOpenModel(new ProjectFileOperation(
                 ProjectContentKind.MODEL,
                 ProjectFileOperationType.OPEN,
@@ -275,9 +283,9 @@ final class RecentPreviewPluginLifecycleTest {
                 Optional.of("One.cmo3")));
         plugin.onModelOpened(
                 new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
-        final java.awt.Component canvas = new javax.swing.JPanel();
-        feedEditingInput(canvas, tasks);
         assertEquals(0, captures[0]);
+        assertTrue(plugin.hasPendingDeferredCapture());
+        releaseMouseButton(canvas);
         awaitCaptures(captures, 1);
 
         plugin.beforeSaveModel(new ProjectFileOperation(
@@ -288,13 +296,14 @@ final class RecentPreviewPluginLifecycleTest {
                 Optional.of("One.cmo3")));
         assertEquals(1, captures[0]);
 
+        pressMouseButton(canvas);
         plugin.onModelSaved(
                 new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
         plugin.onModelSaved(
                 new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
         assertEquals(1, captures[0]);
-        feedEditingInput(canvas, tasks);
-        assertEquals(1, captures[0]);
+        assertTrue(plugin.hasPendingDeferredCapture());
+        releaseMouseButton(canvas);
         awaitCaptures(captures, 2);
         plugin.shutdown();
 
@@ -330,31 +339,13 @@ final class RecentPreviewPluginLifecycleTest {
         plugin.enable();
 
         final java.awt.Component canvas = new javax.swing.JPanel();
+        pressMouseButton(canvas);
         plugin.onModelSaved(
                 new ProjectContentSnapshot("content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
-        javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
-                canvas,
-                java.awt.event.MouseEvent.MOUSE_PRESSED,
-                System.currentTimeMillis(),
-                java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
-                20,
-                20,
-                1,
-                false,
-                java.awt.event.MouseEvent.BUTTON1)));
-        Thread.sleep(RecentPreviewPlugin.SAVE_IDLE_MILLIS + 300L);
-        assertEquals(0, captures[0], "held mouse button must block deferred capture even without motion events");
+        assertEquals(0, captures[0], "held mouse button must block deferred capture");
+        assertTrue(plugin.hasPendingDeferredCapture());
 
-        javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
-                canvas,
-                java.awt.event.MouseEvent.MOUSE_RELEASED,
-                System.currentTimeMillis(),
-                0,
-                20,
-                20,
-                1,
-                false,
-                java.awt.event.MouseEvent.BUTTON1)));
+        releaseMouseButton(canvas);
         awaitCaptures(captures, 1);
         assertFalse(captureOnEdt[0], "deferred save capture must run off the EDT");
         plugin.shutdown();
@@ -510,46 +501,57 @@ final class RecentPreviewPluginLifecycleTest {
     }
 
     @Test
-    void rapidEditingInputDoesNotSpawnExtraDelayedIdleChecks() throws Exception {
+    void keyReleaseAndWindowFocusLostDeliverDeferredCapturesWithoutTimers() throws Exception {
         final RecentFileSummary file = new RecentFileSummary(
                 new RecentFileId("one"), "One.cmo3", Optional.of(Instant.EPOCH), Optional.empty());
         final List<RecentPreviewRenderer> renderers = new ArrayList<>();
         final int[] captures = {0};
         final AtomicInteger refreshes = new AtomicInteger();
         final List<String> warnings = new ArrayList<>();
-        final AtomicInteger scheduledChecks = new AtomicInteger();
-        final List<Runnable> queuedCallbacks = new ArrayList<>();
         final RecentPreviewPlugin plugin = new RecentPreviewPlugin();
-        plugin.idleDelayScheduler = (delayMillis, action) -> {
-            scheduledChecks.incrementAndGet();
-            queuedCallbacks.add(action);
-        };
         plugin.init(context(file, renderers, captures, refreshes, warnings));
         plugin.enable();
         final javax.swing.JPanel canvas = new javax.swing.JPanel();
         try {
+            // Holding a key defers capture until KEY_RELEASED.
+            javax.swing.SwingUtilities.invokeAndWait(() -> plugin.onEditingInput(new java.awt.event.KeyEvent(
+                    canvas,
+                    java.awt.event.KeyEvent.KEY_PRESSED,
+                    System.currentTimeMillis(),
+                    0,
+                    java.awt.event.KeyEvent.VK_SPACE,
+                    ' ')));
             plugin.onModelSaved(new ProjectContentSnapshot(
                     "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
-            assertEquals(1, scheduledChecks.get(), "initial save must arm exactly one delayed check");
+            assertEquals(0, captures[0], "held key must defer capture");
+            assertTrue(plugin.hasPendingDeferredCapture());
 
-            javax.swing.SwingUtilities.invokeAndWait(() -> {
-                for (int i = 0; i < 100; i++) {
-                    canvas.dispatchEvent(new java.awt.event.MouseEvent(
-                            canvas,
-                            java.awt.event.MouseEvent.MOUSE_MOVED,
-                            System.currentTimeMillis(),
-                            0,
-                            i,
-                            i,
-                            0,
-                            false));
-                }
-            });
-            assertEquals(
-                    1,
-                    scheduledChecks.get(),
-                    "rapid mouse moves must not enqueue additional delayed tasks while one idle check is armed");
-            assertEquals(1, queuedCallbacks.size());
+            javax.swing.SwingUtilities.invokeAndWait(() -> plugin.onEditingInput(new java.awt.event.KeyEvent(
+                    canvas,
+                    java.awt.event.KeyEvent.KEY_RELEASED,
+                    System.currentTimeMillis(),
+                    0,
+                    java.awt.event.KeyEvent.VK_SPACE,
+                    ' ')));
+            awaitCaptures(captures, 1);
+            awaitCondition(() -> !plugin.hasPendingDeferredCapture());
+
+            // Holding input and losing window focus clears active input and triggers capture.
+            pressMouseButton(canvas);
+            plugin.onModelSaved(new ProjectContentSnapshot(
+                    "content-1", "One", ProjectContentKind.MODEL, Optional.empty(), List.of()));
+            assertEquals(1, captures[0], "held mouse button must defer capture until focus is lost");
+            assertTrue(plugin.hasPendingDeferredCapture());
+
+            final java.awt.Window window = new java.awt.Window(null);
+            try {
+                javax.swing.SwingUtilities.invokeAndWait(() -> plugin.onEditingInput(
+                        new java.awt.event.WindowEvent(window, java.awt.event.WindowEvent.WINDOW_LOST_FOCUS)));
+                awaitCaptures(captures, 2);
+                awaitCondition(() -> !plugin.hasPendingDeferredCapture());
+            } finally {
+                window.dispose();
+            }
         } finally {
             plugin.disable();
         }
@@ -560,23 +562,30 @@ final class RecentPreviewPluginLifecycleTest {
         assertEquals(expected, captures[0]);
     }
 
-    /** Simulates one continuous pointer gesture: the deferred capture must wait it out. */
-    private static void feedEditingInput(final java.awt.Component canvas, final RecordingTaskScheduler tasks)
-            throws Exception {
-        final long deadline = System.nanoTime()
-                + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(2L * RecentPreviewPlugin.SAVE_IDLE_MILLIS);
-        while (System.nanoTime() < deadline) {
-            javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
-                    canvas,
-                    java.awt.event.MouseEvent.MOUSE_DRAGGED,
-                    System.currentTimeMillis(),
-                    java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
-                    20,
-                    20,
-                    0,
-                    false)));
-            Thread.sleep(RecentPreviewPlugin.SAVE_IDLE_MILLIS / 5);
-        }
+    private static void pressMouseButton(final java.awt.Component canvas) throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
+                canvas,
+                java.awt.event.MouseEvent.MOUSE_PRESSED,
+                System.currentTimeMillis(),
+                java.awt.event.InputEvent.BUTTON1_DOWN_MASK,
+                20,
+                20,
+                1,
+                false,
+                java.awt.event.MouseEvent.BUTTON1)));
+    }
+
+    private static void releaseMouseButton(final java.awt.Component canvas) throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(() -> canvas.dispatchEvent(new java.awt.event.MouseEvent(
+                canvas,
+                java.awt.event.MouseEvent.MOUSE_RELEASED,
+                System.currentTimeMillis(),
+                0,
+                20,
+                20,
+                1,
+                false,
+                java.awt.event.MouseEvent.BUTTON1)));
     }
 
     private static void awaitCondition(final java.util.function.BooleanSupplier condition) {

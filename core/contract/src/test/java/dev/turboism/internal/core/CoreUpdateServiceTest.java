@@ -88,9 +88,9 @@ class CoreUpdateServiceTest {
         assertSame(service, CoreUpdateService.unavailable());
         assertFalse(service.available());
         assertEquals(Status.UNAVAILABLE, service.snapshot().status());
-        assertTrue(service.automaticChecksEnabled());
+        assertTrue(service.preferences().automaticChecksEnabled());
         assertSame(
-                service.snapshot(), service.manualCheck().toCompletableFuture().get());
+                service.snapshot(), service.checkManual().toCompletableFuture().get());
         final PreferenceSaveResult result = service.saveAutomaticChecksEnabled(false);
         assertFalse(result.saved());
         assertThrows(NullPointerException.class, () -> service.savePreferences(null));
@@ -145,15 +145,15 @@ class CoreUpdateServiceTest {
             @Override
             public void close() {}
         };
-        assertFalse(service.automaticChecksEnabled());
+        assertFalse(service.preferences().automaticChecksEnabled());
         assertEquals(CoreUpdateService.CHANNEL_STABLE, service.updateChannel());
         assertTrue(service.saveAutomaticChecksEnabled(true).saved());
         assertTrue(saved[0]);
         assertTrue(service.saveUpdateChannel(CoreUpdateService.CHANNEL_BETA).saved());
         assertEquals(CoreUpdateService.CHANNEL_BETA, service.updateChannel());
-        assertTrue(service.automaticChecksEnabled());
+        assertTrue(service.preferences().automaticChecksEnabled());
         assertEquals(
-                Status.IDLE, service.manualCheck().toCompletableFuture().join().status());
+                Status.IDLE, service.checkManual().toCompletableFuture().join().status());
         assertThrows(IllegalArgumentException.class, () -> new Preferences(true, "nightly"));
         assertThrows(NullPointerException.class, () -> new Preferences(true, (String) null));
     }

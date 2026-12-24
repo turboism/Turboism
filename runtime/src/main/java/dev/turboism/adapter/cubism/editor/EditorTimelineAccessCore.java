@@ -21,6 +21,8 @@ import java.util.Objects;
  */
 final class EditorTimelineAccessCore {
 
+    private static final String SET_VALUE_CURVE_FAST_PATH_ALIAS = "cubism.editor-model.attr-f.set-value-curve";
+
     final VerifiedMemberResolver resolver;
 
     private final EditorParameterCombinedAccess.ModelGuard modelGuard;
@@ -52,6 +54,32 @@ final class EditorTimelineAccessCore {
                 EditorAnimationTimelineEditSelectorContract.ADAPTER_SLICE_ID,
                 EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
                 EditorAnimationTimelineEditSelectorContract.WRITE_REQUIRED_ALIASES);
+    }
+
+    boolean setValueCurveFastPathAuthorized() {
+        return resolver.authorizesFeature(
+                EditorAnimationTimelineEditSelectorContract.ADAPTER_SLICE_ID,
+                EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID,
+                EditorAnimationTimelineEditSelectorContract.SET_VALUE_CURVE_EXTENSION_ALIASES);
+    }
+
+    /**
+     * Writes one float keyframe value and curve type inside the caller's active {@code ACEditMode}
+     * undo envelope, using the single-call host fast path when verified and composing
+     * {@code attr.set-value-auto} + {@code mutable-sequence.set-curve-type} otherwise.
+     */
+    void setFloatKeyframeWithCurveType(
+            final Object attribute, final int frame, final double value, final Object curveConstant) {
+        if (setValueCurveFastPathAuthorized()) {
+            resolver.invoke(SET_VALUE_CURVE_FAST_PATH_ALIAS, attribute, frame, value, curveConstant);
+            return;
+        }
+        final Object sequence = mutableSequence(attribute);
+        if (sequence == null) {
+            throw new IllegalStateException("Editor animation attribute sequence is not mutable.");
+        }
+        resolver.invoke("cubism.editor-model.attr.set-value-auto", attribute, frame, value);
+        resolver.invoke("cubism.editor-model.mutable-sequence.set-curve-type", sequence, frame, curveConstant);
     }
 
     void requireWriteAuthorization() {

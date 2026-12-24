@@ -46,12 +46,13 @@ class OwnedMocRuntimeTest {
         final var backend = RuntimeCoreModelBackend.admit(resolver, CoreVersionExpectation.exact(11, 12, 13))
                 .value()
                 .orElseThrow();
-        assertFalse(backend.completeGeometryAvailable());
-        assertThrows(
-                UnsupportedOperationException.class, () -> backend.modelAccess().active());
-        assertThrows(UnsupportedOperationException.class, backend::evaluatedJoin);
-        assertThrows(
-                UnsupportedOperationException.class, () -> backend.publishBorrowedModel(modelWithCanvas(), "legacy"));
+        assertTrue(backend.completeGeometryAvailable());
+        final var borrowedModel = modelWithCanvas();
+        backend.publishBorrowedModel(borrowedModel, "legacy");
+        final var borrowedAccess = backend.modelAccess().active();
+        assertEquals("DrawableA", borrowedAccess.drawables().all().get(0).id().value());
+        assertThrows(UnsupportedOperationException.class, borrowedAccess::deformers);
+        assertThrows(UnsupportedOperationException.class, borrowedAccess::glues);
         final var nativeModel = modelWithCanvas();
         TestCoreApiFixture.Moc.prepare(nativeModel, 42L);
         final OwnedMoc parent = backend.coreRuntimeInfo().mocLoader().load(MocData.copyOf(new byte[] {5, 1}));
@@ -65,7 +66,7 @@ class OwnedMocRuntimeTest {
         nativeModel.getParameters().getValues()[0] = 7f;
         assertEquals(1.5f, savedParameters.get(0).currentValue());
         assertEquals(7f, owned.parameters().get(0).currentValue());
-        assertThrows(UnsupportedOperationException.class, owned::drawables);
+        assertEquals("DrawableA", owned.drawables().get(0).id());
         assertThrows(UnsupportedOperationException.class, owned::glues);
         assertThrows(UnsupportedOperationException.class, owned::deformers);
         owned.update();

@@ -496,7 +496,7 @@ final class EditorDeformerAndGlueReadViews {
                                 Objects.requireNonNull(authoringBinding.get(), "authoring binding"), contribution);
                     },
                     () -> {
-                        replaySource.get();
+                        final var unused = replaySource.get();
                         resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
                         writes.refresh(
                                 resolver.invokeStatic("cubism.editor-model.app-controller.instance"), Kind.WARP, true);
@@ -677,7 +677,7 @@ final class EditorDeformerAndGlueReadViews {
                                 Objects.requireNonNull(authoringBinding.get(), "authoring binding"), contribution);
                     },
                     () -> {
-                        replaySource.get();
+                        final var unused = replaySource.get();
                         resolver.invoke("cubism.editor-model.model-source.update-instances", modelSource);
                         writes.refresh(
                                 resolver.invokeStatic("cubism.editor-model.app-controller.instance"),

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate;
 
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget.Dep;
@@ -8,6 +9,8 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredic
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.ParamSet;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -178,10 +181,13 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private final Predicate<Object[]> callback = this::shouldSkip;
     private final Consumer<Object> afterUpdate = this::updateCompleted;
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
+    private final Consumer<ProjectFileOperationResult> projectFileCloseListener = this::onProjectFileCompleted;
     private final HostParamSet currentParams = new HostParamSet();
     private final HostParamSet lastUpdatedParams = new HostParamSet();
     private final AtomicBoolean evaluating = new AtomicBoolean();
     private final AtomicLong invalidationEpoch = new AtomicLong();
+    private ProjectFileLifecycleCoordinator projectFileLifecycle;
+    private boolean closeListenerRegistered;
     private volatile Thread observedThread;
     private volatile Frame lastFrame;
     private volatile Frame pendingFrame;
@@ -204,7 +210,28 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
      */
     public ModelUpdateSkipBridge(final ModelUpdateSkipTarget target, final ClassLoader loader)
             throws ReflectiveOperationException {
+        this(target, loader, null);
+    }
+
+    /**
+     * Resolves every dependency method of {@code target} on {@code loader}'s host classes and
+     * optionally binds document-close baseline eviction to {@code projectFileLifecycle}.
+     *
+     * <p>Each dependency binds by the exact descriptor its reviewed table declares — the same one the
+     * verified installer checks against the official artifact — through {@link HostHandles}.</p>
+     *
+     * @param target reviewed model-update skip target contract
+     * @param loader admitted Cubism host class loader
+     * @param projectFileLifecycle optional project-file lifecycle coordinator for document-close eviction
+     * @throws ReflectiveOperationException when any reviewed getter is absent or mistyped
+     */
+    public ModelUpdateSkipBridge(
+            final ModelUpdateSkipTarget target,
+            final ClassLoader loader,
+            final ProjectFileLifecycleCoordinator projectFileLifecycle)
+            throws ReflectiveOperationException {
         this.target = target;
+        this.projectFileLifecycle = projectFileLifecycle;
         modelingViewType = Class.forName(MV, false, loader);
         modelingDocumentType = Class.forName(DOC, false, loader);
         editModeType = Class.forName(EM, false, loader);
@@ -345,6 +372,25 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         return MethodType.methodType(type.isPrimitive() ? type : Object.class, erased);
     }
 
+    /**
+     * Attaches a project-file lifecycle coordinator for document-close baseline eviction.
+     *
+     * <p>Safe to call before or after {@link #install()}. Passing {@code null} is a no-op so
+     * headless or unit-test launches without a lifecycle coordinator continue to work cleanly.</p>
+     *
+     * @param lifecycle project-file lifecycle coordinator, or {@code null} when unavailable
+     */
+    public synchronized void attachProjectFileLifecycle(final ProjectFileLifecycleCoordinator lifecycle) {
+        if (lifecycle == null || lifecycle == this.projectFileLifecycle) {
+            return;
+        }
+        unregisterCloseListenerLocked();
+        this.projectFileLifecycle = lifecycle;
+        if (active.get()) {
+            registerCloseListenerLocked();
+        }
+    }
+
     /** Occupies the callback/after/stats slots; refuses to replace another installation. */
     public synchronized void install() {
         if (active.get()) throw new IllegalStateException("model-update skip already installed");
@@ -367,14 +413,17 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 properties.put(STATS_PROPERTY, statistics);
                 properties.put(SKIPPED_FRAME_PROPERTY, skippedFrame);
                 installedProperties = properties;
+                registerCloseListenerLocked();
                 active.set(true);
                 installed = true;
             } finally {
                 if (!installed) {
+                    unregisterCloseListenerLocked();
                     properties.remove(CALLBACK_PROPERTY, callback);
                     properties.remove(AFTER_PROPERTY, afterUpdate);
                     properties.remove(STATS_PROPERTY, statistics);
                     properties.remove(SKIPPED_FRAME_PROPERTY, skippedFrame);
+                    installedProperties = null;
                     if (mutationVersionAcquired) {
                         mutationVersionAcquired = false;
                         mutationVersion = null;
@@ -440,12 +489,43 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         pendingParameters = null;
         pendingDigest = null;
         pendingProbe = false;
+        if (!evaluating.get()) {
+            currentParams.list = null;
+            lastUpdatedParams.list = null;
+        }
+    }
+
+    private void onProjectFileCompleted(final ProjectFileOperationResult result) {
+        if (result != null && result.succeeded() && result.request().operation() == ProjectFileOperationType.CLOSE) {
+            invalidate();
+        }
+    }
+
+    private void registerCloseListenerLocked() {
+        if (projectFileLifecycle != null && !closeListenerRegistered) {
+            projectFileLifecycle.registerCompletionListener(projectFileCloseListener);
+            closeListenerRegistered = true;
+        }
+    }
+
+    private void unregisterCloseListenerLocked() {
+        if (closeListenerRegistered && projectFileLifecycle != null) {
+            projectFileLifecycle.unregisterCompletionListener(projectFileCloseListener);
+            closeListenerRegistered = false;
+        }
     }
 
     private boolean shouldSkip(final Object[] args) {
         if (!active.get() || !enableCached) {
             skippedFrame.set(false);
-            if (lastFrame != null || pendingFrame != null) {
+            if (lastFrame != null
+                    || pendingFrame != null
+                    || lastSource != null
+                    || pendingSource != null
+                    || lastParameters != null
+                    || pendingParameters != null
+                    || currentParams.list != null
+                    || lastUpdatedParams.list != null) {
                 invalidationEpoch.incrementAndGet();
                 clearBaselineState();
             }
@@ -504,8 +584,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             }
             parameterCount = current == null ? -1L : currentParams.size();
             if (invalidationEpoch.get() != epoch) {
-                lastFrame = null;
-                pendingFrame = null;
+                clearBaselineState();
                 return false;
             }
             pendingFrame = current;
@@ -526,8 +605,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             decisions[decision.ordinal()].increment();
             final boolean skip = decision == Decision.SKIP;
             if (invalidationEpoch.get() != epoch) {
-                lastFrame = null;
-                pendingFrame = null;
+                clearBaselineState();
                 return false;
             }
             if (skip && probeEnabled()) {
@@ -547,6 +625,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             if (skip) {
                 skipped.increment();
                 pendingFrame = null;
+                pendingSource = null;
+                pendingParameters = null;
             } else {
                 lastFrame = null;
             }
@@ -557,8 +637,12 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
             failures.increment();
             lastFrame = null;
             pendingFrame = null;
+            pendingSource = null;
+            pendingParameters = null;
             return false;
         } finally {
+            currentParams.list = null;
+            lastUpdatedParams.list = null;
             if (timed) {
                 final long nanos = System.nanoTime() - started;
                 predicateNanos.add(nanos);
@@ -584,17 +668,21 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         try {
             full.increment();
             final Frame completed = pendingFrame;
+            final Object completedSource = pendingSource;
+            final Object completedParameters = pendingParameters;
             final long completedEpoch = pendingEpoch;
             pendingFrame = null;
+            pendingSource = null;
+            pendingParameters = null;
             if (active.get()
                     && completed != null
                     && completed.model() == model
                     && invalidationEpoch.get() == completedEpoch) {
                 lastFrame = completed;
-                lastSource = pendingSource;
-                lastParameters = pendingParameters;
+                lastSource = completedSource;
+                lastParameters = completedParameters;
                 if (invalidationEpoch.get() != completedEpoch) {
-                    lastFrame = null;
+                    clearBaselineState();
                 }
             }
             if (pendingProbe) {
@@ -881,6 +969,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     @Override
     public synchronized void close() {
         active.set(false);
+        unregisterCloseListenerLocked();
         observedThread = null;
         skippedFrame.set(false);
         configuredDefault = false;
@@ -906,7 +995,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     }
 
     private final class HostParamSet implements ParamSet {
-        private List<Object> list;
+        private volatile List<Object> list;
 
         @Override
         public int size() {

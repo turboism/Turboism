@@ -1,216 +1,289 @@
 {
-  "description": "Explicitly audited production Java files permitted to retain narrow timer, debounce, animation, or OS/host-boundary sleep calls. Any file migrated off timers or sleep must be removed from this allowlist; stale entries fail closed in checkCodeQuality.",
+  "description": "Explicitly audited production Java files permitted to retain narrow timer, debounce, animation, timeout-boundary, or OS/host-boundary sleep calls. Every entry records an exact max_matches count; adding or removing a forbidden token without updating this allowlist fails closed in checkCodeQuality.",
   "entries": {
     "bootstrap/src/main/java/dev/turboism/bootstrap/HostClassLocator.java": {
       "category": "host-boundary",
+      "max_matches": 2,
       "rationale": "Bounded retry wait while Cubism's custom ClassLoader finishes loading host classes during early premain agent attach before any host lifecycle hook exists."
     },
     "bootstrap/src/main/java/dev/turboism/bootstrap/KernelAgentProbeMain.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "Standalone CLI probe helper waiting for host process lifecycle signals."
     },
     "bootstrap/src/main/java/dev/turboism/bootstrap/StartupLoadingWindow.java": {
       "category": "animation",
+      "max_matches": 3,
       "rationale": "Visual loading spinner repaint loop on the heavyweight AWT splash canvas (covered by StartupLoadingWindowTest)."
     },
     "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedPerformanceProbeInstaller.java": {
       "category": "telemetry-sampling",
+      "max_matches": 3,
       "rationale": "Explicit user-enabled performance probe periodic reporter scheduling."
     },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatWindow.java": {
       "category": "plugin-legacy",
+      "max_matches": 4,
       "rationale": "Existing plugin UI activity spinner and task status refresh timers; tracked separately."
     },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpMotion.java": {
       "category": "animation",
+      "max_matches": 2,
       "rationale": "UI motion frame interpolation timer in ACP plugin."
     },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpStatusDotLabel.java": {
       "category": "animation",
+      "max_matches": 2,
       "rationale": "Pulsing status dot animation timer in ACP plugin."
     },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpTextFadeTracker.java": {
       "category": "animation",
+      "max_matches": 2,
       "rationale": "Text fade-in animation timer in ACP plugin."
     },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/TaskbarAttention.java": {
       "category": "animation",
+      "max_matches": 2,
       "rationale": "Taskbar attention flash interval timer in ACP plugin."
     },
     "plugins/command-palette/src/main/java/dev/turboism/plugin/commandpalette/CommandPaletteDialog.java": {
       "category": "ui-debounce",
+      "max_matches": 2,
       "rationale": "Single-shot layout debounce timer for interactive command palette search typing."
     },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpConnectionWindow.java": {
       "category": "plugin-legacy",
+      "max_matches": 2,
       "rationale": "Existing plugin connection window refresh timer; tracked separately."
     },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpFileGrantDomain.java": {
       "category": "plugin-legacy",
+      "max_matches": 2,
       "rationale": "Existing plugin grant expiration scheduler; tracked separately."
     },
     "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/TurboismMcpBridge.java": {
       "category": "plugin-legacy",
+      "max_matches": 1,
       "rationale": "Existing plugin bridge retry backoff; tracked separately."
     },
     "plugins/perf-stats/src/main/java/dev/turboism/plugin/perfstats/PerfStatsWindow.java": {
       "category": "plugin-legacy",
+      "max_matches": 2,
       "rationale": "Existing live FPS/stats HUD repaint timer; tracked separately."
     },
     "plugins/project-work-time/src/main/java/dev/turboism/plugin/projectworktime/ProjectWorkTimePlugin.java": {
       "category": "plugin-legacy",
+      "max_matches": 1,
       "rationale": "Existing plugin work-time accumulation scheduler; tracked separately."
     },
     "plugins/psd-clip-mask-import/src/main/java/dev/turboism/plugin/psdclipmaskimport/PsdThumbnails.java": {
       "category": "ui-debounce",
+      "max_matches": 4,
       "rationale": "Scroll debounce and thumbnail repaint coalescing in PSD clip-mask import plugin."
     },
     "plugins/recent-project-board/src/main/java/dev/turboism/plugin/recentprojectboard/RecentProjectBoardPlugin.java": {
       "category": "ui-debounce",
+      "max_matches": 3,
       "rationale": "One-shot deferred UI refresh timer in recent project board plugin."
     },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java": {
       "category": "plugin-legacy",
+      "max_matches": 3,
       "rationale": "Existing plugin scheduled backup scanner; tracked separately."
     },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/webdav/WebDavSyncTarget.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "HTTP retry backoff delay for transient WebDAV network errors."
     },
     "runtime/src/main/java/dev/turboism/adapter/cubism/SelectionObservationPublisher.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "Fallback reconciliation schedule for Cubism selection observation when host events omit updates."
     },
     "runtime/src/main/java/dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "Bounded wait for Cubism's asynchronous native save completion where host provides no completion callback."
     },
     "runtime/src/main/java/dev/turboism/adapter/cubism/edit/SwingEditSessionDialogPrimitives.java": {
       "category": "host-boundary",
+      "max_matches": 2,
       "rationale": "One-shot Swing timer to interact with Cubism's blocking modal JDialog on the EDT."
+    },
+    "runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpdeform/SubtreeParallelExecutor.java": {
+      "category": "runtime-infrastructure",
+      "max_matches": 2,
+      "rationale": "Bounded worker park and completion wait in parallel warp-deformer subtree evaluation."
+    },
+    "runtime/src/main/java/dev/turboism/adapter/cubism/performance/PerformanceProbeRecorder.java": {
+      "category": "telemetry-sampling",
+      "max_matches": 1,
+      "rationale": "Bounded quiescence park while waiting for in-flight instrumented calls to exit before snapshotting performance probe data."
     },
     "runtime/src/main/java/dev/turboism/adapter/cubism/service/log/CubismLogServiceHost.java": {
       "category": "ui-debounce",
+      "max_matches": 1,
       "rationale": "Coalesced batch-flush delay for Cubism log event bursts."
+    },
+    "runtime/src/main/java/dev/turboism/automesh/AutoMeshExecutor.java": {
+      "category": "timeout-boundary",
+      "max_matches": 1,
+      "rationale": "Single-shot wall-clock timeout boundary that cancels cooperative AutoMeshCompute runs when the configured budget expires."
     },
     "runtime/src/main/java/dev/turboism/core/runtime/RuntimeScheduler.java": {
       "category": "runtime-infrastructure",
+      "max_matches": 2,
       "rationale": "Shared runtime timer infrastructure backing bounded single-shot deadlines and plugin task schedules."
     },
     "runtime/src/main/java/dev/turboism/core/runtime/work/PluginLongLane.java": {
       "category": "telemetry-sampling",
+      "max_matches": 2,
       "rationale": "Long-running plugin lane watchdog monitor that emits stall diagnostics when a plugin task overruns."
     },
     "runtime/src/main/java/dev/turboism/core/runtime/work/PluginWorkExecutor.java": {
       "category": "runtime-infrastructure",
+      "max_matches": 1,
       "rationale": "Shared per-plugin deadline timer owned by the runtime work executor."
     },
     "runtime/src/main/java/dev/turboism/exportsettings/ProtectedExportOrchestrator.java": {
       "category": "host-boundary",
+      "max_matches": 3,
       "rationale": "Bounded wait around Cubism's native modal export dialog and output file materialization."
     },
     "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeCli.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "CLI subprocess readiness/shutdown wait for managed Graal runtime lifecycle."
     },
     "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeService.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "Bounded retry/backoff while waiting for managed Graal runtime process startup."
     },
     "runtime/src/main/java/dev/turboism/hostread/SharedAsyncHostReadLane.java": {
       "category": "runtime-infrastructure",
+      "max_matches": 2,
       "rationale": "Single-shot deadline timer bounding asynchronous host-read operations."
     },
     "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceEventPublisher.java": {
       "category": "telemetry-sampling",
+      "max_matches": 1,
       "rationale": "Rate-limited publication schedule for runtime performance telemetry snapshots."
     },
     "runtime/src/main/java/dev/turboism/performance/RuntimePerformanceProbeService.java": {
       "category": "telemetry-sampling",
+      "max_matches": 2,
       "rationale": "Explicit user-enabled performance probe frame-rate sampling window."
     },
     "runtime/src/main/java/dev/turboism/pluginmanagement/RuntimePluginAutoUpdater.java": {
       "category": "runtime-infrastructure",
+      "max_matches": 1,
       "rationale": "Periodic background plugin update check schedule."
+    },
+    "runtime/src/main/java/dev/turboism/runtime/exec/RuntimeThreads.java": {
+      "category": "runtime-infrastructure",
+      "max_matches": 6,
+      "rationale": "Shared runtime thread factory implementing bounded scheduledLane and serialTimer executors."
     },
     "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java": {
       "category": "host-boundary",
-      "rationale": "Subprocess cancellation grace window and socket accept wait for external Python host process."
+      "max_matches": 3,
+      "rationale": "Subprocess cancellation grace window, socket accept wait, and bounded sandbox directory cleanup retry backoff for external Python host process."
     },
     "runtime/src/main/java/dev/turboism/shell/CoreLogWindow.java": {
       "category": "ui-debounce",
+      "max_matches": 2,
       "rationale": "Single-shot 1.5s copy-button feedback reset timer (covered by CoreLogWindowTest); live log refresh is event-driven."
     },
     "runtime/src/main/java/dev/turboism/shell/FrameworkUpdatesWindow.java": {
       "category": "ui-debounce",
+      "max_matches": 2,
       "rationale": "Single-shot UI status feedback timer in framework updates dialog."
     },
     "runtime/src/main/java/dev/turboism/task/FixedDelayTaskHandle.java": {
       "category": "runtime-infrastructure",
+      "max_matches": 1,
       "rationale": "Runtime implementation of SDK plugin fixed-delay task scheduling."
     },
     "runtime/src/main/java/dev/turboism/task/RuntimeTaskCompletionDispatcher.java": {
       "category": "runtime-infrastructure",
+      "max_matches": 1,
       "rationale": "Bounded retry schedule for task completion dispatch backpressure."
     },
     "runtime/src/main/java/dev/turboism/ui/RuntimeUiScheduler.java": {
       "category": "runtime-infrastructure",
+      "max_matches": 2,
       "rationale": "Runtime implementation of SDK UI deferred-execution scheduler."
     },
     "runtime/src/main/java/dev/turboism/ui/appearance/SwingFlatLafHostOperations.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "Bounded wait for host FlatLaf transition across Swing/native peer teardown."
     },
     "runtime/src/main/java/dev/turboism/ui/dialog/RuntimeHostDialogAutomationService.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "Bounded wait between UI automation steps against native Cubism dialogs."
     },
     "runtime/src/main/java/dev/turboism/ui/filter/PaletteLogFilter.java": {
       "category": "ui-debounce",
+      "max_matches": 1,
       "rationale": "Single-shot typing debounce timer for interactive log filter input."
     },
     "runtime/src/main/java/dev/turboism/ui/filter/PaletteTreeFilter.java": {
       "category": "ui-debounce",
+      "max_matches": 2,
       "rationale": "Single-shot typing debounce timer for interactive palette tree search input."
     },
     "runtime/src/main/java/dev/turboism/ui/table/SceneTableDragSupport.java": {
       "category": "animation",
+      "max_matches": 2,
       "rationale": "Smooth drag-and-drop row reorder animation frame timer."
     },
     "runtime/src/main/java/dev/turboism/ui/table/SceneTableHostOperations.java": {
       "category": "host-boundary",
+      "max_matches": 3,
       "rationale": "One-shot deferred EDT retry for native scene table attach."
     },
     "runtime/src/main/java/dev/turboism/ui/toolbar/RightDockPanel.java": {
       "category": "animation",
+      "max_matches": 2,
       "rationale": "Smooth panel width collapse/expand animation frame timer."
     },
     "runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java": {
       "category": "host-boundary",
+      "max_matches": 4,
       "rationale": "Single-shot request timeout and retry backoff timer for framework update downloads."
     },
     "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHealth.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "Bounded retry wait while probing local update health lock/file handoff."
     },
     "runtime/src/main/java/dev/turboism/update/FrameworkUpdateHelper.java": {
       "category": "host-boundary",
+      "max_matches": 1,
       "rationale": "Bounded wait for parent process exit and Windows file-lock release during self-update replacement."
     },
     "runtime/src/main/java/dev/turboism/update/HttpUpdateTransport.java": {
       "category": "host-boundary",
+      "max_matches": 2,
       "rationale": "Shared single-shot HTTP request deadline timer for update transport."
     },
     "runtime/src/main/java/dev/turboism/update/RuntimeFrameworkUpdates.java": {
       "category": "runtime-infrastructure",
+      "max_matches": 1,
       "rationale": "Owns the update downloader deadline timer lifecycle."
     },
     "runtime/src/main/java/dev/turboism/update/RuntimeUpdateService.java": {
       "category": "runtime-infrastructure",
+      "max_matches": 1,
       "rationale": "Periodic background framework update check schedule."
     },
     "runtime/src/main/java/dev/turboism/worktime/RuntimeProjectWorkTimeService.java": {
       "category": "telemetry-sampling",
+      "max_matches": 1,
       "rationale": "Coalesced work-time tick schedule for project session tracking."
     }
   }

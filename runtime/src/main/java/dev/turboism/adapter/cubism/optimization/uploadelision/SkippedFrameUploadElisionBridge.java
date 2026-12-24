@@ -16,7 +16,6 @@ import java.nio.IntBuffer;
 import java.util.Map;
 import java.util.Properties;
 import java.util.WeakHashMap;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
@@ -69,20 +68,49 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     /** {@code getContext()} and {@code static getCurrent()} both answer {@code GLContext}. */
     private static final String GL_CONTEXT_DESCRIPTOR = "()Lcom/jogamp/opengl/GLContext;";
 
-    private static final int MAX_WRAPPER_KINDS = 8;
     private static final int MAX_KNOWN_SHARED_CONTEXTS = 16;
     private static final long NO_CONTEXT_HANDLE = 0L;
+    private static final WeakReference<Object> NO_REF = new WeakReference<>(null);
+    private static final MethodType BUFFER_GET_TYPE = MethodType.methodType(Buffer.class, Object.class);
+    private static final MethodType PAYLOAD_SIZE_TYPE = MethodType.methodType(long.class, Object.class, Buffer.class);
+
+    /** Per-wrapper-class cached payload getter and kind; unknown wrapper classes cache {@code null}. */
+    private record WrapperMetadata(MethodHandle bufferHandle, Kind kind) {}
+
+    private static final ClassValue<WrapperMetadata> WRAPPER_METADATA = new ClassValue<>() {
+        @Override
+        protected WrapperMetadata computeValue(final Class<?> type) {
+            final String internalName = type.getName().replace('.', '/');
+            if (!SkippedFrameUploadElisionTarget.OWNERS.contains(internalName)) {
+                return null;
+            }
+            try {
+                final Method method = type.getMethod(SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD);
+                if (!Buffer.class.isAssignableFrom(method.getReturnType())) {
+                    return null;
+                }
+                final MethodHandle handle = HostHandles.virtual(method, BUFFER_GET_TYPE);
+                final Kind kind =
+                        internalName.equals(SkippedFrameUploadElisionTarget.INDEX_OWNER) ? Kind.INDEX : Kind.FLOAT;
+                return new WrapperMetadata(handle, kind);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                return null;
+            }
+        }
+    };
 
     private final MethodHandle nameHandle;
     private final MethodHandle sizeHandle;
     private final MethodHandle glContext, currentContext, contextCreated, contextShared, contextHandle;
-    private Object observedGl, observedContext;
+    private final Object lifecycleLock = new Object();
+    private final Object trackerLock = new Object();
+    private WeakReference<Object> observedGl = NO_REF, observedContext = NO_REF;
     private long observedHandle;
+    private volatile boolean hasObservedLifecycle;
     private WeakReference<Object> knownSharedContext;
     private long knownSharedHandle;
     private WeakHashMap<Object, Long> knownSharedContexts;
-    private final Map<Class<?>, MethodHandle> bufferHandles = new ConcurrentHashMap<>();
-    private final Map<Class<?>, Kind> kinds = new ConcurrentHashMap<>();
     private final SkippedFrameUploadTracker tracker;
     private final AtomicBoolean active = new AtomicBoolean();
     private final BiPredicate<Object, Object> predicate = this::test;
@@ -134,9 +162,10 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
                 helper.getField(OptimizationHostNames.SINGLETON).get(null);
         // The reviewed size entry is pinned by its Buffer parameter; the helper declares it with a
         // primitive return, so it is discovered by name and parameter type, opened on the discovered
-        // descriptor and bound to the shader singleton.
-        sizeHandle = HostHandles.unreflect(
-                        helper.getMethod(SkippedFrameUploadElisionTarget.PAYLOAD_SIZE_METHOD, Buffer.class))
+        // descriptor, adapted to an exact (Object, Buffer)long shape, and bound to the shader singleton.
+        sizeHandle = HostHandles.virtual(
+                        helper.getMethod(SkippedFrameUploadElisionTarget.PAYLOAD_SIZE_METHOD, Buffer.class),
+                        PAYLOAD_SIZE_TYPE)
                 .bindTo(singleton);
         final Class<?> gl = HostHandles.load(loader, "com/jogamp/opengl/GL");
         final Class<?> context = HostHandles.load(loader, "com/jogamp/opengl/GLContext");
@@ -172,18 +201,37 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         }
     }
 
-    private synchronized void lifecycleNotify() {
+    private void lifecycleNotify() {
+        synchronized (trackerLock) {
+            lifecycleNotifyLocked();
+        }
+    }
+
+    private void lifecycleNotifyLocked() {
         tracker.clearedExternally(ClearKind.LIFECYCLE);
-        observedGl = null;
-        observedContext = null;
+        observedGl = NO_REF;
+        observedContext = NO_REF;
         observedHandle = NO_CONTEXT_HANDLE;
+        hasObservedLifecycle = false;
         knownSharedContext = null;
         knownSharedHandle = NO_CONTEXT_HANDLE;
     }
 
-    private void clearObservedLifecycleIfSet() {
-        if (observedGl != null || observedContext != null || observedHandle != NO_CONTEXT_HANDLE) {
-            lifecycleNotify();
+    private void clearObservedLifecycleIfActive() {
+        if (!hasObservedLifecycle) {
+            return;
+        }
+        synchronized (trackerLock) {
+            clearObservedLifecycleLocked();
+        }
+    }
+
+    private void clearObservedLifecycleLocked() {
+        if (hasObservedLifecycle
+                || observedGl != NO_REF
+                || observedContext != NO_REF
+                || observedHandle != NO_CONTEXT_HANDLE) {
+            lifecycleNotifyLocked();
         }
     }
 
@@ -238,91 +286,144 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
         }
     }
 
-    private boolean validContext(Object gl) throws Throwable {
+    private Object queryActiveContext(final Object gl) throws Throwable {
         if (gl == null) {
-            clearObservedLifecycleIfSet();
-            return false;
+            return null;
         }
-        Object context = (Object) glContext.invokeExact(gl);
+        final Object context = (Object) glContext.invokeExact(gl);
         if (context == null
                 || context != (Object) currentContext.invokeExact()
                 || !(boolean) contextCreated.invokeExact(context)) {
-            clearObservedLifecycleIfSet();
-            return false;
+            return null;
         }
-        long handle = (long) contextHandle.invokeExact(context);
+        return context;
+    }
+
+    private boolean confirmValidContextLocked(final Object gl, final Object context, final long handle)
+            throws Throwable {
         if (handle == NO_CONTEXT_HANDLE || isKnownOrObservedShared(context, handle)) {
-            clearObservedLifecycleIfSet();
+            clearObservedLifecycleLocked();
             return false;
         }
-        if (observedGl != gl || observedContext != context || observedHandle != handle) {
-            lifecycleNotify();
-            observedGl = gl;
-            observedContext = context;
+        if (observedGl.get() != gl || observedContext.get() != context || observedHandle != handle) {
+            lifecycleNotifyLocked();
+            observedGl = new WeakReference<>(gl);
+            observedContext = new WeakReference<>(context);
             observedHandle = handle;
+            hasObservedLifecycle = true;
         }
         return true;
     }
 
-    private synchronized void uploadReturned() {
-        try {
-            if (active.get() && observedGl != null && validContext(observedGl)) tracker.uploadReturned(observedGl);
-            else clearObservedLifecycleIfSet();
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            tracker.observerFailed();
+    private void uploadReturned() {
+        if (!active.get()) {
+            clearObservedLifecycleIfActive();
+            return;
         }
-    }
-
-    private synchronized void checkedError(Object gl, Integer error) {
+        final Object gl;
+        synchronized (trackerLock) {
+            gl = observedGl.get();
+            if (gl == null) {
+                clearObservedLifecycleLocked();
+                return;
+            }
+        }
         try {
-            if (error != null && error != 0) tracker.checkedError(gl, error);
-            else if (active.get() && error != null && observedGl == gl && validContext(gl)) {
-                tracker.checkedError(gl, error);
+            final Object context = queryActiveContext(gl);
+            if (context == null) {
+                clearObservedLifecycleIfActive();
+                return;
+            }
+            final long handle = (long) contextHandle.invokeExact(context);
+            synchronized (trackerLock) {
+                if (active.get() && observedGl.get() == gl && confirmValidContextLocked(gl, context, handle)) {
+                    tracker.uploadReturned(gl);
+                } else {
+                    clearObservedLifecycleLocked();
+                }
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            tracker.observerFailed();
+            synchronized (trackerLock) {
+                tracker.observerFailed();
+            }
         }
     }
 
-    private synchronized void exceptionNotify() {
-        tracker.clearedExternally(ClearKind.EXCEPTION);
+    private void checkedError(final Object gl, final Integer error) {
+        if (error == null) {
+            return;
+        }
+        try {
+            if (error != 0) {
+                synchronized (trackerLock) {
+                    tracker.checkedError(gl, error);
+                }
+                return;
+            }
+            if (!active.get()) {
+                return;
+            }
+            final Object context = queryActiveContext(gl);
+            if (context == null) {
+                clearObservedLifecycleIfActive();
+                return;
+            }
+            final long handle = (long) contextHandle.invokeExact(context);
+            synchronized (trackerLock) {
+                if (active.get() && observedGl.get() == gl && confirmValidContextLocked(gl, context, handle)) {
+                    tracker.checkedError(gl, error);
+                }
+            }
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            synchronized (trackerLock) {
+                tracker.observerFailed();
+            }
+        }
+    }
+
+    private void exceptionNotify() {
+        synchronized (trackerLock) {
+            tracker.clearedExternally(ClearKind.EXCEPTION);
+        }
     }
 
     /** Occupies the consult/gate/notify/stats slots; refuses to replace another installation. */
-    public synchronized void install() {
-        if (active.get()) throw new IllegalStateException("upload elision already installed");
-        final Properties properties = System.getProperties();
-        synchronized (properties) {
-            if (properties.containsKey(PREDICATE_PROPERTY)
-                    || properties.containsKey(GATE_PROPERTY)
-                    || properties.containsKey(LIFECYCLE_PROPERTY)
-                    || properties.containsKey(FAILURE_PROPERTY)
-                    || properties.containsKey(RETURN_PROPERTY)
-                    || properties.containsKey(ERROR_PROPERTY)
-                    || properties.containsKey(STATS_PROPERTY)) {
-                throw new IllegalStateException("upload elision slots occupied");
-            }
-            try {
-                properties.put(PREDICATE_PROPERTY, predicate);
-                properties.put(GATE_PROPERTY, gate);
-                properties.put(LIFECYCLE_PROPERTY, lifecycle);
-                properties.put(FAILURE_PROPERTY, failureNotify);
-                properties.put(RETURN_PROPERTY, uploadReturn);
-                properties.put(ERROR_PROPERTY, errorObserver);
-                properties.put(STATS_PROPERTY, statistics);
-                installedProperties = properties;
-                active.set(true);
-            } catch (RuntimeException | Error failure) {
-                properties.remove(PREDICATE_PROPERTY, predicate);
-                properties.remove(GATE_PROPERTY, gate);
-                properties.remove(LIFECYCLE_PROPERTY, lifecycle);
-                properties.remove(FAILURE_PROPERTY, failureNotify);
-                properties.remove(RETURN_PROPERTY, uploadReturn);
-                properties.remove(ERROR_PROPERTY, errorObserver);
-                properties.remove(STATS_PROPERTY, statistics);
-                throw failure;
+    public void install() {
+        synchronized (lifecycleLock) {
+            if (active.get()) throw new IllegalStateException("upload elision already installed");
+            final Properties properties = System.getProperties();
+            synchronized (properties) {
+                if (properties.containsKey(PREDICATE_PROPERTY)
+                        || properties.containsKey(GATE_PROPERTY)
+                        || properties.containsKey(LIFECYCLE_PROPERTY)
+                        || properties.containsKey(FAILURE_PROPERTY)
+                        || properties.containsKey(RETURN_PROPERTY)
+                        || properties.containsKey(ERROR_PROPERTY)
+                        || properties.containsKey(STATS_PROPERTY)) {
+                    throw new IllegalStateException("upload elision slots occupied");
+                }
+                try {
+                    properties.put(PREDICATE_PROPERTY, predicate);
+                    properties.put(GATE_PROPERTY, gate);
+                    properties.put(LIFECYCLE_PROPERTY, lifecycle);
+                    properties.put(FAILURE_PROPERTY, failureNotify);
+                    properties.put(RETURN_PROPERTY, uploadReturn);
+                    properties.put(ERROR_PROPERTY, errorObserver);
+                    properties.put(STATS_PROPERTY, statistics);
+                    installedProperties = properties;
+                    active.set(true);
+                } catch (RuntimeException | Error failure) {
+                    properties.remove(PREDICATE_PROPERTY, predicate);
+                    properties.remove(GATE_PROPERTY, gate);
+                    properties.remove(LIFECYCLE_PROPERTY, lifecycle);
+                    properties.remove(FAILURE_PROPERTY, failureNotify);
+                    properties.remove(RETURN_PROPERTY, uploadReturn);
+                    properties.remove(ERROR_PROPERTY, errorObserver);
+                    properties.remove(STATS_PROPERTY, statistics);
+                    throw failure;
+                }
             }
         }
     }
@@ -351,91 +452,82 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
      * buffer, position, limit)} and defers the decision to
      * {@link SkippedFrameUploadTracker#consider}.
      */
-    private synchronized boolean test(final Object wrapper, final Object gl) {
+    private boolean test(final Object wrapper, final Object gl) {
         if (!active.get()) return false;
         try {
-            if (!validContext(gl)) return false;
-            final Class<?> wrapperType = wrapper.getClass();
-            final MethodHandle bufferGet = bufferHandle(wrapperType);
-            if (bufferGet == null) {
-                tracker.observerFailed();
+            final Object context = queryActiveContext(gl);
+            if (context == null) {
+                clearObservedLifecycleIfActive();
                 return false;
             }
-            final Kind kind = kinds.computeIfAbsent(
-                    wrapperType,
-                    type -> type.getName().replace('.', '/').equals(SkippedFrameUploadElisionTarget.INDEX_OWNER)
-                            ? Kind.INDEX
-                            : Kind.FLOAT);
-            final IntBuffer names = (IntBuffer) nameHandle.invoke(wrapper);
-            final Buffer buffer = (Buffer) bufferGet.invoke(wrapper);
-            if (names == null || names.capacity() < 1 || buffer == null) {
-                tracker.observerFailed();
-                return false;
+            final long handle = (long) contextHandle.invokeExact(context);
+            synchronized (trackerLock) {
+                if (!active.get() || !confirmValidContextLocked(gl, context, handle)) {
+                    return false;
+                }
+                final WrapperMetadata metadata = WRAPPER_METADATA.get(wrapper.getClass());
+                if (metadata == null) {
+                    tracker.observerFailed();
+                    return false;
+                }
+                final IntBuffer names = (IntBuffer) nameHandle.invokeExact(wrapper);
+                final Buffer buffer = (Buffer) metadata.bufferHandle().invokeExact(wrapper);
+                if (names == null || names.capacity() < 1 || buffer == null) {
+                    tracker.observerFailed();
+                    return false;
+                }
+                final int name = names.get(0);
+                final long size = (long) sizeHandle.invokeExact(buffer);
+                final int position = buffer.position(), limit = buffer.limit();
+                if (name <= 0 || size <= 0L || size > Integer.MAX_VALUE * 4L || position < 0 || limit < position) {
+                    tracker.observerFailed();
+                    return false;
+                }
+                return tracker.consider(
+                        gl, name, size, buffer, position, limit, frameSkipped(), armed, metadata.kind());
             }
-            final int name = names.get(0);
-            final long size = (long) sizeHandle.invoke(buffer);
-            final int position = buffer.position(), limit = buffer.limit();
-            if (name <= 0 || size <= 0L || size > Integer.MAX_VALUE * 4L || position < 0 || limit < position) {
-                tracker.observerFailed();
-                return false;
-            }
-            return tracker.consider(gl, name, size, buffer, position, limit, frameSkipped(), armed, kind);
         } catch (Throwable observerFailure) {
             FatalErrors.rethrowIfFatal(observerFailure);
-            tracker.observerFailed();
+            synchronized (trackerLock) {
+                tracker.observerFailed();
+            }
             return false;
         }
     }
 
-    /** Per-class {@code b()} payload-buffer handle; unknown wrapper kinds fail closed. */
-    private MethodHandle bufferHandle(final Class<?> wrapperType) {
-        if (!SkippedFrameUploadElisionTarget.OWNERS.contains(
-                wrapperType.getName().replace('.', '/'))) {
-            return null;
-        }
-        if (bufferHandles.size() >= MAX_WRAPPER_KINDS && !bufferHandles.containsKey(wrapperType)) {
-            return null;
-        }
-        return bufferHandles.computeIfAbsent(wrapperType, type -> {
-            try {
-                final Method method = type.getMethod(SkippedFrameUploadElisionTarget.PAYLOAD_BUFFER_METHOD);
-                if (!Buffer.class.isAssignableFrom(method.getReturnType())) return null;
-                return HostHandles.unreflect(method);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                return null;
-            }
-        });
-    }
-
     /** Clears owned slots; outstanding consults fall back to the native path. */
     @Override
-    public synchronized void close() {
-        active.set(false);
-        armed = false;
-        skippedFrameSlot = null;
-        knownSharedContext = null;
-        knownSharedHandle = NO_CONTEXT_HANDLE;
-        if (knownSharedContexts != null) {
-            knownSharedContexts.clear();
-        }
-        lifecycleNotify();
-        final Properties properties = installedProperties;
-        installedProperties = null;
-        if (properties != null)
-            synchronized (properties) {
-                properties.remove(PREDICATE_PROPERTY, predicate);
-                properties.remove(GATE_PROPERTY, gate);
-                properties.remove(LIFECYCLE_PROPERTY, lifecycle);
-                properties.remove(FAILURE_PROPERTY, failureNotify);
-                properties.remove(RETURN_PROPERTY, uploadReturn);
-                properties.remove(ERROR_PROPERTY, errorObserver);
-                properties.remove(STATS_PROPERTY, statistics);
+    public void close() {
+        synchronized (lifecycleLock) {
+            active.set(false);
+            armed = false;
+            skippedFrameSlot = null;
+            final Properties properties = installedProperties;
+            installedProperties = null;
+            if (properties != null) {
+                synchronized (properties) {
+                    properties.remove(PREDICATE_PROPERTY, predicate);
+                    properties.remove(GATE_PROPERTY, gate);
+                    properties.remove(LIFECYCLE_PROPERTY, lifecycle);
+                    properties.remove(FAILURE_PROPERTY, failureNotify);
+                    properties.remove(RETURN_PROPERTY, uploadReturn);
+                    properties.remove(ERROR_PROPERTY, errorObserver);
+                    properties.remove(STATS_PROPERTY, statistics);
+                }
             }
+            synchronized (trackerLock) {
+                if (knownSharedContexts != null) {
+                    knownSharedContexts.clear();
+                }
+                lifecycleNotifyLocked();
+            }
+        }
     }
 
     /** Work counts only; no interaction benefit is inferred from them. */
-    public synchronized Map<String, Long> snapshot() {
-        return tracker.snapshot(armed);
+    public Map<String, Long> snapshot() {
+        synchronized (trackerLock) {
+            return tracker.snapshot(armed);
+        }
     }
 }

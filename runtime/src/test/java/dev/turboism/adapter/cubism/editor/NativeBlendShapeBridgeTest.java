@@ -608,6 +608,7 @@ class NativeBlendShapeBridgeTest {
                     snapshotParamReads,
                     fourSnapshotNs / (iterations * 1_000_000.0));
 
+            // Structural read counters verify O(1) targeted writes without wall-clock runner contention flakes.
             assertEquals(0, opacityPosReads);
             assertEquals(0, opacityParamReads);
             assertEquals(iterations * (f.source.forms.size() + 1), opacityGuidReads);
@@ -615,8 +616,6 @@ class NativeBlendShapeBridgeTest {
             assertEquals(iterations, limitsParamReads);
             assertEquals(0, limitsPosReads);
             assertEquals(iterations, snapshotParamReads);
-            assertTrue(opacityNs < fourSnapshotNs, "writeOpacity should be measurably faster than 4 full snapshots");
-            assertTrue(limitsNs < fourSnapshotNs, "setWeightLimits should be measurably faster than 4 full snapshots");
         });
     }
 

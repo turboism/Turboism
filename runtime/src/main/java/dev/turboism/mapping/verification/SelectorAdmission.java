@@ -45,4 +45,18 @@ public final class SelectorAdmission {
                         ModelingSelectionSelectorContract.CAPABILITY_ID,
                         ModelingSelectionSelectorContract.REQUIRED_ALIASES);
     }
+
+    /**
+     * Returns true only when the resolver admits the optional native view-change listener list.
+     *
+     * @param resolver verified member resolver for the active connection
+     * @return true when the optional view-change listener alias is admitted
+     */
+    public static boolean authorizesModelingViewListeners(final VerifiedMemberResolver resolver) {
+        return authorizesModelingSelection(resolver)
+                && resolver.authorizesFeature(
+                        ModelingSelectionSelectorContract.ADAPTER_SLICE_ID,
+                        ModelingSelectionSelectorContract.CAPABILITY_ID,
+                        ModelingSelectionSelectorContract.VIEW_LISTENERS_EXTENSION_ALIASES);
+    }
 }

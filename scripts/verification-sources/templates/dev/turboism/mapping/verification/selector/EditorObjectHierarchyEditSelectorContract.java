@@ -273,6 +273,7 @@ public final class EditorObjectHierarchyEditSelectorContract {
         )
     );
 
+    @SafeVarargs
     private static Set<String> unionAll(final Set<String>... sets) {
         final HashSet<String> values = new HashSet<>();
         for (Set<String> set : sets) {

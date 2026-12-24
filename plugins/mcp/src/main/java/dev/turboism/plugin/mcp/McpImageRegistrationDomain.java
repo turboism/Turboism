@@ -299,6 +299,7 @@ final class McpImageRegistrationDomain implements AutoCloseable {
         });
     }
 
+    @Override
     public synchronized void close() {
         if (closed) return;
         closed = true;

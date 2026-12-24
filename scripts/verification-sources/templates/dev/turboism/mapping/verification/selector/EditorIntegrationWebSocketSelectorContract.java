@@ -81,6 +81,7 @@ public final class EditorIntegrationWebSocketSelectorContract {
         SERVICE_EVIDENCE_ALIASES
     );
 
+    @SafeVarargs
     private static Set<String> unionAll(final Set<String>... sets) {
         final java.util.HashSet<String> values = new java.util.HashSet<>();
         for (final Set<String> set : sets) {

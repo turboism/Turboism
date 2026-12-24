@@ -283,6 +283,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
      * @return the narrow snapshot source used only by model-appearance projections; it is created
      *     once with the session and stays valid across host connect and disconnect
      */
+    @Override
     public HostSnapshotSource modelAppearanceSource() {
         return coordinators.modelAppearanceSource();
     }
@@ -371,6 +372,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     }
 
     /** Returns this host session's owner of temporary mesh-tool activations. */
+    @Override
     public dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator() {
         return coordinators.meshToolCoordinator();
     }
@@ -400,6 +402,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
      *     connected Editor UI, or null while no connection has supplied one (it is cleared again
      *     when the connection is torn down)
      */
+    @Override
     public dev.turboism.ui.context.NativeParameterPointContextMenuBridge.Handler parameterPointMenuHandler() {
         return binding.parameterPointMenuHandler();
     }
@@ -458,27 +461,32 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
      * @return the registry of texture-atlas layout algorithms owned by this session; it exists
      *     independently of any host connection, so plugin-contributed algorithms survive safe mode
      */
+    @Override
     public dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
             textureAtlasAlgorithms() {
         return coordinators.textureAtlasAlgorithms();
     }
 
     /** @return the stable texture-atlas editor UI owned by this host session. */
+    @Override
     public dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi textureAtlasEditorUi() {
         return coordinators.textureAtlasEditorUi();
     }
 
     /** @return the host-session-owned host view panel registry every UI anchor renders through. */
+    @Override
     public dev.turboism.ui.panel.RuntimeHostViewPanelRegistry hostViewPanels() {
         return coordinators.hostViewPanels();
     }
 
     /** @return the host-session-owned preview surface registry every preview capability reads through. */
+    @Override
     public dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry previewSurfaces() {
         return coordinators.previewSurfaces();
     }
 
     /** @return the stable texture-atlas editor session resolved against the active connection. */
+    @Override
     public dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession textureAtlasEditorSession() {
         return coordinators.textureAtlasEditorSession();
     }
@@ -488,6 +496,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
      *     host hook wraps it in the native-invocation scope, and a {@code false} result
      *     defers to the host's own packing
      */
+    @Override
     public java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch() {
         return coordinators.textureAtlasAutoLayoutDispatch();
     }
@@ -519,6 +528,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
      *     connection is active or the active connection cannot supply one; unlike
      *     {@link #editorModelResolver()} this never throws
      */
+    @Override
     public java.util.Optional<dev.turboism.mapping.verification.VerifiedMemberResolver> boundingBoxOverlayResolver() {
         return binding.boundingBoxOverlayResolver();
     }

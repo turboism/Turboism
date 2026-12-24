@@ -100,7 +100,7 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
         });
         if (!poll) {
             // One-shot capture: exactly one source read, no sleeping.
-            readOnce.get();
+            final var unused = readOnce.get();
             return;
         }
         final long deadline = System.currentTimeMillis() + NATIVE_CAPTURE_TIMEOUT_MILLIS;

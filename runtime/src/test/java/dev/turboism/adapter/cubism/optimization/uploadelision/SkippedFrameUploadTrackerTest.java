@@ -2,6 +2,11 @@ package dev.turboism.adapter.cubism.optimization.uploadelision;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.lang.ref.ReferenceQueue;
+import java.lang.ref.WeakReference;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.DoubleBuffer;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
 import org.junit.jupiter.api.Test;
@@ -356,9 +361,15 @@ public class SkippedFrameUploadTrackerTest {
         SkippedFrameUploadTracker tracker = new SkippedFrameUploadTracker();
         assertFalse(upload(tracker));
         assertFalse(upload(tracker, gl, 9, 16, IntBuffer.allocate(8), 0, 8, true, true));
+        for (final Object entry : entries(tracker)) {
+            assertThrows(
+                    NoSuchFieldException.class,
+                    () -> entry.getClass().getDeclaredField("gl"),
+                    "Entry must not declare a strong gl reference field");
+            break;
+        }
         tracker.clearedExternally(SkippedFrameUploadTracker.ClearKind.LIFECYCLE);
         for (final Object entry : entries(tracker)) {
-            assertNull(field(entry, "gl"), "cleared entry must not retain the GL object");
             assertNull(field(entry, "buffer"), "cleared entry must not retain the host buffer");
             assertNull(field(entry, "snapshot"));
         }
@@ -367,9 +378,153 @@ public class SkippedFrameUploadTrackerTest {
         assertTrue(upload(tracker), "the new baseline remains usable");
         tracker.observerFailed();
         for (Object entry : entries(tracker)) {
-            assertNull(field(entry, "gl"));
             assertNull(field(entry, "buffer"));
         }
+    }
+
+    @Test
+    void weakGlIsReclaimedWithoutClearAllAndSubsequentContextDoesNotFalselyElide() throws Exception {
+        final SkippedFrameUploadTracker tracker =
+                new SkippedFrameUploadTracker(SkippedFrameUploadTracker.Compare.CONTENT);
+        final ReferenceQueue<Object> queue = new ReferenceQueue<>();
+        final WeakReference<Object> weakGl = recordTemporaryGlUpload(tracker, queue);
+
+        boolean reclaimed = false;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            System.gc();
+            if (queue.remove(50L) == weakGl || weakGl.get() == null) {
+                reclaimed = true;
+                break;
+            }
+        }
+        assertTrue(reclaimed, "GL object must be reclaimable without calling clearAll()");
+
+        final Object replacementGl = new Object();
+        final FloatBuffer repeat = FloatBuffer.wrap(new float[] {1f, 2f, 3f, 4f});
+        assertFalse(
+                upload(tracker, replacementGl, 7, 16, repeat, 0, 4, true, true),
+                "a new GL after reclamation must clear stale entries and not elide");
+        assertTrue(upload(tracker, replacementGl, 7, 16, repeat, 0, 4, true, true));
+        assertEquals(2L, tracker.snapshot(true).get("contextClears"));
+    }
+
+    private WeakReference<Object> recordTemporaryGlUpload(
+            final SkippedFrameUploadTracker tracker, final ReferenceQueue<Object> queue) {
+        final Object temporaryGl = new Object();
+        final FloatBuffer payload = FloatBuffer.wrap(new float[] {1f, 2f, 3f, 4f});
+        assertFalse(upload(tracker, temporaryGl, 7, 16, payload, 0, 4, true, true));
+        assertTrue(upload(tracker, temporaryGl, 7, 16, payload, 0, 4, true, true));
+        return new WeakReference<>(temporaryGl, queue);
+    }
+
+    @Test
+    void contentModeReusesSnapshotBufferWhenTypeAndCapacityFit() throws Exception {
+        final SkippedFrameUploadTracker tracker =
+                new SkippedFrameUploadTracker(SkippedFrameUploadTracker.Compare.CONTENT);
+        final FloatBuffer initial = FloatBuffer.wrap(new float[] {1f, 2f, 3f, 4f, 5f, 6f, 7f, 8f});
+        assertFalse(upload(tracker, gl, 7, 32, initial, 0, 8, true, true));
+        final Object entry = occupiedEntry(tracker);
+        final Object initialSnapshot = field(entry, "snapshot");
+        assertNotNull(initialSnapshot);
+        assertEquals(32L, tracker.snapshot(true).get("snapshotBytes"));
+        assertEquals(32L, tracker.snapshot(true).get("snapshotBytesPeak"));
+
+        // Same size with modified content: reuses the exact same heap FloatBuffer instance.
+        final FloatBuffer modifiedSameSize = FloatBuffer.wrap(new float[] {1f, 2f, 9f, 4f, 5f, 6f, 7f, 8f});
+        assertFalse(upload(tracker, gl, 7, 32, modifiedSameSize, 0, 8, true, true));
+        assertSame(initialSnapshot, field(entry, "snapshot"), "same-size content change must reuse snapshot buffer");
+        assertTrue(upload(tracker, gl, 7, 32, modifiedSameSize, 0, 8, true, true));
+        assertEquals(32L, tracker.snapshot(true).get("snapshotBytes"));
+
+        // Smaller payload: reuses the larger snapshot buffer and updates snapshotBytes accurately.
+        final FloatBuffer smaller = FloatBuffer.wrap(new float[] {10f, 20f, 30f, 40f});
+        assertFalse(upload(tracker, gl, 7, 16, smaller, 0, 4, true, true));
+        assertSame(initialSnapshot, field(entry, "snapshot"), "smaller payload must reuse larger snapshot buffer");
+        assertEquals(16L, tracker.snapshot(true).get("snapshotBytes"), "snapshotBytes must reflect smaller payload");
+        assertEquals(32L, tracker.snapshot(true).get("snapshotBytesPeak"), "peak must retain high-water mark");
+        assertTrue(upload(tracker, gl, 7, 16, FloatBuffer.wrap(new float[] {10f, 20f, 30f, 40f}), 0, 4, true, true));
+
+        // Larger payload: allocates a new snapshot buffer and updates peak.
+        final FloatBuffer larger = FloatBuffer.wrap(new float[16]);
+        assertFalse(upload(tracker, gl, 7, 64, larger, 0, 16, true, true));
+        final Object largerSnapshot = field(entry, "snapshot");
+        assertNotSame(initialSnapshot, largerSnapshot, "larger payload must allocate a larger snapshot buffer");
+        assertEquals(64L, tracker.snapshot(true).get("snapshotBytes"));
+        assertEquals(64L, tracker.snapshot(true).get("snapshotBytesPeak"));
+        assertTrue(upload(tracker, gl, 7, 64, FloatBuffer.wrap(new float[16]), 0, 16, true, true));
+
+        // Different element type: allocates a snapshot of the new buffer type.
+        final IntBuffer ints = IntBuffer.wrap(new int[] {1, 2, 3, 4});
+        assertFalse(upload(tracker, gl, 7, 16, ints, 0, 4, true, true));
+        final Object intSnapshot = field(entry, "snapshot");
+        assertInstanceOf(IntBuffer.class, intSnapshot);
+        assertEquals(16L, tracker.snapshot(true).get("snapshotBytes"));
+        assertEquals(64L, tracker.snapshot(true).get("snapshotBytesPeak"));
+        assertTrue(upload(tracker, gl, 7, 16, IntBuffer.wrap(new int[] {1, 2, 3, 4}), 0, 4, true, true));
+    }
+
+    @Test
+    void contentModeComparesMultiChunkDirectFloatAndDoubleBuffersBitwise() {
+        final SkippedFrameUploadTracker tracker =
+                new SkippedFrameUploadTracker(SkippedFrameUploadTracker.Compare.CONTENT);
+
+        // 600 floats (> 256 chunk size) with a non-zero slice [5..605).
+        final FloatBuffer directFloats = ByteBuffer.allocateDirect(610 * Float.BYTES)
+                .order(ByteOrder.nativeOrder())
+                .asFloatBuffer();
+        for (int i = 0; i < 610; i++) {
+            directFloats.put(i, i * 0.5f);
+        }
+        directFloats.put(550, -0.0f);
+        directFloats.put(551, Float.NaN);
+        directFloats.position(5).limit(605);
+
+        assertFalse(upload(tracker, gl, 11, 600L * Float.BYTES, directFloats, 5, 605, true, true));
+        assertTrue(upload(tracker, gl, 11, 600L * Float.BYTES, directFloats, 5, 605, true, true));
+
+        // Flip -0.0f -> +0.0f in the third chunk.
+        directFloats.put(550, +0.0f);
+        assertFalse(
+                upload(tracker, gl, 11, 600L * Float.BYTES, directFloats, 5, 605, true, true),
+                "+0.0f must not elide against -0.0f in a later direct chunk");
+        assertTrue(upload(tracker, gl, 11, 600L * Float.BYTES, directFloats, 5, 605, true, true));
+
+        // Change NaN payload bits in the third chunk.
+        directFloats.put(551, Float.intBitsToFloat(0x7fc00001));
+        assertFalse(
+                upload(tracker, gl, 11, 600L * Float.BYTES, directFloats, 5, 605, true, true),
+                "distinct float NaN payload must not elide in a later direct chunk");
+        assertTrue(upload(tracker, gl, 11, 600L * Float.BYTES, directFloats, 5, 605, true, true));
+        assertEquals(5, directFloats.position());
+        assertEquals(605, directFloats.limit());
+
+        // 300 doubles (> 128 chunk size) with a non-zero slice [3..303).
+        final DoubleBuffer directDoubles = ByteBuffer.allocateDirect(310 * Double.BYTES)
+                .order(ByteOrder.nativeOrder())
+                .asDoubleBuffer();
+        for (int i = 0; i < 310; i++) {
+            directDoubles.put(i, i * 0.25d);
+        }
+        directDoubles.put(280, -0.0d);
+        directDoubles.put(281, Double.NaN);
+        directDoubles.position(3).limit(303);
+
+        assertFalse(upload(tracker, gl, 12, 300L * Double.BYTES, directDoubles, 3, 303, true, true));
+        assertTrue(upload(tracker, gl, 12, 300L * Double.BYTES, directDoubles, 3, 303, true, true));
+
+        directDoubles.put(280, +0.0d);
+        assertFalse(
+                upload(tracker, gl, 12, 300L * Double.BYTES, directDoubles, 3, 303, true, true),
+                "+0.0d must not elide against -0.0d in a later direct chunk");
+        assertTrue(upload(tracker, gl, 12, 300L * Double.BYTES, directDoubles, 3, 303, true, true));
+
+        directDoubles.put(281, Double.longBitsToDouble(0x7ff8000000000001L));
+        assertFalse(
+                upload(tracker, gl, 12, 300L * Double.BYTES, directDoubles, 3, 303, true, true),
+                "distinct double NaN payload must not elide in a later direct chunk");
+        assertTrue(upload(tracker, gl, 12, 300L * Double.BYTES, directDoubles, 3, 303, true, true));
+        assertEquals(3, directDoubles.position());
+        assertEquals(303, directDoubles.limit());
     }
 
     private static Object occupiedEntry(final SkippedFrameUploadTracker tracker) throws Exception {

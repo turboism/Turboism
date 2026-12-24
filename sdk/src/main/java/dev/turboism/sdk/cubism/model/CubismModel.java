@@ -612,6 +612,24 @@ public interface CubismModel {
     }
 
     /**
+     * Performs non-dialog programmatic MotionSync baking using an opaque {@code UserFileHandle}
+     * read grant instead of a raw filesystem path.
+     *
+     * @param request capability-safe baking request specifying setting ID, active read grant, FPS,
+     *     options, and optional timeline target
+     * @return baked parameter keyframes and write summary
+     * @throws IllegalArgumentException when {@code request} is null, references an unknown setting
+     *     or parameter, or carries an invalid, revoked, or unreadable file grant
+     * @throws UnsupportedOperationException when the backend does not expose verified non-dialog
+     *     MotionSync baking
+     */
+    @CubismEditor(from = "5.1.00")
+    default MotionSyncSettings.BakeResult bakeMotionSync(final MotionSyncSettings.UserFileBakeRequest request) {
+        java.util.Objects.requireNonNull(request, "request");
+        throw new UnsupportedOperationException("Cubism MotionSync baking is unavailable.");
+    }
+
+    /**
      * Performs non-dialog programmatic physics-to-animation baking using Cubism's native two-loop
      * physics simulation and optional curve reduction hooks.
      *

@@ -121,6 +121,30 @@ final class McpSchemas {
         return Map.of("type", List.of("integer", "null"), "minimum", 0);
     }
 
+    /** Non-blank string schema with a description and explicit length range. */
+    static Map<String, Object> stringSchema(
+            final String description, final int minimumLength, final int maximumLength) {
+        return immutableMap(
+                entry("type", "string"),
+                entry("description", description),
+                entry("minLength", minimumLength),
+                entry("maxLength", maximumLength));
+    }
+
+    /** Unbounded integer schema. */
+    static Map<String, Object> integerSchema() {
+        return Map.of("type", "integer");
+    }
+
+    /** Integer schema with an explicit description and inclusive range. */
+    static Map<String, Object> integerSchema(final String description, final int minimum, final int maximum) {
+        return immutableMap(
+                entry("type", "integer"),
+                entry("description", description),
+                entry("minimum", minimum),
+                entry("maximum", maximum));
+    }
+
     /** Integer schema with an inclusive range. */
     static Map<String, Object> integer(final long minimum, final long maximum) {
         return Map.of("type", "integer", "minimum", minimum, "maximum", maximum);
@@ -134,6 +158,11 @@ final class McpSchemas {
     /** String schema restricted to {@code values}. */
     static Map<String, Object> enumSchema(final List<String> values) {
         return Map.of("type", "string", "enum", values);
+    }
+
+    /** String schema with a description restricted to {@code values}. */
+    static Map<String, Object> enumSchema(final String description, final List<String> values) {
+        return immutableMap(entry("type", "string"), entry("description", description), entry("enum", values));
     }
 
     /** Schema admitting {@code schema} or JSON {@code null}. */
@@ -158,6 +187,88 @@ final class McpSchemas {
                         entry("historyDocumentBinding", stringSchema()),
                         entry("historyManagerBinding", stringSchema())),
                 List.of("documentId", "modelId"));
+    }
+
+    /**
+     * Strict six-key Wave 1 authoring state schema requiring document, model, history generation/revision,
+     * and both history binding identifiers.
+     */
+    static Map<String, Object> strictWave1AuthoringState() {
+        return object(
+                linked(
+                        entry("documentId", text(256)),
+                        entry("modelId", text(256)),
+                        entry("historyGeneration", nonNegativeInteger()),
+                        entry("historyRevision", nonNegativeInteger()),
+                        entry("historyDocumentBinding", text(256)),
+                        entry("historyManagerBinding", text(256))),
+                List.of(
+                        "documentId",
+                        "modelId",
+                        "historyGeneration",
+                        "historyRevision",
+                        "historyDocumentBinding",
+                        "historyManagerBinding"));
+    }
+
+    /**
+     * Four-required plus two-optional-binding Wave 1 authoring state schema requiring document, model,
+     * and history generation/revision while admitting optional history binding identifiers.
+     */
+    static Map<String, Object> optionalBindingWave1AuthoringState() {
+        return object(
+                linked(
+                        entry("documentId", text(256)),
+                        entry("modelId", text(256)),
+                        entry("historyGeneration", nonNegativeInteger()),
+                        entry("historyRevision", nonNegativeInteger()),
+                        entry("historyDocumentBinding", text(256)),
+                        entry("historyManagerBinding", text(256))),
+                List.of("documentId", "modelId", "historyGeneration", "historyRevision"));
+    }
+
+    /** Standard read-only MCP tool definition map with fixed annotations. */
+    static Map<String, Object> readToolDefinition(
+            final String name,
+            final String title,
+            final String description,
+            final Map<String, Object> inputSchema,
+            final Map<String, Object> outputSchema) {
+        return linked(
+                entry("name", name),
+                entry("title", title),
+                entry("description", description),
+                entry("inputSchema", inputSchema),
+                entry("outputSchema", outputSchema),
+                entry(
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint", true,
+                                "destructiveHint", false,
+                                "idempotentHint", true,
+                                "openWorldHint", false)));
+    }
+
+    /** Standard non-destructive write MCP tool definition map with fixed annotations. */
+    static Map<String, Object> writeToolDefinition(
+            final String name,
+            final String title,
+            final String description,
+            final Map<String, Object> inputSchema,
+            final Map<String, Object> outputSchema) {
+        return linked(
+                entry("name", name),
+                entry("title", title),
+                entry("description", description),
+                entry("inputSchema", inputSchema),
+                entry("outputSchema", outputSchema),
+                entry(
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint", false,
+                                "destructiveHint", false,
+                                "idempotentHint", false,
+                                "openWorldHint", false)));
     }
 
     /** Ordered property map built from {@code entries}. */

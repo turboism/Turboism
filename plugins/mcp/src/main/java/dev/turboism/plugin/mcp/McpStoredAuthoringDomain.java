@@ -7,6 +7,7 @@ import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
@@ -24,6 +25,7 @@ import java.util.Set;
 /** Immutable, session-bound stored authoring pages. Never moves sliders or selection. */
 final class McpStoredAuthoringDomain {
     static final String MESHES_READ = "turboism.authoring.meshes.read";
+    static final String ART_PATHS_READ = "turboism.authoring.art_paths.read";
     static final String WARPS_READ = "turboism.authoring.warps.read";
     static final String ROTATIONS_READ = "turboism.authoring.rotations.read";
     private static final int MAX_PAGE_ROWS = 512;
@@ -44,14 +46,17 @@ final class McpStoredAuthoringDomain {
 
     McpToolCatalog tools() {
         var registrations = new ArrayList<McpRegisteredTool>();
-        var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
-        for (String kind : List.of("art_mesh", "warp_deformer", "rotation_deformer")) {
+        var versions50 = ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        var versions51 = ReviewedVersions.since("5.1.00").stream().sorted().toList();
+        for (String kind : List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer")) {
             String name =
                     switch (kind) {
                         case "art_mesh" -> MESHES_READ;
+                        case "art_path" -> ART_PATHS_READ;
                         case "warp_deformer" -> WARPS_READ;
                         default -> ROTATIONS_READ;
                     };
+            List<String> versions = "art_path".equals(kind) ? versions51 : versions50;
             registrations.add(McpRegisteredTool.typed(
                     definition(name, kind),
                     McpOperationEffect.READ,
@@ -162,6 +167,22 @@ final class McpStoredAuthoringDomain {
             header.put(
                     "parentPartId",
                     drawable.parentPartId().map(value -> value.value()).orElse(null));
+            header.put(
+                    "parentDeformerId",
+                    parentDeformerId.map(value -> value.value()).orElse(null));
+            putParentCoordinateSpace(header, context.model(), parentDeformerId);
+        } else if (kind.equals("art_path")) {
+            ArtPath artPath = context.model().artPaths().find(new ArtPathId(id));
+            var snapshot = artPath.authoringSnapshot();
+            writeSupport = readWriteSupport(artPath::ordinaryKeyformWriteSupport);
+            if (!snapshot.artPathId().value().equals(id)) throw new McpDomainSupport.Stale("ArtPath identity changed");
+            nativeSnapshot = snapshot;
+            sourceGuid = snapshot.sourceGuid();
+            rows = artPath(snapshot);
+            final var parentDeformerId = artPath.parentDeformerId();
+            header.put(
+                    "parentPartId",
+                    artPath.parentPartId().map(value -> value.value()).orElse(null));
             header.put(
                     "parentDeformerId",
                     parentDeformerId.map(value -> value.value()).orElse(null));

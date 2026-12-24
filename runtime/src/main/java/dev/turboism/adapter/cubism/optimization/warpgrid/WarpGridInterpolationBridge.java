@@ -8,7 +8,6 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -128,11 +127,12 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
     private final MethodHandle borderHandle;
     private final AtomicBoolean active = new AtomicBoolean(true);
     private final Set<ThreadStats> threadStatsSet = ConcurrentHashMap.newKeySet();
+    private final Object statsRetirementLock = new Object();
     private final AtomicLong retiredOobTailCalls = new AtomicLong();
     private final AtomicLong retiredOobPoints = new AtomicLong();
     private final AtomicLong retiredInBoundsFallbackPoints = new AtomicLong();
     private final AtomicLong retiredFailures = new AtomicLong();
-    private final ThreadLocal<ThreadStats> threadStats = ThreadLocal.withInitial(this::registerThreadStats);
+    private final ThreadLocal<ThreadState> threadState = ThreadLocal.withInitial(this::registerThreadState);
     private final ThreadLocal<BorderCacheSlot[]> borderCache =
             ThreadLocal.withInitial(() -> new BorderCacheSlot[BORDER_CACHE_SLOTS]);
     private final Supplier<Map<String, Long>> statsSupplier = this::snapshot;
@@ -255,8 +255,11 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
     @Override
     public void close() {
         active.set(false);
-        threadStats.remove();
+        threadState.remove();
         borderCache.remove();
+        for (final ThreadStats stats : threadStatsSet) {
+            retireStats(stats);
+        }
         final Properties props = System.getProperties();
         props.remove(ACTIVE_PROPERTY, active);
         props.remove(OOB_PROPERTY, oobHandle);
@@ -264,26 +267,33 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         props.remove(STATS_PROPERTY, statsSupplier);
     }
 
+    /** Returns the number of currently tracked per-thread counter records. */
+    int trackedThreadStatsCount() {
+        return threadStatsSet.size();
+    }
+
     /** Returns an immutable counters snapshot for diagnostics. */
     public Map<String, Long> snapshot() {
-        long calls = retiredOobTailCalls.get();
-        long points = retiredOobPoints.get();
-        long fallbackPoints = retiredInBoundsFallbackPoints.get();
-        long failCount = retiredFailures.get();
-        final Iterator<ThreadStats> iterator = threadStatsSet.iterator();
-        while (iterator.hasNext()) {
-            final ThreadStats stats = iterator.next();
-            calls += stats.oobTailCalls;
-            points += stats.oobPoints;
-            fallbackPoints += stats.inBoundsFallbackPoints;
-            failCount += stats.failures;
-            if (!stats.owner.isAlive()) {
-                retiredOobTailCalls.addAndGet(stats.oobTailCalls);
-                retiredOobPoints.addAndGet(stats.oobPoints);
-                retiredInBoundsFallbackPoints.addAndGet(stats.inBoundsFallbackPoints);
-                retiredFailures.addAndGet(stats.failures);
-                iterator.remove();
+        final long calls;
+        final long points;
+        final long fallbackPoints;
+        final long failCount;
+        synchronized (statsRetirementLock) {
+            pruneDeadThreadStats();
+            long totalCalls = retiredOobTailCalls.get();
+            long totalPoints = retiredOobPoints.get();
+            long totalFallbackPoints = retiredInBoundsFallbackPoints.get();
+            long totalFailures = retiredFailures.get();
+            for (final ThreadStats stats : threadStatsSet) {
+                totalCalls += stats.oobTailCalls;
+                totalPoints += stats.oobPoints;
+                totalFallbackPoints += stats.inBoundsFallbackPoints;
+                totalFailures += stats.failures;
             }
+            calls = totalCalls;
+            points = totalPoints;
+            fallbackPoints = totalFallbackPoints;
+            failCount = totalFailures;
         }
         return Map.of(
                 STAT_OOB_TAIL_CALLS, calls,
@@ -293,10 +303,30 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
                 STAT_BOUND, isSingletonBound() ? BOUND_PRESENT : BOUND_ABSENT);
     }
 
-    private ThreadStats registerThreadStats() {
-        final ThreadStats stats = new ThreadStats();
-        threadStatsSet.add(stats);
-        return stats;
+    private ThreadState registerThreadState() {
+        pruneDeadThreadStats();
+        final ThreadState state = new ThreadState();
+        threadStatsSet.add(state.stats);
+        return state;
+    }
+
+    private void pruneDeadThreadStats() {
+        for (final ThreadStats stats : threadStatsSet) {
+            if (stats.isDead()) {
+                retireStats(stats);
+            }
+        }
+    }
+
+    private void retireStats(final ThreadStats stats) {
+        synchronized (statsRetirementLock) {
+            if (threadStatsSet.remove(stats)) {
+                retiredOobTailCalls.addAndGet(stats.oobTailCalls);
+                retiredOobPoints.addAndGet(stats.oobPoints);
+                retiredInBoundsFallbackPoints.addAndGet(stats.inBoundsFallbackPoints);
+                retiredFailures.addAndGet(stats.failures);
+            }
+        }
     }
 
     private boolean isSingletonBound() {
@@ -319,12 +349,12 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             final int col,
             final int row,
             final boolean isQuad) {
-        final ThreadStats stats = threadStats.get();
+        final ThreadState state = threadState.get();
         try {
-            return processOobRun(src, dst, startIndex, limit, srcStep, pt, col, row, stats);
+            return processOobRun(src, dst, startIndex, limit, srcStep, pt, col, row, state);
         } catch (final Throwable t) {
             FatalErrors.rethrowIfFatal(t);
-            stats.failures++;
+            state.stats.failures++;
             if (t instanceof RuntimeException runtime) {
                 throw runtime;
             }
@@ -344,11 +374,11 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             final float[] pt,
             final int col,
             final int row,
-            final ThreadStats stats) {
+            final ThreadState state) {
         final int colPlus1 = col + CELL_STEP;
         final float fCol = (float) col;
         final float fRow = (float) row;
-        final float[] basis = stats.basis;
+        final float[] basis = state.basis;
         computeCornerBasis(pt, col, row, colPlus1, basis);
 
         long oobCount = ZERO_COUNT;
@@ -368,8 +398,8 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             i += srcStep;
         }
 
-        stats.oobTailCalls++;
-        stats.oobPoints += oobCount;
+        state.stats.oobTailCalls++;
+        state.stats.oobPoints += oobCount;
         return i;
     }
 
@@ -386,11 +416,11 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             final int col,
             final int row,
             final boolean isQuad) {
-        final ThreadStats stats = threadStats.get();
+        final ThreadState state = threadState.get();
         if (isQuad) {
-            transformTailQuad(src, dst, startIndex, limit, srcStep, pt, col, row, stats);
+            transformTailQuad(src, dst, startIndex, limit, srcStep, pt, col, row, state);
         } else {
-            transformTailTriangle(src, dst, startIndex, limit, srcStep, pt, col, row, stats);
+            transformTailTriangle(src, dst, startIndex, limit, srcStep, pt, col, row, state);
         }
     }
 
@@ -403,12 +433,12 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             final float[] pt,
             final int col,
             final int row,
-            final ThreadStats stats) {
+            final ThreadState state) {
         final int colPlus1 = col + CELL_STEP;
         final int rowStride = colPlus1 << SHIFT_PAIR;
         final float fCol = (float) col;
         final float fRow = (float) row;
-        final float[] basis = stats.basis;
+        final float[] basis = state.basis;
 
         boolean basisReady = false;
         long inBoundsCount = ZERO_COUNT;
@@ -448,7 +478,7 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             interpolateOobPoint(dst, i, pt, col, row, colPlus1, fCol, fRow, sx, sy, x, y, basis);
         }
 
-        flushTailCounters(stats, inBoundsCount, oobCount);
+        flushTailCounters(state.stats, inBoundsCount, oobCount);
     }
 
     private static void transformTailTriangle(
@@ -460,12 +490,12 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             final float[] pt,
             final int col,
             final int row,
-            final ThreadStats stats) {
+            final ThreadState state) {
         final int colPlus1 = col + CELL_STEP;
         final int rowStride = colPlus1 << SHIFT_PAIR;
         final float fCol = (float) col;
         final float fRow = (float) row;
-        final float[] basis = stats.basis;
+        final float[] basis = state.basis;
 
         boolean basisReady = false;
         long inBoundsCount = ZERO_COUNT;
@@ -511,7 +541,7 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             interpolateOobPoint(dst, i, pt, col, row, colPlus1, fCol, fRow, sx, sy, x, y, basis);
         }
 
-        flushTailCounters(stats, inBoundsCount, oobCount);
+        flushTailCounters(state.stats, inBoundsCount, oobCount);
     }
 
     private static void flushTailCounters(final ThreadStats stats, final long inBoundsCount, final long oobCount) {
@@ -835,12 +865,12 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
     @SuppressWarnings("unused")
     private float[] handleBorderGrid(
             final Object warpGridA, final float px, final float py, final Object targetPt, final float[] out) {
-        final ThreadStats stats = threadStats.get();
+        final ThreadState state = threadState.get();
         try {
-            return solveBorderGrid(warpGridA, px, py, targetPt, out, stats);
+            return solveBorderGrid(warpGridA, px, py, targetPt, out, state);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            stats.failures++;
+            state.stats.failures++;
             if (failure instanceof RuntimeException runtime) {
                 throw runtime;
             }
@@ -857,13 +887,13 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
             final float py,
             final Object targetPt,
             final float[] out,
-            final ThreadStats stats)
+            final ThreadState state)
             throws Throwable {
         final float[] packed = resolveBorderQuads(warpGridA);
         final boolean hasTarget = targetPt != null;
         final float targetX = hasTarget ? (float) borderHandles.vecGetX.invokeExact(targetPt) : ZERO_F;
         final float targetY = hasTarget ? (float) borderHandles.vecGetY.invokeExact(targetPt) : ZERO_F;
-        final float[] cellUv = stats.uvScratch;
+        final float[] cellUv = state.uvScratch;
         float bestU = Float.NaN;
         float bestV = ZERO_F;
         float bestDistSq = ZERO_F;
@@ -1174,12 +1204,21 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
     }
 
     private static final class ThreadStats {
-        final Thread owner = Thread.currentThread();
-        final float[] basis = new float[BASIS_LENGTH];
-        final float[] uvScratch = new float[UV_SCRATCH_LENGTH];
+        final WeakReference<Thread> owner = new WeakReference<>(Thread.currentThread());
         long oobTailCalls;
         long oobPoints;
         long inBoundsFallbackPoints;
         long failures;
+
+        boolean isDead() {
+            final Thread thread = owner.get();
+            return thread == null || !thread.isAlive();
+        }
+    }
+
+    private static final class ThreadState {
+        final ThreadStats stats = new ThreadStats();
+        final float[] basis = new float[BASIS_LENGTH];
+        final float[] uvScratch = new float[UV_SCRATCH_LENGTH];
     }
 }

@@ -24,6 +24,7 @@ import org.junit.jupiter.api.io.TempDir;
 class KernelCapabilityCatalogRegistryTest {
 
     private static final String UNMAPPED_OPERATION = "unmapped.capability";
+    private static final int EXPECTED_CANONICAL_CAPABILITY_COUNT = 69;
 
     @TempDir
     Path temporary;
@@ -33,7 +34,10 @@ class KernelCapabilityCatalogRegistryTest {
         final List<String> capabilityIds = KernelReportSnapshotFactory.canonicalCapabilityIds().stream()
                 .sorted()
                 .toList();
-        assertEquals(68, capabilityIds.size(), "canonical catalog size changed; update this closure test deliberately");
+        assertEquals(
+                EXPECTED_CANONICAL_CAPABILITY_COUNT,
+                capabilityIds.size(),
+                "canonical catalog size changed; update this closure test deliberately");
 
         final JsonNode capabilities =
                 capabilityReport(capabilityIds).path("payload").path("capabilities");
@@ -48,7 +52,7 @@ class KernelCapabilityCatalogRegistryTest {
                 .map(Map.Entry::getKey)
                 .collect(Collectors.toUnmodifiableSet());
 
-        assertEquals(68, canonicalCapabilities.size());
+        assertEquals(EXPECTED_CANONICAL_CAPABILITY_COUNT, canonicalCapabilities.size());
         assertEquals(canonicalCapabilities, entriesByCapability.keySet());
         assertTrue(
                 java.util.Collections.disjoint(mappedCapabilities, knownUnmappedCapabilities),

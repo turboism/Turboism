@@ -33,6 +33,7 @@ class _FakeLibc:
         self.calls: list[tuple[str, tuple[object, ...]]] = []
         self.ruleset_attrs: list[tuple[int, int, int]] = []
         self.path_rules: list[tuple[int, int, int]] = []
+        self.net_port_rules: list[tuple[int, int, int]] = []
 
     def syscall(self, nr, *args):
         num = nr.value if hasattr(nr, "value") else int(nr)
@@ -50,6 +51,16 @@ class _FakeLibc:
         if num == 445:  # landlock_add_rule
             ruleset_fd, rule_type, attr_ptr, _flags = args
             attr_obj = attr_ptr._obj
+            if rule_type.value == 2:  # LANDLOCK_RULE_NET_PORT
+                self.net_port_rules.append(
+                    (
+                        ruleset_fd.value,
+                        attr_obj.port,
+                        attr_obj.allowed_access,
+                    )
+                )
+                self.calls.append(("landlock_add_net_rule", (ruleset_fd.value, attr_obj.port)))
+                return 0
             self.path_rules.append(
                 (
                     ruleset_fd.value,
@@ -70,52 +81,6 @@ class _FakeLibc:
         val = arg2.value if hasattr(arg2, "value") else int(arg2)
         self.calls.append(("prctl", (opt, val)))
         return -1 if self.fail_prctl else 0
-
-
-class _FakeKernel32:
-    def __init__(
-        self,
-        *,
-        create_handle: int = 0x1234,
-        set_ok: int = 1,
-        assign_ok: int = 1,
-    ) -> None:
-        self.create_handle = create_handle
-        self.set_ok = set_ok
-        self.assign_ok = assign_ok
-        self.calls: list[str] = []
-        self.closed_handles: list[int] = []
-        self.limit_flags: int | None = None
-        self.active_process_limit: int | None = None
-        self.info_class: int | None = None
-
-    def CreateJobObjectW(self, _attrs, _name):
-        self.calls.append("CreateJobObjectW")
-        return self.create_handle
-
-    def SetInformationJobObject(self, handle, info_class, info_ptr, _info_len):
-        self.calls.append("SetInformationJobObject")
-        assert handle == self.create_handle
-        self.info_class = info_class
-        info_obj = info_ptr._obj
-        self.limit_flags = info_obj.BasicLimitInformation.LimitFlags
-        self.active_process_limit = info_obj.BasicLimitInformation.ActiveProcessLimit
-        return self.set_ok
-
-    def GetCurrentProcess(self):
-        self.calls.append("GetCurrentProcess")
-        return 0xFFFF
-
-    def AssignProcessToJobObject(self, handle, proc):
-        self.calls.append("AssignProcessToJobObject")
-        assert handle == self.create_handle
-        assert proc == 0xFFFF
-        return self.assign_ok
-
-    def CloseHandle(self, handle):
-        self.calls.append("CloseHandle")
-        self.closed_handles.append(handle)
-        return 1
 
 
 class PythonWorkerSandboxUnitTest(unittest.TestCase):
@@ -231,43 +196,166 @@ class PythonWorkerSandboxUnitTest(unittest.TestCase):
         with self.assertRaises(OSError):
             self.rt._apply_linux_landlock((Path("/tmp/ws"),), frozenset(), libc=libc)
 
-    def test_windows_job_object_restricts_child_processes_by_default(self) -> None:
-        k32 = _FakeKernel32()
-        handle = self.rt._apply_windows_job_object(frozenset(), kernel32=k32)
-        self.assertEqual(handle, 0x1234)
-        self.assertEqual(self.rt._WINDOWS_JOB_HANDLE, 0x1234)
-        self.assertEqual(
-            k32.calls,
-            ["CreateJobObjectW", "SetInformationJobObject", "GetCurrentProcess", "AssignProcessToJobObject"],
+    def test_landlock_v4_adds_port_scoped_tcp_connect_rule_for_loopback_ipc(self) -> None:
+        libc = _FakeLibc(abi=4)
+        abi = self.rt._apply_linux_landlock(
+            (Path("/tmp/ws"),),
+            frozenset(),
+            allowed_tcp_connect_ports=(42424,),
+            libc=libc,
+            open_fn=lambda _p, _f: 10,
+            close_fn=lambda _fd: None,
+            exists_fn=lambda _p: True,
+            isdir_fn=lambda p: p != "/dev/null",
         )
-        self.assertEqual(k32.info_class, self.rt._JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS)
+        self.assertEqual(abi, 4)
         self.assertEqual(
-            k32.limit_flags,
-            self.rt._JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | self.rt._JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
+            libc.net_port_rules,
+            [(42, 42424, self.rt._LANDLOCK_ACCESS_NET_CONNECT_TCP)],
         )
-        self.assertEqual(k32.active_process_limit, 1)
-        self.assertEqual(k32.closed_handles, [])
 
-    def test_windows_job_object_omits_active_process_limit_when_process_run_declared(self) -> None:
-        k32 = _FakeKernel32()
-        self.rt._apply_windows_job_object(frozenset({self.rt._PERM_PROCESS_RUN}), kernel32=k32)
-        self.assertEqual(k32.limit_flags, self.rt._JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)
-        self.assertEqual(k32.active_process_limit, 0)
+    def test_windows_job_acl_reports_unconfined_and_does_not_hold_job_handle_in_worker(self) -> None:
+        self.assertFalse(hasattr(self.rt, "_WINDOWS_JOB_HANDLE"))
+        self.assertFalse(hasattr(self.rt, "_apply_windows_job_object"))
+        code = f"""
+import importlib.util
+from pathlib import Path
 
-    def test_windows_job_object_failures_close_handle_and_raise(self) -> None:
-        k32_create_fail = _FakeKernel32(create_handle=0)
-        with self.assertRaises(OSError):
-            self.rt._apply_windows_job_object(frozenset(), kernel32=k32_create_fail)
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
 
-        k32_set_fail = _FakeKernel32(set_ok=0)
-        with self.assertRaises(OSError):
-            self.rt._apply_windows_job_object(frozenset(), kernel32=k32_set_fail)
-        self.assertEqual(k32_set_fail.closed_handles, [0x1234])
+confined, backend = rt._install_runtime_sandbox("enforced", (Path("/tmp"),), "windows-job-acl", fail_closed=False)
+assert confined is False, f"Expected os_confined=False, got {{confined}}"
+assert backend == "windows-job-acl", f"Expected windows-job-acl, got {{backend}}"
+print("WINDOWS_UNCONFINED_OK")
+"""
+        proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("WINDOWS_UNCONFINED_OK", proc.stdout)
 
-        k32_assign_fail = _FakeKernel32(assign_ok=0)
-        with self.assertRaises(OSError):
-            self.rt._apply_windows_job_object(frozenset(), kernel32=k32_assign_fail)
-        self.assertEqual(k32_assign_fail.closed_handles, [0x1234])
+        code_fail_closed = f"""
+import importlib.util
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+try:
+    rt._install_runtime_sandbox("enforced", (Path("/tmp"),), "windows-job-acl", fail_closed=True)
+except RuntimeError as exc:
+    assert "fail-closed" in str(exc), exc
+    print("WINDOWS_FAIL_CLOSED_OK")
+else:
+    raise AssertionError("Expected RuntimeError for windows-job-acl under fail-closed")
+"""
+        proc_fc = subprocess.run([sys.executable, "-c", code_fail_closed], capture_output=True, text=True, check=False)
+        self.assertEqual(proc_fc.returncode, 0, proc_fc.stderr)
+        self.assertIn("WINDOWS_FAIL_CLOSED_OK", proc_fc.stdout)
+
+    def test_audit_hook_blocks_symlink_raw_fd_dir_fd_cross_worker_shm_and_process_spawn(self) -> None:
+        with tempfile.TemporaryDirectory() as root_tmp:
+            root = Path(root_tmp)
+            workers_root = root / "workers"
+            worker_a = workers_root / "worker-a"
+            worker_b = workers_root / "worker-b"
+            outside = root / "outside"
+            worker_a.mkdir(parents=True)
+            worker_b.mkdir(parents=True)
+            outside.mkdir(parents=True)
+
+            outside_file = outside / "secret.txt"
+            outside_file.write_text("original", encoding="utf-8")
+            sibling_shm = worker_b / "turboism-shm-sibling.bin"
+            sibling_shm.write_bytes(b"sibling-secret-data")
+
+            # Pre-create symlinks inside worker_a pointing outside before installing the audit hook.
+            symlink_to_outside_file = worker_a / "link-file.txt"
+            symlink_to_outside_dir = worker_a / "link-dir"
+            symlink_to_outside_file.symlink_to(outside_file)
+            symlink_to_outside_dir.symlink_to(outside)
+
+            code = f"""
+import importlib.util
+import os
+import subprocess
+from pathlib import Path
+
+spec = importlib.util.spec_from_file_location("_rt", {str(RUNTIME_PATH)!r})
+rt = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rt)
+
+worker_a = Path({str(worker_a)!r})
+workers_root = Path({str(workers_root)!r})
+outside = Path({str(outside)!r})
+sibling_shm = Path({str(sibling_shm)!r})
+symlink_file = Path({str(symlink_to_outside_file)!r})
+symlink_dir = Path({str(symlink_to_outside_dir)!r})
+
+# Open a raw fd and a directory fd before installing the audit hook to test post-hook raw-fd / dir_fd blocks.
+outside_dir_fd = os.open(str(outside), os.O_RDONLY)
+worker_file = worker_a / "existing.txt"
+worker_file.write_text("hello", encoding="utf-8")
+raw_rw_fd = os.open(str(worker_file), os.O_RDWR)
+
+rt._install_runtime_sandbox(
+    "enforced",
+    (worker_a,),
+    "audit-hook-only",
+    fail_closed=False,
+    workers_root=workers_root,
+)
+
+def assert_blocked(label, fn):
+    try:
+        fn()
+    except PermissionError:
+        return
+    raise AssertionError(f"Expected PermissionError for {{label}}")
+
+# 1. Symlink escape to outside file and through symlinked directory
+assert_blocked("open symlink to outside file", lambda: open(symlink_file, "w"))
+assert_blocked("open through symlink dir", lambda: open(symlink_dir / "new.txt", "w"))
+assert_blocked("create symlink to outside", lambda: os.symlink(str(outside / "secret.txt"), str(worker_a / "bad-link")))
+assert_blocked("create relative symlink to outside", lambda: os.symlink("../../outside/secret.txt", str(worker_a / "bad-rel-link")))
+
+# 2. Raw integer file descriptor write and mutation events
+assert_blocked("open raw fd write", lambda: open(raw_rw_fd, "w", closefd=False))
+assert_blocked("os.truncate raw fd", lambda: os.truncate(raw_rw_fd, 0))
+assert_blocked("os.chmod raw fd", lambda: os.chmod(raw_rw_fd, 0o600))
+
+# 3. dir_fd filesystem mutation events
+assert_blocked("os.mkdir with dir_fd", lambda: os.mkdir("escaped-dir", 0o700, dir_fd=outside_dir_fd))
+assert_blocked("os.remove with dir_fd", lambda: os.remove("secret.txt", dir_fd=outside_dir_fd))
+assert_blocked("os.rename with dir_fd", lambda: os.rename("secret.txt", "renamed.txt", src_dir_fd=outside_dir_fd, dst_dir_fd=outside_dir_fd))
+
+# 4. Cross-worker SharedMemoryArena read AND write must be blocked
+assert_blocked("read sibling SHM", lambda: open(sibling_shm, "rb"))
+assert_blocked("write sibling SHM", lambda: open(sibling_shm, "r+b"))
+
+# 5. Process spawn must be blocked without turboism.process.run
+assert_blocked("subprocess.Popen", lambda: subprocess.Popen(["echo", "nope"]))
+assert_blocked("os.system", lambda: os.system("echo nope"))
+
+# 6. Legitimate operations inside worker_a (without dir_fd/raw-fd) must still succeed
+ok_file = worker_a / "legit.txt"
+with open(ok_file, "w", encoding="utf-8") as fh:
+    fh.write("ok")
+sub = worker_a / "sub"
+os.mkdir(sub)
+os.rename(ok_file, worker_a / "legit-renamed.txt")
+os.remove(worker_a / "legit-renamed.txt")
+os.rmdir(sub)
+
+os.close(raw_rw_fd)
+os.close(outside_dir_fd)
+print("AUDIT_HARDENING_OK")
+"""
+            proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("AUDIT_HARDENING_OK", proc.stdout)
+            self.assertEqual(outside_file.read_text(encoding="utf-8"), "original")
 
     def test_install_runtime_sandbox_enforces_fail_closed(self) -> None:
         # Subprocess test to avoid installing global sys.addaudithook in this test runner.

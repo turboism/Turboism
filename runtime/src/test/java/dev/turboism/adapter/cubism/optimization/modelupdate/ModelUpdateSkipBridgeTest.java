@@ -3,14 +3,22 @@ package dev.turboism.adapter.cubism.optimization.modelupdate;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
@@ -1228,5 +1236,194 @@ public class ModelUpdateSkipBridgeTest {
                     "closing ModelUpdateSkipBridge must not remove a pre-installed custom slot");
             System.getProperties().remove(ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY, preInstalled);
         }
+    }
+
+    @Test
+    void projectCloseClearsRetainedFrameSourceAndParameterListsForGarbageCollection() throws Exception {
+        Loader loader = host();
+        try (ProjectFileLifecycleCoordinator lifecycle = new ProjectFileLifecycleCoordinator();
+                ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader, lifecycle)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                World world = new World(loader);
+                final WeakReference<Object> modelRef = new WeakReference<>(world.model);
+                final WeakReference<Object> docRef = new WeakReference<>(world.doc);
+                final WeakReference<Object> sourceRef = new WeakReference<>(world.source);
+                final WeakReference<Object> paramSetRef = new WeakReference<>(world.paramSet);
+                final WeakReference<Object> currentParamsRef = new WeakReference<>(world.currentParams);
+                final WeakReference<Object> updatedParamsRef = new WeakReference<>(world.updatedParams);
+
+                assertFalse(predicate().test(world.args()), "first frame establishes baseline");
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()), "unchanged frame skips while document is open");
+
+                // Non-CLOSE operations (e.g. SAVE) must not evict baseline.
+                fireProjectLifecycle(lifecycle, ProjectFileOperationType.SAVE, true);
+                assertTrue(predicate().test(world.args()), "SAVE must not invalidate active baseline");
+
+                // Rejected CLOSE must not evict baseline.
+                fireProjectLifecycle(lifecycle, ProjectFileOperationType.CLOSE, false);
+                assertTrue(predicate().test(world.args()), "rejected CLOSE must not invalidate active baseline");
+
+                // Drop test strong references and fire successful CLOSE without closing the bridge.
+                world = null;
+                fireProjectLifecycle(lifecycle, ProjectFileOperationType.CLOSE, true);
+
+                assertCollected(modelRef, "CModel must be collectible after document CLOSE");
+                assertCollected(docRef, "CModelingDocument must be collectible after document CLOSE");
+                assertCollected(sourceRef, "CModelSource must be collectible after document CLOSE");
+                assertCollected(paramSetRef, "CParameterSet must be collectible after document CLOSE");
+                assertCollected(currentParamsRef, "current parameter list must be collectible after document CLOSE");
+                assertCollected(
+                        updatedParamsRef, "last-updated parameter list must be collectible after document CLOSE");
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
+    @Test
+    void attachProjectFileLifecycleWorksAfterInstallAndCloseUnregistersListener() throws Exception {
+        Loader loader = host();
+        World world = new World(loader);
+        try (ProjectFileLifecycleCoordinator lifecycle = new ProjectFileLifecycleCoordinator();
+                ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            bridge.attachProjectFileLifecycle(null);
+            bridge.attachProjectFileLifecycle(lifecycle);
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                assertFalse(predicate().test(world.args()));
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+
+                fireProjectLifecycle(lifecycle, ProjectFileOperationType.CLOSE, true);
+                assertFalse(
+                        predicate().test(world.args()),
+                        "CLOSE fired via post-install attached lifecycle must invalidate baseline");
+                after().accept(world.model);
+                assertTrue(predicate().test(world.args()));
+
+                // Close bridge and verify subsequent CLOSE events no longer invoke listener.
+                bridge.close();
+                final long mutationVersionBeforeClose = ExternalMutationVersion.read();
+                fireProjectLifecycle(lifecycle, ProjectFileOperationType.CLOSE, true);
+                assertEquals(
+                        mutationVersionBeforeClose,
+                        ExternalMutationVersion.read(),
+                        "unregistered bridge listener must not bump mutation version after bridge.close()");
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
+    @Test
+    void projectCloseBetweenShouldSkipAndUpdateCompletedPreventsBaselineResurrection() throws Exception {
+        Loader loader = host();
+        try (ProjectFileLifecycleCoordinator lifecycle = new ProjectFileLifecycleCoordinator();
+                ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader, lifecycle)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                World world = new World(loader);
+                final WeakReference<Object> modelRef = new WeakReference<>(world.model);
+                final WeakReference<Object> sourceRef = new WeakReference<>(world.source);
+                final WeakReference<Object> paramSetRef = new WeakReference<>(world.paramSet);
+
+                assertFalse(predicate().test(world.args()));
+                fireProjectLifecycle(lifecycle, ProjectFileOperationType.CLOSE, true);
+                after().accept(world.model);
+
+                world = null;
+                assertCollected(modelRef, "in-flight updateCompleted after CLOSE must not resurrect model");
+                assertCollected(sourceRef, "in-flight updateCompleted after CLOSE must not resurrect source");
+                assertCollected(paramSetRef, "in-flight updateCompleted after CLOSE must not resurrect parameterSet");
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
+    @Test
+    void invalidateAndRuntimeDisableClearParameterListsWithoutClosingBridge() throws Exception {
+        Loader loader = host();
+        try (ModelUpdateSkipBridge bridge = new ModelUpdateSkipBridge(T5303, loader)) {
+            bridge.install();
+            withProperties(ModelUpdateSkipBridge.ENABLE_PROPERTY, "true");
+            try {
+                // 1. invalidate() releases model, source, parameter sets, and parameter lists without close().
+                World firstWorld = new World(loader);
+                final WeakReference<Object> firstModelRef = new WeakReference<>(firstWorld.model);
+                final WeakReference<Object> firstCurrentParamsRef = new WeakReference<>(firstWorld.currentParams);
+                final WeakReference<Object> firstUpdatedParamsRef = new WeakReference<>(firstWorld.updatedParams);
+
+                assertFalse(predicate().test(firstWorld.args()));
+                after().accept(firstWorld.model);
+                assertTrue(predicate().test(firstWorld.args()));
+
+                firstWorld = null;
+                bridge.invalidate();
+
+                assertCollected(firstModelRef, "invalidate() must release model without close()");
+                assertCollected(firstCurrentParamsRef, "invalidate() must clear currentParams.list without close()");
+                assertCollected(
+                        firstUpdatedParamsRef, "invalidate() must clear lastUpdatedParams.list without close()");
+
+                // 2. Disabling at runtime releases all retained state and parameter lists on next check.
+                World secondWorld = new World(loader);
+                final WeakReference<Object> secondModelRef = new WeakReference<>(secondWorld.model);
+                final WeakReference<Object> secondCurrentParamsRef = new WeakReference<>(secondWorld.currentParams);
+                final WeakReference<Object> secondUpdatedParamsRef = new WeakReference<>(secondWorld.updatedParams);
+
+                assertFalse(predicate().test(secondWorld.args()));
+                after().accept(secondWorld.model);
+                assertTrue(predicate().test(secondWorld.args()));
+
+                System.setProperty(ModelUpdateSkipBridge.ENABLE_PROPERTY, "false");
+                ModelUpdateSkipBridge.refreshFlags();
+                assertFalse(predicate().test(secondWorld.args()));
+
+                secondWorld = null;
+                assertCollected(secondModelRef, "runtime disable must release model without close()");
+                assertCollected(
+                        secondCurrentParamsRef, "runtime disable must clear currentParams.list without close()");
+                assertCollected(
+                        secondUpdatedParamsRef, "runtime disable must clear lastUpdatedParams.list without close()");
+            } finally {
+                PropertiesBackup.revert();
+            }
+        }
+    }
+
+    private static void fireProjectLifecycle(
+            final ProjectFileLifecycleCoordinator lifecycle,
+            final ProjectFileOperationType type,
+            final boolean succeeded) {
+        final ProjectFileOperation op =
+                new ProjectFileOperation(ProjectContentKind.MODEL, type, Optional.empty(), "Model A", Optional.empty());
+        final ProjectFileLifecycleCoordinator.Invocation invocation = lifecycle.begin(op);
+        final ProjectContentSnapshot snapshot = new ProjectContentSnapshot(
+                ProjectContentKind.MODEL.name().toLowerCase(Locale.ROOT) + "-a",
+                "Model A",
+                ProjectContentKind.MODEL,
+                Optional.empty(),
+                List.of(),
+                List.of());
+        lifecycle.complete(invocation, snapshot, succeeded, null);
+    }
+
+    private static void assertCollected(final WeakReference<?> ref, final String message) {
+        for (int attempt = 0; attempt < 40 && ref.get() != null; attempt++) {
+            System.gc();
+            try {
+                Thread.sleep(15L);
+            } catch (final InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        assertNull(ref.get(), message);
     }
 }

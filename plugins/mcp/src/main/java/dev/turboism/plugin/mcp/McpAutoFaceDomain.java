@@ -1,5 +1,12 @@
 package dev.turboism.plugin.mcp;
 
+import static dev.turboism.plugin.mcp.McpDomainSupport.messageOf;
+import static dev.turboism.plugin.mcp.McpDomainSupport.optionalBoolean;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requiredText;
+import static dev.turboism.plugin.mcp.McpDomainSupport.wave1Error;
+import static dev.turboism.plugin.mcp.McpExpectedState.matchesStrictWave1State;
+import static dev.turboism.plugin.mcp.McpExpectedState.parseStrictWave1State;
+import static dev.turboism.plugin.mcp.McpExpectedState.strictWave1Schema;
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
@@ -12,21 +19,19 @@ import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
 import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.PartId;
-import dev.turboism.sdk.permission.CubismPermissionException;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
 
 /**
  * Exposes Cubism Auto Generation of Facial Motion ({@code autoface}) local ONNX readiness checks
- * and standalone native-Undo headless authoring on Cubism Editor 5.0.00 through 5.3.05.
+ * and transaction-eligible native-Undo headless authoring on Cubism Editor 5.0.00 through 5.3.05.
  */
 final class McpAutoFaceDomain {
 
@@ -49,13 +54,6 @@ final class McpAutoFaceDomain {
             "xParameterId",
             "yParameterId",
             "generateFourCorners");
-    private static final Set<String> STATE_KEYS = Set.of(
-            "documentId",
-            "modelId",
-            "historyGeneration",
-            "historyRevision",
-            "historyDocumentBinding",
-            "historyManagerBinding");
 
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> contextSupplier;
@@ -93,7 +91,7 @@ final class McpAutoFaceDomain {
                         applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.auto-face.write",
                                 versions,
@@ -101,21 +99,21 @@ final class McpAutoFaceDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_GENERATE_DEFORMERS,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Generates facial deformers for explicit facial part assignments in "
-                                                        + "a standalone native Undo envelope without opening any "
-                                                        + "dialog."),
+                                                "Generates facial deformers for explicit facial part assignments "
+                                                        + "with native Undo admission and joins active authoring "
+                                                        + "transactions without opening any dialog."),
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_GENERATE_MOTION,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Generates XY (and optional 4-corner) facial motion keyforms inside "
-                                                        + "a standalone native Undo envelope after verifying local "
-                                                        + "ONNX model files."))),
+                                                "Generates XY (and optional 4-corner) facial motion keyforms with "
+                                                        + "native Undo admission and joins active authoring "
+                                                        + "transactions after verifying local ONNX model files."))),
                         execution,
                         this::apply)));
     }
@@ -142,7 +140,7 @@ final class McpAutoFaceDomain {
             if (!APPLY_KEYS.containsAll(args.keySet())) {
                 throw new IllegalArgumentException("Unknown argument in auto_face.apply");
             }
-            final Map<String, Object> expectedState = parseExpectedState(args.get("expectedState"));
+            final Map<String, Object> expectedState = parseStrictWave1State(args.get("expectedState"));
             final String operation = requiredText(args, "operation");
             if (!OPERATIONS.contains(operation)) {
                 throw new IllegalArgumentException("operation must be one of " + String.join(", ", OPERATIONS));
@@ -175,8 +173,8 @@ final class McpAutoFaceDomain {
             }
 
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            if (!matchesState(expectedState, active.binding())) {
-                return error(
+            if (!matchesStrictWave1State(expectedState, active.binding())) {
+                return wave1Error(
                         "STALE_STATE",
                         "Document, model, or history state changed since expectedState was captured; re-read "
                                 + "auto_face.status.");
@@ -258,135 +256,22 @@ final class McpAutoFaceDomain {
         return AutoFacePartSlot.valueOf(name);
     }
 
-    private static Map<String, Object> parseExpectedState(final Object raw) {
-        final Map<String, Object> map = requireObject(raw, "expectedState", STATE_KEYS);
-        final Map<String, Object> parsed = new LinkedHashMap<>();
-        parsed.put("documentId", requiredText(map, "documentId"));
-        parsed.put("modelId", requiredText(map, "modelId"));
-        parsed.put("historyGeneration", requiredLong(map, "historyGeneration"));
-        parsed.put("historyRevision", requiredLong(map, "historyRevision"));
-        parsed.put("historyDocumentBinding", requiredText(map, "historyDocumentBinding"));
-        parsed.put("historyManagerBinding", requiredText(map, "historyManagerBinding"));
-        return parsed;
-    }
-
-    private static boolean matchesState(final Map<String, Object> expected, final Map<String, Object> actual) {
-        if (!Objects.equals(expected.get("documentId"), actual.get("documentId"))
-                || !Objects.equals(expected.get("modelId"), actual.get("modelId"))
-                || !Objects.equals(expected.get("historyDocumentBinding"), actual.get("historyDocumentBinding"))
-                || !Objects.equals(expected.get("historyManagerBinding"), actual.get("historyManagerBinding"))) {
-            return false;
-        }
-        return numberEquals(expected.get("historyGeneration"), actual.get("historyGeneration"))
-                && numberEquals(expected.get("historyRevision"), actual.get("historyRevision"));
-    }
-
-    private static boolean numberEquals(final Object a, final Object b) {
-        return a instanceof Number na && b instanceof Number nb && na.longValue() == nb.longValue();
-    }
-
-    private static Map<String, Object> requireObject(
-            final Object raw, final String label, final Set<String> allowedKeys) {
-        if (!(raw instanceof Map<?, ?> rawMap)) {
-            throw new IllegalArgumentException(label + " must be an object");
-        }
-        final Map<String, Object> result = new LinkedHashMap<>();
-        for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
-            if (!(entry.getKey() instanceof String key) || !allowedKeys.contains(key)) {
-                throw new IllegalArgumentException("Unknown field in " + label + ": " + entry.getKey());
-            }
-            result.put(key, entry.getValue());
-        }
-        return result;
-    }
-
-    private static String requiredText(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof String value) || value.isBlank() || value.length() > MAX_ID_LENGTH) {
-            throw new IllegalArgumentException(key + " must be a non-blank string up to " + MAX_ID_LENGTH + " chars");
-        }
-        return value;
-    }
-
-    private static long requiredLong(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final double asDouble = number.doubleValue();
-        if (!Double.isFinite(asDouble) || Math.rint(asDouble) != asDouble || number.longValue() < 0L) {
-            throw new IllegalArgumentException(key + " must be a non-negative integer");
-        }
-        return number.longValue();
-    }
-
-    private static boolean optionalBoolean(final Map<String, Object> map, final String key, final boolean fallback) {
-        if (!map.containsKey(key) || map.get(key) == null) {
-            return fallback;
-        }
-        final Object raw = map.get(key);
-        if (!(raw instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
-    }
-
-    private static Map<String, Object> error(final String code, final String message) {
-        return envelope(Map.of("ok", false, "error", code, "message", message));
-    }
-
     private static Map<String, Object> error(final RuntimeException failure) {
-        if (failure instanceof McpStoredAuthoringDomain.NoModel) {
-            return error("NO_ACTIVE_MODEL", "No active model document");
-        }
-        if (failure instanceof McpDomainSupport.Stale) {
-            return error("STALE_STATE", "Document, model, or history state changed; rediscover.");
-        }
-        if (failure instanceof NoSuchElementException) {
-            return error("NOT_FOUND", messageOf(failure, "Target part, deformer, or parameter not found"));
-        }
-        if (failure instanceof SecurityException || failure instanceof CubismPermissionException) {
-            return error("PERMISSION_DENIED", "Model read/write permission is required");
-        }
-        if (failure instanceof UnsupportedOperationException) {
-            return error(
-                    "UNAVAILABLE",
-                    messageOf(failure, "Auto Facial Motion authoring is unavailable on this Cubism Editor version"));
-        }
-        if (failure instanceof IllegalStateException) {
+        if (failure instanceof IllegalStateException
+                && !(failure instanceof McpStoredAuthoringDomain.NoModel)
+                && !(failure instanceof McpDomainSupport.Stale)) {
             final String msg = messageOf(failure, "Auto Facial Motion ONNX model files are missing locally");
             if (msg.contains("ONNX")) {
-                return error("MODEL_FILES_MISSING", msg);
+                return wave1Error("MODEL_FILES_MISSING", msg);
             }
-            return error("WRITE_FAILED", msg);
+            return wave1Error("WRITE_FAILED", msg);
         }
-        if (failure instanceof IllegalArgumentException) {
-            return error("INVALID_ARGUMENT", messageOf(failure, "Invalid Auto Facial Motion request"));
-        }
-        return error("WRITE_FAILED", messageOf(failure, "Auto Facial Motion operation failed"));
-    }
-
-    private static String messageOf(final RuntimeException failure, final String fallback) {
-        final String msg = failure.getMessage();
-        return msg == null || msg.isBlank() ? fallback : msg;
-    }
-
-    private static Map<String, Object> stateSchema() {
-        return object(
-                linked(
-                        entry("documentId", text(MAX_ID_LENGTH)),
-                        entry("modelId", text(MAX_ID_LENGTH)),
-                        entry("historyGeneration", nonNegativeInteger()),
-                        entry("historyRevision", nonNegativeInteger()),
-                        entry("historyDocumentBinding", text(MAX_ID_LENGTH)),
-                        entry("historyManagerBinding", text(MAX_ID_LENGTH))),
-                List.of(
-                        "documentId",
-                        "modelId",
-                        "historyGeneration",
-                        "historyRevision",
-                        "historyDocumentBinding",
-                        "historyManagerBinding"));
+        return wave1Error(
+                failure,
+                "Target part, deformer, or parameter not found",
+                "Auto Facial Motion authoring is unavailable on this Cubism Editor version",
+                "Invalid Auto Facial Motion request",
+                "Auto Facial Motion operation failed");
     }
 
     private static Map<String, Object> slotMapSchema() {
@@ -401,7 +286,7 @@ final class McpAutoFaceDomain {
         return object(
                 linked(
                         entry("ok", Map.of("type", "boolean")),
-                        entry("state", stateSchema()),
+                        entry("state", strictWave1Schema()),
                         entry("ready", Map.of("type", "boolean")),
                         entry("xyModelPresent", Map.of("type", "boolean")),
                         entry("fourCornerModelPresent", Map.of("type", "boolean")),
@@ -417,7 +302,7 @@ final class McpAutoFaceDomain {
                         entry("ok", Map.of("type", "boolean")),
                         entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
                         entry("undoEnvelope", Map.of("type", "string")),
-                        entry("state", stateSchema()),
+                        entry("state", strictWave1Schema()),
                         entry("ready", Map.of("type", "boolean")),
                         entry("xyModelPresent", Map.of("type", "boolean")),
                         entry("fourCornerModelPresent", Map.of("type", "boolean")),
@@ -429,30 +314,21 @@ final class McpAutoFaceDomain {
     }
 
     private static Map<String, Object> statusDefinition() {
-        return linked(
-                entry("name", STATUS),
-                entry("title", "Check Auto Facial Motion ONNX Status"),
-                entry(
-                        "description",
-                        "Checks local Auto Facial Motion ONNX model file presence (data/AI/face_deformer_xy.onnx "
-                                + "and data/AI/face_deformer_4corner.onnx) on Cubism 5.0.00–5.3.05 without network "
-                                + "downloads or OrtEnvironment initialization, returning a fresh state token for "
-                                + "turboism.auto_face.apply."),
-                entry("inputSchema", object(Map.of(), List.of())),
-                entry("outputSchema", statusOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", true,
-                                "destructiveHint", false,
-                                "idempotentHint", true,
-                                "openWorldHint", false)));
+        return readToolDefinition(
+                STATUS,
+                "Check Auto Facial Motion ONNX Status",
+                "Checks local Auto Facial Motion ONNX model file presence (data/AI/face_deformer_xy.onnx "
+                        + "and data/AI/face_deformer_4corner.onnx) on Cubism 5.0.00–5.3.05 without network "
+                        + "downloads or OrtEnvironment initialization, returning a fresh state token for "
+                        + "turboism.auto_face.apply.",
+                object(Map.of(), List.of()),
+                statusOutputSchema());
     }
 
     private static Map<String, Object> applyDefinition() {
         final Map<String, Object> inputSchema = object(
                 linked(
-                        entry("expectedState", stateSchema()),
+                        entry("expectedState", strictWave1Schema()),
                         entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
                         entry("partAssignments", slotMapSchema()),
                         entry("deformerAssignments", slotMapSchema()),
@@ -461,23 +337,15 @@ final class McpAutoFaceDomain {
                         entry("generateFourCorners", Map.of("type", "boolean"))),
                 List.of("expectedState", "operation"));
 
-        return linked(
-                entry("name", APPLY),
-                entry("title", "Generate Auto Facial Deformers or Motion"),
-                entry(
-                        "description",
-                        "Executes headless Auto Generation of Facial Motion (generate_deformers or generate_motion) "
-                                + "on Cubism 5.0.00–5.3.05 inside a standalone native Undo envelope without opening "
-                                + "any UI dialog or downloading ONNX models. Requires a fresh expectedState token "
-                                + "from turboism.auto_face.status."),
-                entry("inputSchema", inputSchema),
-                entry("outputSchema", applyOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", false,
-                                "destructiveHint", false,
-                                "idempotentHint", false,
-                                "openWorldHint", false)));
+        return writeToolDefinition(
+                APPLY,
+                "Generate Auto Facial Deformers or Motion",
+                "Executes headless Auto Generation of Facial Motion (generate_deformers or generate_motion) "
+                        + "on Cubism 5.0.00–5.3.05 with native Undo admission and joins active "
+                        + "turboism.transaction.execute envelopes without opening any UI dialog or "
+                        + "downloading ONNX models. Requires a fresh expectedState token from "
+                        + "turboism.auto_face.status.",
+                inputSchema,
+                applyOutputSchema());
     }
 }

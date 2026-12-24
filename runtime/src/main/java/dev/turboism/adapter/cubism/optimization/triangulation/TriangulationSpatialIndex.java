@@ -101,7 +101,7 @@ public final class TriangulationSpatialIndex {
     /** Records an added triangle and its corner coordinates for spatial indexing. */
     public static void onAdd(
             final Object list,
-            final LinkedHashSet set,
+            final LinkedHashSet<?> set,
             final Object tri,
             final Object pa,
             final float ax,
@@ -136,7 +136,7 @@ public final class TriangulationSpatialIndex {
     }
 
     /** Removes a triangle entry from the spatial grid when identity matches the stored entry. */
-    public static void onRemove(final Object list, final LinkedHashSet set, final Object tri) {
+    public static void onRemove(final Object list, final LinkedHashSet<?> set, final Object tri) {
         if (list == null || tri == null) {
             return;
         }
@@ -159,7 +159,7 @@ public final class TriangulationSpatialIndex {
     }
 
     /** Clears all tracked spatial grid entries for a cleared {@code TriangleList}. */
-    public static void onClear(final Object list, final LinkedHashSet set) {
+    public static void onClear(final Object list, final LinkedHashSet<?> set) {
         if (list == null) {
             return;
         }
@@ -237,7 +237,7 @@ public final class TriangulationSpatialIndex {
     /** Updates the primitive edge hash index and edge-grid version after a constrained edge append. */
     public static void onEdgeAdd(
             final Object edgeSet,
-            final ArrayList list,
+            final ArrayList<?> list,
             final Object edge,
             final int ia,
             final float ax,
@@ -268,7 +268,7 @@ public final class TriangulationSpatialIndex {
     }
 
     /** Marks the edge hash index dirty after a direct edge removal. */
-    public static void onEdgeMutate(final Object edgeSet, final ArrayList list) {
+    public static void onEdgeMutate(final Object edgeSet, final ArrayList<?> list) {
         if (edgeSet == null) {
             return;
         }
@@ -291,7 +291,7 @@ public final class TriangulationSpatialIndex {
      * @return {@code 1} if present, {@code 0} if absent, or {@code -1} to fall back to native scan
      */
     public static int containsEdge(
-            final Object edgeSet, final ArrayList list, final int ia, final int ib, final boolean directed) {
+            final Object edgeSet, final ArrayList<?> list, final int ia, final int ib, final boolean directed) {
         if (edgeSet == null || list == null) {
             return CONTAINS_FALLBACK;
         }
@@ -413,7 +413,7 @@ public final class TriangulationSpatialIndex {
         }
     }
 
-    private static TriGridState triState(final Object list, final LinkedHashSet set) {
+    private static TriGridState triState(final Object list, final LinkedHashSet<?> set) {
         final TriGridState existing = TRI_STATES.getOrCompute(list, TriGridState::new);
         existing.bindSet(set);
         return existing;
@@ -832,7 +832,7 @@ public final class TriangulationSpatialIndex {
             }
         }
 
-        @SuppressWarnings("unchecked")
+        @SuppressWarnings({"unchecked", "rawtypes"}) // Generic array creation requires raw ArrayList[]
         private void buildGrid() {
             clearGridStructures();
             final int count = activeCount;
@@ -1542,7 +1542,7 @@ public final class TriangulationSpatialIndex {
             gridEdgeCount = size;
         }
 
-        @SuppressWarnings("unchecked")
+        @SuppressWarnings({"unchecked", "rawtypes"}) // Generic array creation requires raw ArrayList[]
         private void buildEdgeSpatialGrid(final int size) {
             final int step = Math.max(1, size / GRID_SAMPLE_LIMIT);
             final int maxSamples = Math.min(GRID_SAMPLE_LIMIT, size);

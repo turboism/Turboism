@@ -174,6 +174,36 @@ val checkSdkApiCompatibility by
         VerificationStamps.apply(this)
     }
 
+val checkPythonSdkApiCurrent by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description =
+            "Verifies the generated Python SDK API surface matches sdk/api-contracts/python-current.json."
+        dependsOn(":runtime:generatePythonSdkBindings")
+        workingDir(rootDir)
+        inputs.files(
+            sdkApiCompatFiles,
+            pythonSdkApiCurrent,
+            "scripts/python_sdk_template/_runtime.py",
+        )
+        inputs.dir(generatedPythonSdkDir)
+        val compatToolPath = sdkApiCompatTool.asFile.absolutePath
+        val pythonSdkPath = generatedPythonSdkDir.map { it.asFile.absolutePath }
+        val pythonSnapshotPath = pythonSdkApiCurrent.asFile.absolutePath
+        doFirst {
+            commandLine(
+                "python3",
+                compatToolPath,
+                "verify-python-current",
+                "--python-sdk-dir",
+                pythonSdkPath.get(),
+                "--current",
+                pythonSnapshotPath,
+            )
+        }
+        VerificationStamps.apply(this)
+    }
+
 tasks.register<Exec>("updatePythonSdkApiCurrent") {
     group = "build setup"
     description =

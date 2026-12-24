@@ -1617,16 +1617,19 @@ final class AcpChatWindow implements AcpChatController.View {
         todoPill.addActionListener(ignored -> AcpThemeControls.showPopup(todoPill, buildTodoPopover()));
         tpsPill.addActionListener(ignored -> AcpThemeControls.showPopup(tpsPill, buildTpsPopover()));
         prompt.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
             public void insertUpdate(final javax.swing.event.DocumentEvent event) {
                 updateSendEnabled();
                 slashCommands.refresh();
             }
 
+            @Override
             public void removeUpdate(final javax.swing.event.DocumentEvent event) {
                 updateSendEnabled();
                 slashCommands.refresh();
             }
 
+            @Override
             public void changedUpdate(final javax.swing.event.DocumentEvent event) {
                 updateSendEnabled();
             }

@@ -2,16 +2,20 @@
 """CLI for automated Java and Python SDK API backward-compatibility verification.
 
 Subcommands:
-  dump-python  Extract the canonical public Python SDK API surface JSON from a generated
-               ``turboism/`` package directory.
-  check        Verify that the current public Java and Python SDK surfaces remain backward
-               compatible with the latest published release tag, an optional git base ref
-               (e.g. PR base SHA via ``--base-ref`` or ``TURBOISM_SDK_API_BASE_REF``), and
-               committed API snapshots.
+  dump-python           Extract the canonical public Python SDK API surface JSON from a generated
+                        ``turboism/`` package directory.
+  verify-python-current Verify that the generated Python SDK API surface matches the committed
+                        ``sdk/api-contracts/python-current.json`` snapshot exactly.
+  check                 Verify that the current public Java and Python SDK surfaces remain backward
+                        compatible with the latest published release tag, an optional git base ref
+                        (e.g. PR base SHA via ``--base-ref`` or ``TURBOISM_SDK_API_BASE_REF``), and
+                        committed API snapshots.
 """
 from __future__ import annotations
 
 import argparse
+import difflib
+import itertools
 import json
 import os
 import subprocess
@@ -168,6 +172,43 @@ def cmd_dump_python(args: argparse.Namespace) -> int:
     return 0
 
 
+def _python_surface_diff(expected: str, actual: str, current_label: str) -> str:
+    diff = difflib.unified_diff(
+        expected.splitlines(keepends=True),
+        actual.splitlines(keepends=True),
+        fromfile=current_label,
+        tofile="generated-python-sdk",
+        n=2,
+    )
+    lines = list(itertools.islice(diff, 61))
+    detail = "".join(lines[:60])
+    if len(lines) > 60:
+        detail += "\n(diff truncated; run ./gradlew updatePythonSdkApiCurrent and inspect git diff for full changes)\n"
+    return detail
+
+
+def cmd_verify_python_current(args: argparse.Namespace) -> int:
+    actual = serialize_python_surface(extract_python_package_surface(args.python_sdk_dir))
+    if not args.current.is_file():
+        print(
+            f"Python SDK API current snapshot not found: {args.current}\n"
+            "Generate it with ./gradlew updatePythonSdkApiCurrent and review the diff.",
+            file=sys.stderr,
+        )
+        return 1
+    expected = args.current.read_text(encoding="utf-8")
+    if expected != actual:
+        print(
+            f"public Python SDK surface differs from {PYTHON_SURFACE_REL}\n"
+            + _python_surface_diff(expected, actual, PYTHON_SURFACE_REL)
+            + "\nRefresh with ./gradlew updatePythonSdkApiCurrent and review the diff.",
+            file=sys.stderr,
+        )
+        return 1
+    print(f"Python SDK API current surface matches {PYTHON_SURFACE_REL}")
+    return 0
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     repo_root = args.repo_root.resolve()
     base_ref = (args.base_ref or os.environ.get(BASE_REF_ENV, "")).strip() or None
@@ -243,6 +284,18 @@ def build_parser() -> argparse.ArgumentParser:
     dump_py.add_argument("--python-sdk-dir", required=True, type=Path, help="Generated turboism/ package directory")
     dump_py.add_argument("--output", required=True, type=Path, help="Output JSON path")
 
+    verify_py = sub.add_parser(
+        "verify-python-current",
+        help="Verify generated Python SDK API surface matches sdk/api-contracts/python-current.json.",
+    )
+    verify_py.add_argument("--python-sdk-dir", required=True, type=Path, help="Generated turboism/ package directory")
+    verify_py.add_argument(
+        "--current",
+        required=True,
+        type=Path,
+        help="Committed Python snapshot (sdk/api-contracts/python-current.json)",
+    )
+
     check = sub.add_parser("check", help="Verify Java and Python SDK backward compatibility.")
     check.add_argument("--java-current", type=Path, help="Current Java canonical dump (build/reports/sdk-api/current.txt)")
     check.add_argument("--java-snapshot", type=Path, help="Committed Java snapshot (sdk/api-contracts/current.txt)")
@@ -258,6 +311,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "dump-python":
         return cmd_dump_python(args)
+    if args.command == "verify-python-current":
+        return cmd_verify_python_current(args)
     if args.command == "check":
         return cmd_check(args)
     return 2

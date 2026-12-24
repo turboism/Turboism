@@ -42,6 +42,8 @@ final class SkippedFrameUploadTracker {
     private static final int INITIAL_SLOTS = 512;
     private static final int MAX_SLOTS = 16_384;
     private static final int PROBES = 8;
+    private static final int COMPARE_CHUNK_FLOATS = 256;
+    private static final int COMPARE_CHUNK_DOUBLES = 128;
     /** Default retained-payload ceiling; configurable via the bridge. */
     static final long DEFAULT_SNAPSHOT_BUDGET = 64L * 1024 * 1024;
 
@@ -88,11 +90,15 @@ final class SkippedFrameUploadTracker {
     private final long maxSnapshotBytes;
     private Entry[] entries;
     private Entry candidate;
-    // Preserve context-change accounting without pinning the host after clearAll.
+    // Preserve context-change accounting without pinning the host GL object.
     private java.lang.ref.WeakReference<Object> currentGl = new java.lang.ref.WeakReference<>(null);
+    private int contextGeneration;
+    private int currentGlHash;
     private Thread observedThread;
     private boolean clearedForRun = true;
     private boolean hasUploadedPending;
+    private float[] floatCompareScratch;
+    private double[] doubleCompareScratch;
     private long calls,
             elided,
             passed,
@@ -113,8 +119,8 @@ final class SkippedFrameUploadTracker {
     private long compares, compareNanos, contentElided, snapshotBytes, snapshotBytesPeak;
 
     private static final class Entry {
-        Object gl, buffer, snapshot;
-        int name, position, limit;
+        Object buffer, snapshot;
+        int contextGeneration, name, position, limit;
         long size, snapshotSize;
         boolean occupied, uploaded, confirmed;
     }
@@ -170,6 +176,8 @@ final class SkippedFrameUploadTracker {
             }
             if (gl != currentGl.get()) {
                 currentGl = new java.lang.ref.WeakReference<>(gl);
+                currentGlHash = System.identityHashCode(gl);
+                if (++contextGeneration == 0) contextGeneration = 1;
                 clearAll(ClearKind.CONTEXT);
             }
             if (!skipped) {
@@ -180,9 +188,9 @@ final class SkippedFrameUploadTracker {
             } else {
                 clearedForRun = false;
             }
-            int slot = locate(gl, name);
+            int slot = locate(name);
             if (slot < 0) {
-                slot = growAndLocate(gl, name);
+                slot = growAndLocate(name);
                 if (slot < 0) {
                     failedInserts++;
                     passed++;
@@ -192,7 +200,10 @@ final class SkippedFrameUploadTracker {
                 }
             }
             final Entry entry = entries[slot];
-            final boolean matched = entry.occupied && entry.confirmed && entry.gl == gl && entry.name == name;
+            final boolean matched = entry.occupied
+                    && entry.confirmed
+                    && entry.contextGeneration == contextGeneration
+                    && entry.name == name;
             final PassReason reason;
             final boolean elide;
             if (!skipped || !armed) {
@@ -214,7 +225,7 @@ final class SkippedFrameUploadTracker {
                 elide = contentEqual(entry, (Buffer) buffer);
                 if (!elide) {
                     refreshSnapshot(entry, (Buffer) buffer, size);
-                    record(entry, gl, name, size, retained(buffer), position, limit);
+                    record(entry, name, size, retained(buffer), position, limit);
                     passed++;
                     if (kind != null) kindPassed[kind.ordinal()]++;
                     passReasons[PassReason.CONTENT.ordinal()]++;
@@ -236,7 +247,7 @@ final class SkippedFrameUploadTracker {
             if (compare == Compare.CONTENT) {
                 refreshSnapshot(entry, (Buffer) buffer, size);
             }
-            record(entry, gl, name, size, retained(buffer), position, limit);
+            record(entry, name, size, retained(buffer), position, limit);
             passed++;
             if (kind != null) kindPassed[kind.ordinal()]++;
             passReasons[reason.ordinal()]++;
@@ -258,7 +269,11 @@ final class SkippedFrameUploadTracker {
         final Entry pending = candidate;
         candidate = null;
         if (pending == null) return; // No snapshot/table slot: native upload remains untracked.
-        if (pending.occupied && pending.gl == gl && observedThread == Thread.currentThread()) {
+        if (pending.occupied
+                && pending.contextGeneration == contextGeneration
+                && gl != null
+                && gl == currentGl.get()
+                && observedThread == Thread.currentThread()) {
             pending.uploaded = true;
             hasUploadedPending = true;
         } else {
@@ -272,9 +287,11 @@ final class SkippedFrameUploadTracker {
             clearAll(ClearKind.EXCEPTION);
             return;
         }
-        if (!hasUploadedPending || gl != currentGl.get()) return;
+        if (!hasUploadedPending || gl == null || gl != currentGl.get()) return;
         for (final Entry entry : entries) {
-            if (entry.occupied && entry.gl == gl && entry.uploaded) entry.confirmed = true;
+            if (entry.occupied && entry.contextGeneration == contextGeneration && entry.uploaded) {
+                entry.confirmed = true;
+            }
         }
         hasUploadedPending = false;
     }
@@ -306,7 +323,6 @@ final class SkippedFrameUploadTracker {
 
     private void record(
             final Entry entry,
-            final Object gl,
             final int name,
             final long size,
             final Object buffer,
@@ -315,7 +331,7 @@ final class SkippedFrameUploadTracker {
         entry.confirmed = false;
         entry.uploaded = false;
         candidate = entry;
-        entry.gl = gl;
+        entry.contextGeneration = contextGeneration;
         entry.name = name;
         entry.size = size;
         entry.buffer = buffer;
@@ -335,22 +351,21 @@ final class SkippedFrameUploadTracker {
         if (snapshot == null || snapshot.remaining() != buffer.remaining()) {
             return false;
         }
-        final Buffer current = buffer.duplicate();
         final long started = System.nanoTime();
         try {
-            if (snapshot instanceof ByteBuffer s && current instanceof ByteBuffer c) {
+            if (snapshot instanceof ByteBuffer s && buffer instanceof ByteBuffer c) {
                 return s.mismatch(c) < 0;
-            } else if (snapshot instanceof IntBuffer s && current instanceof IntBuffer c) {
+            } else if (snapshot instanceof IntBuffer s && buffer instanceof IntBuffer c) {
                 return s.mismatch(c) < 0;
-            } else if (snapshot instanceof FloatBuffer s && current instanceof FloatBuffer c) {
+            } else if (snapshot instanceof FloatBuffer s && buffer instanceof FloatBuffer c) {
                 return floatsBitwiseEqual(s, c);
-            } else if (snapshot instanceof ShortBuffer s && current instanceof ShortBuffer c) {
+            } else if (snapshot instanceof ShortBuffer s && buffer instanceof ShortBuffer c) {
                 return s.mismatch(c) < 0;
-            } else if (snapshot instanceof LongBuffer s && current instanceof LongBuffer c) {
+            } else if (snapshot instanceof LongBuffer s && buffer instanceof LongBuffer c) {
                 return s.mismatch(c) < 0;
-            } else if (snapshot instanceof DoubleBuffer s && current instanceof DoubleBuffer c) {
+            } else if (snapshot instanceof DoubleBuffer s && buffer instanceof DoubleBuffer c) {
                 return doublesBitwiseEqual(s, c);
-            } else if (snapshot instanceof CharBuffer s && current instanceof CharBuffer c) {
+            } else if (snapshot instanceof CharBuffer s && buffer instanceof CharBuffer c) {
                 return s.mismatch(c) < 0;
             }
             return false;
@@ -363,32 +378,85 @@ final class SkippedFrameUploadTracker {
     /**
      * Raw-bit comparison: {@link FloatBuffer#mismatch} treats signed zeros and
      * different NaN payloads as equal, although their uploaded bits differ.
-     * {@code floatToRawIntBits} preserves the payload bits (and signed zero).
+     * {@code floatToRawIntBits} preserves the payload bits (and signed zero) while
+     * bulk-copying direct buffers into a reusable scratch array.
      */
-    private static boolean floatsBitwiseEqual(final FloatBuffer a, final FloatBuffer b) {
-        for (int i = 0; i < a.remaining(); i++) {
-            if (Float.floatToRawIntBits(a.get(a.position() + i)) != Float.floatToRawIntBits(b.get(b.position() + i))) {
-                return false;
+    private boolean floatsBitwiseEqual(final FloatBuffer snapshot, final FloatBuffer current) {
+        final int remaining = snapshot.remaining();
+        final float[] snapArr = snapshot.array();
+        final int snapOff = snapshot.arrayOffset() + snapshot.position();
+        if (current.hasArray()) {
+            final float[] currArr = current.array();
+            final int currOff = current.arrayOffset() + current.position();
+            for (int i = 0; i < remaining; i++) {
+                if (Float.floatToRawIntBits(snapArr[snapOff + i]) != Float.floatToRawIntBits(currArr[currOff + i])) {
+                    return false;
+                }
             }
+            return true;
+        }
+        float[] scratch = floatCompareScratch;
+        if (scratch == null) {
+            scratch = new float[COMPARE_CHUNK_FLOATS];
+            floatCompareScratch = scratch;
+        }
+        final int currPos = current.position();
+        int offset = 0;
+        while (offset < remaining) {
+            final int chunk = Math.min(remaining - offset, scratch.length);
+            current.get(currPos + offset, scratch, 0, chunk);
+            final int snapBase = snapOff + offset;
+            for (int i = 0; i < chunk; i++) {
+                if (Float.floatToRawIntBits(snapArr[snapBase + i]) != Float.floatToRawIntBits(scratch[i])) {
+                    return false;
+                }
+            }
+            offset += chunk;
         }
         return true;
     }
 
     /** Raw-bit comparison; see {@link #floatsBitwiseEqual}. */
-    private static boolean doublesBitwiseEqual(final DoubleBuffer a, final DoubleBuffer b) {
-        for (int i = 0; i < a.remaining(); i++) {
-            if (Double.doubleToRawLongBits(a.get(a.position() + i))
-                    != Double.doubleToRawLongBits(b.get(b.position() + i))) {
-                return false;
+    private boolean doublesBitwiseEqual(final DoubleBuffer snapshot, final DoubleBuffer current) {
+        final int remaining = snapshot.remaining();
+        final double[] snapArr = snapshot.array();
+        final int snapOff = snapshot.arrayOffset() + snapshot.position();
+        if (current.hasArray()) {
+            final double[] currArr = current.array();
+            final int currOff = current.arrayOffset() + current.position();
+            for (int i = 0; i < remaining; i++) {
+                if (Double.doubleToRawLongBits(snapArr[snapOff + i])
+                        != Double.doubleToRawLongBits(currArr[currOff + i])) {
+                    return false;
+                }
             }
+            return true;
+        }
+        double[] scratch = doubleCompareScratch;
+        if (scratch == null) {
+            scratch = new double[COMPARE_CHUNK_DOUBLES];
+            doubleCompareScratch = scratch;
+        }
+        final int currPos = current.position();
+        int offset = 0;
+        while (offset < remaining) {
+            final int chunk = Math.min(remaining - offset, scratch.length);
+            current.get(currPos + offset, scratch, 0, chunk);
+            final int snapBase = snapOff + offset;
+            for (int i = 0; i < chunk; i++) {
+                if (Double.doubleToRawLongBits(snapArr[snapBase + i]) != Double.doubleToRawLongBits(scratch[i])) {
+                    return false;
+                }
+            }
+            offset += chunk;
         }
         return true;
     }
 
     /**
      * Stores a same-element-type heap copy of the buffer's remaining region
-     * for later raw-bit comparisons. Capacity is bounded by
-     * the table size; snapshots replace older ones per entry.
+     * for later raw-bit comparisons, reusing the existing snapshot buffer when
+     * its element type and capacity fit the incoming payload.
      */
     private void refreshSnapshot(final Entry entry, final Buffer buffer, final long size) {
         // An older snapshot must never be confirmed as the newly uploaded payload.
@@ -399,40 +467,82 @@ final class SkippedFrameUploadTracker {
             entry.snapshotSize = 0;
             return;
         }
-        final Buffer duplicate = buffer.duplicate();
+        final int remaining = buffer.remaining();
+        final Object existing = entry.snapshot;
         final Buffer copy;
-        if (duplicate instanceof ByteBuffer b) {
-            copy = ByteBuffer.allocate(b.remaining()).put(b);
-        } else if (duplicate instanceof IntBuffer b) {
-            copy = IntBuffer.allocate(b.remaining()).put(b);
-        } else if (duplicate instanceof FloatBuffer b) {
-            copy = FloatBuffer.allocate(b.remaining()).put(b);
-        } else if (duplicate instanceof ShortBuffer b) {
-            copy = ShortBuffer.allocate(b.remaining()).put(b);
-        } else if (duplicate instanceof LongBuffer b) {
-            copy = LongBuffer.allocate(b.remaining()).put(b);
-        } else if (duplicate instanceof DoubleBuffer b) {
-            copy = DoubleBuffer.allocate(b.remaining()).put(b);
-        } else if (duplicate instanceof CharBuffer b) {
-            copy = CharBuffer.allocate(b.remaining()).put(b);
+        if (buffer instanceof ByteBuffer b) {
+            final ByteBuffer dst = existing instanceof ByteBuffer prev && prev.capacity() >= remaining
+                    ? prev
+                    : ByteBuffer.allocate(remaining);
+            dst.clear();
+            dst.put(0, b, b.position(), remaining);
+            dst.limit(remaining);
+            copy = dst;
+        } else if (buffer instanceof IntBuffer b) {
+            final IntBuffer dst = existing instanceof IntBuffer prev && prev.capacity() >= remaining
+                    ? prev
+                    : IntBuffer.allocate(remaining);
+            dst.clear();
+            dst.put(0, b, b.position(), remaining);
+            dst.limit(remaining);
+            copy = dst;
+        } else if (buffer instanceof FloatBuffer b) {
+            final FloatBuffer dst = existing instanceof FloatBuffer prev && prev.capacity() >= remaining
+                    ? prev
+                    : FloatBuffer.allocate(remaining);
+            dst.clear();
+            dst.put(0, b, b.position(), remaining);
+            dst.limit(remaining);
+            copy = dst;
+        } else if (buffer instanceof ShortBuffer b) {
+            final ShortBuffer dst = existing instanceof ShortBuffer prev && prev.capacity() >= remaining
+                    ? prev
+                    : ShortBuffer.allocate(remaining);
+            dst.clear();
+            dst.put(0, b, b.position(), remaining);
+            dst.limit(remaining);
+            copy = dst;
+        } else if (buffer instanceof LongBuffer b) {
+            final LongBuffer dst = existing instanceof LongBuffer prev && prev.capacity() >= remaining
+                    ? prev
+                    : LongBuffer.allocate(remaining);
+            dst.clear();
+            dst.put(0, b, b.position(), remaining);
+            dst.limit(remaining);
+            copy = dst;
+        } else if (buffer instanceof DoubleBuffer b) {
+            final DoubleBuffer dst = existing instanceof DoubleBuffer prev && prev.capacity() >= remaining
+                    ? prev
+                    : DoubleBuffer.allocate(remaining);
+            dst.clear();
+            dst.put(0, b, b.position(), remaining);
+            dst.limit(remaining);
+            copy = dst;
+        } else if (buffer instanceof CharBuffer b) {
+            final CharBuffer dst = existing instanceof CharBuffer prev && prev.capacity() >= remaining
+                    ? prev
+                    : CharBuffer.allocate(remaining);
+            dst.clear();
+            dst.put(0, b, b.position(), remaining);
+            dst.limit(remaining);
+            copy = dst;
         } else {
             snapshotBytes -= entry.snapshotSize;
             entry.snapshot = null;
             entry.snapshotSize = 0;
             return;
         }
-        copy.flip();
         snapshotBytes += size - entry.snapshotSize;
         if (snapshotBytes > snapshotBytesPeak) snapshotBytesPeak = snapshotBytes;
         entry.snapshot = copy;
         entry.snapshotSize = size;
     }
 
-    private int locate(final Object gl, final int name) {
-        int slot = mix(System.identityHashCode(gl) ^ name) & (entries.length - 1);
+    private int locate(final int name) {
+        int slot = mix(currentGlHash ^ name) & (entries.length - 1);
         for (int probe = 0; probe < PROBES; probe++, slot = (slot + 1) & (entries.length - 1)) {
             final Entry entry = entries[slot];
-            if (!entry.occupied || (entry.gl == gl && entry.name == name)) return slot;
+            if (!entry.occupied || (entry.contextGeneration == contextGeneration && entry.name == name)) return slot;
         }
         return -1;
     }
@@ -442,15 +552,15 @@ final class SkippedFrameUploadTracker {
      * entries, then retries {@link #locate}. Returns -1 only at the cap with
      * every probed slot occupied.
      */
-    private int growAndLocate(final Object gl, final int name) {
+    private int growAndLocate(final int name) {
         while (entries.length < MAX_SLOTS) {
             final Entry[] bigger = newTable(Math.min(entries.length * 2, MAX_SLOTS));
             for (final Entry entry : entries) {
                 if (!entry.occupied) continue;
-                int slot = mix(System.identityHashCode(entry.gl) ^ entry.name) & (bigger.length - 1);
+                int slot = mix(currentGlHash ^ entry.name) & (bigger.length - 1);
                 while (bigger[slot].occupied) slot = (slot + 1) & (bigger.length - 1);
                 final Entry moved = bigger[slot];
-                moved.gl = entry.gl;
+                moved.contextGeneration = entry.contextGeneration;
                 moved.name = entry.name;
                 moved.size = entry.size;
                 moved.buffer = entry.buffer;
@@ -464,7 +574,7 @@ final class SkippedFrameUploadTracker {
             }
             entries = bigger;
             grows++;
-            final int slot = locate(gl, name);
+            final int slot = locate(name);
             if (slot >= 0) return slot;
         }
         return -1;
@@ -485,7 +595,7 @@ final class SkippedFrameUploadTracker {
             entry.occupied = false;
             entry.uploaded = false;
             entry.confirmed = false;
-            entry.gl = null;
+            entry.contextGeneration = 0;
             entry.buffer = null;
             entry.snapshot = null;
             entry.snapshotSize = 0;

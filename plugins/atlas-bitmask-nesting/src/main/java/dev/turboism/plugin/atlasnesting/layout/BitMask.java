@@ -23,7 +23,7 @@ final class BitMask {
     int[] filterLength;
 
     BitMask(final int width, final int height) {
-        if (width <= 0 || height <= 0 || (long) ((width + 63L) / 64) * height > 16_777_216) {
+        if (width <= 0 || height <= 0 || ((width + 63L) / 64) * height > 16_777_216) {
             throw new NestingFailure("mask-limit");
         }
         this.width = width;
