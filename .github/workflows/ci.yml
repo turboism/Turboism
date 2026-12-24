@@ -26,7 +26,7 @@ concurrency:
 jobs:
   dev-check:
     name: devCheck
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       ORG_GRADLE_PROJECT_runtimeTestForks: '2'
@@ -68,7 +68,9 @@ jobs:
 
       - name: Install pinned lint and architecture tools
         run: |
-          python3 -m pip install 'PyYAML==6.0.3' 'ruff==0.16.9'
+          python3 -m venv "$RUNNER_TEMP/ci-tools-venv"
+          "$RUNNER_TEMP/ci-tools-venv/bin/python" -m pip install 'PyYAML==6.0.3' 'ruff==0.16.9'
+          printf '%s\n' "$RUNNER_TEMP/ci-tools-venv/bin" >> "$GITHUB_PATH"
           npm install --global '@ast-grep/cli@0.51.4'
 
       - name: Verify the CI coverage contract

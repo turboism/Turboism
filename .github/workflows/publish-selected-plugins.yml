@@ -40,7 +40,7 @@ permissions:
 
 jobs:
   build-plugin-candidate:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
       contents: read

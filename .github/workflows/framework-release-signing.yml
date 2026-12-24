@@ -57,7 +57,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       inputs.source_sha == github.sha &&
       (inputs.channel == 'stable' || inputs.channel == 'beta')
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - name: Check out the exact candidate source
