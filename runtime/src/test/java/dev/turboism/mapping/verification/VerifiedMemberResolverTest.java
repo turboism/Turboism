@@ -735,4 +735,64 @@ class VerifiedMemberResolverTest {
         assertFalse(safe.getMessage().contains("ordinary constructor exception"));
         assertEquals(VerifiedAccessException.HostFailureCategory.ILLEGAL_STATE, safe.hostFailureCategory());
     }
+
+    /** Synthetic 1-arg callback interface for verifying callback metadata caching. */
+    public interface SyntheticUnaryCallback {
+        String apply(String value);
+    }
+
+    /** Synthetic 2-arg callback interface for verifying callback metadata caching. */
+    public interface SyntheticBinaryCallback {
+        String combine(String left, String right);
+    }
+
+    @Test
+    void createCallbackProxyCachesAttestationAndSamMetadataPerTypeAndArity() throws Exception {
+        final String callbackName = SyntheticUnaryCallback.class.getName();
+        final String resourcePath = callbackName.replace('.', '/') + ".class";
+        final byte[] callbackBytes;
+        try (var stream = SyntheticUnaryCallback.class.getClassLoader().getResourceAsStream(resourcePath)) {
+            assertTrue(stream != null, "Expected class bytes for " + callbackName);
+            callbackBytes = stream.readAllBytes();
+        }
+
+        final java.util.concurrent.atomic.AtomicInteger callbackLoads = new java.util.concurrent.atomic.AtomicInteger();
+        final ClassLoader countingLoader = new ClassLoader(SyntheticUnaryCallback.class.getClassLoader()) {
+            private Class<?> defined;
+
+            @Override
+            protected synchronized Class<?> loadClass(final String name, final boolean resolve)
+                    throws ClassNotFoundException {
+                if (callbackName.equals(name)) {
+                    callbackLoads.incrementAndGet();
+                    if (defined == null) {
+                        defined = defineClass(name, callbackBytes, 0, callbackBytes.length);
+                    }
+                    if (resolve) {
+                        resolveClass(defined);
+                    }
+                    return defined;
+                }
+                return super.loadClass(name, resolve);
+            }
+        };
+
+        final VerifiedMemberResolver resolver = new VerifiedMemberResolver(
+                plan(StaticSelector.classSelector("fixture.unary", callbackName.replace('.', '/'))), countingLoader);
+
+        final Object firstProxy = resolver.createFunctionalProxy("fixture.unary", arg -> "first:" + arg);
+        final int loadsAfterFirst = callbackLoads.get();
+        assertTrue(loadsAfterFirst >= 1, "First createFunctionalProxy should resolve and attest interface");
+
+        final Object secondProxy = resolver.createFunctionalProxy("fixture.unary", arg -> "second:" + arg);
+        assertEquals(
+                loadsAfterFirst,
+                callbackLoads.get(),
+                "Repeated createFunctionalProxy calls must reuse cached callback metadata without re-attesting");
+        assertSame(firstProxy.getClass(), secondProxy.getClass());
+
+        final java.lang.reflect.Method applyMethod = firstProxy.getClass().getMethod("apply", String.class);
+        assertEquals("first:a", applyMethod.invoke(firstProxy, "a"));
+        assertEquals("second:b", applyMethod.invoke(secondProxy, "b"));
+    }
 }

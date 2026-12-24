@@ -2,14 +2,19 @@ package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.warpalt.NativeWarpAltMirrorBridge;
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.WarpDeformer.BezierEditType;
 import dev.turboism.sdk.cubism.model.WarpDeformer.BezierGrid;
+import java.lang.ref.SoftReference;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.WeakHashMap;
 
 /**
  * Attaches Cubism's native Level-2 and Level-3 Bezier extensions to newly created WarpDeformer sources.
@@ -32,8 +37,7 @@ final class NativeWarpBezierBridge {
     private static final int DEFAULT_LEVEL_THREE_BEZIER_DIVISIONS = 1;
     private static final int ADD_EXTENSION_DEFAULT_MASK = 2;
 
-    private static volatile ResolvedBridge cachedBridge;
-    private static volatile boolean resolutionAttempted;
+    private static final Map<ClassLoader, SoftReference<Optional<ResolvedBridge>>> CACHE = new WeakHashMap<>();
 
     private NativeWarpBezierBridge() {}
 
@@ -68,7 +72,11 @@ final class NativeWarpBezierBridge {
                     NativeWarpAltMirrorBridge.warpSettings(source.getClass().getClassLoader());
             Class<?> hostType =
                     MethodHandleCache.method(settings.getClass(), GET_EDIT_TYPE).getReturnType();
-            Object value = hostType.getField(type.name()).get(null);
+            final Field valueField = ReflectAccess.findField(hostType, type.name());
+            if (valueField == null) {
+                throw new NoSuchFieldException(type.name());
+            }
+            Object value = valueField.get(null);
             MethodHandleCache.method(settings.getClass(), SET_EDIT_TYPE, hostType)
                     .invoke(settings, value);
             if (editType(source) != type) throw new IllegalStateException(UNAVAILABLE);
@@ -157,36 +165,44 @@ final class NativeWarpBezierBridge {
         if (loader == null) {
             return null;
         }
-        if (resolutionAttempted) {
-            return cachedBridge;
+        synchronized (CACHE) {
+            final SoftReference<Optional<ResolvedBridge>> ref = CACHE.get(loader);
+            final Optional<ResolvedBridge> cached = ref == null ? null : ref.get();
+            if (cached != null) {
+                return cached.orElse(null);
+            }
         }
-        synchronized (NativeWarpBezierBridge.class) {
-            if (resolutionAttempted) {
-                return cachedBridge;
+        final ResolvedBridge resolved = resolveUncached(loader);
+        final Optional<ResolvedBridge> entry = Optional.ofNullable(resolved);
+        synchronized (CACHE) {
+            final SoftReference<Optional<ResolvedBridge>> existingRef = CACHE.get(loader);
+            final Optional<ResolvedBridge> existing = existingRef == null ? null : existingRef.get();
+            if (existing != null) {
+                return existing.orElse(null);
             }
-            try {
-                final Class<?> bezierExtType = Class.forName(BEZIER_EXT_CLASS_NAME, false, loader);
-                final Class<?> warpSourceType = Class.forName(WARP_SOURCE_CLASS_NAME, false, loader);
-                final Class<?> controllableType = Class.forName(CONTROLLABLE_SOURCE_CLASS_NAME, false, loader);
-                final Class<?> extensionBaseType = Class.forName(EXTENSION_BASE_CLASS_NAME, false, loader);
-                final Constructor<?> ctor =
-                        bezierExtType.getDeclaredConstructor(warpSourceType, int.class, int.class, int.class);
-                ctor.setAccessible(true);
-                final Method addExt = controllableType.getDeclaredMethod(
-                        ADD_EXTENSION_DEFAULT_METHOD,
-                        controllableType,
-                        extensionBaseType,
-                        int.class,
-                        int.class,
-                        Object.class);
-                addExt.setAccessible(true);
-                cachedBridge = new ResolvedBridge(warpSourceType, ctor, addExt);
-            } catch (ReflectiveOperationException | LinkageError unavailable) {
-                cachedBridge = null;
-            } finally {
-                resolutionAttempted = true;
-            }
-            return cachedBridge;
+            CACHE.put(loader, new SoftReference<>(entry));
+        }
+        return resolved;
+    }
+
+    private static ResolvedBridge resolveUncached(final ClassLoader loader) {
+        try {
+            final Class<?> bezierExtType = Class.forName(BEZIER_EXT_CLASS_NAME, false, loader);
+            final Class<?> warpSourceType = Class.forName(WARP_SOURCE_CLASS_NAME, false, loader);
+            final Class<?> controllableType = Class.forName(CONTROLLABLE_SOURCE_CLASS_NAME, false, loader);
+            final Class<?> extensionBaseType = Class.forName(EXTENSION_BASE_CLASS_NAME, false, loader);
+            final Constructor<?> ctor = ReflectAccess.open(
+                    bezierExtType.getDeclaredConstructor(warpSourceType, int.class, int.class, int.class));
+            final Method addExt = ReflectAccess.open(controllableType.getDeclaredMethod(
+                    ADD_EXTENSION_DEFAULT_METHOD,
+                    controllableType,
+                    extensionBaseType,
+                    int.class,
+                    int.class,
+                    Object.class));
+            return new ResolvedBridge(warpSourceType, ctor, addExt);
+        } catch (ReflectiveOperationException | LinkageError unavailable) {
+            return null;
         }
     }
 
