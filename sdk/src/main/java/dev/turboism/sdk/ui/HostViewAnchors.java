@@ -13,8 +13,7 @@ public final class HostViewAnchors {
     /**
      * The native texture-atlas editor window; panels are appended below the editor view.
      *
-     * <p>Targets the Cubism 5.2.00+ texture-atlas editor dialog; its host version boundary is
-     * recorded under this anchor id in {@code compatibility/cubism/version-boundaries.json}.</p>
+     * <p>Targets the Cubism 5.0.00+ texture-atlas editor dialog.</p>
      */
     public static final String TEXTURE_ATLAS_EDITOR = "cubism.view.texture-atlas-editor";
 

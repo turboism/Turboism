@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -24,7 +24,7 @@ MIT ライセンスの `whitegreen/Dalsoo-Bin-Packing`（コミット `bde2a3e`�
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.5` |
+| 버전 | `0.68.6` |
 | 플러그인 ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | 카테고리 | `modeling` |
 | 태그 | texture-atlas, packing, polygon, auto-layout |
@@ -61,8 +61,7 @@ MIT ライセンスの `whitegreen/Dalsoo-Bin-Packing`（コミット `bde2a3e`�
 
 <!-- compatibility:begin -->
 **Cubism Editor 버전 지원(자동 생성):** 검토된 모든 버전(5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05, 정확한 버전 21개).
-전체 기능(검토된 버전): 5.2.00–5.2.03, 5.3.00–5.3.05.
-- 폴리곤 인식 아틀라스 레이아웃 에서만 5.2.00–5.3.05（이전 Cubism 버전에는 기능 자체가 없음）
+전체 기능(검토된 버전): 5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05.
 전체 매트릭스: [compatibility matrix](../../compatibility/cubism/plugins_ko.md)
 <!-- compatibility:end -->
 

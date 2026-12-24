@@ -1282,7 +1282,7 @@ def _build_sdk_exception(
 
 
 def _contains_uncommitted_tx_ref(val: Any) -> bool:
-    if isinstance(val, SdkObject):
+    if isinstance(val, SdkObject) and not isinstance(val, SdkEnum):
         return val._is_uncommitted_tx_handle()
     if isinstance(val, (list, tuple, set)):
         return any(_contains_uncommitted_tx_ref(x) for x in val)
@@ -1423,7 +1423,7 @@ class SharedArrayView:
 
 
 def _extract_handle(obj: Any) -> int:
-    if isinstance(obj, SdkObject):
+    if isinstance(obj, SdkObject) and not isinstance(obj, SdkEnum):
         if obj._handle_id is None:
             raise SdkException(
                 "Cannot extract live handle from uncommitted transaction handle before authoring_transaction exits and commits.",
@@ -1527,7 +1527,9 @@ class DeferredAuthoringTransaction:
         if not return_type:
             return None
         cls = _GENERATED_CLASSES.get(return_type)
-        target_cls = cls if isinstance(cls, type) and issubclass(cls, SdkObject) else SdkObject
+        target_cls = (
+            cls if isinstance(cls, type) and issubclass(cls, SdkObject) and not issubclass(cls, SdkEnum) else SdkObject
+        )
         pending = target_cls._create_pending(op_index, self)
         self._pending_handles.append((op_index, pending))
         return pending
@@ -1600,7 +1602,11 @@ class DeferredAuthoringTransaction:
             for op_idx, handle_obj in pending:
                 if op_idx < len(batch_values):
                     resolved = batch_values[op_idx]
-                    if isinstance(resolved, SdkObject) and resolved._handle_id is not None:
+                    if (
+                        isinstance(resolved, SdkObject)
+                        and not isinstance(resolved, SdkEnum)
+                        and resolved._handle_id is not None
+                    ):
                         self._conn._transfer_handle_ownership(resolved, handle_obj)
                         batch_values[op_idx] = handle_obj
 
@@ -2119,6 +2125,8 @@ class BridgeConnection:
             return bytes(val) if isinstance(val, bytearray) else val
         if isinstance(val, Path):
             return str(val)
+        if isinstance(val, SdkEnum):
+            return {"$e": val.enum_type, "v": val.name}
         if isinstance(val, SdkObject):
             if val._is_uncommitted_tx_handle():
                 return {"$tx_ref": val._tx_ref}
@@ -2134,8 +2142,6 @@ class BridgeConnection:
             if isinstance(val, SdkException):
                 err_env["code"] = val._error_code
             return err_env
-        if isinstance(val, SdkEnum):
-            return {"$e": val.enum_type, "v": val.name}
         if isinstance(val, SdkRecord) and is_dataclass(val):
             fmap = {f.name: self.to_wire(getattr(val, f.name)) for f in fields(val)}
             return {"$r": val.__turboism_type__, "f": fmap}
@@ -2233,7 +2239,7 @@ class BridgeConnection:
                     if existing is not None:
                         return existing
                     cls = _GENERATED_CLASSES.get(tname)
-                    if isinstance(cls, type) and issubclass(cls, SdkObject):
+                    if isinstance(cls, type) and issubclass(cls, SdkObject) and not issubclass(cls, SdkEnum):
                         obj = cls.__new__(cls)
                         SdkObject.__init__(obj, hid, self)
                     else:
