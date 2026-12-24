@@ -585,7 +585,7 @@ public final class EditorModelVerificationManifest {
         "cubism.editor-model.inherits.PropertyUndo.extends.ACUndoable"
     );
 
-    public static final Set<String> REQUIRED_ALIASES = union(EditorGlueWeightsSelectorContract.REQUIRED_ALIASES, union(EditorTextureRelationsSelectorContract.REQUIRED_ALIASES, union(union(union(TYPE_RELATION_ALIASES, dev.turboism.mapping.selector.MeshToolSessionSelectorContract.REQUIRED_ALIASES), dev.turboism.mapping.selector.ModelingSelectionSelectorContract.REQUIRED_ALIASES), union(union(Set.of(
+    public static final Set<String> REQUIRED_ALIASES = union(EditorGlueWeightsSelectorContract.REQUIRED_ALIASES, union(EditorTextureRelationsSelectorContract.REQUIRED_ALIASES, union(union(union(TYPE_RELATION_ALIASES, dev.turboism.mapping.selector.MeshToolSessionSelectorContract.REQUIRED_ALIASES), union(dev.turboism.mapping.selector.ModelingSelectionSelectorContract.REQUIRED_ALIASES, dev.turboism.mapping.selector.ModelingSelectionSelectorContract.VIEW_LISTENERS_EXTENSION_ALIASES)), union(union(Set.of(
         "cubism.editor-model.app-controller.class",
         "cubism.editor-model.app-controller.instance",
         "cubism.editor-model.app-controller.current-document",
@@ -1086,7 +1086,10 @@ public final class EditorModelVerificationManifest {
                     union(
                         union(
                             EditorAnimationTimelineReadSelectorContract.REQUIRED_ALIASES,
-                            EditorAnimationTimelineEditSelectorContract.WRITE_REQUIRED_ALIASES
+                            union(
+                                EditorAnimationTimelineEditSelectorContract.WRITE_REQUIRED_ALIASES,
+                                EditorAnimationTimelineEditSelectorContract.SET_VALUE_CURVE_EXTENSION_ALIASES
+                            )
                         ),
                         union(
                             EditorAnimationSceneOperationSelectorContract.PLAYBACK_REQUIRED_ALIASES,
@@ -1241,6 +1244,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.animation-playback",
             "cubism.editor-model.animation-scene-edit",
             "cubism.editor-model.animation-timeline.read",
+            "cubism.editor-model.animation-timeline.write",
             "cubism.editor-model.animation.read",
             "cubism.editor-model.art-mesh-clip-mask.read",
             "cubism.editor-model.art-mesh.evaluated-read",
@@ -1347,6 +1351,7 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.warp-mirror",
             "cubism.editor-model.write",
             "cubism.mesh-tool.session",
+            "cubism.modeling-tool.selection-brush",
             "cubism.editor-model.auto-face.write",
             "cubism.editor-model.moc-export.display-info",
             "cubism.editor-model.effect-parameter-groups.read",
@@ -1419,10 +1424,8 @@ public final class EditorModelVerificationManifest {
     private static Set<String> cubism5_2_00Capabilities() {
         return union(cubism5_1_02Capabilities(), Set.of(
             "cubism.editor-model.animation-eval",
-            "cubism.editor-model.animation-timeline.write",
             "cubism.editor-model.parameter-controller.read",
-            "cubism.editor-model.parameter-controller.write",
-            "cubism.modeling-tool.selection-brush"
+            "cubism.editor-model.parameter-controller.write"
         ));
     }
 

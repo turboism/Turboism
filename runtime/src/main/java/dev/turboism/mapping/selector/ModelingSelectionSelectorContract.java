@@ -7,7 +7,7 @@ import java.util.Set;
 public final class ModelingSelectionSelectorContract {
     public static final String ADAPTER_SLICE_ID = "adapter.editor-model.readwrite";
     public static final String CAPABILITY_ID = "cubism.modeling-tool.selection-brush";
-    /** Reviewed 5.2/5.3 generations carrying the complete selection-brush contract. */
+    /** Reviewed Cubism generations carrying the complete selection-brush contract. */
     public static final Set<String> SUPPORTED_VERSIONS =
             HostTableVersions.supportedVersions("host-symbols", "modelingSelection.supportedSince");
 
@@ -150,11 +150,12 @@ public final class ModelingSelectionSelectorContract {
             ARROW_BUTTON,
             TOGGLE_CREATE,
             CURRENT_VIEW,
-            VIEW_LISTENERS,
             TOGGLE_ROLLOVER,
             UPDATE_TOOL_BUTTONS,
             MESH_CLASS,
             WARP_CLASS);
+    /** Optional native view-change listener list extension; hosts without it use the lifecycle view-change hook. */
+    public static final Set<String> VIEW_LISTENERS_EXTENSION_ALIASES = Set.of(VIEW_LISTENERS);
 
     private ModelingSelectionSelectorContract() {}
 }

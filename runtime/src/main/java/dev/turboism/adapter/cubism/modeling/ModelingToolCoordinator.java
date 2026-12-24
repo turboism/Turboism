@@ -63,22 +63,24 @@ public final class ModelingToolCoordinator implements AutoCloseable {
             generation = hostGeneration;
             if (SelectorAdmission.authorizesModelingSelection(resolver)) {
                 sessions = new NativeModelingToolSessionResolver(resolver);
-                final Object app = resolver.invokeStatic(APP);
-                final Object callbacks = resolver.invoke(VIEW_LISTENERS, app);
-                if (!(callbacks instanceof java.util.List<?> list)) {
-                    sessions = null;
-                    throw new IllegalStateException("native view-change notifications are unavailable");
+                if (SelectorAdmission.authorizesModelingViewListeners(resolver)) {
+                    final Object app = resolver.invokeStatic(APP);
+                    final Object callbacks = resolver.invoke(VIEW_LISTENERS, app);
+                    if (!(callbacks instanceof java.util.List<?> list)) {
+                        sessions = null;
+                        throw new IllegalStateException("native view-change notifications are unavailable");
+                    }
+                    @SuppressWarnings("unchecked")
+                    final java.util.List<Object> typed = (java.util.List<Object>) list;
+                    viewListeners = typed;
+                    viewCallback = resolver.createBiFunctionalListElementProxy(VIEW_LISTENERS, (previous, next) -> {
+                        if (active != null && active.identity.view() != next) deactivateOnEdt();
+                        changed();
+                        // Native view notifications ignore the erased callback result.
+                        return null;
+                    });
+                    viewListeners.add(viewCallback);
                 }
-                @SuppressWarnings("unchecked")
-                final java.util.List<Object> typed = (java.util.List<Object>) list;
-                viewListeners = typed;
-                viewCallback = resolver.createBiFunctionalListElementProxy(VIEW_LISTENERS, (previous, next) -> {
-                    if (active != null && active.identity.view() != next) deactivateOnEdt();
-                    changed();
-                    // Native view notifications ignore the erased callback result.
-                    return null;
-                });
-                viewListeners.add(viewCallback);
             }
             startLifetime();
             changed();
@@ -255,6 +257,19 @@ public final class ModelingToolCoordinator implements AutoCloseable {
         edtEventually(() -> {
             if (active != null && active.identity.document() == document && active.identity.mode() != mode)
                 deactivateOnEdt();
+            changed();
+        });
+    }
+
+    /**
+     * Revokes the activation when its app switches to a different current view context.
+     *
+     * @param app native {@code CEAppCtrl} instance
+     * @param nextView newly active {@code CEViewContext}, or {@code null} when cleared
+     */
+    public void viewChanged(Object app, Object nextView) {
+        edtEventually(() -> {
+            if (active != null && active.identity.app() == app && active.identity.view() != nextView) deactivateOnEdt();
             changed();
         });
     }

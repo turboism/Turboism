@@ -162,7 +162,7 @@ DECLARED_CAPABILITY_ALIASES: dict[str, dict[str, list[str]]] = {
             "cubism.editor-model.rotation-deformer.parameter-bindings.write",
         ]
     },
-    "cubism.mesh.read": {"capabilities": ["cubism.geometry.read"]},
+    "cubism.mesh.read": {"capabilities": ["cubism.geometry.drawable.read"]},
     "cubism.mesh.custom-tools": {
         "capabilities": ["cubism.mesh-tool.session", "ui.mesh-toolbar.contribute"]
     },
@@ -734,11 +734,17 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
         "ja": "ワープミラー",
         "ko": "워프 미러",
     },
-    "cubism.geometry.read": {
+    "cubism.geometry.drawable.read": {
         "en": "Mesh geometry read",
         "zh": "网格几何读取",
         "ja": "メッシュジオメトリ読み取り",
         "ko": "메시 지오메트리 읽기",
+    },
+    "cubism.geometry.read": {
+        "en": "Core deformer and glue geometry read",
+        "zh": "Core 变形器与胶水几何读取",
+        "ja": "Core デフォーマ・グルージオメトリ読み取り",
+        "ko": "Core 디포머 및 글루 지오메트리 읽기",
     },
     "cubism.mesh.custom-tools": {
         "en": "Mesh-edit custom tools",

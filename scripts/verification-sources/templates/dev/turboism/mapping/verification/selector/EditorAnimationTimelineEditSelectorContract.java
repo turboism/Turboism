@@ -30,10 +30,14 @@ public final class EditorAnimationTimelineEditSelectorContract {
 
     public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.animation-timeline.write";
 
+    /** Optional 5.2+ single-call value+curve-type fast-path alias. */
+    public static final String SET_VALUE_CURVE_FAST_PATH_ALIAS = "cubism.editor-model.attr-f.set-value-curve";
+
+    /** Optional 5.2+ extension aliases; absent on 5.0-5.1 where core write composes set-value-auto and set-curve-type. */
+    public static final Set<String> SET_VALUE_CURVE_EXTENSION_ALIASES = Set.of(SET_VALUE_CURVE_FAST_PATH_ALIAS);
+
     /**
-     * Selector aliases this contract newly contributes to the 5.3.02 record.
-     * Other Cubism versions must exclude exactly this subset while keeping the
-     * aliases shared with earlier features.
+     * Core 5.0+ selector aliases this contract newly contributes to the editor-model record.
      */
     public static final Set<String> RECORD_ALIASES = Set.of(
         "cubism.editor-model.animation-file-content.scene-docs",
@@ -49,7 +53,6 @@ public final class EditorAnimationTimelineEditSelectorContract {
         "cubism.editor-model.attr.set-freeze-mode",
         "cubism.editor-model.attr.remove-value-auto",
         "cubism.editor-model.attr.track",
-        "cubism.editor-model.attr-f.set-value-curve",
         "cubism.editor-model.attr-f.read-only",
         "cubism.editor-model.attr-i.set-value-auto",
         "cubism.editor-model.attr-pt.set-value-auto",

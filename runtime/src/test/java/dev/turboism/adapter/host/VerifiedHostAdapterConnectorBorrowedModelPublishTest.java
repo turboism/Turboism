@@ -52,7 +52,7 @@ class VerifiedHostAdapterConnectorBorrowedModelPublishTest {
             final var unavailable = assertThrows(
                     IllegalStateException.class,
                     () -> connection.modelAccess().active().mocInfo());
-            assertTrue(unavailable.getMessage().contains("no Core evaluated join is installed"));
+            assertTrue(unavailable.getMessage().contains("No verified active Core model"), unavailable.getMessage());
         }
         assertThrows(IllegalStateException.class, metadata::version);
     }

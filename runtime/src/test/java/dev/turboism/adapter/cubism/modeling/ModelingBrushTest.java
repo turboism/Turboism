@@ -98,6 +98,34 @@ class ModelingBrushTest {
     }
 
     @Test
+    void admitsLegacyHostWithoutViewListenersAndDeactivatesOnHookedViewChange() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            Fixture f = new Fixture();
+            final VerifiedMemberResolver legacyResolver = resolver("5.1.03", false);
+            assertTrue(dev.turboism.mapping.verification.SelectorAdmission.authorizesModelingSelection(legacyResolver));
+            assertFalse(dev.turboism.mapping.verification.SelectorAdmission.authorizesModelingViewListeners(
+                    legacyResolver));
+            final ModelingToolCoordinator coordinator = new ModelingToolCoordinator();
+            final Object owner = new Object();
+            final var registration = coordinator.register("plugin", 1, new Tool(), PermissionChecker.allowAll());
+            try {
+                NativeModelingToolBridge.install(owner, coordinator);
+                coordinator.connect(legacyResolver, 11);
+                coordinator.lifecycleReady(11, true);
+                assertTrue(coordinator.isAvailable());
+                coordinator.toggle("plugin", 1, "brush");
+                assertTrue(coordinator.isActive("plugin", 1, "brush"));
+                NativeModelingToolBridge.afterViewChanged(f.app, new View());
+                assertFalse(coordinator.isActive("plugin", 1, "brush"));
+            } finally {
+                NativeModelingToolBridge.uninstall(owner);
+                registration.close();
+                coordinator.close();
+            }
+        });
+    }
+
+    @Test
     void registryPermissionsAndOldGenerationCleanupCannotRevokeReplacement() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             Fixture f = new Fixture();
@@ -499,6 +527,10 @@ class ModelingBrushTest {
     }
 
     private static VerifiedMemberResolver resolver() {
+        return resolver("5.3.03", true);
+    }
+
+    private static VerifiedMemberResolver resolver(final String version, final boolean includeViewListeners) {
         Map<String, StaticSelector> s = new HashMap<>();
         for (String alias : REQUIRED_ALIASES) s.put(alias, StaticSelector.classSelector(alias, name(Source.class)));
         klass(s, DOCUMENT_CLASS, Document.class);
@@ -522,7 +554,9 @@ class ModelingBrushTest {
                         0));
         method(s, DOCUMENT, App.class, "document", Document.class);
         method(s, CURRENT_VIEW, App.class, "view", View.class);
-        method(s, VIEW_LISTENERS, App.class, "listeners", ArrayList.class);
+        if (includeViewListeners) {
+            method(s, VIEW_LISTENERS, App.class, "listeners", ArrayList.class);
+        }
         method(s, CURRENT_MODE, Document.class, "mode", Mode.class);
         method(s, VIEW, Document.class, "view", View.class);
         method(s, MODE_EDITING, Mode.class, "editing", boolean.class);
@@ -579,6 +613,7 @@ class ModelingBrushTest {
         method(s, ENTITY_TRAVERSE_ALL, Pack.class, "entities", List.class);
         s.put(VECTOR_CREATE, StaticSelector.constructor(VECTOR_CREATE, name(Vector.class), "(FF)V", 1));
         return TestVerifiedResolvers.create(
+                version,
                 ADAPTER_SLICE_ID,
                 Set.of(CAPABILITY_ID),
                 List.copyOf(s.values()),
