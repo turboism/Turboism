@@ -821,6 +821,16 @@ public final class HistoryPanelService {
                     case "brushGuid" -> "history.property.brush-guid";
                     case "curveType" -> "history.property.curve-type";
                     case "labelColor" -> "history.property.label-color";
+                    case "autoYureConfig" -> "history.property.auto-yure-config";
+                    case "originalShape" -> "history.property.original-shape";
+                    case "keyValue" -> "history.property.key-value";
+                    case "baseParameterMap" -> "history.property.base-parameter-map";
+                    case "frame" -> "history.property.frame";
+                    case "frames" -> "history.property.frames";
+                    case "atlasLayout" -> "history.property.atlas-layout";
+                    case "sliderValue" -> "history.property.slider-value";
+                    case "config" -> "history.property.config";
+                    case "genericUndo" -> "history.property.generic-undo";
                     case PROPERTY_SELECTION -> "history.property.selection";
                     default -> null;
                 };
@@ -840,6 +850,11 @@ public final class HistoryPanelService {
                     case "DOCUMENT" -> "history.target.document";
                     case "DRAWABLE" -> "history.target.drawable";
                     case "DEFORMER" -> "history.target.deformer";
+                    case "MORPH_TARGET" -> "history.target.morph-target";
+                    case "FORM_ANIMATION" -> "history.target.form-animation";
+                    case "TEXTURE_ATLAS" -> "history.target.texture-atlas";
+                    case "AUTO_FACE_DEFORMER" -> "history.target.auto-face-deformer";
+                    case "AUTO_YURE" -> "history.target.auto-yure";
                     case "PARAMETER_GROUP" -> "history.target.parameter-group";
                     default -> null;
                 };

@@ -30134,6 +30134,43 @@
       "descriptor": "()Ljava/lang/Integer;"
     },
     {
+      "semanticName": "cubism.mapping.v5_2_03.editor_history_semantic.method.art_path_form_source",
+      "kind": "method",
+      "owner": "editor-history-semantic-read",
+      "name": "cubism.editor-history.semantic.art-path-form.source",
+      "runtime": "getSource",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathForm"
+      },
+      "intermediary": "",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artPath/CArtPathSource;"
+    },
+    {
+      "semanticName": "cubism.mapping.v5_2_03.editor_history_semantic.class.basic_data_art_path_class",
+      "kind": "class",
+      "owner": "editor-history-semantic-read",
+      "name": "cubism.editor-history.semantic.basic-data.art-path.class",
+      "runtime": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource$ArtPathBasicData_forUndo",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "exact-public-classfile-observation",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "intermediary": "",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource$ArtPathBasicData_forUndo"
+      }
+    },
+    {
       "semanticName": "cubism.mapping.v5_2_03.editor_history_semantic.class.undoable_class",
       "kind": "class",
       "owner": "editor-history-semantic-read",
@@ -31494,9 +31531,9 @@
     "mergedFrom": {
       "head": "research/cubism-history-manager-20260801",
       "main": "b8c09b5a",
-      "entryUnionCount": 1690
+      "entryUnionCount": 1692
     },
-    "selectorCount": 1690,
+    "selectorCount": 1692,
     "capabilityCount": 141,
     "capabilityIds": [
       "cubism.editor-history.move",

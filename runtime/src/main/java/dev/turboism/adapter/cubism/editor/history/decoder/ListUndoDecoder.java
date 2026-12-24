@@ -28,6 +28,11 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 "cubism.editor-history.semantic.art-mesh-form.source",
                 EditorHistorySemanticSelectorContract.ART_MESH_FORM_REQUIRED_ALIASES,
                 "ART_MESH"),
+        ART_PATH(
+                "cubism.editor-model.art-path-form.class",
+                "cubism.editor-history.semantic.art-path-form.source",
+                EditorHistorySemanticSelectorContract.ART_PATH_FORM_REQUIRED_ALIASES,
+                "ART_PATH"),
         WARP_DEFORMER(
                 "cubism.editor-history.semantic.warp-form.class",
                 "cubism.editor-history.semantic.deformer-form.source",
@@ -416,6 +421,28 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                                 "vertexPositions"));
                 yield degradation;
             }
+            case ART_PATH -> {
+                String degradation = addNumberChange(
+                        resolver,
+                        before,
+                        after,
+                        context,
+                        changes,
+                        "opacity",
+                        "cubism.editor-model.drawable-form.opacity");
+                degradation = first(
+                        degradation,
+                        addIntegerChange(
+                                resolver,
+                                before,
+                                after,
+                                context,
+                                changes,
+                                "drawOrder",
+                                "cubism.editor-model.drawable-form.draw-order"));
+                degradation = first(degradation, addArtPathPositionsChange(resolver, before, after, context, changes));
+                yield degradation;
+            }
             case WARP_DEFORMER -> {
                 String degradation = addNumberChange(
                         resolver,
@@ -632,6 +659,60 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 || right.length % 2 != 0) {
             return "history.value-codec-unavailable";
         }
+        return comparePointArrays(left, right, context, changes, property);
+    }
+
+    private static String addArtPathPositionsChange(
+            final VerifiedMemberResolver resolver,
+            final Object before,
+            final Object after,
+            final HistoryEditContext context,
+            final List<HistoryChange> changes) {
+        final float[] left =
+                artPathPositions(resolver, resolver.invoke("cubism.editor-model.art-path-form.positions", before));
+        final float[] right =
+                artPathPositions(resolver, resolver.invoke("cubism.editor-model.art-path-form.positions", after));
+        if (left == null || right == null) {
+            return "history.value-codec-unavailable";
+        }
+        return comparePointArrays(left, right, context, changes, "controlPointPositions");
+    }
+
+    private static float[] artPathPositions(final VerifiedMemberResolver resolver, final Object rawPositions) {
+        if (!(rawPositions instanceof List<?> points)) {
+            return null;
+        }
+        final float[] coordinates = new float[points.size() * POINT_DIMENSIONS];
+        for (int index = 0; index < points.size(); index++) {
+            final Object point = points.get(index);
+            if (point == null || !resolver.isInstance("cubism.editor-model.art-path-point.class", point)) {
+                return null;
+            }
+            final Object curvePos = resolver.invoke("cubism.editor-model.art-path-point.curve-position", point);
+            if (curvePos == null) {
+                return null;
+            }
+            final Object vector = resolver.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
+            if (vector == null) {
+                return null;
+            }
+            final Object rawX = resolver.invoke("cubism.editor-model.vector.x", vector);
+            final Object rawY = resolver.invoke("cubism.editor-model.vector.y", vector);
+            if (!(rawX instanceof Number x) || !(rawY instanceof Number y)) {
+                return null;
+            }
+            coordinates[index * POINT_DIMENSIONS] = x.floatValue();
+            coordinates[index * POINT_DIMENSIONS + 1] = y.floatValue();
+        }
+        return coordinates;
+    }
+
+    private static String comparePointArrays(
+            final float[] left,
+            final float[] right,
+            final HistoryEditContext context,
+            final List<HistoryChange> changes,
+            final String property) {
         if (!finiteCoordinates(left) || !finiteCoordinates(right) || !finiteDifferences(left, right)) {
             return "history.value-codec-unavailable";
         }
