@@ -70,7 +70,9 @@ tasks.register<Exec>("checkCodeQuality") {
         "scripts/preview/host-validation-tasks.json",
         "scripts/compat_matrix/constants.py",
     )
-    inputs.files(fileTree("plugins") { include("*/src/main/resources/META-INF/turboism/plugin.json") })
+    inputs.files(
+        fileTree("plugins") { include("*/src/main/resources/META-INF/turboism/plugin.json") }
+    )
     inputs.files(fileTree("scripts/test/java") { include("**/*.java") })
     inputs.files(
         fileTree("sdk/src/main/java") { include("**/*.java") },
