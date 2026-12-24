@@ -1985,6 +1985,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final long deadlineNanos = System.nanoTime() + effectiveTimeout.toNanos();
         final Set<Object> scopedEvents = collectEventArguments(rawArgs);
         final SyncCallbackTurn turn = new SyncCallbackTurn(Thread.currentThread(), onEdt, deadlineNanos, scopedEvents);
+        // Enable pumping before starting the callback so immediate read-only RPCs enqueue safely.
+        turn.pumping = true;
         // Publish turn before incrementing activeEdtCallbacks so concurrent read-only RPCs always observe it.
         activeSyncTurns.add(turn);
         if (onEdt) {
@@ -1996,6 +1998,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             if (asyncFuture != null) {
                 return turn.awaitWithPump(asyncFuture, effectiveTimeout, callbackId);
             }
+            turn.pumping = false;
             return callbackSender.sendSyncCallback(
                     callbackId, methodName, rootContextHandleId, encodedArgs, effectiveTimeout);
         } catch (RuntimeException runtime) {
