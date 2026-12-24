@@ -248,6 +248,20 @@ public interface CubismJvmSettingsService {
         ManagedRuntimeStatus status();
 
         /**
+         * Registers a listener notified when the managed-runtime status changes.
+         *
+         * <p>The default implementation is a no-op so existing implementations remain binary- and
+         * source-compatible.</p>
+         *
+         * @param listener status consumer notified on updates
+         * @return a runnable that detaches {@code listener}
+         */
+        default Runnable onStatus(final java.util.function.Consumer<ManagedRuntimeStatus> listener) {
+            java.util.Objects.requireNonNull(listener, "listener");
+            return () -> {};
+        }
+
+        /**
          * @return a stage completing with the terminal status
          */
         CompletionStage<ManagedRuntimeStatus> completion();
