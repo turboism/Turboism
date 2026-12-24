@@ -48,10 +48,8 @@ final class VerifiedPhysicsOpenInstaller implements AutoCloseable {
         this.session = HookInstallSession.builder(instrumentation, hostClassLoader, Set.of(targetClassName))
                 .loadedClasses(loadedClasses)
                 .transformer(transformer)
-                .retransformOnInstall((inst, loaded, targets, loader) -> {
-                    VerifiedHookInstallerSupport.retransformIfLoaded(inst, loaded, targets, loader);
-                    RuntimeDiagnostics.debug(DIAGNOSTIC_TAG, "Installed verified physics open hook");
-                })
+                .afterRetransform(retransformed ->
+                        RuntimeDiagnostics.debug(DIAGNOSTIC_TAG, "Installed verified physics open hook"))
                 .build();
     }
 

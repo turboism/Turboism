@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
+import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -23,7 +25,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
+import javax.swing.undo.AbstractUndoableEdit;
+import javax.swing.undo.UndoManager;
+import javax.swing.undo.UndoableEdit;
 import org.junit.jupiter.api.Test;
 
 class EditorHistorySnapshotProviderTest {
@@ -399,6 +405,128 @@ class EditorHistorySnapshotProviderTest {
         assertEquals(HistoryMoveResult.Outcome.REJECTED_STALE, provider.undo(1).outcome());
         assertEquals(2, firstManager.position);
         assertEquals(2, firstManager.moveCalls);
+    }
+
+    @Test
+    void undoRedoAndMoveToExecuteAtMostTwoFullProjections() {
+        final Manager manager = managerAt(3);
+        Host.document = new Document(manager);
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(resolver()), () -> 12);
+
+        final long beforeUndo = provider.nativeProjectCount();
+        final HistoryMoveResult undone = provider.undo(2);
+        final long undoProjects = provider.nativeProjectCount() - beforeUndo;
+        assertEquals(HistoryMoveResult.Outcome.MOVED, undone.outcome());
+        assertEquals(1, undone.snapshot().position());
+        assertEquals(2L, undoProjects, "undo should project at most twice (before and after)");
+
+        final long beforeRedo = provider.nativeProjectCount();
+        final HistoryMoveResult redone = provider.redo(1);
+        final long redoProjects = provider.nativeProjectCount() - beforeRedo;
+        assertEquals(HistoryMoveResult.Outcome.MOVED, redone.outcome());
+        assertEquals(2, redone.snapshot().position());
+        assertEquals(2L, redoProjects, "redo should project at most twice (before and after)");
+
+        final HistorySnapshot expected = redone.snapshot();
+        final long beforeMoveTo = provider.nativeProjectCount();
+        final HistoryMoveResult moved = provider.moveTo(expected, 0);
+        final long moveToProjects = provider.nativeProjectCount() - beforeMoveTo;
+        assertEquals(HistoryMoveResult.Outcome.MOVED, moved.outcome());
+        assertEquals(0, moved.snapshot().position());
+        assertEquals(2L, moveToProjects, "moveTo should project at most twice (before and after)");
+    }
+
+    @Test
+    void swingSnapshotSkipsDecoderRegistryForCachedEditsAndMatchesUncachedFields() throws Exception {
+        final class SwingLoader extends ClassLoader {
+            SwingLoader() {
+                super(EditorHistorySnapshotProviderTest.class.getClassLoader());
+            }
+
+            Class<?> define(final String name, final byte[] bytes) {
+                return defineClass(name, bytes, 0, bytes.length);
+            }
+        }
+        final String prevDir = System.getProperty("turboism.test.verificationDir");
+        try {
+            if (prevDir == null || prevDir.isBlank()) {
+                java.nio.file.Path dir = java.nio.file.Path.of("build/generated/verification")
+                        .toAbsolutePath()
+                        .normalize();
+                if (!java.nio.file.Files.isDirectory(dir)) {
+                    dir = java.nio.file.Path.of("../build/generated/verification")
+                            .toAbsolutePath()
+                            .normalize();
+                }
+                System.setProperty("turboism.test.verificationDir", dir.toString());
+            }
+            final SwingLoader loader = new SwingLoader();
+            final VerifiedMemberResolver swingResolver = EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader)
+                    .orElseThrow();
+            final String managerInternal = swingResolver
+                    .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                    .ownerInternalName();
+            final Class<?> managerClass = loader.define(
+                    managerInternal.replace('/', '.'),
+                    SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal));
+            final UndoManager swingManager =
+                    (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+
+            final AtomicInteger labelCalls = new AtomicInteger();
+            final UndoableEdit cachedEdit = new AbstractUndoableEdit() {
+                @Override
+                public String getPresentationName() {
+                    labelCalls.incrementAndGet();
+                    return "Cached Physics Edit";
+                }
+
+                @Override
+                public boolean isSignificant() {
+                    return false;
+                }
+            };
+            final SwingUndoDecoderRegistry.SwingDecodeResult expectedDecode =
+                    new SwingUndoDecoderRegistry().decode(swingResolver, cachedEdit);
+            EditorHistoryMetadataRegistry.registerObservedSwing(cachedEdit, expectedDecode);
+            final int labelCallsAfterIngress = labelCalls.get();
+
+            swingManager.addEdit(cachedEdit);
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 15L);
+
+            final HistorySnapshot snap = provider.swingSnapshot(swingManager, swingResolver);
+            assertEquals(HistorySnapshot.Availability.AVAILABLE, snap.availability());
+            assertEquals(
+                    0L, provider.swingDecodeCount(), "cached Swing edit must skip SwingUndoDecoderRegistry.decode");
+            assertEquals(labelCallsAfterIngress, labelCalls.get(), "cached edit presentation name must not be re-read");
+            assertEquals(1, snap.entries().size());
+            assertEquals(expectedDecode.label(), snap.entries().get(0).label());
+            assertEquals(expectedDecode.significant(), snap.entries().get(0).significant());
+            assertEquals(expectedDecode.detail(), snap.entries().get(0).detail());
+
+            // Uncached edit should decode once and then hit cache on subsequent projections
+            final UndoableEdit uncachedEdit = new AbstractUndoableEdit() {
+                @Override
+                public String getPresentationName() {
+                    return "Uncached Edit";
+                }
+            };
+            swingManager.addEdit(uncachedEdit);
+            final HistorySnapshot second = provider.swingSnapshot(swingManager, swingResolver);
+            assertEquals(1L, provider.swingDecodeCount(), "only the newly added uncached edit should decode");
+            assertEquals(2, second.entries().size());
+            assertEquals("SWING.UNKNOWN", second.entries().get(1).label());
+
+            provider.swingSnapshot(swingManager, swingResolver);
+            assertEquals(1L, provider.swingDecodeCount(), "subsequent projection must reuse cached decode");
+        } finally {
+            if (prevDir == null) {
+                System.clearProperty("turboism.test.verificationDir");
+            } else {
+                System.setProperty("turboism.test.verificationDir", prevDir);
+            }
+        }
     }
 
     @Test

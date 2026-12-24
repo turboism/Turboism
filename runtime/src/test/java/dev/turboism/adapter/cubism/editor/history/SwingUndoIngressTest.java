@@ -390,6 +390,130 @@ final class SwingUndoIngressTest {
         }
     }
 
+    @Test
+    void drainCoalescesMultipleAddEditsForSameManagerIntoSingleObservationAndSkipsRedecoding() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        final String managerInternal = swingResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final Class<?> managerClass = loader.define(
+                managerInternal.replace('/', '.'),
+                SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal));
+        final UndoManager physicsManager =
+                (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+        final UndoManager atlasManager =
+                (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+
+        final EditorHistorySnapshotProvider provider = new EditorHistorySnapshotProvider(Optional::empty, () -> 55L);
+        final List<PublishedCall> published = new ArrayList<>();
+        final List<Runnable> drains = new ArrayList<>();
+
+        try (SwingUndoIngress ingress = new SwingUndoIngress(
+                swingResolver,
+                provider,
+                (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                drains::add)) {
+            ingress.attach();
+
+            for (int i = 1; i <= 5; i++) {
+                final String name = "Physics Step " + i;
+                final UndoableEdit edit = new AbstractUndoableEdit() {
+                    @Override
+                    public String getPresentationName() {
+                        return name;
+                    }
+                };
+                physicsManager.addEdit(edit);
+                SwingUndoBridge.ingress().accept(physicsManager, edit);
+            }
+            assertEquals(1, drains.size(), "queued events should coalesce into one scheduled drain");
+            drains.remove(0).run();
+
+            assertEquals(5L, ingress.drainedCount());
+            assertEquals(5L, ingress.publishedCount());
+            assertEquals(5, published.size());
+            assertEquals(
+                    1L,
+                    provider.swingObservationCount(),
+                    "five ADD_EDIT events for the same UndoManager must coalesce into one recordSwingObservation call");
+            assertEquals(
+                    0L,
+                    provider.swingDecodeCount(),
+                    "projectSwingManager must reuse cached SwingDecodeResult registered by acceptAddEdit");
+
+            final HistorySnapshot physicsSnap = provider.swingSnapshot(physicsManager, swingResolver);
+            assertEquals(5, physicsSnap.entries().size());
+            assertEquals("SWING.UNKNOWN", physicsSnap.entries().get(0).label());
+            assertEquals("SWING.UNKNOWN", physicsSnap.entries().get(4).label());
+            assertEquals(0L, provider.swingDecodeCount());
+
+            // Multi-manager batch: 2 events for physicsManager + 2 events for atlasManager -> 2 observations
+            for (int i = 1; i <= 2; i++) {
+                final String pName = "Physics Batch2 " + i;
+                final UndoableEdit pEdit = new AbstractUndoableEdit() {
+                    @Override
+                    public String getPresentationName() {
+                        return pName;
+                    }
+                };
+                physicsManager.addEdit(pEdit);
+                SwingUndoBridge.ingress().accept(physicsManager, pEdit);
+
+                final String aName = "Atlas Batch2 " + i;
+                final UndoableEdit aEdit = new AbstractUndoableEdit() {
+                    @Override
+                    public String getPresentationName() {
+                        return aName;
+                    }
+                };
+                atlasManager.addEdit(aEdit);
+                SwingUndoBridge.ingress().accept(atlasManager, aEdit);
+            }
+            drains.remove(0).run();
+
+            assertEquals(9L, ingress.drainedCount());
+            assertEquals(9L, ingress.publishedCount());
+            assertEquals(
+                    3L,
+                    provider.swingObservationCount(),
+                    "batch touching two managers should add exactly two recordSwingObservation calls");
+            assertEquals(0L, provider.swingDecodeCount());
+        }
+    }
+
+    @Test
+    void swingUndoBridgeEnforcesMaxPendingCapWithConstantTimeCounter() {
+        final Object manager = new Object();
+        SwingUndoBridge.bind(() -> {});
+
+        for (int i = 0; i < SwingUndoBridge.MAX_PENDING + 10; i++) {
+            SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO);
+        }
+
+        assertEquals(SwingUndoBridge.MAX_PENDING, SwingUndoBridge.pendingCount());
+        assertEquals(10L, SwingUndoBridge.overflowCount());
+        assertTrue(SwingUndoBridge.hasPending());
+
+        final List<SwingUndoBridge.DrainedEvent> drained = new ArrayList<>();
+        final int count = SwingUndoBridge.drain(drained::add);
+        assertEquals(SwingUndoBridge.MAX_PENDING, count);
+        assertEquals(SwingUndoBridge.MAX_PENDING, drained.size());
+        assertEquals(0, SwingUndoBridge.pendingCount());
+        assertFalse(SwingUndoBridge.hasPending());
+
+        // Verify unbind clears pending queue and resets counter to zero
+        for (int i = 0; i < 5; i++) {
+            SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_REDO);
+        }
+        assertEquals(5, SwingUndoBridge.pendingCount());
+        SwingUndoBridge.unbind();
+        assertEquals(0, SwingUndoBridge.pendingCount());
+        assertFalse(SwingUndoBridge.hasPending());
+    }
+
     private static HistoryEntryDetail detailWithTarget(final String targetType) {
         return new HistoryEntryDetail(
                 "SWING.TEST",

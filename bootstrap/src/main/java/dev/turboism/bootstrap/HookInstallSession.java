@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
@@ -10,6 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -53,6 +55,7 @@ final class HookInstallSession implements AutoCloseable {
     private final Runnable installBridge;
     private final Runnable uninstallBridge;
     private final LoadedRetransform retransformOnInstall;
+    private final Consumer<List<Class<?>>> afterRetransform;
     private final RestorePolicy restorePolicy;
     private final boolean useSnapshotOnRestore;
     private final String retransformUnavailableMessage;
@@ -60,6 +63,7 @@ final class HookInstallSession implements AutoCloseable {
     private final String restoreFailureMessage;
     private final AtomicBoolean installed = new AtomicBoolean();
     private final List<ClassFileTransformer> activeTransformers = new ArrayList<>();
+    private List<Class<?>> stagedInstallTargets = List.of();
     private boolean transformersRemoved;
 
     private HookInstallSession(final Builder builder) {
@@ -72,6 +76,7 @@ final class HookInstallSession implements AutoCloseable {
         this.uninstallBridge = builder.uninstallBridge != null ? builder.uninstallBridge : () -> {};
         this.retransformOnInstall =
                 builder.retransformOnInstall != null ? builder.retransformOnInstall : DEFAULT_RETRANSFORM;
+        this.afterRetransform = builder.afterRetransform;
         this.restorePolicy = Objects.requireNonNull(builder.restorePolicy, "restorePolicy");
         this.useSnapshotOnRestore = builder.useSnapshotOnRestore;
         this.retransformUnavailableMessage =
@@ -158,6 +163,35 @@ final class HookInstallSession implements AutoCloseable {
     }
 
     private void runInstall() throws Exception {
+        if (retransformOnInstall == DEFAULT_RETRANSFORM && BatchRetransform.isWeaveBatchActive()) {
+            BatchRetransform.deferOrWeave(new BatchRetransform.Participant() {
+                @Override
+                public Instrumentation instrumentation() {
+                    return instrumentation;
+                }
+
+                @Override
+                public List<Class<?>> prepareAndRegister() {
+                    return HookInstallSession.this.prepareAndRegisterForWeave();
+                }
+
+                @Override
+                public void finishAfterRetransform() {
+                    HookInstallSession.this.finishAfterInstallRetransform();
+                }
+
+                @Override
+                public void weave() throws Exception {
+                    HookInstallSession.this.weaveInline();
+                }
+
+                @Override
+                public void resetAfterBatchRollback() {
+                    HookInstallSession.this.resetAfterBatchRollback();
+                }
+            });
+            return;
+        }
         installBridge.run();
         final List<ClassFileTransformer> built = transformerFactory.get();
         activeTransformers.clear();
@@ -167,7 +201,81 @@ final class HookInstallSession implements AutoCloseable {
             activeTransformers.add(transformer);
             HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, targetInternalNames);
         }
-        retransformOnInstall.retransform(instrumentation, loadedClasses(), targetClassNames, hostClassLoader);
+        if (retransformOnInstall == DEFAULT_RETRANSFORM) {
+            final List<Class<?>> targets = collectLoadedTargets(loadedClasses());
+            if (!targets.isEmpty()) {
+                BatchRetransform.retransformWithFallback(instrumentation, targets);
+            }
+            if (afterRetransform != null) {
+                afterRetransform.accept(targets);
+            }
+        } else {
+            retransformOnInstall.retransform(instrumentation, loadedClasses(), targetClassNames, hostClassLoader);
+        }
+    }
+
+    private synchronized List<Class<?>> prepareAndRegisterForWeave() {
+        installed.set(true);
+        installBridge.run();
+        final List<ClassFileTransformer> built = transformerFactory.get();
+        activeTransformers.clear();
+        transformersRemoved = false;
+        final Set<String> targetInternalNames = toInternalNames(targetClassNames);
+        for (final ClassFileTransformer transformer : built) {
+            activeTransformers.add(transformer);
+            HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, targetInternalNames);
+        }
+        final List<Class<?>> targets = collectLoadedTargets(loadedClasses());
+        stagedInstallTargets = targets;
+        return targets;
+    }
+
+    private synchronized void finishAfterInstallRetransform() {
+        final List<Class<?>> targets = stagedInstallTargets;
+        stagedInstallTargets = List.of();
+        if (afterRetransform != null) {
+            afterRetransform.accept(targets);
+        }
+    }
+
+    private synchronized void weaveInline() throws Exception {
+        try {
+            final List<Class<?>> targets = prepareAndRegisterForWeave();
+            if (!targets.isEmpty()) {
+                BatchRetransform.retransformWithFallback(instrumentation, targets);
+            }
+            finishAfterInstallRetransform();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            rollbackOnInstallFailure(failure);
+            installed.set(false);
+            if (failure instanceof Exception exception) {
+                throw exception;
+            }
+            if (failure instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException(
+                    installFailureMessage != null ? installFailureMessage : "Hook installation failed", failure);
+        }
+    }
+
+    private synchronized void resetAfterBatchRollback() {
+        close();
+        stagedInstallTargets = List.of();
+    }
+
+    private List<Class<?>> collectLoadedTargets(final LoadedClassIndex index) {
+        if (targetClassNames.isEmpty()) {
+            return List.of();
+        }
+        final List<Class<?>> targets = new ArrayList<>();
+        for (final Class<?> loaded : index.select(hostClassLoader, type -> targetClassNames.contains(type.getName()))) {
+            if (instrumentation.isModifiableClass(loaded)) {
+                targets.add(loaded);
+            }
+        }
+        return targets.isEmpty() ? List.of() : List.copyOf(targets);
     }
 
     private static Set<String> toInternalNames(final Collection<String> binaryNames) {
@@ -205,16 +313,18 @@ final class HookInstallSession implements AutoCloseable {
         switch (restorePolicy) {
             case NONE -> uninstallBridge.run();
             case ALWAYS -> {
-                retransformOnClose();
-                uninstallBridge.run();
+                final List<Class<?>> targets = collectLoadedTargetsForRestore();
+                BatchRetransform.restoreOrDefer(
+                        instrumentation,
+                        targets,
+                        uninstallBridge,
+                        failure -> new IllegalStateException(
+                                restoreFailureMessage != null ? restoreFailureMessage : "Hook restoration failed",
+                                failure));
             }
             case BEST_EFFORT_AFTER_BRIDGE_UNINSTALL -> {
                 uninstallBridge.run();
-                try {
-                    retransformLoadedForRestore();
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                }
+                BatchRetransform.restoreBestEffortOrDefer(instrumentation, collectLoadedTargetsForRestore());
             }
             case RETRYABLE_BEFORE_BRIDGE_CLOSE -> throw new AssertionError();
         }
@@ -228,9 +338,18 @@ final class HookInstallSession implements AutoCloseable {
             removeActiveTransformers();
             transformersRemoved = true;
         }
-        retransformOnClose();
-        uninstallBridge.run();
-        installed.set(false);
+        final List<Class<?>> targets = collectLoadedTargetsForRestore();
+        BatchRetransform.restoreOrDefer(
+                instrumentation,
+                targets,
+                () -> {
+                    synchronized (HookInstallSession.this) {
+                        uninstallBridge.run();
+                        installed.set(false);
+                    }
+                },
+                failure -> new IllegalStateException(
+                        restoreFailureMessage != null ? restoreFailureMessage : "Hook restoration failed", failure));
     }
 
     private void removeActiveTransformers() {
@@ -240,20 +359,10 @@ final class HookInstallSession implements AutoCloseable {
         activeTransformers.clear();
     }
 
-    private void retransformOnClose() {
-        try {
-            retransformLoadedForRestore();
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            throw new IllegalStateException(
-                    restoreFailureMessage != null ? restoreFailureMessage : "Hook restoration failed", failure);
-        }
-    }
-
-    private void retransformLoadedForRestore() throws Exception {
+    private List<Class<?>> collectLoadedTargetsForRestore() {
         final LoadedClassIndex index =
                 useSnapshotOnRestore ? loadedClasses() : LoadedClassIndex.snapshot(instrumentation);
-        VerifiedHookInstallerSupport.retransformIfLoaded(instrumentation, index, targetClassNames, hostClassLoader);
+        return collectLoadedTargets(index);
     }
 
     private LoadedClassIndex loadedClasses() {
@@ -269,6 +378,7 @@ final class HookInstallSession implements AutoCloseable {
         private Runnable installBridge;
         private Runnable uninstallBridge;
         private LoadedRetransform retransformOnInstall;
+        private Consumer<List<Class<?>>> afterRetransform;
         private RestorePolicy restorePolicy = RestorePolicy.NONE;
         private boolean useSnapshotOnRestore;
         private String retransformUnavailableMessage = "Class retransformation is unavailable.";
@@ -314,6 +424,11 @@ final class HookInstallSession implements AutoCloseable {
 
         Builder retransformOnInstall(final LoadedRetransform retransformOnInstall) {
             this.retransformOnInstall = retransformOnInstall;
+            return this;
+        }
+
+        Builder afterRetransform(final Consumer<List<Class<?>>> afterRetransform) {
+            this.afterRetransform = afterRetransform;
             return this;
         }
 

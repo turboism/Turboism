@@ -10,7 +10,10 @@ import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -90,28 +93,42 @@ public final class SwingUndoIngress implements AutoCloseable {
         if (closed.get()) {
             return 0;
         }
-        return SwingUndoBridge.drain(this::accept);
+        final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations = new IdentityHashMap<>();
+        final List<Object> observationOrder = new ArrayList<>();
+        final int count = SwingUndoBridge.drain(event -> accept(event, pendingObservations, observationOrder));
+        flushObservations(pendingObservations, observationOrder);
+        return count;
     }
 
     void accept(final SwingUndoBridge.DrainedEvent event) {
+        final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations = new IdentityHashMap<>(1);
+        final List<Object> observationOrder = new ArrayList<>(1);
+        accept(event, pendingObservations, observationOrder);
+        flushObservations(pendingObservations, observationOrder);
+    }
+
+    private void accept(
+            final SwingUndoBridge.DrainedEvent event,
+            final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations,
+            final List<Object> observationOrder) {
         drained.increment();
         try {
             switch (event.operation()) {
-                case ADD_EDIT -> acceptAddEdit(event.manager(), event.edit());
+                case ADD_EDIT -> acceptAddEdit(event.manager(), event.edit(), pendingObservations, observationOrder);
                 case UNDO -> {
-                    recordPosition(snapshotProvider.recordSwingObservation(
-                            event.manager(), swingResolver, HistoryLifecycleEvent.Kind.UNDO));
+                    queueObservation(
+                            event.manager(), HistoryLifecycleEvent.Kind.UNDO, pendingObservations, observationOrder);
                     publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
                 }
                 case REDO -> {
-                    recordPosition(snapshotProvider.recordSwingObservation(
-                            event.manager(), swingResolver, HistoryLifecycleEvent.Kind.REDO));
+                    queueObservation(
+                            event.manager(), HistoryLifecycleEvent.Kind.REDO, pendingObservations, observationOrder);
                     publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
                 }
-                case UNDO_OR_REDO -> acceptUndoOrRedo(event.manager());
+                case UNDO_OR_REDO -> acceptUndoOrRedo(event.manager(), pendingObservations);
                 case DISCARD_ALL_EDITS ->
-                    recordPosition(snapshotProvider.recordSwingObservation(
-                            event.manager(), swingResolver, HistoryLifecycleEvent.Kind.MOVE_TO));
+                    queueObservation(
+                            event.manager(), HistoryLifecycleEvent.Kind.MOVE_TO, pendingObservations, observationOrder);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -119,7 +136,9 @@ public final class SwingUndoIngress implements AutoCloseable {
         }
     }
 
-    private void acceptUndoOrRedo(final Object manager) {
+    private void acceptUndoOrRedo(
+            final Object manager, final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations) {
+        pendingObservations.remove(manager);
         final Optional<HistorySnapshot> observed =
                 snapshotProvider.recordSwingObservation(manager, swingResolver, HistoryLifecycleEvent.Kind.MOVE_TO);
         if (observed.isEmpty()) {
@@ -156,7 +175,11 @@ public final class SwingUndoIngress implements AutoCloseable {
         }
     }
 
-    private void acceptAddEdit(final Object manager, final Optional<Object> maybeEdit) {
+    private void acceptAddEdit(
+            final Object manager,
+            final Optional<Object> maybeEdit,
+            final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations,
+            final List<Object> observationOrder) {
         if (maybeEdit.isPresent()) {
             final Object edit = maybeEdit.orElseThrow();
             if (isDuplicateNativeBridgeWrapper(edit)) {
@@ -164,9 +187,8 @@ public final class SwingUndoIngress implements AutoCloseable {
                 return;
             }
             final SwingUndoDecoderRegistry.SwingDecodeResult decoded = decoders.decode(swingResolver, edit);
-            EditorHistoryMetadataRegistry.registerObserved(edit, decoded.detail());
-            recordPosition(
-                    snapshotProvider.recordSwingObservation(manager, swingResolver, HistoryLifecycleEvent.Kind.RECORD));
+            EditorHistoryMetadataRegistry.registerObservedSwing(edit, decoded);
+            queueObservation(manager, HistoryLifecycleEvent.Kind.RECORD, pendingObservations, observationOrder);
             final CubismOperation operation = resolveOperation(decoded.domain(), decoded.detail());
             publish(
                     operation,
@@ -175,8 +197,7 @@ public final class SwingUndoIngress implements AutoCloseable {
                     Optional.of(decoded.label()));
             return;
         }
-        recordPosition(
-                snapshotProvider.recordSwingObservation(manager, swingResolver, HistoryLifecycleEvent.Kind.RECORD));
+        queueObservation(manager, HistoryLifecycleEvent.Kind.RECORD, pendingObservations, observationOrder);
         publish(
                 CubismOperation.UPDATE_EDITOR_UI_STATE,
                 CubismOperationOrigin.HOST_UI,
@@ -264,6 +285,33 @@ public final class SwingUndoIngress implements AutoCloseable {
             case "DESIGN_LAYER" -> CubismOperation.UPDATE_DESIGN_LAYER;
             default -> null;
         };
+    }
+
+    private static void queueObservation(
+            final Object manager,
+            final HistoryLifecycleEvent.Kind kind,
+            final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations,
+            final List<Object> observationOrder) {
+        if (pendingObservations.put(manager, kind) == null) {
+            observationOrder.add(manager);
+        }
+    }
+
+    private void flushObservations(
+            final IdentityHashMap<Object, HistoryLifecycleEvent.Kind> pendingObservations,
+            final List<Object> observationOrder) {
+        for (final Object manager : observationOrder) {
+            final HistoryLifecycleEvent.Kind kind = pendingObservations.remove(manager);
+            if (kind == null) {
+                continue;
+            }
+            try {
+                recordPosition(snapshotProvider.recordSwingObservation(manager, swingResolver, kind));
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                failures.increment();
+            }
+        }
     }
 
     private boolean isDuplicateNativeBridgeWrapper(final Object edit) {

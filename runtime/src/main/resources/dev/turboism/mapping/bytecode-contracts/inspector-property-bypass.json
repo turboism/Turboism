@@ -4,6 +4,7 @@
   "contractId": "inspector-property-bypass",
   "status": "VERIFIED",
   "cubismVersion": "5.3",
+  "supportedSince": "5.3.00",
   "methods": {
     "artMeshAlpha": {
       "owner": "com/live2d/cubism/view/palette/inspector/editPalette/ArtMesh_wrapperForInspector$alphaComposition$1",

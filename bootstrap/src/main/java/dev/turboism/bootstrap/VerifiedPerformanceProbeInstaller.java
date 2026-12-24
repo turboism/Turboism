@@ -460,6 +460,7 @@ final class VerifiedPerformanceProbeInstaller implements AutoCloseable {
                     }
                     final long waitMillis = TimeUnit.NANOSECONDS.toMillis(remainingNanos);
                     final int waitNanos = (int) (remainingNanos % 1_000_000L);
+                    // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded probe target admission wait)
                     admissionMonitor.wait(waitMillis, waitNanos);
                 }
             }

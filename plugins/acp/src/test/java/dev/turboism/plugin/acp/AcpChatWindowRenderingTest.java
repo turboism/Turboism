@@ -1994,14 +1994,17 @@ final class AcpChatWindowRenderingTest {
         AcpMotion.setReduceMotionOverride(false);
         try {
             SwingUtilities.invokeAndWait(() -> {
+                for (Field field : AcpChatWindow.class.getDeclaredFields()) {
+                    assertFalse(
+                            javax.swing.Timer.class.isAssignableFrom(field.getType()),
+                            "AcpChatWindow must not own a Swing Timer: " + field.getName());
+                }
                 final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "", clock::get);
                 try {
                     final JTextPane transcript = component(window, "transcript", JTextPane.class);
-                    final javax.swing.Timer spinnerTimer =
-                            component(window, "activitySpinnerTimer", javax.swing.Timer.class);
 
                     window.appendThinking("Analyzing");
-                    assertFalse(spinnerTimer.isRunning());
+                    assertEquals(0, component(window, "runningToolCount", Integer.class));
                     final var doc = transcript.getStyledDocument();
                     assertEquals(
                             null,
@@ -2011,7 +2014,7 @@ final class AcpChatWindowRenderingTest {
 
                     window.appendTool("t-fail", "Broken step", "read", "failed");
                     window.appendTool("t-run", "Active step", "read", "in_progress");
-                    assertTrue(spinnerTimer.isRunning());
+                    assertEquals(1, component(window, "runningToolCount", Integer.class));
                     final String text = transcriptText(transcript);
                     final int summaryOffset = text.indexOf("Tools: 2");
                     assertTrue(summaryOffset >= 0);
@@ -2028,6 +2031,11 @@ final class AcpChatWindowRenderingTest {
                             doc.getParagraphElement(childOffset)
                                     .getAttributes()
                                     .getAttribute(AcpTranscriptEditorKit.ACTIVITY_SPINNER_COLOR));
+                    assertEquals(
+                            AcpIcons.ToolStatus.RUNNING,
+                            doc.getParagraphElement(childOffset)
+                                    .getAttributes()
+                                    .getAttribute(AcpTranscriptEditorKit.TOOL_STATUS_ICON));
 
                     transcript.setSize(520, 240);
                     transcript.doLayout();
@@ -2048,7 +2056,21 @@ final class AcpChatWindowRenderingTest {
                     transcript.paint(gA);
                     gA.dispose();
 
+                    // Advancing the clock without a tool event must not mutate the spinner phase.
                     clock.set(250_000_000L);
+                    final var frameIdle =
+                            new java.awt.image.BufferedImage(520, 240, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+                    final var gIdle = frameIdle.createGraphics();
+                    transcript.paint(gIdle);
+                    gIdle.dispose();
+                    for (int y = gutterTop; y < gutterBottom; y++) {
+                        for (int x = 0; x < Math.max(0, textLeft - 2); x++) {
+                            assertEquals(frameA.getRGB(x, y), frameIdle.getRGB(x, y));
+                        }
+                    }
+
+                    // A streaming tool update advances the event-driven spinner phase.
+                    window.updateTool("t-run", "in_progress", "progress chunk");
                     final var frameB =
                             new java.awt.image.BufferedImage(520, 240, java.awt.image.BufferedImage.TYPE_INT_ARGB);
                     final var gB = frameB.createGraphics();
@@ -2067,17 +2089,16 @@ final class AcpChatWindowRenderingTest {
                         }
                     }
                     assertTrue(nonBgCount > 0, "Expected spinner dots left of Tools summary");
-                    assertTrue(changedCount > 0, "Expected spinner dots to rotate over time");
+                    assertTrue(changedCount > 0, "Expected spinner dots to advance on tool progress events");
 
                     AcpMotion.setReduceMotionOverride(true);
-                    window.updateTool("t-run", "in_progress", "still running");
-                    clock.set(500_000_000L);
+                    window.updateTool("t-run", "in_progress", "still running 1");
                     final var frameReducedA =
                             new java.awt.image.BufferedImage(520, 240, java.awt.image.BufferedImage.TYPE_INT_ARGB);
                     final var gRA = frameReducedA.createGraphics();
                     transcript.paint(gRA);
                     gRA.dispose();
-                    clock.set(750_000_000L);
+                    window.updateTool("t-run", "in_progress", "still running 2");
                     final var frameReducedB =
                             new java.awt.image.BufferedImage(520, 240, java.awt.image.BufferedImage.TYPE_INT_ARGB);
                     final var gRB = frameReducedB.createGraphics();
@@ -2091,18 +2112,116 @@ final class AcpChatWindowRenderingTest {
 
                     AcpMotion.setReduceMotionOverride(false);
                     window.updateTool("t-run", "completed", "done");
-                    assertFalse(spinnerTimer.isRunning());
+                    assertEquals(0, component(window, "runningToolCount", Integer.class));
                     assertEquals(
                             null,
                             doc.getParagraphElement(summaryOffset)
                                     .getAttributes()
                                     .getAttribute(AcpTranscriptEditorKit.ACTIVITY_SPINNER_COLOR));
+                    final int completedChildOffset = transcriptText(transcript).indexOf("Active step");
+                    assertTrue(completedChildOffset > summaryOffset);
+                    assertEquals(
+                            AcpIcons.ToolStatus.COMPLETED,
+                            doc.getParagraphElement(completedChildOffset)
+                                    .getAttributes()
+                                    .getAttribute(AcpTranscriptEditorKit.TOOL_STATUS_ICON));
                 } finally {
                     window.dispose();
                 }
             });
         } finally {
             AcpMotion.setReduceMotionOverride(previousReduceMotion);
+        }
+    }
+
+    @Test
+    void eventDrivenToolUpdatesUseBoundedLocalRepaintAndSafeRunningCounts() throws Exception {
+        assumeFalse(GraphicsEnvironment.isHeadless());
+        AcpMotion.setReduceMotionOverride(false);
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "");
+                final javax.swing.RepaintManager previousManager = javax.swing.RepaintManager.currentManager(null);
+                try {
+                    final javax.swing.JFrame frame = component(window, "agentFrame", javax.swing.JFrame.class);
+                    final JTextPane transcript = component(window, "transcript", JTextPane.class);
+                    for (int index = 0; index < 12; index++) {
+                        window.appendUser("Line " + index + " filler paragraph for transcript height.");
+                        window.appendAgent("Reply " + index + " filler paragraph for transcript height.");
+                    }
+                    window.appendTool("t-1", "First tool", "read", "pending");
+                    window.appendTool("t-2", "Second tool", "read", "in_progress");
+                    assertEquals(2, component(window, "runningToolCount", Integer.class));
+
+                    frame.setSize(720, 480);
+                    frame.setVisible(true);
+                    frame.validate();
+                    transcript.doLayout();
+                    try {
+                        transcript.modelToView2D(transcript.getDocument().getLength());
+                    } catch (javax.swing.text.BadLocationException failure) {
+                        throw new AssertionError(failure);
+                    }
+
+                    final java.util.List<java.awt.Rectangle> dirtyRegions = new java.util.ArrayList<>();
+                    javax.swing.RepaintManager.setCurrentManager(new javax.swing.RepaintManager() {
+                        @Override
+                        public void addDirtyRegion(
+                                final javax.swing.JComponent component,
+                                final int x,
+                                final int y,
+                                final int w,
+                                final int h) {
+                            if (component == transcript && w > 0 && h > 0) {
+                                dirtyRegions.add(new java.awt.Rectangle(x, y, w, h));
+                            }
+                            super.addDirtyRegion(component, x, y, w, h);
+                        }
+                    });
+
+                    // Collapsed summary text is unchanged; update must trigger only a bounded local repaint.
+                    window.updateTool("t-1", "in_progress", "streaming chunk 1");
+                    assertEquals(2, component(window, "runningToolCount", Integer.class));
+                    assertFalse(dirtyRegions.isEmpty(), "Expected local repaint for collapsed running summary");
+                    for (java.awt.Rectangle region : dirtyRegions) {
+                        assertTrue(
+                                region.height < transcript.getHeight(),
+                                "Expected bounded local repaint height < "
+                                        + transcript.getHeight()
+                                        + " but got "
+                                        + region
+                                        + " (all="
+                                        + dirtyRegions
+                                        + ")");
+                    }
+                    window.updateToolInput("t-2", "{\"path\":\"model.moc3\"}");
+                    assertEquals(2, component(window, "runningToolCount", Integer.class));
+
+                    // Rapid state toggles and duplicate completions while hidden must never underflow.
+                    frame.setVisible(false);
+                    window.updateTool("t-1", "completed", "done 1");
+                    assertEquals(1, component(window, "runningToolCount", Integer.class));
+                    window.updateTool("t-1", "completed", "duplicate completion");
+                    assertEquals(1, component(window, "runningToolCount", Integer.class));
+                    window.updateTool("t-2", "failed", "boom");
+                    assertEquals(0, component(window, "runningToolCount", Integer.class));
+                    window.updateTool("t-2", "completed", "late completion");
+                    assertEquals(0, component(window, "runningToolCount", Integer.class));
+
+                    // Disposing while a tool is running resets count and ignores subsequent completion events.
+                    window.appendTool("t-3", "Third tool", "read", "in_progress");
+                    assertEquals(1, component(window, "runningToolCount", Integer.class));
+                    window.dispose();
+                    assertEquals(0, component(window, "runningToolCount", Integer.class));
+                    window.updateTool("t-3", "completed", "after dispose");
+                    assertEquals(0, component(window, "runningToolCount", Integer.class));
+                } finally {
+                    javax.swing.RepaintManager.setCurrentManager(previousManager);
+                    window.dispose();
+                }
+            });
+        } finally {
+            AcpMotion.setReduceMotionOverride(null);
         }
     }
 

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -93,6 +94,53 @@ class EditorHistoryMetadataRegistryTest {
 
         assertEquals(
                 observed, EditorHistoryMetadataRegistry.observed(nativeEntry).orElseThrow());
+    }
+
+    @Test
+    void observedSwingDecodeCachesFullResultWithoutClaimingProvenanceAndSurvivesAnnotations() {
+        final Object swingEdit = new Object();
+        final HistoryEntryDetail observedDetail = detail("0.0", "1.0");
+        final SwingUndoDecoderRegistry.SwingDecodeResult decoded = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Adjust Pendulum", true, "SWING.PHYSICS", observedDetail, true);
+
+        EditorHistoryMetadataRegistry.registerObservedSwing(swingEdit, decoded);
+
+        assertFalse(
+                EditorHistoryMetadataRegistry.claimsProvenance(swingEdit),
+                "a Swing ingress observation must not claim Turboism authorship");
+        assertEquals(
+                decoded, EditorHistoryMetadataRegistry.observedSwing(swingEdit).orElseThrow());
+        assertEquals(
+                observedDetail,
+                EditorHistoryMetadataRegistry.observed(swingEdit).orElseThrow());
+
+        EditorHistoryMetadataRegistry.register(swingEdit, action("0.0", "1.0"));
+        EditorHistoryMetadataRegistry.registerTransaction(swingEdit, "tx-swing-1");
+
+        assertEquals(
+                decoded, EditorHistoryMetadataRegistry.observedSwing(swingEdit).orElseThrow());
+        assertEquals(
+                observedDetail,
+                EditorHistoryMetadataRegistry.observed(swingEdit).orElseThrow());
+    }
+
+    @Test
+    void cacheSwingDecodePreservesExistingObservedDetail() {
+        final Object swingEdit = new Object();
+        final HistoryEntryDetail existingObserved = detail("0.0", "1.0");
+        final HistoryEntryDetail fallbackDetail = detail("1.0", "2.0");
+        final SwingUndoDecoderRegistry.SwingDecodeResult decoded = new SwingUndoDecoderRegistry.SwingDecodeResult(
+                "Fallback", false, "SWING.GENERIC", fallbackDetail, false);
+
+        EditorHistoryMetadataRegistry.registerObserved(swingEdit, existingObserved);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(swingEdit, decoded);
+
+        assertEquals(
+                existingObserved,
+                EditorHistoryMetadataRegistry.observed(swingEdit).orElseThrow());
+        assertEquals(
+                decoded, EditorHistoryMetadataRegistry.observedSwing(swingEdit).orElseThrow());
+        assertFalse(EditorHistoryMetadataRegistry.claimsProvenance(swingEdit));
     }
 
     private static HistoryAction action(final String before, final String after) {

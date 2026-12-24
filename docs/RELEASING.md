@@ -96,7 +96,8 @@ relabel a Beta artifact and does not depend on expired Beta Actions artifacts.
 The wrapper rejects local uncommitted files or HEAD different from remote main.
 It does not push local changes. A manual Nightly request follows the same
 changed-only check as the schedule and publishes only after a successful build.
-Stable/Beta requests produce candidate artifacts, not public releases.
+Stable/Beta requests produce candidate artifacts, not public releases, and never
+publish `turboism_sdk` wheels to PyPI.
 
 Equivalent direct GitHub CLI (Bash/WSL; use PowerShell variable syntax on Windows):
 
@@ -133,6 +134,9 @@ python3 scripts/release/product.py promote \
 The wrapper dispatches `release-github-only.yml` into the
 `production-release` environment. The publisher checks the candidate source,
 run, channel, receipt, file bytes and tag before it publishes the framework.
+Explicit promotion via `.github/workflows/release-github-only.yml` also owns
+PyPI publication: when `PYPI_PUBLISH_ENABLED` is enabled, it publishes the
+verified `turboism_sdk` wheel to PyPI only after `publish` succeeds.
 
 Promotion also publishes Plugin Directory content. Before the framework
 publication, the wrapper looks up the plugin candidate of the same source commit.

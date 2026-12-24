@@ -1,6 +1,12 @@
 package dev.turboism.script.host;
 
+import dev.turboism.core.diagnostics.PluginWorkBudgetEvent;
+import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.core.runtime.RuntimeTimerHandle;
+import dev.turboism.core.runtime.RuntimeTimerSubmission;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.script.gateway.GeneratedSdkDispatcher;
 import dev.turboism.script.gateway.ObjectHandleRegistry;
@@ -25,6 +31,10 @@ import java.net.InetSocketAddress;
 import java.net.StandardProtocolFamily;
 import java.net.UnixDomainSocketAddress;
 import java.nio.ByteBuffer;
+import java.nio.channels.ClosedByInterruptException;
+import java.nio.channels.ClosedSelectorException;
+import java.nio.channels.SelectionKey;
+import java.nio.channels.Selector;
 import java.nio.channels.ServerSocketChannel;
 import java.nio.channels.SocketChannel;
 import java.nio.charset.StandardCharsets;
@@ -38,6 +48,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -107,19 +118,19 @@ public final class PythonHostManager implements AutoCloseable {
     private static final int SHM_LOW_WATER_DIVISOR = 4;
     private static final int STDERR_TAIL_MAX_LINES = 32;
     private static final int STDERR_LINE_MAX_CHARS = 512;
-    private static final long ACCEPT_POLL_INTERVAL_MS = 15L;
     private static final long CANCEL_GRACE_MS = 1500L;
     private static final long STDERR_JOIN_TIMEOUT_MS = 100L;
-    private static final int DIRECTORY_DELETE_MAX_ATTEMPTS = 10;
-    private static final long DIRECTORY_DELETE_RETRY_DELAY_MS = 25L;
     private static final Duration PLUGIN_LIFECYCLE_TIMEOUT = Duration.ofSeconds(30);
 
     private final PythonHostConfiguration configuration;
     private final SdkDispatchTable dispatcher;
     private final Consumer<String> diagnostics;
+    private final RuntimeScheduler externalScheduler;
+    private final Object schedulerLock = new Object();
+    private volatile RuntimeScheduler fallbackScheduler;
     private final ObjectHandleRegistry handles = new ObjectHandleRegistry();
     private final Map<String, ActiveExecution> executions = new ConcurrentHashMap<>();
-    private final Map<String, WorkerSession> pendingCancels = new ConcurrentHashMap<>();
+    private final Map<String, PendingCancel> pendingCancels = new ConcurrentHashMap<>();
     private final Map<Long, PendingLifecycleCall> pendingLifecycleCalls = new ConcurrentHashMap<>();
     private final AtomicLong lifecycleReqCounter = new AtomicLong(1L);
     private final Map<Long, PendingCallback> pendingCallbacks = new ConcurrentHashMap<>();
@@ -153,7 +164,23 @@ public final class PythonHostManager implements AutoCloseable {
      * @param diagnostics diagnostic sink for non-fatal warnings
      */
     public PythonHostManager(final PythonHostConfiguration configuration, final Consumer<String> diagnostics) {
-        this(configuration, GeneratedSdkDispatcher.INSTANCE, diagnostics);
+        this(configuration, GeneratedSdkDispatcher.INSTANCE, diagnostics, null);
+    }
+
+    /**
+     * Creates a Python host manager backed by the generated SDK dispatch table and a shared
+     * runtime scheduler for single-shot cancellation grace deadlines.
+     *
+     * @param configuration resolved Python host configuration
+     * @param diagnostics diagnostic sink for non-fatal warnings
+     * @param scheduler shared runtime scheduler for single-shot deadlines, or {@code null} to
+     *     create a manager-owned fallback scheduler lazily when needed
+     */
+    public PythonHostManager(
+            final PythonHostConfiguration configuration,
+            final Consumer<String> diagnostics,
+            final RuntimeScheduler scheduler) {
+        this(configuration, GeneratedSdkDispatcher.INSTANCE, diagnostics, scheduler);
     }
 
     /**
@@ -167,9 +194,27 @@ public final class PythonHostManager implements AutoCloseable {
             final PythonHostConfiguration configuration,
             final SdkDispatchTable dispatcher,
             final Consumer<String> diagnostics) {
+        this(configuration, dispatcher, diagnostics, null);
+    }
+
+    /**
+     * Creates a Python host manager with an explicit dispatch table and shared runtime scheduler.
+     *
+     * @param configuration resolved Python host configuration
+     * @param dispatcher SDK dispatch table
+     * @param diagnostics diagnostic sink
+     * @param scheduler shared runtime scheduler for single-shot deadlines, or {@code null} to
+     *     create a manager-owned fallback scheduler lazily when needed
+     */
+    public PythonHostManager(
+            final PythonHostConfiguration configuration,
+            final SdkDispatchTable dispatcher,
+            final Consumer<String> diagnostics,
+            final RuntimeScheduler scheduler) {
         this.configuration = Objects.requireNonNull(configuration, "configuration");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
+        this.externalScheduler = scheduler;
     }
 
     /**
@@ -825,7 +870,8 @@ public final class PythonHostManager implements AutoCloseable {
                 Status.CANCELLED, "SCRIPT_CANCELLED", "Python script execution was cancelled.", ""));
         closeScopeQuietly(active.scope);
         if (completed) {
-            pendingCancels.put(id.value(), active.worker);
+            final PendingCancel pending = new PendingCancel(active.worker);
+            pendingCancels.put(id.value(), pending);
             boolean signalSent = false;
             if (active.worker.isAlive()) {
                 try {
@@ -836,39 +882,76 @@ public final class PythonHostManager implements AutoCloseable {
                 }
             }
             if (!signalSent) {
-                pendingCancels.remove(id.value(), active.worker);
-                restartWorkerIfIdle(active.worker);
+                if (pendingCancels.remove(id.value(), pending)) {
+                    pending.cancelTimer();
+                    restartWorkerIfIdle(active.worker);
+                }
             } else {
-                scheduleCancelFallback(id.value(), active.worker);
+                scheduleCancelFallback(id.value(), pending);
             }
         }
         return completed;
     }
 
-    private void scheduleCancelFallback(final String execId, final WorkerSession worker) {
-        final Thread watchdog = new Thread(
-                () -> {
-                    try {
-                        Thread.sleep(CANCEL_GRACE_MS);
-                    } catch (InterruptedException interrupted) {
-                        Thread.currentThread().interrupt();
-                        return;
-                    }
-                    if (pendingCancels.remove(execId, worker)) {
-                        if (hasActiveExecutionsOnWorker(worker)) {
-                            diagnostics.accept("PYTHON_CANCEL_STILL_RUNNING: execId="
-                                    + execId
-                                    + " did not terminate within "
-                                    + CANCEL_GRACE_MS
-                                    + "ms while sibling sessions remain active");
-                        } else {
-                            restartWorkerIfIdle(worker);
-                        }
-                    }
-                },
-                RuntimeThreads.THREAD_NAME_PREFIX + "-python-cancel-watchdog");
-        watchdog.setDaemon(true);
-        watchdog.start();
+    private void scheduleCancelFallback(final String execId, final PendingCancel pending) {
+        final RuntimeScheduler scheduler = cancelScheduler();
+        if (scheduler == null) {
+            if (pendingCancels.remove(execId, pending)) {
+                pending.cancelTimer();
+                if (!hasActiveExecutionsOnWorker(pending.worker)) {
+                    restartWorkerIfIdle(pending.worker);
+                }
+            }
+            return;
+        }
+        final RuntimeTimerSubmission submission = scheduler.scheduleDeadline(Duration.ofMillis(CANCEL_GRACE_MS), () -> {
+            if (pendingCancels.remove(execId, pending)) {
+                if (hasActiveExecutionsOnWorker(pending.worker)) {
+                    diagnostics.accept("PYTHON_CANCEL_STILL_RUNNING: execId="
+                            + execId
+                            + " did not terminate within "
+                            + CANCEL_GRACE_MS
+                            + "ms while sibling sessions remain active");
+                } else {
+                    restartWorkerIfIdle(pending.worker);
+                }
+            }
+        });
+        if (submission.accepted()) {
+            pending.bind(submission.handle());
+        } else if (pendingCancels.remove(execId, pending)) {
+            if (!hasActiveExecutionsOnWorker(pending.worker)) {
+                restartWorkerIfIdle(pending.worker);
+            }
+        }
+    }
+
+    private RuntimeScheduler cancelScheduler() {
+        if (closed.get()) {
+            return null;
+        }
+        if (externalScheduler != null) {
+            return externalScheduler;
+        }
+        RuntimeScheduler scheduler = fallbackScheduler;
+        if (scheduler != null) {
+            return scheduler;
+        }
+        synchronized (schedulerLock) {
+            if (closed.get()) {
+                return null;
+            }
+            scheduler = fallbackScheduler;
+            if (scheduler == null) {
+                final Consumer<PluginWorkBudgetEvent> sink = ignored -> {};
+                scheduler = new RuntimeScheduler(
+                        new DefaultWorkBudgetPolicy(),
+                        new PluginWorkExecutorRegistry(5_000L, 1, 16, sink, Clock.systemUTC()),
+                        sink);
+                fallbackScheduler = scheduler;
+            }
+            return scheduler;
+        }
     }
 
     private void restartWorkerIfIdle(final WorkerSession worker) {
@@ -1076,7 +1159,7 @@ public final class PythonHostManager implements AutoCloseable {
                 }
             }
             PythonWorkerSandbox.deleteProfileQuietly(seatbeltProfile);
-            deleteDirectoryQuietly(workerDir);
+            deleteDirectoryAfterProcessExit(process, workerDir);
             throw failure instanceof IOException io ? io : new IOException("Failed to start Python worker", failure);
         }
     }
@@ -1297,6 +1380,10 @@ public final class PythonHostManager implements AutoCloseable {
         return activeWorker != null && activeWorker.methodIdRemap != null;
     }
 
+    int pendingCancelCount() {
+        return pendingCancels.size();
+    }
+
     private static boolean constantTimeTokenEquals(final String expected, final Object actual) {
         if (!(actual instanceof String candidate)) {
             return false;
@@ -1305,7 +1392,7 @@ public final class PythonHostManager implements AutoCloseable {
                 expected.getBytes(StandardCharsets.UTF_8), candidate.getBytes(StandardCharsets.UTF_8));
     }
 
-    private SocketChannel acceptWithTimeout(
+    static SocketChannel acceptWithTimeout(
             final ServerSocketChannel server,
             final Process process,
             final Duration timeout,
@@ -1313,24 +1400,51 @@ public final class PythonHostManager implements AutoCloseable {
             throws IOException {
         server.configureBlocking(false);
         final long deadlineNanos = System.nanoTime() + timeout.toNanos();
-        while (System.nanoTime() < deadlineNanos) {
-            final SocketChannel accepted = server.accept();
-            if (accepted != null) {
-                accepted.configureBlocking(true);
-                return accepted;
-            }
-            if (!process.isAlive()) {
-                final String tail = stderrTail.formatSummary();
-                final String detail = tail.isEmpty() ? "" : " stderr: " + tail;
-                throw new IOException("Python worker exited prematurely with code " + process.exitValue() + detail);
-            }
+        final AtomicBoolean selectorClosed = new AtomicBoolean(false);
+        try (Selector selector = Selector.open()) {
+            server.register(selector, SelectionKey.OP_ACCEPT);
+            process.onExit().whenComplete((exited, error) -> {
+                if (!selectorClosed.get()) {
+                    try {
+                        selector.wakeup();
+                    } catch (ClosedSelectorException ignored) {
+                        // Selector already closed
+                    }
+                }
+            });
             try {
-                // ast-grep-ignore: no-sleep-polling-loop (bounded subprocess IPC socket accept wait)
-                Thread.sleep(ACCEPT_POLL_INTERVAL_MS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IOException("Interrupted waiting for Python worker connection", interrupted);
+                while (true) {
+                    final SocketChannel accepted = server.accept();
+                    if (accepted != null) {
+                        accepted.configureBlocking(true);
+                        return accepted;
+                    }
+                    if (!process.isAlive()) {
+                        final String tail = stderrTail.formatSummary();
+                        final String detail = tail.isEmpty() ? "" : " stderr: " + tail;
+                        throw new IOException(
+                                "Python worker exited prematurely with code " + process.exitValue() + detail);
+                    }
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new IOException("Interrupted waiting for Python worker connection");
+                    }
+                    final long remainingNanos = deadlineNanos - System.nanoTime();
+                    if (remainingNanos <= 0L) {
+                        break;
+                    }
+                    final long selectTimeoutMs = Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos));
+                    selector.select(selectTimeoutMs);
+                    selector.selectedKeys().clear();
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new IOException("Interrupted waiting for Python worker connection");
+                    }
+                }
+            } finally {
+                selectorClosed.set(true);
             }
+        } catch (ClosedByInterruptException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted waiting for Python worker connection", interrupted);
         }
         throw new IOException("Timed out waiting for Python worker IPC connection");
     }
@@ -1472,7 +1586,10 @@ public final class PythonHostManager implements AutoCloseable {
         }
         if ("DONE".equals(type)) {
             final String execId = String.valueOf(frame.get("execId"));
-            pendingCancels.remove(execId, worker);
+            final PendingCancel cancelled = pendingCancels.remove(execId);
+            if (cancelled != null) {
+                cancelled.cancelTimer();
+            }
             final ActiveExecution exec = executions.remove(execId);
             if (exec == null) {
                 resetSharedMemoryIfFullyIdle(worker);
@@ -1521,11 +1638,20 @@ public final class PythonHostManager implements AutoCloseable {
 
     private void resetSharedMemoryIfFullyIdle(final WorkerSession worker) {
         if (!hasActiveExecutionsOnWorker(worker)
-                && !pendingCancels.containsValue(worker)
+                && !hasPendingCancelsOnWorker(worker)
                 && !pluginSessionsByWorker.containsKey(worker)
                 && worker.activeRpcCalls.get() == 0) {
             worker.resetSharedMemoryQuietly();
         }
+    }
+
+    private boolean hasPendingCancelsOnWorker(final WorkerSession worker) {
+        for (PendingCancel pending : pendingCancels.values()) {
+            if (pending.worker == worker) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void dispatchRpcCall(
@@ -1675,7 +1801,12 @@ public final class PythonHostManager implements AutoCloseable {
             }
         }
         dedicatedScriptWorkers.remove(worker);
-        pendingCancels.entrySet().removeIf(entry -> entry.getValue() == worker);
+        for (Map.Entry<String, PendingCancel> entry : pendingCancels.entrySet()) {
+            final PendingCancel pending = entry.getValue();
+            if (pending.worker == worker && pendingCancels.remove(entry.getKey(), pending)) {
+                pending.cancelTimer();
+            }
+        }
         for (Map.Entry<Long, PendingCallback> entry : pendingCallbacks.entrySet()) {
             if (entry.getValue().worker == worker && pendingCallbacks.remove(entry.getKey(), entry.getValue())) {
                 entry.getValue()
@@ -1876,25 +2007,25 @@ public final class PythonHostManager implements AutoCloseable {
         }
     }
 
-    // Retries transient Windows deletion failures while the kernel completes worker CWD handle teardown.
+    static void deleteDirectoryAfterProcessExit(final Process process, final Path directory) {
+        if (directory == null || !Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
+            return;
+        }
+        if (process == null) {
+            deleteDirectoryQuietly(directory);
+            return;
+        }
+        if (!process.isAlive() && deleteDirectoryOnce(directory)) {
+            return;
+        }
+        process.onExit().whenComplete((exited, error) -> deleteDirectoryQuietly(directory));
+    }
+
     private static void deleteDirectoryQuietly(final Path directory) {
         if (directory == null || !Files.exists(directory, LinkOption.NOFOLLOW_LINKS)) {
             return;
         }
-        for (int attempt = 0; attempt < DIRECTORY_DELETE_MAX_ATTEMPTS; attempt++) {
-            if (deleteDirectoryOnce(directory)) {
-                return;
-            }
-            if (attempt + 1 < DIRECTORY_DELETE_MAX_ATTEMPTS) {
-                try {
-                    // ast-grep-ignore: no-sleep-polling-loop (bounded Windows sandbox directory cleanup retry)
-                    Thread.sleep(DIRECTORY_DELETE_RETRY_DELAY_MS);
-                } catch (InterruptedException interrupted) {
-                    Thread.currentThread().interrupt();
-                    return;
-                }
-            }
-        }
+        deleteDirectoryOnce(directory);
     }
 
     private static boolean deleteDirectoryOnce(final Path directory) {
@@ -2006,7 +2137,20 @@ public final class PythonHostManager implements AutoCloseable {
             closeScopeQuietly(exec.scope);
         }
         executions.clear();
-        pendingCancels.clear();
+        for (Map.Entry<String, PendingCancel> entry : pendingCancels.entrySet()) {
+            final PendingCancel pending = entry.getValue();
+            if (pendingCancels.remove(entry.getKey(), pending)) {
+                pending.cancelTimer();
+            }
+        }
+        final RuntimeScheduler ownedScheduler;
+        synchronized (schedulerLock) {
+            ownedScheduler = fallbackScheduler;
+            fallbackScheduler = null;
+        }
+        if (ownedScheduler != null) {
+            ownedScheduler.shutdown();
+        }
         for (PendingCallback pending : pendingCallbacks.values()) {
             pending.future.completeExceptionally(new IOException("Python script host closed."));
         }
@@ -2148,6 +2292,31 @@ public final class PythonHostManager implements AutoCloseable {
         };
     }
 
+    private static final class PendingCancel {
+        private final WorkerSession worker;
+        private volatile RuntimeTimerHandle timerHandle;
+        private final AtomicBoolean cancelled = new AtomicBoolean(false);
+
+        private PendingCancel(final WorkerSession worker) {
+            this.worker = worker;
+        }
+
+        void bind(final RuntimeTimerHandle handle) {
+            this.timerHandle = handle;
+            if (cancelled.get() && handle != null) {
+                handle.cancel();
+            }
+        }
+
+        void cancelTimer() {
+            cancelled.set(true);
+            final RuntimeTimerHandle handle = this.timerHandle;
+            if (handle != null) {
+                handle.cancel();
+            }
+        }
+    }
+
     private record PendingCallback(WorkerSession worker, CompletableFuture<Object> future) {}
 
     private record PendingLifecycleCall(WorkerSession worker, CompletableFuture<Map<?, ?>> future) {}
@@ -2175,12 +2344,12 @@ public final class PythonHostManager implements AutoCloseable {
         }
     }
 
-    private static final class StderrTailBuffer {
+    static final class StderrTailBuffer {
         private final int maxLines;
         private final int maxLineChars;
         private final Deque<String> lines = new ArrayDeque<>();
 
-        private StderrTailBuffer(final int maxLines, final int maxLineChars) {
+        StderrTailBuffer(final int maxLines, final int maxLineChars) {
             this.maxLines = maxLines;
             this.maxLineChars = maxLineChars;
         }
@@ -2477,7 +2646,7 @@ public final class PythonHostManager implements AutoCloseable {
                 }
                 deleteUnixSocketArtifacts(unixSocketFile, unixSocketDir);
                 PythonWorkerSandbox.deleteProfileQuietly(seatbeltProfile);
-                deleteDirectoryQuietly(workerDir);
+                deleteDirectoryAfterProcessExit(process, workerDir);
             }
         }
     }

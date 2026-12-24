@@ -20,14 +20,24 @@ import java.util.regex.Pattern;
 public final class BytecodeContractValidator extends AbstractJsonValidator {
 
     private static final Set<String> ALLOWED_FIELDS =
-            Set.of("contractId", "status", "cubismVersion", "methods", "metadata");
+            Set.of("contractId", "status", "cubismVersion", "supportedSince", "supportedRange", "methods", "metadata");
     private static final Set<String> ALLOWED_STATUSES = Set.of("VERIFIED", "DRAFT", "QUARANTINE");
-    private static final Set<String> ALLOWED_METHOD_FIELDS =
-            Set.of("owner", "method", "descriptor", "hostSlots", "scratchSlots", "expectedShape", "overrides");
+    private static final Set<String> ALLOWED_METHOD_FIELDS = Set.of(
+            "owner",
+            "method",
+            "descriptor",
+            "supportedSince",
+            "supportedRange",
+            "hostSlots",
+            "scratchSlots",
+            "expectedShape",
+            "overrides");
     private static final Set<String> ALLOWED_OVERRIDE_FIELDS =
             Set.of("owner", "method", "descriptor", "hostSlots", "scratchSlots", "expectedShape");
     private static final Set<String> ALLOWED_SCRATCH_FIELDS = Set.of("budget", "safetyMargin", "names", "slotGroups");
     private static final Pattern CONTRACT_ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]*");
+    private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
+    private static final String RANGE_SEPARATOR = "..";
 
     public BytecodeContractValidator() {
         super("turboism.bytecode.contract", "BYTECODE_CONTRACT", 1, ALLOWED_FIELDS);
@@ -71,6 +81,8 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                         source));
             }
         }
+
+        validateOptionalVersionBoundaries(node, "", errors, source);
 
         if (node.has("metadata")
                 && !node.get("metadata").isNull()
@@ -201,6 +213,9 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             validateOptionalNonBlankString(node, "descriptor", path, errors, source);
         }
         validateOptionalNonBlankString(node, "owner", path, errors, source);
+        if (!isOverride) {
+            validateOptionalVersionBoundaries(node, path, errors, source);
+        }
 
         if (node.has("hostSlots") && !node.get("hostSlots").isNull()) {
             validateHostSlots(node.get("hostSlots"), path + ".hostSlots", errors, source);
@@ -223,13 +238,12 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                 final Iterator<Map.Entry<String, JsonNode>> versionEntries = overrides.fields();
                 while (versionEntries.hasNext()) {
                     final Map.Entry<String, JsonNode> entry = versionEntries.next();
-                    validateMethod(
-                            entry.getKey(),
-                            entry.getValue(),
-                            path + ".overrides." + entry.getKey(),
-                            true,
-                            errors,
-                            source);
+                    final String overridePath = path + ".overrides." + entry.getKey();
+                    validateOverrideVersionKey(entry.getKey(), overridePath, errors, source);
+                    if (entry.getValue() == null || entry.getValue().isNull()) {
+                        continue;
+                    }
+                    validateMethod(entry.getKey(), entry.getValue(), overridePath, true, errors, source);
                 }
             }
         }
@@ -408,5 +422,83 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                         source));
             }
         }
+    }
+
+    private void validateOptionalVersionBoundaries(
+            final JsonNode node, final String basePath, final List<SchemaValidationError> errors, final String source) {
+        final String prefix = basePath.isEmpty() ? "" : basePath + ".";
+        if (node.has("supportedSince") && !node.get("supportedSince").isNull()) {
+            final JsonNode sinceNode = node.get("supportedSince");
+            if (!sinceNode.isTextual()
+                    || !VERSION_PATTERN.matcher(sinceNode.asText()).matches()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_VERSION_BOUNDARY",
+                        "supportedSince must match MAJOR.MINOR.PATCH: " + sinceNode,
+                        prefix + "supportedSince",
+                        source));
+            }
+        }
+        if (node.has("supportedRange") && !node.get("supportedRange").isNull()) {
+            final JsonNode rangeNode = node.get("supportedRange");
+            if (!rangeNode.isTextual() || !isValidVersionRange(rangeNode.asText())) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_VERSION_BOUNDARY",
+                        "supportedRange must match MAJOR.MINOR.PATCH..MAJOR.MINOR.PATCH with start <= end: "
+                                + rangeNode,
+                        prefix + "supportedRange",
+                        source));
+            }
+        }
+    }
+
+    private void validateOverrideVersionKey(
+            final String versionKey, final String path, final List<SchemaValidationError> errors, final String source) {
+        if (versionKey == null || versionKey.isBlank()) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_VERSION_BOUNDARY", "override version key must not be blank", path, source));
+            return;
+        }
+        if (versionKey.contains(RANGE_SEPARATOR)) {
+            if (!isValidVersionRange(versionKey)) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_VERSION_BOUNDARY",
+                        "override version range must match MAJOR.MINOR.PATCH..MAJOR.MINOR.PATCH with start <= end: "
+                                + versionKey,
+                        path,
+                        source));
+            }
+        } else if (!VERSION_PATTERN.matcher(versionKey).matches()) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_VERSION_BOUNDARY",
+                    "override version key must match MAJOR.MINOR.PATCH: " + versionKey,
+                    path,
+                    source));
+        }
+    }
+
+    private static boolean isValidVersionRange(final String range) {
+        final int sep = range.indexOf(RANGE_SEPARATOR);
+        if (sep <= 0 || range.indexOf(RANGE_SEPARATOR, sep + RANGE_SEPARATOR.length()) >= 0) {
+            return false;
+        }
+        final String start = range.substring(0, sep);
+        final String end = range.substring(sep + RANGE_SEPARATOR.length());
+        return VERSION_PATTERN.matcher(start).matches()
+                && VERSION_PATTERN.matcher(end).matches()
+                && compareVersions(start, end) <= 0;
+    }
+
+    private static int compareVersions(final String left, final String right) {
+        final String[] a = left.split("\\.");
+        final String[] b = right.split("\\.");
+        final int len = Math.max(a.length, b.length);
+        for (int i = 0; i < len; i++) {
+            final int ai = i < a.length ? Integer.parseInt(a[i]) : 0;
+            final int bi = i < b.length ? Integer.parseInt(b[i]) : 0;
+            if (ai != bi) {
+                return Integer.compare(ai, bi);
+            }
+        }
+        return 0;
     }
 }
