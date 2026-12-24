@@ -21,25 +21,10 @@
       "max_matches": 4,
       "rationale": "Explicit user-enabled performance probe periodic reporter scheduling and deadline-bounded target admission wait."
     },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpChatWindow.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "Visual activity spinner frame animation timer in ACP chat window; task status updates are event-driven."
-    },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpMotion.java": {
       "category": "animation",
       "max_matches": 2,
       "rationale": "UI motion frame interpolation timer in ACP plugin."
-    },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpStatusDotLabel.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "Pulsing status dot animation timer in ACP plugin."
-    },
-    "plugins/acp/src/main/java/dev/turboism/plugin/acp/AcpTextFadeTracker.java": {
-      "category": "animation",
-      "max_matches": 2,
-      "rationale": "Text fade-in animation timer in ACP plugin."
     },
     "plugins/acp/src/main/java/dev/turboism/plugin/acp/TaskbarAttention.java": {
       "category": "animation",
@@ -190,11 +175,6 @@
       "category": "runtime-infrastructure",
       "max_matches": 6,
       "rationale": "Shared runtime thread factory implementing bounded scheduledLane and serialTimer executors."
-    },
-    "runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java": {
-      "category": "host-boundary",
-      "max_matches": 3,
-      "rationale": "Subprocess cancellation grace window, socket accept wait, and bounded sandbox directory cleanup retry backoff for external Python host process."
     },
     "runtime/src/main/java/dev/turboism/shell/CoreLogWindow.java": {
       "category": "ui-debounce",

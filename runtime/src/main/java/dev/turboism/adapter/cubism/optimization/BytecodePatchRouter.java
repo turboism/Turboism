@@ -70,14 +70,12 @@ public final class BytecodePatchRouter {
         }
     }
 
-    private final Map<String, List<PatchStep>> exactRoutes;
-    private final List<Route> predicateRoutes;
+    private final Map<String, PatchStep[]> exactRoutes;
+    private final Route[] predicateRoutes;
     private final Set<String> prefixes;
 
     private BytecodePatchRouter(
-            final Map<String, List<PatchStep>> exactRoutes,
-            final List<Route> predicateRoutes,
-            final Set<String> prefixes) {
+            final Map<String, PatchStep[]> exactRoutes, final Route[] predicateRoutes, final Set<String> prefixes) {
         this.exactRoutes = exactRoutes;
         this.predicateRoutes = predicateRoutes;
         this.prefixes = prefixes;
@@ -123,11 +121,12 @@ public final class BytecodePatchRouter {
             return null;
         }
         try {
-            final List<PatchStep> exact = exactRoutes.get(internalName);
+            final PatchStep[] exact = exactRoutes.get(internalName);
             if (exact != null) {
                 return applyChain(exact, internalName, loader, classfileBuffer);
             }
-            for (final Route route : predicateRoutes) {
+            for (int i = 0; i < predicateRoutes.length; i++) {
+                final Route route = predicateRoutes[i];
                 if (!route.admitted().test(internalName)) {
                     continue;
                 }
@@ -153,14 +152,14 @@ public final class BytecodePatchRouter {
      * @return the bytes the last applying step produced, or {@code null} when every step declined
      */
     private static byte[] applyChain(
-            final List<PatchStep> steps,
+            final PatchStep[] steps,
             final String internalName,
             final ClassLoader loader,
             final byte[] classfileBuffer) {
         byte[] current = classfileBuffer;
         boolean applied = false;
-        for (final PatchStep step : steps) {
-            final byte[] patched = step.patch(internalName, loader, current);
+        for (int i = 0; i < steps.length; i++) {
+            final byte[] patched = steps[i].patch(internalName, loader, current);
             if (patched != null) {
                 current = patched;
                 applied = true;
@@ -177,7 +176,7 @@ public final class BytecodePatchRouter {
         /** Prefixes that must not hold a route the router resolves ahead of them. */
         private static final Predicate<String> EVERY_CLASS = internalName -> true;
 
-        private final Map<String, List<PatchStep>> exactRoutes = new LinkedHashMap<>();
+        private final Map<String, PatchStep[]> exactRoutes = new LinkedHashMap<>();
         private final List<Route> predicateRoutes = new ArrayList<>();
         private final List<String> prefixes = new ArrayList<>();
         private boolean closed;
@@ -194,7 +193,7 @@ public final class BytecodePatchRouter {
         public Builder exact(final String internalName, final PatchStep... steps) {
             requireOpen();
             Objects.requireNonNull(internalName, "internalName");
-            final List<PatchStep> chain = chainOf(steps);
+            final PatchStep[] chain = chainOf(steps);
             if (exactRoutes.putIfAbsent(internalName, chain) != null) {
                 throw new IllegalStateException("duplicate exact route for " + internalName);
             }
@@ -277,20 +276,20 @@ public final class BytecodePatchRouter {
             }
             return new BytecodePatchRouter(
                     Collections.unmodifiableMap(new LinkedHashMap<>(exactRoutes)),
-                    List.copyOf(predicateRoutes),
+                    predicateRoutes.toArray(Route[]::new),
                     Set.copyOf(prefixes));
         }
 
-        private static List<PatchStep> chainOf(final PatchStep... steps) {
+        private static PatchStep[] chainOf(final PatchStep... steps) {
             Objects.requireNonNull(steps, "steps");
             if (steps.length == 0) {
                 throw new IllegalArgumentException("a route needs at least one patch step");
             }
-            final List<PatchStep> chain = new ArrayList<>(steps.length);
-            for (final PatchStep step : steps) {
-                chain.add(Objects.requireNonNull(step, "step"));
+            final PatchStep[] chain = new PatchStep[steps.length];
+            for (int i = 0; i < steps.length; i++) {
+                chain[i] = Objects.requireNonNull(steps[i], "step");
             }
-            return List.copyOf(chain);
+            return chain;
         }
 
         private void requireOpen() {
@@ -307,5 +306,5 @@ public final class BytecodePatchRouter {
      * @param steps patches to chain for a matching class, in declaration order
      * @param claimsClass whether a declining patch still ends dispatch
      */
-    private record Route(Predicate<String> admitted, List<PatchStep> steps, boolean claimsClass) {}
+    private record Route(Predicate<String> admitted, PatchStep[] steps, boolean claimsClass) {}
 }

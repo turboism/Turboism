@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Composite;
 import java.awt.Font;
@@ -25,18 +26,22 @@ import java.awt.Stroke;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Ellipse2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.BufferedImageOp;
+import java.awt.image.DataBufferByte;
 import java.awt.image.DataBufferInt;
 import java.awt.image.ImageObserver;
 import java.awt.image.RenderedImage;
 import java.awt.image.renderable.RenderableImage;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.text.AttributedCharacterIterator;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -226,6 +231,359 @@ final class AtlasTileBboxTransformerTest {
                 "suppressed exception must be or wrap maskFailure: " + suppressed);
     }
 
+    @Test
+    void delegateUsesMethodHandlesWithoutReflectMethodFields() {
+        for (final Field field : AtlasTileBboxDelegate.class.getDeclaredFields()) {
+            assertFalse(Method.class.equals(field.getType()), "unexpected Method field: " + field);
+        }
+        for (final Class<?> nested : AtlasTileBboxDelegate.class.getDeclaredClasses()) {
+            for (final Field field : nested.getDeclaredFields()) {
+                assertFalse(Method.class.equals(field.getType()), "unexpected Method field: " + field);
+            }
+        }
+    }
+
+    @Test
+    void oversizeDirtyPooledImagesArePixelIdenticalToOriginal() throws Exception {
+        final byte[] utCacheBytes = hookedUtCacheBytes();
+        final byte[] originalGBytes = fixtureBytes("com/live2d/util/f/gorig.class");
+        final byte[] targetGBytes = fixtureBytes(F_G.internalName() + ".class");
+        final AtlasTileBboxTransformer transformer = new AtlasTileBboxTransformer(F_G);
+
+        final ClassLoader originalLoader = new ClassLoader(getLoader()) {
+            @Override
+            protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+                synchronized (getClassLoadingLock(name)) {
+                    if ("jp.noids.util.UtCache".equals(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = defineClass(name, utCacheBytes, 0, utCacheBytes.length);
+                        }
+                        if (resolve) resolveClass(loaded);
+                        return loaded;
+                    }
+                    if ("com.live2d.util.f.gorig".equals(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = defineClass(name, originalGBytes, 0, originalGBytes.length);
+                        }
+                        if (resolve) resolveClass(loaded);
+                        return loaded;
+                    }
+                    return super.loadClass(name, resolve);
+                }
+            }
+        };
+        final ClassLoader patchedLoader = new ClassLoader(getLoader()) {
+            @Override
+            protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+                synchronized (getClassLoadingLock(name)) {
+                    if ("jp.noids.util.UtCache".equals(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = defineClass(name, utCacheBytes, 0, utCacheBytes.length);
+                        }
+                        if (resolve) resolveClass(loaded);
+                        return loaded;
+                    }
+                    if (F_G.className().equals(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            final byte[] patched =
+                                    transformer.transform(null, this, F_G.internalName(), null, null, targetGBytes);
+                            assertNotNull(patched);
+                            loaded = defineClass(name, patched, 0, patched.length);
+                        }
+                        if (resolve) resolveClass(loaded);
+                        return loaded;
+                    }
+                    return super.loadClass(name, resolve);
+                }
+            }
+        };
+
+        final Class<?> origUtCache = Class.forName("jp.noids.util.UtCache", true, originalLoader);
+        final Class<?> patchedUtCache = Class.forName("jp.noids.util.UtCache", true, patchedLoader);
+        final Class<?> origG = Class.forName("com.live2d.util.f.gorig", true, originalLoader);
+        final Class<?> patchedG = Class.forName(F_G.className(), true, patchedLoader);
+        final Object origInstance = origG.getDeclaredField("a").get(null);
+        final Object patchedInstance = patchedG.getDeclaredField("a").get(null);
+        final Method origDraw = origG.getMethod(
+                "draw", BufferedImage.class, Graphics2D.class, BufferedImage.class, int.class, int.class);
+        final Method patchedDraw = patchedG.getMethod(
+                "draw", BufferedImage.class, Graphics2D.class, BufferedImage.class, int.class, int.class);
+
+        final int[][] scaleFactors = {{2, 2}, {2, 3}, {3, 2}, {3, 3}};
+        final Random rng = new Random(0xBEEF);
+
+        // Cover: (0) fast path seq, (1) fast path parallel, (2) rotation fallback seq,
+        // (3) rotation fallback parallel, (4) shear fallback seq, (5) shear fallback parallel,
+        // (6) Java2D composite fallback via non-rectangular clip + fast mask,
+        // (7) Java2D composite fallback via non-SrcOver composite + rotated mask.
+        for (int scenario = 0; scenario < 8; scenario++) {
+            final int[] factor = scaleFactors[scenario % scaleFactors.length];
+            final int scaleX = factor[0];
+            final int scaleY = factor[1];
+            final Function<int[], BufferedImage> dirtyPool = dims -> {
+                final int w = dims[0] * scaleX;
+                final int h = dims[1] * scaleY;
+                final BufferedImage img = new BufferedImage(w, h, dims[2]);
+                if (img.getRaster().getDataBuffer() instanceof DataBufferInt intBuf) {
+                    Arrays.fill(intBuf.getData(), 0xA55A3C96);
+                } else if (img.getRaster().getDataBuffer() instanceof DataBufferByte byteBuf) {
+                    Arrays.fill(byteBuf.getData(), (byte) 0xA7);
+                }
+                return img;
+            };
+            final Consumer<Object> noopRelease = img -> {};
+            origUtCache.getField("getHook").set(null, dirtyPool);
+            origUtCache.getField("releaseHook").set(null, noopRelease);
+            patchedUtCache.getField("getHook").set(null, dirtyPool);
+            patchedUtCache.getField("releaseHook").set(null, noopRelease);
+
+            final boolean parallel = (scenario == 1 || scenario == 3 || scenario == 5);
+            final int pw = parallel ? 420 : 180;
+            final int ph = parallel ? 420 : 180;
+            final int sw = parallel ? 280 : 48;
+            final int sh = parallel ? 280 : 48;
+            final int x = parallel ? 30 : 20;
+            final int y = parallel ? 25 : 15;
+            final AffineTransform transform = new AffineTransform();
+            switch (scenario) {
+                case 0, 6 -> {
+                    transform.translate(12.5, 9.25);
+                    transform.scale(1.37319, 1.23917);
+                }
+                case 1 -> {
+                    transform.translate(8.0, 6.5);
+                    transform.scale(1.17319, 1.11917);
+                }
+                case 2, 3, 7 -> {
+                    transform.translate(pw * 0.5, ph * 0.5);
+                    transform.rotate(0.37);
+                    transform.translate(-sw * 0.5 - x, -sh * 0.5 - y);
+                }
+                default -> {
+                    transform.translate(20, 20);
+                    transform.shear(0.28, -0.19);
+                }
+            }
+
+            final BufferedImage src = randomSrc(rng, sw, sh);
+            final BufferedImage pageA = randomPage(rng, pw, ph);
+            final BufferedImage pageB = copy(pageA);
+
+            final Graphics2D gA = pageA.createGraphics();
+            final Graphics2D gB = pageB.createGraphics();
+            try {
+                if (scenario == 6) {
+                    final Shape clip = new Ellipse2D.Double(10, 10, pw - 20, ph - 20);
+                    gA.setClip(clip);
+                    gB.setClip(clip);
+                } else if (scenario == 7) {
+                    final Composite composite = AlphaComposite.getInstance(AlphaComposite.SRC_ATOP, 0.75f);
+                    gA.setComposite(composite);
+                    gB.setComposite(composite);
+                }
+                gA.setTransform(transform);
+                gB.setTransform(transform);
+
+                origDraw.invoke(origInstance, pageA, gA, src, x, y);
+                patchedDraw.invoke(patchedInstance, pageB, gB, src, x, y);
+            } finally {
+                gA.dispose();
+                gB.dispose();
+            }
+
+            assertEquals(
+                    0,
+                    diffCount(pageA, pageB),
+                    "oversize dirty pool scenario=" + scenario + " scale=" + scaleX + "x" + scaleY + " firstDiff="
+                            + firstDiffDetail(pageA, pageB));
+        }
+    }
+
+    @Test
+    void fastPathSkipsMaskGraphicsCreationAndDisposesColorGraphicsBeforeRelease() throws Exception {
+        for (final boolean parallel : new boolean[] {false, true}) {
+            final LifecycleResult result = runLifecycleScenario(parallel, false, null, null);
+            assertEquals(1, result.g16Created, "g16 must be created once (parallel=" + parallel + ")");
+            assertEquals(1, result.g16Disposed, "g16 must be disposed once (parallel=" + parallel + ")");
+            assertEquals(0, result.g15Created, "g15 must not be created on fast path (parallel=" + parallel + ")");
+            assertEquals(0, result.g15Disposed, "g15 dispose count must be 0 when never created");
+            assertFalse(result.releasedBeforeG16Disposed, "g16 must be disposed before UtCache.release");
+            assertEquals(result.borrowedOrder, result.releasedOrder, "UtCache.release must follow host order");
+        }
+    }
+
+    @Test
+    void fallbackPathDisposesBothGraphicsBeforeReleaseOnSuccessAndFailure() throws Exception {
+        for (final boolean parallel : new boolean[] {false, true}) {
+            final LifecycleResult success = runLifecycleScenario(parallel, true, null, null);
+            assertEquals(1, success.g16Created, "g16 created (parallel=" + parallel + ")");
+            assertEquals(1, success.g16Disposed, "g16 disposed (parallel=" + parallel + ")");
+            assertEquals(1, success.g15Created, "g15 created on fallback (parallel=" + parallel + ")");
+            assertEquals(1, success.g15Disposed, "g15 disposed on fallback (parallel=" + parallel + ")");
+            assertFalse(success.releasedBeforeG16Disposed, "g16 must be disposed before UtCache.release");
+            assertFalse(success.releasedBeforeG15Disposed, "g15 must be disposed before UtCache.release");
+            assertEquals(success.borrowedOrder, success.releasedOrder, "UtCache.release must follow host order");
+
+            final RuntimeException colorBoom = new IllegalStateException("color failure");
+            final LifecycleResult colorFailed = runLifecycleScenario(parallel, true, colorBoom, null);
+            assertSame(colorBoom, colorFailed.thrown);
+            assertEquals(1, colorFailed.g16Disposed, "g16 disposed on color failure");
+            assertEquals(
+                    colorFailed.g15Created, colorFailed.g15Disposed, "every created g15 disposed on color failure");
+            assertFalse(colorFailed.releasedBeforeG16Disposed, "g16 disposed before release on color failure");
+            assertFalse(colorFailed.releasedBeforeG15Disposed, "g15 disposed before release on color failure");
+            assertEquals(colorFailed.borrowedOrder, colorFailed.releasedOrder, "all 4 buffers released in order");
+
+            final RuntimeException maskBoom = new IllegalArgumentException("mask failure");
+            final LifecycleResult maskFailed = runLifecycleScenario(parallel, true, null, maskBoom);
+            assertNotNull(maskFailed.thrown, "mask failure must propagate");
+            assertTrue(
+                    maskFailed.thrown == maskBoom || maskFailed.thrown.getCause() == maskBoom,
+                    "mask failure must be or wrap maskBoom: " + maskFailed.thrown);
+            assertEquals(1, maskFailed.g16Disposed, "g16 disposed on mask failure");
+            assertEquals(1, maskFailed.g15Created, "g15 created on mask failure");
+            assertEquals(1, maskFailed.g15Disposed, "g15 disposed on mask failure");
+            assertFalse(maskFailed.releasedBeforeG16Disposed, "g16 disposed before release on mask failure");
+            assertFalse(maskFailed.releasedBeforeG15Disposed, "g15 disposed before release on mask failure");
+            assertEquals(maskFailed.borrowedOrder, maskFailed.releasedOrder, "all 4 buffers released in order");
+        }
+    }
+
+    private record LifecycleResult(
+            int g16Created,
+            int g16Disposed,
+            int g15Created,
+            int g15Disposed,
+            boolean releasedBeforeG16Disposed,
+            boolean releasedBeforeG15Disposed,
+            List<Object> borrowedOrder,
+            List<Object> releasedOrder,
+            Throwable thrown) {}
+
+    private static LifecycleResult runLifecycleScenario(
+            final boolean parallel,
+            final boolean rotatedFallback,
+            final RuntimeException colorFailure,
+            final RuntimeException maskFailure)
+            throws Exception {
+        final AtomicInteger poolGetCount = new AtomicInteger();
+        final AtomicInteger g16Created = new AtomicInteger();
+        final AtomicInteger g16Disposed = new AtomicInteger();
+        final AtomicInteger g15Created = new AtomicInteger();
+        final AtomicInteger g15Disposed = new AtomicInteger();
+        final AtomicBoolean releasedBeforeG16Disposed = new AtomicBoolean();
+        final AtomicBoolean releasedBeforeG15Disposed = new AtomicBoolean();
+        final List<Object> borrowedOrder = Collections.synchronizedList(new ArrayList<>());
+        final List<Object> releasedOrder = Collections.synchronizedList(new ArrayList<>());
+
+        final byte[] utCacheBytes = hookedUtCacheBytes();
+        final byte[] hostMarkerBytes = emptyHostClassBytes("dev/turboism/test/LifecycleAtlasHost");
+        final ClassLoader childLoader = new ClassLoader(getLoader()) {
+            @Override
+            protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+                synchronized (getClassLoadingLock(name)) {
+                    if ("jp.noids.util.UtCache".equals(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = defineClass(name, utCacheBytes, 0, utCacheBytes.length);
+                        }
+                        if (resolve) resolveClass(loaded);
+                        return loaded;
+                    }
+                    if ("dev.turboism.test.LifecycleAtlasHost".equals(name)) {
+                        Class<?> loaded = findLoadedClass(name);
+                        if (loaded == null) {
+                            loaded = defineClass(name, hostMarkerBytes, 0, hostMarkerBytes.length);
+                        }
+                        if (resolve) resolveClass(loaded);
+                        return loaded;
+                    }
+                    return super.loadClass(name, resolve);
+                }
+            }
+        };
+
+        final Class<?> utCacheClass = Class.forName("jp.noids.util.UtCache", true, childLoader);
+        final Function<int[], BufferedImage> getHook = dims -> {
+            final int index = poolGetCount.getAndIncrement();
+            final BufferedImage img;
+            if (index == 2) {
+                img = new TrackingBufferedImage(
+                        dims[0],
+                        dims[1],
+                        dims[2],
+                        g16Created,
+                        g16Disposed,
+                        colorFailure != null
+                                ? () -> {
+                                    throw colorFailure;
+                                }
+                                : null);
+            } else if (index == 3) {
+                img = new TrackingBufferedImage(
+                        dims[0],
+                        dims[1],
+                        dims[2],
+                        g15Created,
+                        g15Disposed,
+                        maskFailure != null
+                                ? () -> {
+                                    throw maskFailure;
+                                }
+                                : null);
+            } else {
+                img = new BufferedImage(dims[0], dims[1], dims[2]);
+            }
+            borrowedOrder.add(img);
+            return img;
+        };
+        final Consumer<Object> releaseHook = img -> {
+            if (g16Created.get() > g16Disposed.get()) {
+                releasedBeforeG16Disposed.set(true);
+            }
+            if (g15Created.get() > g15Disposed.get()) {
+                releasedBeforeG15Disposed.set(true);
+            }
+            releasedOrder.add(img);
+        };
+        utCacheClass.getField("getHook").set(null, getHook);
+        utCacheClass.getField("releaseHook").set(null, releaseHook);
+
+        final Class<?> hostClass = Class.forName("dev.turboism.test.LifecycleAtlasHost", true, childLoader);
+        final int size = parallel ? 300 : 64;
+        final int pageSize = parallel ? 512 : 128;
+        final BufferedImage src = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        final BufferedImage dst = new BufferedImage(pageSize, pageSize, BufferedImage.TYPE_INT_ARGB);
+        final Graphics2D pageG = dst.createGraphics();
+        if (rotatedFallback) {
+            pageG.setTransform(AffineTransform.getRotateInstance(0.25, pageSize * 0.5, pageSize * 0.5));
+        } else {
+            pageG.setTransform(AffineTransform.getScaleInstance(1.1, 1.1));
+        }
+        Throwable caught = null;
+        try {
+            AtlasTileBboxDelegate.draw(hostClass, dst, pageG, src, 0, 0);
+        } catch (Throwable failure) {
+            caught = failure;
+        } finally {
+            pageG.dispose();
+        }
+        return new LifecycleResult(
+                g16Created.get(),
+                g16Disposed.get(),
+                g15Created.get(),
+                g15Disposed.get(),
+                releasedBeforeG16Disposed.get(),
+                releasedBeforeG15Disposed.get(),
+                borrowedOrder,
+                releasedOrder,
+                caught);
+    }
+
     private static Throwable assertParallelDrawFailureUnwindsSafely(
             final RuntimeException drawFailure, final RuntimeException maskFailure) throws Exception {
         final CountDownLatch maskStarted = new CountDownLatch(1);
@@ -390,6 +748,31 @@ final class AtlasTileBboxTransformerTest {
         return cw.toByteArray();
     }
 
+    private static final class TrackingBufferedImage extends BufferedImage {
+        private final AtomicInteger createdCount;
+        private final AtomicInteger disposedCount;
+        private final Runnable drawImageHook;
+
+        private TrackingBufferedImage(
+                final int width,
+                final int height,
+                final int imageType,
+                final AtomicInteger createdCount,
+                final AtomicInteger disposedCount,
+                final Runnable drawImageHook) {
+            super(width, height, imageType);
+            this.createdCount = createdCount;
+            this.disposedCount = disposedCount;
+            this.drawImageHook = drawImageHook;
+        }
+
+        @Override
+        public Graphics2D createGraphics() {
+            createdCount.incrementAndGet();
+            return new InterceptingGraphics2D(super.createGraphics(), drawImageHook, disposedCount::incrementAndGet);
+        }
+    }
+
     private static final class HookedBufferedImage extends BufferedImage {
         private final Runnable drawImageHook;
 
@@ -401,17 +784,20 @@ final class AtlasTileBboxTransformerTest {
 
         @Override
         public Graphics2D createGraphics() {
-            return new InterceptingGraphics2D(super.createGraphics(), drawImageHook);
+            return new InterceptingGraphics2D(super.createGraphics(), drawImageHook, null);
         }
     }
 
     private static final class InterceptingGraphics2D extends Graphics2D {
         private final Graphics2D delegate;
         private final Runnable drawImageHook;
+        private final Runnable disposeHook;
 
-        private InterceptingGraphics2D(final Graphics2D delegate, final Runnable drawImageHook) {
+        private InterceptingGraphics2D(
+                final Graphics2D delegate, final Runnable drawImageHook, final Runnable disposeHook) {
             this.delegate = delegate;
             this.drawImageHook = drawImageHook;
+            this.disposeHook = disposeHook;
         }
 
         @Override
@@ -426,8 +812,11 @@ final class AtlasTileBboxTransformerTest {
 
         @Override
         public boolean drawImage(final Image img, final int x, final int y, final ImageObserver observer) {
-            drawImageHook.run();
-            return true;
+            if (drawImageHook != null) {
+                drawImageHook.run();
+                return true;
+            }
+            return delegate.drawImage(img, x, y, observer);
         }
 
         @Override
@@ -801,7 +1190,13 @@ final class AtlasTileBboxTransformerTest {
 
         @Override
         public void dispose() {
-            delegate.dispose();
+            try {
+                delegate.dispose();
+            } finally {
+                if (disposeHook != null) {
+                    disposeHook.run();
+                }
+            }
         }
     }
 
@@ -945,6 +1340,18 @@ final class AtlasTileBboxTransformerTest {
         int d = 0;
         for (int i = 0; i < pa.length; i++) if (pa[i] != pb[i]) d++;
         return d;
+    }
+
+    private static String firstDiffDetail(final BufferedImage a, final BufferedImage b) {
+        final int[] pa = ((DataBufferInt) a.getRaster().getDataBuffer()).getData();
+        final int[] pb = ((DataBufferInt) b.getRaster().getDataBuffer()).getData();
+        final int w = a.getWidth();
+        for (int i = 0; i < pa.length; i++) {
+            if (pa[i] != pb[i]) {
+                return String.format("(%d,%d) orig=0x%08X patched=0x%08X", i % w, i / w, pa[i], pb[i]);
+            }
+        }
+        return "none";
     }
 
     private static byte[] fixtureBytes(final String resource) throws Exception {

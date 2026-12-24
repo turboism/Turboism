@@ -36,8 +36,8 @@ public class ModelUpdateSkipTransformerTest {
     private static final String BL = "com/live2d/cubism/view/context/bL";
     private static final String HINT_CALLS = "hintCalls";
     private static final String HINT_COUNTER_TYPE = "I";
-    private static final List<String> HINT_PASSES = List.of("a", "b");
-    private static final int EXPECTED_HINT_PASSES = HINT_PASSES.size();
+    private static final List<String> CANVAS_ONLY_HINT_PASSES = List.of("a");
+    private static final List<String> ALL_HINT_PASSES = List.of("a", "b");
     private static final int VIEW_SLOT = 1;
     private static final int MODEL_SLOT = 2;
     private static final int UPDATE_SLOT = 4;
@@ -97,7 +97,8 @@ public class ModelUpdateSkipTransformerTest {
                 Type.getObjectType(MODEL),
                 Type.getObjectType(target.updateContext().replace('.', '/')),
                 Type.getObjectType(CTX));
-        for (String name : HINT_PASSES) {
+        final List<String> hintPasses = hintPasses(target);
+        for (String name : hintPasses) {
             MethodVisitor pass = w.visitMethod(ACC_PRIVATE, name, hintDescriptor, null, null);
             pass.visitCode();
             pass.visitFieldInsn(GETSTATIC, target.owner(), HINT_CALLS, HINT_COUNTER_TYPE);
@@ -122,7 +123,7 @@ public class ModelUpdateSkipTransformerTest {
         m.visitInsn(ICONST_1);
         m.visitInsn(IADD);
         m.visitFieldInsn(PUTSTATIC, target.owner(), "calls", "I");
-        emitHintCalls(m, target.owner(), hintDescriptor, MODEL_SLOT, UPDATE_SLOT, VIEW_SLOT);
+        emitHintCalls(m, target.owner(), hintPasses, hintDescriptor, MODEL_SLOT, UPDATE_SLOT, VIEW_SLOT);
         if (twoReturns) {
             Label end = new Label();
             m.visitVarInsn(ILOAD, 3);
@@ -139,7 +140,8 @@ public class ModelUpdateSkipTransformerTest {
         m.visitInsn(ICONST_1);
         m.visitInsn(IADD);
         m.visitFieldInsn(PUTSTATIC, target.owner(), "directCalls", "I");
-        emitHintCalls(m, target.owner(), hintDescriptor, DIRECT_MODEL_SLOT, DIRECT_UPDATE_SLOT, DIRECT_VIEW_SLOT);
+        emitHintCalls(
+                m, target.owner(), hintPasses, hintDescriptor, DIRECT_MODEL_SLOT, DIRECT_UPDATE_SLOT, DIRECT_VIEW_SLOT);
         m.visitInsn(RETURN);
         m.visitMaxs(0, 0);
         m.visitEnd();
@@ -147,9 +149,19 @@ public class ModelUpdateSkipTransformerTest {
         return w.toByteArray();
     }
 
+    private static List<String> hintPasses(ModelUpdateSkipTarget target) {
+        return target.conflictPolygonFlag() ? ALL_HINT_PASSES : CANVAS_ONLY_HINT_PASSES;
+    }
+
     private static void emitHintCalls(
-            MethodVisitor method, String owner, String descriptor, int model, int update, int view) {
-        for (String name : HINT_PASSES) {
+            MethodVisitor method,
+            String owner,
+            List<String> hintPasses,
+            String descriptor,
+            int model,
+            int update,
+            int view) {
+        for (String name : hintPasses) {
             method.visitVarInsn(ALOAD, 0);
             method.visitVarInsn(ALOAD, model);
             method.visitVarInsn(ALOAD, update);
@@ -381,7 +393,7 @@ public class ModelUpdateSkipTransformerTest {
             }
             method.invoke(type.getDeclaredConstructor().newInstance(), args);
             assertEquals(expectedCalls, type.getField("calls").getInt(null));
-            assertEquals(EXPECTED_HINT_PASSES, type.getField(HINT_CALLS).getInt(null));
+            assertEquals(hintPasses(target).size(), type.getField(HINT_CALLS).getInt(null));
             assertEquals(expectedCompleted, completed.size());
         } finally {
             put(ModelUpdateSkipBridge.CALLBACK_PROPERTY, savedCallback);

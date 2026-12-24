@@ -6,6 +6,7 @@ Bridge Protocol v2 Wire Envelopes & Frames:
 - ``{"$map": [[k, v], ...]}``: Typed map entry-pair envelope preserving non-string keys (int, bool, enum, record).
 - ``{"$err": type, "msg": text, ...}``: Marshaled ``Throwable`` / ``SdkException`` envelope.
 - ``{"$fut": handle_id, "done": bool, ...}``: Non-blocking handle-backed ``CompletionStage`` future.
+- ``{"$p": token, "v": display}``: Session-scoped host-issued ``Path`` token envelope decoded as an immutable ``str`` subclass.
 - ``FUT_DONE`` (host -> worker): Asynchronous completion notification for a pending ``$fut`` handle.
 - ``FUT_CANCEL`` (worker -> host): Request to cancel a pending ``$fut`` handle on the host.
 """
@@ -42,7 +43,7 @@ MAX_PROTOCOL_VERSION = 3
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
 _RESERVED_WIRE_TAGS = frozenset(
-    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut"}
+    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$p"}
 )
 ENV_SANDBOX_MODE = "TURBOISM_PYTHON_SANDBOX_MODE"
 ENV_ALLOWED_WRITE_ROOTS = "TURBOISM_PYTHON_ALLOWED_WRITE_ROOTS"
@@ -900,6 +901,25 @@ class SdkEnumValue(SdkEnum):
 
     def __init__(self, enum_type: str, name: str) -> None:
         super().__init__(enum_type, name)
+
+
+class _HostPathStr(str):
+    """Immutable ``str`` subclass carrying a host-issued session path token for safe round-tripping."""
+
+    _host_path_conn_ref: weakref.ReferenceType[BridgeConnection]
+    _host_path_token: str
+
+    def __new__(cls, display: str, conn: BridgeConnection, token: str) -> _HostPathStr:
+        instance = super().__new__(cls, display)
+        object.__setattr__(instance, "_host_path_conn_ref", weakref.ref(conn))
+        object.__setattr__(instance, "_host_path_token", token)
+        return instance
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        raise AttributeError("_HostPathStr is immutable")
+
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError("_HostPathStr is immutable")
 
 
 class SdkRecord:
@@ -1948,6 +1968,10 @@ class BridgeConnection:
         ctx_obj = getattr(_THREAD_STATE, "context", None)
         if isinstance(ctx_obj, SdkObject):
             frame["ctx"] = ctx_obj._handle_id
+        if op in ("INV", "OVL", "TXB", "FUT_CANCEL"):
+            sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
+            if isinstance(sync_cb_stack, list) and sync_cb_stack:
+                frame["cbReq"] = sync_cb_stack[-1]
         with self._shm_ack_lock:
             shm_ack = self._last_shm_acked_req_id
         if shm_ack > 0:
@@ -2062,6 +2086,11 @@ class BridgeConnection:
 
     def to_wire(self, val: Any) -> Any:
         """Convert a Python SDK value into its Bridge Protocol v2 wire representation."""
+        if isinstance(val, _HostPathStr):
+            owner_conn = val._host_path_conn_ref()
+            if owner_conn is self and not getattr(self, "_closed", False):
+                return {"$p": val._host_path_token}
+            return str(val)
         if val is None or isinstance(val, (bool, int, float, str, bytes, bytearray)):
             return bytes(val) if isinstance(val, bytearray) else val
         if isinstance(val, Path):
@@ -2222,6 +2251,8 @@ class BridgeConnection:
             if "$cls" in raw:
                 cname = str(raw["$cls"])
                 return _GENERATED_CLASSES.get(cname, cname)
+            if "$p" in raw and isinstance(raw["$p"], str) and isinstance(raw.get("v"), str):
+                return _HostPathStr(raw["v"], self, raw["$p"])
             return {self.from_wire(k): self.from_wire(v) for k, v in raw.items()}
         return raw
 
@@ -2333,6 +2364,13 @@ class BridgeConnection:
         _THREAD_STATE.plugin_write_root = cb_write_root
         if ctx_handle is not None:
             _THREAD_STATE.context = self.from_wire({"$h": int(ctx_handle), "$t": "dev.turboism.sdk.plugin.PluginContext"})
+        sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
+        if not isinstance(sync_cb_stack, list):
+            sync_cb_stack = []
+            _THREAD_STATE.sync_callback_stack = sync_cb_stack
+        pushed_sync_cb = not one_way and isinstance(req_id, int) and not isinstance(req_id, bool)
+        if pushed_sync_cb:
+            sync_cb_stack.append(int(req_id))
         try:
             args = [self.from_wire(a) for a in (frame.get("a") or [])]
             res = fn(*args)
@@ -2345,6 +2383,8 @@ class BridgeConnection:
                 traceback.print_exc(file=sys.__stderr__)
                 sys.__stderr__.flush()
         finally:
+            if pushed_sync_cb:
+                sync_cb_stack.pop()
             _THREAD_STATE.owner_id = None
             _THREAD_STATE.permissions = frozenset()
             _THREAD_STATE.plugin_write_root = None

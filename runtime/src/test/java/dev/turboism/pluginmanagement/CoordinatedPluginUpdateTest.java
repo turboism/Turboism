@@ -888,6 +888,127 @@ class CoordinatedPluginUpdateTest {
     }
 
     @Test
+    void manualGateLeaseCanBeAcquiredDuringConcurrentAutoDownloadsAndAbortsWaveStaging() throws Exception {
+        final String pluginA = "dev.turboism.plugin.gatewave-a";
+        final String pluginB = "dev.turboism.plugin.gatewave-b";
+        final Path pluginsDir = Files.createDirectories(tempHome.resolve("plugins"));
+        Files.write(
+                pluginsDir.resolve(pluginA + ".jar"),
+                buildArtifact(pluginA, "gatewave-a", "1.0.0", "[0.43.0,0.45.0)", false, List.of())
+                        .bytes());
+        Files.write(
+                pluginsDir.resolve(pluginB + ".jar"),
+                buildArtifact(pluginB, "gatewave-b", "1.0.0", "[0.43.0,0.45.0)", false, List.of())
+                        .bytes());
+
+        final BuiltArtifact artA = buildArtifact(pluginA, "gatewave-a", "1.1.0", "[0.43.0,0.45.0)", false, List.of());
+        final BuiltArtifact artB = buildArtifact(pluginB, "gatewave-b", "1.1.0", "[0.43.0,0.45.0)", false, List.of());
+        final byte[] catalogBytes = catalogWithPlugins(
+                1L,
+                List.of(
+                        pluginJson(
+                                pluginA,
+                                "gatewave-a",
+                                "official",
+                                List.of(releaseJson(
+                                        "1.1.0",
+                                        "stable",
+                                        "active",
+                                        "[0.43.0,0.45.0)",
+                                        false,
+                                        List.of(),
+                                        List.of(),
+                                        artA))),
+                        pluginJson(
+                                pluginB,
+                                "gatewave-b",
+                                "official",
+                                List.of(releaseJson(
+                                        "1.1.0",
+                                        "stable",
+                                        "active",
+                                        "[0.43.0,0.45.0)",
+                                        false,
+                                        List.of(),
+                                        List.of(),
+                                        artB)))));
+        final byte[] sigBytes = signEnvelope(catalogBytes, keyPair.getPrivate(), TEST_KEY_ID);
+        final Map<URI, byte[]> artifacts =
+                Map.of(URI.create(artA.url()), artA.bytes(), URI.create(artB.url()), artB.bytes());
+
+        final CountDownLatch bothDownloading = new CountDownLatch(2);
+        final CountDownLatch releaseDownloads = new CountDownLatch(1);
+        final PluginCatalogClient gatedClient = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(10), uri -> {
+                    if (PluginCatalogClient.CATALOG_URI.equals(uri)) {
+                        return new StubHttpConnection(uri, 200, catalogBytes);
+                    }
+                    if (PluginCatalogClient.SIGNATURE_URI.equals(uri)) {
+                        return new StubHttpConnection(uri, 200, sigBytes);
+                    }
+                    final byte[] body = artifacts.get(uri);
+                    if (body == null) {
+                        return new StubHttpConnection(uri, 404, new byte[0]);
+                    }
+                    return new StubHttpConnection(uri, 200, body) {
+                        @Override
+                        public InputStream getInputStream() {
+                            bothDownloading.countDown();
+                            try {
+                                assertTrue(releaseDownloads.await(5, TimeUnit.SECONDS));
+                            } catch (InterruptedException interrupted) {
+                                Thread.currentThread().interrupt();
+                            }
+                            return super.getInputStream();
+                        }
+                    };
+                });
+
+        final List<String> diagnostics = new ArrayList<>();
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = new dev.turboism.core.runtime.RuntimeScheduler(
+                new dev.turboism.core.runtime.DefaultWorkBudgetPolicy(),
+                new dev.turboism.core.runtime.work.PluginWorkExecutorRegistry(
+                        1, 8, ignored -> {}, java.time.Clock.systemUTC()),
+                ignored -> {});
+        final RuntimePluginAutoUpdater autoUpdater = new RuntimePluginAutoUpdater(
+                tempHome,
+                scheduler,
+                new StubSettingsService(),
+                gatedClient,
+                verifier,
+                java.time.Clock.systemUTC(),
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginVersion.parse("0.43.0"),
+                Duration.ZERO,
+                Duration.ofHours(24),
+                diagnostics::add);
+        try {
+            final CompletableFuture<PluginAutoUpdateControl.Snapshot> future =
+                    autoUpdater.checkForPluginUpdates().toCompletableFuture();
+            assertTrue(bothDownloading.await(5, TimeUnit.SECONDS), "both wave downloads must overlap off-lock");
+
+            // Acquiring the gate lease must succeed immediately while concurrent downloads are in flight.
+            try (var lease = PluginUpdateGate.acquireLease(tempHome).orElseThrow()) {
+                assertTrue(PluginUpdateGate.isHeld(tempHome));
+                releaseDownloads.countDown();
+                final PluginAutoUpdateControl.Snapshot snap = future.get(5, TimeUnit.SECONDS);
+                assertTrue(snap.stagedUpdates().isEmpty(), "gate-blocked wave must not stage updates");
+                assertTrue(
+                        diagnostics.contains("PLUGIN_UPDATE_GATE_LOCKED"),
+                        "expected gate lock diagnostic: " + diagnostics);
+                assertTrue(
+                        new PendingPluginOperations(tempHome).operations().isEmpty(),
+                        "gate-blocked wave must leave pending journal untouched");
+            }
+        } finally {
+            releaseDownloads.countDown();
+            autoUpdater.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void preCommitRejectsIncompatibleExistingPendingAndEnabledPlugins() throws Exception {
         final Path pluginsDir = tempHome.resolve("plugins");
         Files.createDirectories(pluginsDir);
@@ -1262,7 +1383,7 @@ class CoordinatedPluginUpdateTest {
     private record BuiltArtifact(
             String fileName, String url, byte[] bytes, String sha256, String descriptorSha256, long size) {}
 
-    private static final class StubHttpConnection extends HttpURLConnection {
+    private static class StubHttpConnection extends HttpURLConnection {
         private final byte[] responseBytes;
 
         StubHttpConnection(final URI uri, final int responseCode, final byte[] responseBytes) {
