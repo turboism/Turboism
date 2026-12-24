@@ -99,6 +99,52 @@ class CubismValidationInventoryTest(unittest.TestCase):
         )
         self.assertEqual("testrev00", ledger["baselineRevision"])
 
+    def test_plugin_catalog_parity_passes_for_repo(self) -> None:
+        findings = inventory.check_plugin_catalog_parity(ROOT)
+        self.assertEqual([], findings)
+
+    def test_plugin_catalog_parity_fails_on_unmapped_and_stale_plugins(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            temp_root = Path(tmp)
+            plugin_manifest = (
+                temp_root / "plugins" / "alpha" / "src" / "main" / "resources"
+                / "META-INF" / "turboism" / "plugin.json"
+            )
+            plugin_manifest.parent.mkdir(parents=True)
+            plugin_manifest.write_text('{"id": "dev.turboism.plugin.alpha"}\n', encoding="utf-8")
+
+            preview = temp_root / "scripts" / "preview"
+            preview.mkdir(parents=True)
+            (preview / "host-validation-tasks.json").write_text(
+                json.dumps({
+                    "schemaVersion": 1,
+                    "tasks": {
+                        "stale-task": {
+                            "plugin": "deleted-plugin",
+                            "command": "scripts/preview/run-stale.sh",
+                        },
+                    },
+                }),
+                encoding="utf-8",
+            )
+            constants_dir = temp_root / "scripts" / "compat_matrix"
+            constants_dir.mkdir(parents=True)
+            (constants_dir / "constants.py").write_text(
+                'TASK_PLUGIN_ALIASES = {"stale-task": "deleted-plugin"}\n',
+                encoding="utf-8",
+            )
+
+            findings = inventory.check_plugin_catalog_parity(temp_root)
+            self.assertTrue(
+                any("plugins/alpha" in msg for msg in findings),
+                findings,
+            )
+            self.assertTrue(
+                any("deleted-plugin" in msg for msg in findings),
+                findings,
+            )
+            self.assertGreaterEqual(len(findings), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

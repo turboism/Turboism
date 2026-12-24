@@ -46,7 +46,9 @@ DEDICATED_UNVERIFIED_TASKS = frozenset({
     "deformer-rename",
     "paste-in-place",
     "mirror-relation",
-    "physics-editor",
+    "physics-editor-group-batch",
+    "physics-gif-recorder",
+    "physics-runtime-parameter-monitor",
     "parameter-sync",
     "parameter-lock",
     "scene-palette-enhancer",
@@ -88,6 +90,7 @@ class CampaignWaveRunnerTest(unittest.TestCase):
             | {"mesh-edit", "semantic-history-primary"}
         )
         self.assertEqual(expected_tasks, planned_tasks)
+        self.assertEqual([], plan["unmappedUnverifiedPlugins"])
 
         # semantic-history-native-ui must remain non-runnable and excluded.
         self.assertNotIn("semantic-history-native-ui", planned_tasks)
