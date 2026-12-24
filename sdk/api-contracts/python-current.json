@@ -7376,6 +7376,118 @@
             ]
           }
         },
+        "EditorExportModelAsPngRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_DIMENSION_PIXELS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5
+            },
+            "MIN_DIMENSION_PIXELS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4
+            },
+            "file": {
+              "annotation": "_sdk_ui.UserFileHandle",
+              "has_default": true,
+              "order": 0
+            },
+            "height_pixels": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "overwrite_policy": {
+              "annotation": "EditorOverwritePolicy",
+              "has_default": true,
+              "order": 1
+            },
+            "width_pixels": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorExportModelAsPsdRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_DIMENSION_PIXELS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5
+            },
+            "MIN_DIMENSION_PIXELS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4
+            },
+            "file": {
+              "annotation": "_sdk_ui.UserFileHandle",
+              "has_default": true,
+              "order": 0
+            },
+            "height_pixels": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "overwrite_policy": {
+              "annotation": "EditorOverwritePolicy",
+              "has_default": true,
+              "order": 1
+            },
+            "width_pixels": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorExternalAppSettingsRequest": {
           "bases": [
             "SdkRecord"
@@ -7717,6 +7829,61 @@
             ]
           }
         },
+        "EditorModelingReflectionRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "axis": {
+              "annotation": "EditorModelingReflectionRequest.Axis",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorModelingReflectionRequest.Axis": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BOTH": {
+              "annotation": "EditorModelingReflectionRequest.Axis",
+              "has_default": false,
+              "order": 2
+            },
+            "HORIZONTAL": {
+              "annotation": "EditorModelingReflectionRequest.Axis",
+              "has_default": false,
+              "order": 0
+            },
+            "VERTICAL": {
+              "annotation": "EditorModelingReflectionRequest.Axis",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "EditorModelingStatisticsRequest": {
           "bases": [
             "SdkRecord"
@@ -7827,6 +7994,47 @@
                   }
                 ],
                 "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorNewAnimationRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_NAME_LENGTH": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 2
+            },
+            "MIN_NAME_LENGTH": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 1
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
               }
             ]
           }
@@ -8306,17 +8514,23 @@
         "Availability": {
           "annotation": null
         },
+        "Axis": {
+          "annotation": null
+        },
         "Status": {
           "annotation": null
         }
       },
       "exports": [
         "Availability",
+        "Axis",
         "EditorCanvasSettingsRequest",
         "EditorCommand",
         "EditorCommandResult",
         "EditorCommandService",
         "EditorEmbeddedModelExportOptions",
+        "EditorExportModelAsPngRequest",
+        "EditorExportModelAsPsdRequest",
         "EditorExternalAppSettingsRequest",
         "EditorFileCommand",
         "EditorFileCommandOptions",
@@ -8324,8 +8538,10 @@
         "EditorGridSettingsRequest",
         "EditorModelTrackSelectionOptions",
         "EditorModelTrackTarget",
+        "EditorModelingReflectionRequest",
         "EditorModelingStatisticsRequest",
         "EditorMotionExportOptions",
+        "EditorNewAnimationRequest",
         "EditorOverwritePolicy",
         "EditorParameterizedCommand",
         "EditorParameterizedRequest",
