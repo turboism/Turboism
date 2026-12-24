@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 
 /** Exact, generation-bound Editor authoring projection for Part opacity. */
 final class EditorPartOpacityAccess {
@@ -374,7 +375,8 @@ final class EditorPartOpacityAccess {
                 source,
                 current,
                 NAME_ACTION_NAME,
-                () -> resolver.invoke("cubism.editor-model.part-source.set-local-name", current.source(), name));
+                () -> resolver.invoke("cubism.editor-model.part-source.set-local-name", current.source(), name),
+                () -> name.equals(name(current)));
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
 
@@ -492,11 +494,19 @@ final class EditorPartOpacityAccess {
         if (duplicateObjectId(identity, source, model, newId)) {
             throw new IllegalArgumentException("Cubism object ID is already present: " + newId);
         }
-        writePartInspector(source, current, ID_ACTION_NAME, () -> {
-            final Object hostId = resolver.construct("cubism.editor-model.part-id.create", newId);
-            resolver.invoke("cubism.editor-model.part-source.set-id", current.source(), hostId);
-            verifyModel(source);
-        });
+        writePartInspector(
+                source,
+                current,
+                ID_ACTION_NAME,
+                () -> {
+                    final Object hostId = resolver.construct("cubism.editor-model.part-id.create", newId);
+                    resolver.invoke("cubism.editor-model.part-source.set-id", current.source(), hostId);
+                    verifyModel(source);
+                },
+                () -> {
+                    final Object actualId = resolver.invoke("cubism.editor-model.part-source.id", current.source());
+                    return actualId != null && newId.equals(resolver.invoke("cubism.editor-model.id.value", actualId));
+                });
     }
 
     void setPartMaskIds(
@@ -525,16 +535,26 @@ final class EditorPartOpacityAccess {
         requirePartInspector5302Authorization();
         final PartBinding current = requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
         final List<Object> hostGuids = resolveArtMeshGuids(identity, source, model, requested);
-        writePartInspector(source, current, MASK_ACTION_NAME, () -> {
-            final Object clipList = resolver.invoke("cubism.editor-model.part-source.clip-guid-list", current.source());
-            if (!(clipList instanceof List<?>)) {
-                throw unavailable("Editor Part clip-guid list is unavailable.");
-            }
-            @SuppressWarnings("unchecked")
-            final List<Object> list = (List<Object>) clipList;
-            list.clear();
-            list.addAll(hostGuids);
-        });
+        writePartInspector(
+                source,
+                current,
+                MASK_ACTION_NAME,
+                () -> {
+                    final Object clipList =
+                            resolver.invoke("cubism.editor-model.part-source.clip-guid-list", current.source());
+                    if (!(clipList instanceof List<?>)) {
+                        throw unavailable("Editor Part clip-guid list is unavailable.");
+                    }
+                    @SuppressWarnings("unchecked")
+                    final List<Object> list = (List<Object>) clipList;
+                    list.clear();
+                    list.addAll(hostGuids);
+                },
+                () -> {
+                    final Object clipList =
+                            resolver.invoke("cubism.editor-model.part-source.clip-guid-list", current.source());
+                    return clipList instanceof List<?> actual && actual.equals(hostGuids);
+                });
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
 
@@ -579,12 +599,17 @@ final class EditorPartOpacityAccess {
                 source,
                 current,
                 ALPHA_ACTION_NAME,
-                () -> resolver.invoke("cubism.editor-model.part-source.set-alpha-composition", current.source(), host));
+                () -> resolver.invoke("cubism.editor-model.part-source.set-alpha-composition", current.source(), host),
+                () -> resolver.invoke("cubism.editor-model.part-source.alpha-composition", current.source()) == host);
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
 
     private void writePartInspector(
-            final Object source, final PartBinding current, final String actionName, final Runnable mutation) {
+            final Object source,
+            final PartBinding current,
+            final String actionName,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism Part inspector write");
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         authoringWriter.apply(EditorAuthoringWrite.of(INSPECTOR_OPERATION_ID, actionName)
@@ -609,7 +634,7 @@ final class EditorPartOpacityAccess {
                     resolver.invoke("cubism.editor-model.undo.add-listener", partUndo, listener);
                 })
                 .mutate(mutation)
-                .admissionVerified()
+                .verifyApplied(verifyApplied)
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
                         EditorRefreshRequirement.PART_PALETTE,
@@ -805,7 +830,8 @@ final class EditorPartOpacityAccess {
                 source,
                 current,
                 actionName,
-                () -> resolver.invoke(writeAlias, current.source(), Boolean.valueOf(value)));
+                () -> resolver.invoke(writeAlias, current.source(), Boolean.valueOf(value)),
+                () -> extendedPartBoolean(current, readAlias, featureLabel) == value);
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
 
@@ -869,12 +895,21 @@ final class EditorPartOpacityAccess {
         if (sameFloatColor(hostColor, requested)) {
             return;
         }
-        writePartInspector(source, current, multiply ? MULTIPLY_COLOR_ACTION_NAME : SCREEN_COLOR_ACTION_NAME, () -> {
-            resolver.invoke("cubism.editor-model.float-color.set-red", hostColor, Float.valueOf(requested.red()));
-            resolver.invoke("cubism.editor-model.float-color.set-green", hostColor, Float.valueOf(requested.green()));
-            resolver.invoke("cubism.editor-model.float-color.set-blue", hostColor, Float.valueOf(requested.blue()));
-            resolver.invoke("cubism.editor-model.float-color.set-alpha", hostColor, Float.valueOf(requested.alpha()));
-        });
+        writePartInspector(
+                source,
+                current,
+                multiply ? MULTIPLY_COLOR_ACTION_NAME : SCREEN_COLOR_ACTION_NAME,
+                () -> {
+                    resolver.invoke(
+                            "cubism.editor-model.float-color.set-red", hostColor, Float.valueOf(requested.red()));
+                    resolver.invoke(
+                            "cubism.editor-model.float-color.set-green", hostColor, Float.valueOf(requested.green()));
+                    resolver.invoke(
+                            "cubism.editor-model.float-color.set-blue", hostColor, Float.valueOf(requested.blue()));
+                    resolver.invoke(
+                            "cubism.editor-model.float-color.set-alpha", hostColor, Float.valueOf(requested.alpha()));
+                },
+                () -> sameFloatColor(hostColor, requested));
         requireCurrentPart(identity, source, model, id, expectedSource, expectedPart);
     }
 
@@ -971,7 +1006,11 @@ final class EditorPartOpacityAccess {
     }
 
     private void writePartSource(
-            final Object source, final PartBinding current, final String actionName, final Runnable mutation) {
+            final Object source,
+            final PartBinding current,
+            final String actionName,
+            final Runnable mutation,
+            final BooleanSupplier verifyApplied) {
         EditorHostThread.requireHostThread("Cubism Part basic-setting write");
         final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
         authoringWriter.apply(EditorAuthoringWrite.of(BASIC_SETTING_OPERATION_ID, actionName)
@@ -999,7 +1038,7 @@ final class EditorPartOpacityAccess {
                     mutation.run();
                     resolver.invoke("cubism.editor-model.model-source.update-visible-lock-hierarchy", source);
                 })
-                .admissionVerified()
+                .verifyApplied(verifyApplied)
                 .refresh(EnumSet.of(
                         EditorRefreshRequirement.MODEL_INSTANCES,
                         EditorRefreshRequirement.PART_PALETTE,
@@ -1359,9 +1398,8 @@ final class EditorPartOpacityAccess {
                     current,
                     SHORT_NAME_ACTION_NAME,
                     () -> resolver.invoke(
-                            "cubism.editor-model.part-source.set-local-name",
-                            current.source(),
-                            requested.orElse(null)));
+                            "cubism.editor-model.part-source.set-local-name", current.source(), requested.orElse(null)),
+                    () -> EditorPartOpacityAccess.this.shortName(current).equals(requested));
             current();
         }
 
@@ -1392,7 +1430,12 @@ final class EditorPartOpacityAccess {
                     () -> resolver.invoke(
                             "cubism.editor-model.parameter-controllable-source.set-visible",
                             current.source(),
-                            Boolean.valueOf(value)));
+                            Boolean.valueOf(value)),
+                    () -> booleanSetting(
+                                    current,
+                                    "cubism.editor-model.parameter-controllable-source.visible",
+                                    "Editor Part visibility is invalid.")
+                            == value);
             current();
         }
 
@@ -1431,7 +1474,12 @@ final class EditorPartOpacityAccess {
                     () -> resolver.invoke(
                             "cubism.editor-model.parameter-controllable-source.set-locked",
                             current.source(),
-                            Boolean.valueOf(value)));
+                            Boolean.valueOf(value)),
+                    () -> booleanSetting(
+                                    current,
+                                    "cubism.editor-model.parameter-controllable-source.locked",
+                                    "Editor Part lock state is invalid.")
+                            == value);
             current();
         }
 
@@ -1474,7 +1522,8 @@ final class EditorPartOpacityAccess {
                     current,
                     COLOR_ACTION_NAME,
                     () -> resolver.invoke(
-                            "cubism.editor-model.part-source.set-edit-color", current.source(), hostColor));
+                            "cubism.editor-model.part-source.set-edit-color", current.source(), hostColor),
+                    () -> EditorPartOpacityAccess.this.editColor(current).equals(requested));
             current();
         }
 
@@ -1501,7 +1550,12 @@ final class EditorPartOpacityAccess {
                     current,
                     SKETCH_ACTION_NAME,
                     () -> resolver.invoke(
-                            "cubism.editor-model.part-source.set-sketch", current.source(), Boolean.valueOf(value)));
+                            "cubism.editor-model.part-source.set-sketch", current.source(), Boolean.valueOf(value)),
+                    () -> booleanSetting(
+                                    current,
+                                    "cubism.editor-model.part-source.sketch",
+                                    "Editor Part sketch state is invalid.")
+                            == value);
             current();
         }
 
@@ -1529,7 +1583,8 @@ final class EditorPartOpacityAccess {
                     () -> resolver.invoke(
                             "cubism.editor-model.part-source.set-default-order",
                             current.source(),
-                            Integer.valueOf(value)));
+                            Integer.valueOf(value)),
+                    () -> EditorPartOpacityAccess.this.defaultOrder(current) == value);
             current();
         }
 

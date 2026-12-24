@@ -16,6 +16,7 @@ public final class NativeHistoryDecoderRegistry {
     private final PropertyUndoDecoder property = new PropertyUndoDecoder();
     private final SimpleUndoDecoder simple = new SimpleUndoDecoder();
     private final ListUndoDecoder list = new ListUndoDecoder();
+    private final DomainUndoDecoder domain = new DomainUndoDecoder();
 
     /** Decodes one exact native history entry through independently authorized families. */
     public NativeHistoryDecodeResult decode(
@@ -76,6 +77,9 @@ public final class NativeHistoryDecoderRegistry {
             if (authorized(resolver, EditorHistorySemanticSelectorContract.LIST_REQUIRED_ALIASES)
                     && resolver.isExactInstance("cubism.editor-history.semantic.list.class", entry)) {
                 return list.decode(entry, label, context, depth, this);
+            }
+            if (domain.supports(resolver, entry)) {
+                return domain.decode(entry, label, context, depth, this);
             }
             return NativeHistoryDecodeResult.unsupported("history.detail.class-unsupported");
         } catch (RuntimeException failure) {

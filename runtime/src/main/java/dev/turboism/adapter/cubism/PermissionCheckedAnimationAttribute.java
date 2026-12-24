@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /** Permission-checked {@link AnimationAttribute} view bound to one facade's animation graph. */
 final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
@@ -248,5 +249,42 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
         facade.requireModelWrite("model.animationAttribute.setOutHandle");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setOutHandle(frame, handle));
+    }
+
+    @Override
+    public OptionalInt fadeInMillis() {
+        facade.requireModelRead("model.animationAttribute.fadeInMillis");
+        return delegate.fadeInMillis();
+    }
+
+    @Override
+    public OptionalInt fadeOutMillis() {
+        facade.requireModelRead("model.animationAttribute.fadeOutMillis");
+        return delegate.fadeOutMillis();
+    }
+
+    @Override
+    public void setFadeMillis(final OptionalInt fadeInMillis, final OptionalInt fadeOutMillis) {
+        facade.requireModelWrite("model.animationAttribute.setFadeMillis");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setFadeMillis(fadeInMillis, fadeOutMillis));
+    }
+
+    @Override
+    public void setFadeInMillis(final OptionalInt fadeInMillis) {
+        facade.requireModelWrite("model.animationAttribute.setFadeInMillis");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, subjectId(), () -> delegate.setFadeInMillis(fadeInMillis));
+    }
+
+    @Override
+    public void setFadeOutMillis(final OptionalInt fadeOutMillis) {
+        facade.requireModelWrite("model.animationAttribute.setFadeOutMillis");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                subjectId(),
+                () -> delegate.setFadeOutMillis(fadeOutMillis));
     }
 }

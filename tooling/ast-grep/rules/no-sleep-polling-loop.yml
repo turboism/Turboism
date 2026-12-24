@@ -15,6 +15,7 @@ rule:
     - pattern: Thread.sleep($$$)
     - pattern: java.lang.Thread.sleep($$$)
     - pattern: TimeUnit.$UNIT.sleep($$$)
+    - pattern: $LATCH.await($DURATION, $UNIT)
   inside:
     any:
       - kind: while_statement

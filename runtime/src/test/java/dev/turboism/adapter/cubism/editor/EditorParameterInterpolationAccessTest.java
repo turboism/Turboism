@@ -332,6 +332,122 @@ class EditorParameterInterpolationAccessTest {
     }
 
     @Test
+    void editorParameterInterpolationAccessContainsZeroRawReflection() throws Exception {
+        final java.nio.file.Path sourcePath = java.nio.file.Path.of(
+                "src/main/java/dev/turboism/adapter/cubism/editor/EditorParameterInterpolationAccess.java");
+        final String source = java.nio.file.Files.readString(sourcePath);
+        assertFalse(source.contains("java.lang.reflect.Method"), "must not import java.lang.reflect.Method");
+        assertFalse(source.contains(".getMethod("), "must not call Class#getMethod");
+        assertFalse(source.contains(".getDeclaredMethod("), "must not call Class#getDeclaredMethod");
+        assertFalse(source.contains("invokeOptionalNoArg"), "must not retain invokeOptionalNoArg");
+    }
+
+    @Test
+    void ordinaryDiagnosticsReportIllegalAndExtendedKeysAndFailClosedOnUnreviewedVersion() {
+        EditorHostThread.dispatch("ordinary interpolation diagnostics", () -> {
+            var f = new Fixture("5.3.02", "");
+            var param0 = f.source.axes.get(0).guid;
+            var before = f.access.readDiagnostics(MESH, f.source, param0);
+            assertEquals(ParameterInterpolation.Method.LINEAR, before.settings().method());
+            assertFalse(before.illegal());
+            assertFalse(before.containsIllegal());
+            assertFalse(before.enabled());
+            assertTrue(before.extendedKeys().isEmpty());
+
+            f.write(0, ELLIPSE);
+            var enabled = f.access.readDiagnostics(MESH, f.source, param0);
+            assertEquals(ELLIPSE, enabled.settings());
+            assertTrue(enabled.enabled());
+            assertFalse(enabled.illegal());
+            assertFalse(enabled.containsIllegal());
+            assertEquals(5, enabled.extendedKeys().size());
+
+            f.failure = "illegal";
+            var illegal = f.access.readDiagnostics(MESH, f.source, param0);
+            assertTrue(illegal.illegal());
+            assertTrue(illegal.containsIllegal());
+            f.failure = "";
+
+            var unverified = new Fixture("5.4.00", "");
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> unverified.access.readDiagnostics(
+                            MESH, unverified.source, unverified.source.axes.get(0).guid));
+            return null;
+        });
+    }
+
+    @Test
+    void blendShapeWriteRemoveBakeRejectsIllegalAndBudgetAndPreservesOrdinaryInterpolation() {
+        EditorHostThread.dispatch("blendshape interpolation lifecycle", () -> {
+            var f = new Fixture("5.3.02", "");
+            var morphGuid = new Guid("morph");
+            f.source.targets.targets.add(new Target(new Guid("f0"), 1.0f));
+            f.source.targets.targets.add(new Target(new Guid("f0"), 0.5f));
+            f.source.extendedMorphSet = new ExtendedMorphSet(false, false);
+
+            // Budget rejection before any mutation (65 intervals * 64 inserts = 4160 > MAX_GRID_FORMS 4096)
+            var budgetFixture = new Fixture("5.3.02", "");
+            for (int i = 1; i <= 65; i++) {
+                budgetFixture.source.targets.targets.add(new Target(new Guid("f0"), i / 65.0f));
+            }
+            budgetFixture.source.extendedMorphSet = new ExtendedMorphSet(false, false);
+            var huge = new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 64, 1.0f);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> budgetFixture.access.writeBlendShape(
+                            budgetFixture.source,
+                            budgetFixture,
+                            MESH,
+                            morphGuid,
+                            huge,
+                            () -> {},
+                            budgetFixture.coordinator,
+                            budgetFixture.binding));
+            assertEquals(0, budgetFixture.begins);
+
+            // Write ordinary interpolation first so we verify bake preserves it
+            f.write(0, ELLIPSE);
+            assertEquals(ELLIPSE, f.read(0));
+
+            // Write BlendShape extended interpolation
+            var blendSetting = new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 2, 1.5f);
+            f.source.extendedMorphSet.extendedKeys.put(morphGuid, List.of(0.0f, 0.25f, 0.5f, 0.75f, 1.0f));
+            f.access.writeBlendShape(f.source, f, MESH, morphGuid, blendSetting, () -> {}, f.coordinator, f.binding);
+            var diag = f.access.readBlendShapeDiagnostics(f.source, morphGuid);
+            assertEquals(blendSetting, diag.settings());
+            assertTrue(diag.enabled());
+            assertFalse(diag.illegal());
+            assertEquals(List.of(0.0f, 0.25f, 0.5f, 0.75f, 1.0f), diag.extendedKeys());
+
+            // Illegal bake must be rejected before mutation
+            f.source.extendedMorphSet.settings.get(morphGuid).illegal = true;
+            int beginsBeforeIllegalBake = f.begins;
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> f.access.bakeBlendShape(f.source, f, MESH, () -> {}, f.coordinator, f.binding));
+            assertEquals(beginsBeforeIllegalBake, f.begins);
+            f.source.extendedMorphSet.settings.get(morphGuid).illegal = false;
+
+            // Valid bake clears BlendShape setting while preserving ordinary ELLIPSE interpolation
+            f.access.bakeBlendShape(f.source, f, MESH, () -> {}, f.coordinator, f.binding);
+            assertEquals(
+                    ParameterInterpolation.Method.LINEAR,
+                    f.access.readBlendShape(f.source, morphGuid).method());
+            assertEquals(ELLIPSE, f.read(0));
+
+            // Write again and removeBlendShape
+            f.access.writeBlendShape(f.source, f, MESH, morphGuid, blendSetting, () -> {}, f.coordinator, f.binding);
+            assertEquals(blendSetting, f.access.readBlendShape(f.source, morphGuid));
+            f.access.removeBlendShape(f.source, f, MESH, morphGuid, () -> {}, f.coordinator, f.binding);
+            assertEquals(
+                    ParameterInterpolation.Method.LINEAR,
+                    f.access.readBlendShape(f.source, morphGuid).method());
+            return null;
+        });
+    }
+
+    @Test
     void warpAndRotationDeformersSupportInterpolationSnsBudgetAndRollback() {
         EditorHostThread.dispatch("deformer interpolation", () -> {
             for (ParameterBindingTarget target : List.of(
@@ -530,9 +646,42 @@ class EditorParameterInterpolationAccessTest {
         }
     }
 
+    public static class ExtendedMorphSetting {
+        NativeType type = NativeType.LINEAR;
+        int inserts = 0;
+        float scale = 1f;
+        boolean illegal = false;
+
+        ExtendedMorphSetting(NativeType type, int inserts, float scale, boolean illegal) {
+            this.type = type;
+            this.inserts = inserts;
+            this.scale = scale;
+            this.illegal = illegal;
+        }
+
+        public NativeType type() {
+            return type;
+        }
+
+        public int inserts() {
+            return inserts;
+        }
+
+        public float scale() {
+            return scale;
+        }
+
+        public boolean illegal() {
+            return illegal;
+        }
+    }
+
     public static class ExtendedMorphSet {
         boolean enabled;
         boolean needsSetup;
+        boolean containsIllegal;
+        final Map<Guid, ExtendedMorphSetting> settings = new LinkedHashMap<>();
+        final Map<Guid, List<Float>> extendedKeys = new LinkedHashMap<>();
 
         ExtendedMorphSet(boolean enabled, boolean needsSetup) {
             this.enabled = enabled;
@@ -545,6 +694,44 @@ class EditorParameterInterpolationAccessTest {
 
         public boolean isNeedSetupFormStructure() {
             return needsSetup;
+        }
+
+        public boolean containsIllegalSetting() {
+            return containsIllegal || settings.values().stream().anyMatch(s -> s.illegal);
+        }
+
+        public List<ExtendedMorphSetting> getAllSettings() {
+            return List.copyOf(settings.values());
+        }
+
+        public ExtendedMorphSetting getSetting(Guid guid) {
+            return settings.get(guid);
+        }
+
+        public void setSetting(Guid guid, NativeType type, int inserts, float scale) {
+            settings.put(guid, new ExtendedMorphSetting(type, inserts, scale, false));
+            enabled = settings.values().stream().anyMatch(s -> s.type != NativeType.LINEAR && s.inserts > 0);
+        }
+
+        public void removeSetting(Guid guid) {
+            settings.remove(guid);
+            enabled = settings.values().stream().anyMatch(s -> s.type != NativeType.LINEAR && s.inserts > 0);
+        }
+
+        public List<Float> getExtendedKeys(Guid guid) {
+            return extendedKeys.getOrDefault(guid, List.of());
+        }
+
+        public void bake(Targets morphTargetSet) {
+            if (CURRENT != null && CURRENT.source.extension() != null) {
+                int idx = 0;
+                for (StoredForm mf : CURRENT.source.extension().morphForms) {
+                    morphTargetSet.targets.add(new Target(mf.guid(), 0.25f + 0.1f * idx++));
+                }
+            }
+            settings.clear();
+            extendedKeys.clear();
+            enabled = false;
         }
     }
 
@@ -618,6 +805,7 @@ class EditorParameterInterpolationAccessTest {
         List<StoredForm> forms = new ArrayList<>();
         List<StoredForm> morphForms = new ArrayList<>();
         boolean enabled;
+        int morphFormSeq;
 
         public Extension(NativeSource owner) {
             this.owner = owner;
@@ -678,7 +866,7 @@ class EditorParameterInterpolationAccessTest {
             for (int i = 9; i < grid.allRows.size(); i++) forms.add(new StoredForm("cached" + i, i));
             morphForms = new ArrayList<>();
             if (morphEnabled) {
-                morphForms.add(new StoredForm("morph-cached-0", 0));
+                morphForms.add(new StoredForm("morph-cached-" + (morphFormSeq++), 0));
             }
             if (CURRENT.failure.equals("count")) grid.allRows.remove(0);
         }
@@ -801,6 +989,12 @@ class EditorParameterInterpolationAccessTest {
         @Override
         public void redo() {
             source.extensions.add(extension);
+        }
+    }
+
+    public static class SimpleUndo extends Undo {
+        public SimpleUndo(String label, Object target, Object ignored) {
+            super(CURRENT);
         }
     }
 
@@ -999,6 +1193,8 @@ class EditorParameterInterpolationAccessTest {
         for (var s : selectors()) aliases.put(s.alias(), s);
         for (String alias : EditorParameterInterpolationSelectorContract.REQUIRED_ALIASES)
             aliases.putIfAbsent(alias, method(alias, Fixture.class, "unexpected"));
+        for (String alias : EditorParameterInterpolationSelectorContract.MORPH_CACHE_ALIASES)
+            aliases.putIfAbsent(alias, method(alias, Fixture.class, "unexpected"));
         for (String alias : EditorParameterBindingWriteSelectorContract.REQUIRED_ALIASES)
             aliases.putIfAbsent(alias, method(alias, Fixture.class, "unexpected"));
         aliases.put(
@@ -1045,6 +1241,13 @@ class EditorParameterInterpolationAccessTest {
                         "(Ljava/lang/String;)V",
                         1));
         aliases.put(
+                M + "simple-undo.create",
+                StaticSelector.constructor(
+                        M + "simple-undo.create",
+                        SimpleUndo.class.getName().replace('.', '/'),
+                        "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                        1));
+        aliases.put(
                 "cubism.texture-atlas.group-undo.add",
                 method("cubism.texture-atlas.group-undo.add", CompositeUndo.class, "add", Undo.class));
         aliases.put(
@@ -1069,10 +1272,43 @@ class EditorParameterInterpolationAccessTest {
                 new String[] {"owner", "owner"},
                 new String[] {"enabled", "enabled"},
                 new String[] {"grid", "grid"},
-                new String[] {"forms", "forms"}))
+                new String[] {"forms", "forms"},
+                new String[] {"morph-set", "getExtendedKeyformMorphTargetSet"},
+                new String[] {"morph-forms", "getMorphTargetExtendedKeyforms"}))
             aliases.put(
                     M + "extended-interpolation." + spec[0],
                     method(M + "extended-interpolation." + spec[0], Extension.class, spec[1]));
+        aliases.put(
+                M + "extended-morph-set.class",
+                StaticSelector.classSelector(
+                        M + "extended-morph-set.class",
+                        ExtendedMorphSet.class.getName().replace('.', '/')));
+        aliases.put(
+                M + "extended-morph-setting.class",
+                StaticSelector.classSelector(
+                        M + "extended-morph-setting.class",
+                        ExtendedMorphSetting.class.getName().replace('.', '/')));
+        for (var s : List.of(
+                method(M + "extended-morph-set.enabled", ExtendedMorphSet.class, "isExtendedInterpolationEnabled"),
+                method(M + "extended-morph-set.needs-setup", ExtendedMorphSet.class, "isNeedSetupFormStructure"),
+                method(M + "extended-morph-set.contains-illegal", ExtendedMorphSet.class, "containsIllegalSetting"),
+                method(M + "extended-morph-set.setting", ExtendedMorphSet.class, "getSetting", Guid.class),
+                method(
+                        M + "extended-morph-set.set-setting",
+                        ExtendedMorphSet.class,
+                        "setSetting",
+                        Guid.class,
+                        NativeType.class,
+                        int.class,
+                        float.class),
+                method(M + "extended-morph-set.remove-setting", ExtendedMorphSet.class, "removeSetting", Guid.class),
+                method(M + "extended-morph-set.extended-keys", ExtendedMorphSet.class, "getExtendedKeys", Guid.class),
+                method(M + "extended-morph-set.bake", ExtendedMorphSet.class, "bake", Targets.class),
+                method(M + "extended-morph-setting.type", ExtendedMorphSetting.class, "type"),
+                method(M + "extended-morph-setting.insert-count", ExtendedMorphSetting.class, "inserts"),
+                method(M + "extended-morph-setting.scale", ExtendedMorphSetting.class, "scale"),
+                method(M + "extended-morph-setting.illegal", ExtendedMorphSetting.class, "illegal")))
+            aliases.put(s.alias(), s);
         for (var s : List.of(
                 method(
                         M + "extended-interpolation.setup-forms",
@@ -1303,6 +1539,14 @@ class EditorParameterInterpolationAccessTest {
 
         public List<DeformerForm> forms() {
             return forms;
+        }
+
+        public ExtendedMorphSet getExtendedKeyformMorphTargetSet() {
+            return owner.extendedMorphSet;
+        }
+
+        public List<DeformerForm> getMorphTargetExtendedKeyforms() {
+            return List.of();
         }
 
         public void setup(boolean reset, boolean ignored) {
@@ -1683,10 +1927,43 @@ class EditorParameterInterpolationAccessTest {
                 new String[] {"owner", "owner"},
                 new String[] {"enabled", "enabled"},
                 new String[] {"grid", "grid"},
-                new String[] {"forms", "forms"}))
+                new String[] {"forms", "forms"},
+                new String[] {"morph-set", "getExtendedKeyformMorphTargetSet"},
+                new String[] {"morph-forms", "getMorphTargetExtendedKeyforms"}))
             aliases.put(
                     M + "extended-interpolation." + spec[0],
                     method(M + "extended-interpolation." + spec[0], DeformerExtension.class, spec[1]));
+        aliases.put(
+                M + "extended-morph-set.class",
+                StaticSelector.classSelector(
+                        M + "extended-morph-set.class",
+                        ExtendedMorphSet.class.getName().replace('.', '/')));
+        aliases.put(
+                M + "extended-morph-setting.class",
+                StaticSelector.classSelector(
+                        M + "extended-morph-setting.class",
+                        ExtendedMorphSetting.class.getName().replace('.', '/')));
+        for (var s : List.of(
+                method(M + "extended-morph-set.enabled", ExtendedMorphSet.class, "isExtendedInterpolationEnabled"),
+                method(M + "extended-morph-set.needs-setup", ExtendedMorphSet.class, "isNeedSetupFormStructure"),
+                method(M + "extended-morph-set.contains-illegal", ExtendedMorphSet.class, "containsIllegalSetting"),
+                method(M + "extended-morph-set.setting", ExtendedMorphSet.class, "getSetting", Guid.class),
+                method(
+                        M + "extended-morph-set.set-setting",
+                        ExtendedMorphSet.class,
+                        "setSetting",
+                        Guid.class,
+                        NativeType.class,
+                        int.class,
+                        float.class),
+                method(M + "extended-morph-set.remove-setting", ExtendedMorphSet.class, "removeSetting", Guid.class),
+                method(M + "extended-morph-set.extended-keys", ExtendedMorphSet.class, "getExtendedKeys", Guid.class),
+                method(M + "extended-morph-set.bake", ExtendedMorphSet.class, "bake", Targets.class),
+                method(M + "extended-morph-setting.type", ExtendedMorphSetting.class, "type"),
+                method(M + "extended-morph-setting.insert-count", ExtendedMorphSetting.class, "inserts"),
+                method(M + "extended-morph-setting.scale", ExtendedMorphSetting.class, "scale"),
+                method(M + "extended-morph-setting.illegal", ExtendedMorphSetting.class, "illegal")))
+            aliases.put(s.alias(), s);
 
         for (var s : List.of(
                 method(

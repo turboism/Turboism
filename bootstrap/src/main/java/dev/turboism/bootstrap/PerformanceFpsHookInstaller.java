@@ -21,6 +21,7 @@ import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
 import javax.swing.UIDefaults;
 import javax.swing.UIManager;
 
@@ -178,7 +179,13 @@ public final class PerformanceFpsHookInstaller implements PerformanceFpsHook {
                 PerformanceProbeCarrier.install(mounted);
                 carrierInstalled = true;
                 PerformanceProbeCarrier.enable(PerformanceProbeMetric.RENDER_SCENE.mask());
-                instrumentation.addTransformer(activeTransformer, true);
+                HookInstrumentation.addTargetedTransformer(
+                        instrumentation,
+                        activeTransformer,
+                        true,
+                        targets.stream()
+                                .map(PerformanceProbeMethodTransformer.Target::ownerInternalName)
+                                .collect(Collectors.toUnmodifiableSet()));
                 transformerAdded = true;
                 callback = mounted;
                 carrierOwned = true;

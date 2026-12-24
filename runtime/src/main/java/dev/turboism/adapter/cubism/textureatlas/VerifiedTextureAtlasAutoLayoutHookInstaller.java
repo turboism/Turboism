@@ -7,6 +7,7 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import java.lang.instrument.Instrumentation;
+import java.util.LinkedHashSet;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
@@ -332,26 +333,80 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
             instrumentation.addTransformer(scaleLockTransformer, true);
         }
         final LoadedClassIndex loadedIndex = LoadedClassIndex.snapshot(instrumentation);
+        final Class<?> scaleLockTarget;
+        final Class<?> coreTarget;
         try {
             if (scaleLockTransformer != null) {
                 scaleLockLifecycle.registerCompletionListener(scaleLockCompletion);
                 final String owner = resolver.verifiedSelector(TextureAtlasScaleLockEditor.CANVAS_PAINT)
                         .ownerInternalName()
                         .replace('/', '.');
-                for (final Class<?> loaded : loadedIndex.named(owner)) {
-                    if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
-                        instrumentation.retransformClasses(loaded);
-                        transformedScaleLockClass = loaded;
-                        break;
-                    }
-                }
+                scaleLockTarget = findLoadedModifiable(loadedIndex, owner);
+            } else {
+                scaleLockTarget = null;
             }
-            for (Class<?> loaded : loadedIndex.named(targetClassName)) {
-                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
-                    instrumentation.retransformClasses(loaded);
-                    transformedClass = loaded;
-                    break;
-                }
+            coreTarget = findLoadedModifiable(loadedIndex, targetClassName);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            close();
+            throw failure;
+        }
+        final Class<?> dialogTarget = findLoadedModifiable(loadedIndex, dialogOwnerName);
+        Class<?> statisticsTarget = null;
+        if (statisticsTransformer != null) {
+            try {
+                statisticsTarget = findLoadedModifiable(loadedIndex, statisticsTransformerOwnerName());
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                        "texture-atlas",
+                        "Texture-atlas statistics contribution retransformation failed safely",
+                        failure);
+            }
+        }
+        final LinkedHashSet<Class<?>> batch = new LinkedHashSet<>();
+        if (scaleLockTarget != null) batch.add(scaleLockTarget);
+        if (coreTarget != null) batch.add(coreTarget);
+        if (dialogTarget != null) batch.add(dialogTarget);
+        if (statisticsTarget != null) batch.add(statisticsTarget);
+        if (!batch.isEmpty()) {
+            try {
+                instrumentation.retransformClasses(batch.toArray(Class<?>[]::new));
+                transformedScaleLockClass = scaleLockTarget;
+                transformedClass = coreTarget;
+                transformedDialogClass = dialogTarget;
+                transformedStatisticsClass = statisticsTarget;
+            } catch (Throwable batchFailure) {
+                FatalErrors.rethrowIfFatal(batchFailure);
+                retransformIndividually(scaleLockTarget, coreTarget, dialogTarget, statisticsTarget);
+            }
+        }
+        return currentInstallation();
+    }
+
+    private Class<?> findLoadedModifiable(final LoadedClassIndex loadedIndex, final String binaryName) {
+        for (final Class<?> loaded : loadedIndex.named(binaryName)) {
+            if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
+                return loaded;
+            }
+        }
+        return null;
+    }
+
+    private void retransformIndividually(
+            final Class<?> scaleLockTarget,
+            final Class<?> coreTarget,
+            final Class<?> dialogTarget,
+            final Class<?> statisticsTarget)
+            throws Exception {
+        try {
+            if (scaleLockTarget != null) {
+                instrumentation.retransformClasses(scaleLockTarget);
+                transformedScaleLockClass = scaleLockTarget;
+            }
+            if (coreTarget != null) {
+                instrumentation.retransformClasses(coreTarget);
+                transformedClass = coreTarget;
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -360,37 +415,28 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         }
         // Dialog contribution is a best-effort augmentation: a retransformation failure
         // must not tear down the core automatic-layout hook (fail-open isolation).
-        try {
-            for (Class<?> loaded : loadedIndex.named(dialogOwnerName)) {
-                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
-                    instrumentation.retransformClasses(loaded);
-                    transformedDialogClass = loaded;
-                    break;
-                }
+        if (dialogTarget != null) {
+            try {
+                instrumentation.retransformClasses(dialogTarget);
+                transformedDialogClass = dialogTarget;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                        "texture-atlas", "Texture-atlas dialog contribution retransformation failed safely", failure);
             }
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                    "texture-atlas", "Texture-atlas dialog contribution retransformation failed safely", failure);
         }
-        try {
-            if (statisticsTransformer == null) {
-                return currentInstallation();
+        if (statisticsTarget != null) {
+            try {
+                instrumentation.retransformClasses(statisticsTarget);
+                transformedStatisticsClass = statisticsTarget;
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                        "texture-atlas",
+                        "Texture-atlas statistics contribution retransformation failed safely",
+                        failure);
             }
-            final String statisticsOwner = statisticsTransformerOwnerName();
-            for (Class<?> loaded : loadedIndex.named(statisticsOwner)) {
-                if (loaded.getClassLoader() == hostClassLoader && instrumentation.isModifiableClass(loaded)) {
-                    instrumentation.retransformClasses(loaded);
-                    transformedStatisticsClass = loaded;
-                    break;
-                }
-            }
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                    "texture-atlas", "Texture-atlas statistics contribution retransformation failed safely", failure);
         }
-        return currentInstallation();
     }
 
     /**
@@ -432,46 +478,74 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         System.getProperties().remove(DIALOG_INGRESS_KEY, dialogIngress);
         System.getProperties().remove(STATISTICS_INGRESS_KEY, statisticsIngress);
         nativeInvocations.deactivate();
-        if (transformedScaleLockClass != null && instrumentation.isModifiableClass(transformedScaleLockClass)) {
-            try {
-                instrumentation.retransformClasses(transformedScaleLockClass);
-            } catch (java.lang.instrument.UnmodifiableClassException failure) {
-                throw new IllegalStateException("Texture-atlas scale lock hook restoration failed.", failure);
-            } finally {
-                transformedScaleLockClass = null;
-            }
-        }
+        final Class<?> scaleLockLoaded = transformedScaleLockClass;
+        transformedScaleLockClass = null;
         final Class<?> loaded = transformedClass;
         transformedClass = null;
-        if (loaded != null && instrumentation.isModifiableClass(loaded)) {
-            try {
-                instrumentation.retransformClasses(loaded);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw new IllegalStateException("Texture-atlas automatic-layout hook restoration failed.", failure);
-            }
-        }
         final Class<?> dialogLoaded = transformedDialogClass;
         transformedDialogClass = null;
-        if (dialogLoaded != null && instrumentation.isModifiableClass(dialogLoaded)) {
-            try {
-                instrumentation.retransformClasses(dialogLoaded);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw new IllegalStateException("Texture-atlas automatic-layout dialog restoration failed.", failure);
-            }
-        }
-        final Class<?> statisticsLoaded = transformedStatisticsClass;
+        final Class<?> statisticsLoaded = statisticsTransformer != null ? transformedStatisticsClass : null;
         transformedStatisticsClass = null;
-        if (statisticsTransformer != null
-                && statisticsLoaded != null
-                && instrumentation.isModifiableClass(statisticsLoaded)) {
-            try {
-                instrumentation.retransformClasses(statisticsLoaded);
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                throw new IllegalStateException("Texture-atlas statistics contribution restoration failed.", failure);
+        final LinkedHashSet<Class<?>> batch = new LinkedHashSet<>();
+        addIfModifiable(batch, scaleLockLoaded);
+        addIfModifiable(batch, loaded);
+        addIfModifiable(batch, dialogLoaded);
+        addIfModifiable(batch, statisticsLoaded);
+        if (batch.isEmpty()) {
+            return;
+        }
+        try {
+            instrumentation.retransformClasses(batch.toArray(Class<?>[]::new));
+        } catch (Throwable batchFailure) {
+            FatalErrors.rethrowIfFatal(batchFailure);
+            restoreIndividually(scaleLockLoaded, loaded, dialogLoaded, statisticsLoaded);
+        }
+    }
+
+    private void addIfModifiable(final LinkedHashSet<Class<?>> batch, final Class<?> type) {
+        if (type != null && instrumentation.isModifiableClass(type)) {
+            batch.add(type);
+        }
+    }
+
+    private void restoreIndividually(
+            final Class<?> scaleLockLoaded,
+            final Class<?> loaded,
+            final Class<?> dialogLoaded,
+            final Class<?> statisticsLoaded) {
+        final LinkedHashSet<Class<?>> attempted = new LinkedHashSet<>();
+        IllegalStateException failure = null;
+        failure =
+                restoreSingle(attempted, scaleLockLoaded, "Texture-atlas scale lock hook restoration failed.", failure);
+        failure = restoreSingle(attempted, loaded, "Texture-atlas automatic-layout hook restoration failed.", failure);
+        failure = restoreSingle(
+                attempted, dialogLoaded, "Texture-atlas automatic-layout dialog restoration failed.", failure);
+        failure = restoreSingle(
+                attempted, statisticsLoaded, "Texture-atlas statistics contribution restoration failed.", failure);
+        if (failure != null) {
+            throw failure;
+        }
+    }
+
+    private IllegalStateException restoreSingle(
+            final LinkedHashSet<Class<?>> attempted,
+            final Class<?> type,
+            final String message,
+            final IllegalStateException priorFailure) {
+        if (type == null || !attempted.add(type) || !instrumentation.isModifiableClass(type)) {
+            return priorFailure;
+        }
+        try {
+            instrumentation.retransformClasses(type);
+            return priorFailure;
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            final IllegalStateException wrapped = new IllegalStateException(message, failure);
+            if (priorFailure == null) {
+                return wrapped;
             }
+            priorFailure.addSuppressed(wrapped);
+            return priorFailure;
         }
     }
 

@@ -68,8 +68,6 @@ public final class HistoryPanelService {
     private static final String ART_MESH_TYPE = "ART_MESH";
     private static final String WARP_DEFORMER_TYPE = "WARP_DEFORMER";
     private static final String ROTATION_DEFORMER_TYPE = "ROTATION_DEFORMER";
-    private static final String CUBISM_DEFORMER_CONTROL_LABEL =
-            "\u30c7\u30d5\u30a9\u30fc\u30de\u30fb\u30b3\u30f3\u30c8\u30ed\u30fc\u30eb\u7de8\u96c6";
     private static final int MAX_GROUP_TRAVERSAL_DEPTH = 8;
 
     private final PluginLocalization localization;
@@ -238,6 +236,13 @@ public final class HistoryPanelService {
         return PanelView.column(children.toArray(PanelView[]::new));
     }
 
+    /** Returns the localized action label for a navigable history entry. */
+    public String entryActionLabel(final HistoryEntry entry) {
+        Objects.requireNonNull(entry, "entry");
+        final RowPresentation presentation = rowPresentation(entry.detail(), "");
+        return presentation.inlineLabel().map(UiInlineLabel::fallbackText).orElse(presentation.plainLabel());
+    }
+
     private PanelView renderEntry(final int cursor, final HistoryEntry entry) {
         final HistoryEntryDetail semantic = entry.detail();
         final Optional<String> stableId = entry.entryId().map(id -> id.value());
@@ -249,34 +254,47 @@ public final class HistoryPanelService {
         final boolean grayed = !applied || stableId.isEmpty();
         final String actionId =
                 stableId.map(HistoryPanelService::moveActionId).orElse("history.entry.unavailable." + entry.index());
+        final RowPresentation presentation = rowPresentation(semantic, unavailable);
+        if (presentation.inlineLabel().isPresent()) {
+            return PanelView.toggle(
+                    "history.entry.toggle." + identity,
+                    presentation.inlineLabel().orElseThrow(),
+                    applied,
+                    grayed,
+                    actionId);
+        }
+        return PanelView.toggle(
+                "history.entry.toggle." + identity, presentation.plainLabel(), applied, grayed, actionId);
+    }
+
+    private RowPresentation rowPresentation(final HistoryEntryDetail semantic, final String unavailable) {
         final Optional<UiInlineLabel> richLabel = richInlineLabel(semantic, unavailable)
                 .or(() -> promotedChildLabel(semantic, unavailable))
                 .or(() -> groupedMultiTargetLabel(semantic, unavailable));
         if (richLabel.isPresent()) {
-            return PanelView.toggle(
-                    "history.entry.toggle." + identity, richLabel.orElseThrow(), applied, grayed, actionId);
+            return new RowPresentation(richLabel, richLabel.orElseThrow().fallbackText());
         }
         final List<HistoryTarget> targets = collectUniqueTargets(semantic);
-        final String sourceTitle =
-                semantic.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY ? entry.label() : semantic.summary();
-        final boolean controlPoints = isKnownWarpControlEdit(semantic.origin(), sourceTitle)
+        final boolean controlPoints = isKnownWarpControlEdit(semantic.origin())
                 || firstGroupedChange(semantic, 0)
                         .filter(change -> isControlPointChange(change, targets))
                         .isPresent();
         final String subject = controlPoints ? deformerNames(targets) : targetNames(targets);
         final String headline = (controlPoints
-                        ? localization.text(CONTROL_POINT_EDIT_KEY, sourceTitle)
-                        : detailHeadline(semantic, sourceTitle, targets.size(), !subject.isEmpty()))
+                        ? localization.text(CONTROL_POINT_EDIT_KEY)
+                        : detailHeadline(semantic, targets.size(), !subject.isEmpty()))
                 + unavailable;
-        final Optional<IconSpec> icon = commonIcon(semantic.origin(), sourceTitle, targets);
+        final Optional<IconSpec> icon = commonIcon(semantic.origin(), targets);
         final Optional<UiInlineLabel> fallbackLabel = subjectActionLabel(icon, subject, headline);
         if (fallbackLabel.isPresent()) {
-            return PanelView.toggle(
-                    "history.entry.toggle." + identity, fallbackLabel.orElseThrow(), applied, grayed, actionId);
+            return new RowPresentation(
+                    fallbackLabel, fallbackLabel.orElseThrow().fallbackText());
         }
         final String plain = subject.isEmpty() ? headline : subject + WORD_SPACE + headline;
-        return PanelView.toggle("history.entry.toggle." + identity, plain, applied, grayed, actionId);
+        return new RowPresentation(Optional.empty(), plain);
     }
+
+    private record RowPresentation(Optional<UiInlineLabel> inlineLabel, String plainLabel) {}
 
     private Optional<UiInlineLabel> richInlineLabel(final HistoryEntryDetail detail, final String unavailable) {
         if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY
@@ -408,9 +426,7 @@ public final class HistoryPanelService {
         final HistoryChange change = primaryChange.orElseThrow();
         if (isControlPointChange(change, targets)) {
             return subjectActionLabel(
-                    icon,
-                    deformerNames(targets),
-                    localization.text(CONTROL_POINT_EDIT_KEY, detail.summary()) + unavailable);
+                    icon, deformerNames(targets), localization.text(CONTROL_POINT_EDIT_KEY) + unavailable);
         }
         final String subject = targetNames(targets);
         if (subject.isEmpty()) {
@@ -542,10 +558,9 @@ public final class HistoryPanelService {
     private record IconSpec(CubismIcon icon, String fallbackKey) {}
 
     /** Uses a common geometry icon when the history proves one object type. */
-    private static Optional<IconSpec> commonIcon(
-            final HistoryOrigin origin, final String sourceTitle, final List<HistoryTarget> targets) {
+    private static Optional<IconSpec> commonIcon(final HistoryOrigin origin, final List<HistoryTarget> targets) {
         if (targets.isEmpty()) {
-            return isKnownWarpControlEdit(origin, sourceTitle) ? iconFor(WARP_DEFORMER_TYPE) : Optional.empty();
+            return isKnownWarpControlEdit(origin) ? iconFor(WARP_DEFORMER_TYPE) : Optional.empty();
         }
         final String type = targets.get(0).type();
         return targets.stream().allMatch(target -> type.equals(target.type())) ? iconFor(type) : Optional.empty();
@@ -583,12 +598,11 @@ public final class HistoryPanelService {
         runs.add(UiInlineLabel.textRun(""));
     }
 
-    private String detailHeadline(
-            final HistoryEntryDetail detail, final String sourceTitle, final int affected, final boolean named) {
+    private String detailHeadline(final HistoryEntryDetail detail, final int affected, final boolean named) {
         final boolean labelOnly = detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY;
         // A group detail only carries a root change when the decoder hoisted a proven
         // single-subject group — exactly one change naming the shared fact. Aggregated groups
-        // still headline their summary alone.
+        // still headline their localized fallback alone.
         final boolean hoisted = detail.group().isEmpty() || detail.changes().size() == 1;
         final Optional<String> semanticChange = labelOnly || !hoisted || named
                 ? Optional.empty()
@@ -596,9 +610,9 @@ public final class HistoryPanelService {
                         .map(change -> change(detail, change))
                         .flatMap(Optional::stream)
                         .findFirst();
-        final StringBuilder result = new StringBuilder(semanticChange.orElse(sourceTitle));
+        final StringBuilder result = new StringBuilder(semanticChange.orElseGet(() -> fallbackHeadline(detail)));
         if (detail.detailLevel() != HistoryAction.DetailLevel.PARTIAL) {
-            result.append(" · ")
+            result.append(LABEL_SEPARATOR)
                     .append(localization.text(
                             "history.entry.level." + detail.detailLevel().name().toLowerCase(Locale.ROOT)));
         }
@@ -608,9 +622,53 @@ public final class HistoryPanelService {
         if (semanticChange.isPresent() && detail.changes().size() > 1) {
             result.append(" +").append(detail.changes().size() - 1);
         } else if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY) {
-            result.append(" · ").append(localization.text("history.entry.no-detail"));
+            result.append(LABEL_SEPARATOR).append(localization.text("history.entry.no-detail"));
         }
         return result.toString();
+    }
+
+    private String fallbackHeadline(final HistoryEntryDetail detail) {
+        final String code = detail.degradationCode().orElse("");
+        final boolean grouped = detail.group().isPresent();
+        final boolean truncated = detail.group().map(HistoryGroup::truncated).orElse(false);
+        final String key =
+                switch (code) {
+                    case "history.detail.group-truncated", "history.detail.transaction-limit" ->
+                        "history.entry.fallback.group-truncated";
+                    case "history.detail.group-partial",
+                            "history.detail.group-scope-vary",
+                            "history.detail.group-values-vary",
+                            "history.detail.group-shape-invalid",
+                            "history.detail.transaction-partial" ->
+                        truncated ? "history.entry.fallback.group-truncated" : "history.entry.fallback.group";
+                    case "history.detail.post-state-unavailable",
+                            "history.after-value-unavailable",
+                            "history.before-value-unavailable",
+                            "history.capture.after-unavailable" -> "history.entry.fallback.post-state-unavailable";
+                    case "history.detail.node-or-depth-limit" -> "history.entry.fallback.limit";
+                    case "history.detail.class-unsupported",
+                            "history.semantic-operation-unmapped",
+                            "history.detail.label-only",
+                            "history.detail.legacy-contribution" ->
+                        grouped
+                                ? (truncated
+                                        ? "history.entry.fallback.group-truncated"
+                                        : "history.entry.fallback.group")
+                                : "history.entry.fallback.unmapped";
+                    default -> {
+                        if (grouped) {
+                            yield truncated ? "history.entry.fallback.group-truncated" : "history.entry.fallback.group";
+                        }
+                        if (detail.detailLevel() == HistoryAction.DetailLevel.PARTIAL) {
+                            yield "history.entry.fallback.partial";
+                        }
+                        if (detail.detailLevel() == HistoryAction.DetailLevel.LABEL_ONLY) {
+                            yield "history.entry.fallback.unmapped";
+                        }
+                        yield "history.entry.fallback.edit";
+                    }
+                };
+        return localization.text(key);
     }
 
     private static boolean isDeformer(final HistoryTarget target) {
@@ -644,14 +702,11 @@ public final class HistoryPanelService {
                         .isPresent();
     }
 
-    private static boolean isKnownWarpControlEdit(final HistoryOrigin origin, final String sourceTitle) {
-        return switch (origin.kind()) {
-            case HOST_UNATTRIBUTED -> CUBISM_DEFORMER_CONTROL_LABEL.equals(sourceTitle);
-            case TURBOISM ->
-                origin.operationId()
+    private static boolean isKnownWarpControlEdit(final HistoryOrigin origin) {
+        return origin.kind() == HistoryOrigin.Kind.TURBOISM
+                && origin.operationId()
                         .filter(WARP_KEYFORM_POSITIONS_OPERATION::equals)
                         .isPresent();
-        };
     }
 
     private Optional<String> change(final HistoryEntryDetail detail, final HistoryChange change) {
@@ -735,7 +790,7 @@ public final class HistoryPanelService {
         };
     }
 
-    private Optional<String> property(final String property) {
+    Optional<String> property(final String property) {
         final String key =
                 switch (property) {
                     case "value" -> "history.property.value";
@@ -763,16 +818,20 @@ public final class HistoryPanelService {
                     case "row" -> "history.property.row";
                     case "meshTopology" -> "history.property.mesh-topology";
                     case "keyforms" -> "history.property.keyforms";
+                    case "brushGuid" -> "history.property.brush-guid";
+                    case "curveType" -> "history.property.curve-type";
+                    case "labelColor" -> "history.property.label-color";
                     case PROPERTY_SELECTION -> "history.property.selection";
                     default -> null;
                 };
         return key == null ? Optional.empty() : Optional.of(localization.text(key));
     }
 
-    private Optional<String> target(final HistoryTarget target) {
+    Optional<String> target(final HistoryTarget target) {
         final String key =
                 switch (target.type()) {
                     case "ART_MESH" -> "history.target.art-mesh";
+                    case "ART_PATH" -> "history.target.art-path";
                     case "PARAMETER" -> "history.target.parameter";
                     case "PART" -> "history.target.part";
                     case "WARP_DEFORMER" -> "history.target.warp-deformer";

@@ -18,6 +18,7 @@ import dev.turboism.sdk.cubism.edit.EditSessionException;
 import dev.turboism.sdk.cubism.edit.EditUnavailableException;
 import dev.turboism.sdk.cubism.edit.EditWarpDeformerData;
 import dev.turboism.sdk.cubism.edit.PartObjectOps;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -120,6 +121,10 @@ final class SessionPartObjectOps implements PartObjectOps {
                     Boolean.TRUE);
             ops.addUndo(access, undo, "Turboism: Delete Object");
             ops.finishWrite(access);
+            ops.recordMutation(
+                    deleteOperationFor(request.object().kind()),
+                    request.object().id(),
+                    "DeleteObject");
             return true;
         });
     }
@@ -150,6 +155,8 @@ final class SessionPartObjectOps implements PartObjectOps {
                         access, source, targetPart, Integer.valueOf(index), "Turboism: Move Object On Parts Palette");
             }
             ops.finishWrite(access);
+            ops.recordMutation(
+                    CubismOperation.SET_HIERARCHY_PARENT, request.object().id(), "MoveObjectOnPartsPalette");
             return true;
         });
     }
@@ -211,6 +218,7 @@ final class SessionPartObjectOps implements PartObjectOps {
                 ops.reparentUnderPartSource(access, child, created, null, "Turboism: Add Part");
             }
             ops.finishWrite(access);
+            ops.recordMutation(CubismOperation.MANAGE_PARTS, id, "AddPart");
             return true;
         });
     }
@@ -355,6 +363,10 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     request.labelColor().get());
                         }
                         ops.finishWrite(access);
+                        ops.recordMutation(
+                                CubismOperation.UPDATE_PART_PROPERTIES,
+                                request.id().value(),
+                                "EditPart");
                         return true;
                     });
         });
@@ -502,6 +514,10 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     request.labelColor().get());
                         }
                         ops.finishWrite(access);
+                        ops.recordMutation(
+                                CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                                request.id().value(),
+                                "EditArtMesh");
                         return true;
                     });
         });
@@ -560,9 +576,23 @@ final class SessionPartObjectOps implements PartObjectOps {
                                     request.labelColor().get());
                         }
                         ops.finishWrite(access);
+                        ops.recordMutation(
+                                CubismOperation.UPDATE_GLUE_PROPERTIES,
+                                request.id().value(),
+                                "EditGlue");
                         return true;
                     });
         });
+    }
+
+    private static CubismOperation deleteOperationFor(final dev.turboism.sdk.cubism.model.ModelObjectKind kind) {
+        return switch (kind) {
+            case PART -> CubismOperation.MANAGE_PARTS;
+            case ART_MESH -> CubismOperation.MANAGE_DRAWABLES;
+            case ROTATION_DEFORMER, WARP_DEFORMER -> CubismOperation.MANAGE_DEFORMERS;
+            case GLUE -> CubismOperation.MANAGE_GLUES;
+            case ART_PATH -> CubismOperation.DELETE_ART_PATH;
+        };
     }
 
     // ------------------------------------------------------------------

@@ -200,13 +200,21 @@ final class GifRecordingController implements AutoCloseable {
                 if (state == State.RECORDING || state == State.PAUSED) changeState(State.STOPPING);
             }
             case DISCARD -> {
-                if (state != State.IDLE && state != State.CANCELLING) {
-                    changeState(State.CANCELLING);
-                    final Thread active = worker;
-                    if (active != null) active.interrupt();
-                    final GifExportSettingsDialog dialog = exportDialog;
-                    if (dialog != null) dialog.close();
+                final Thread active;
+                final GifExportSettingsDialog dialog;
+                synchronized (gate) {
+                    if (state == State.IDLE || state == State.CANCELLING) {
+                        return;
+                    }
+                    state = State.CANCELLING;
+                    gate.notifyAll();
+                    status = statusText(State.CANCELLING);
+                    active = worker;
+                    dialog = exportDialog;
                 }
+                refreshStrip();
+                if (active != null) active.interrupt();
+                if (dialog != null) dialog.close();
             }
         }
     }
@@ -454,11 +462,13 @@ final class GifRecordingController implements AutoCloseable {
         final CountDownLatch settled = new CountDownLatch(1);
         uiScheduler.runOnUiThread(() -> {
             try {
-                if (closed) return;
+                final GifExportSettingsDialog dialog;
                 synchronized (gate) {
+                    if (closed || state == State.CANCELLING) return;
                     if (exportDialog == null) exportDialog = new GifExportSettingsDialog(i18n, logger, width, height);
+                    dialog = exportDialog;
                 }
-                answer[0] = exportDialog.show(previousFailure);
+                answer[0] = dialog.show(previousFailure);
             } catch (ThreadDeath | VirtualMachineError fatal) {
                 throw fatal;
             } catch (RuntimeException failure) {
@@ -470,9 +480,9 @@ final class GifRecordingController implements AutoCloseable {
                 settled.countDown();
             }
         });
-        while (!settled.await(50, TimeUnit.MILLISECONDS)) {
-            checkCancelled();
-        }
+        checkCancelled();
+        settled.await();
+        checkCancelled();
         if (broken[0] != null) {
             throw new IllegalStateException("export settings dialog failed", broken[0]);
         }

@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -170,6 +172,72 @@ public final class SemanticOperationLifecycleCoordinator implements AutoCloseabl
                 active.remove();
             }
         }
+    }
+
+    /**
+     * Runs one event-driven asynchronous operation whose confirmation is decided when its returned
+     * {@link CompletionStage} completes normally, publishing {@code Before} prior to initiation and
+     * {@code On}/{@code After} upon normal completion while forwarding cancellation upstream.
+     *
+     * @param <T> result type produced by the returned stage
+     * @param operation semantic operation being executed
+     * @param origin origin of the operation
+     * @param subjectId optional stable subject identifier for the operation
+     * @param invocation action initiating the asynchronous operation
+     * @param confirmedPredicate predicate deciding whether the completed result confirms the operation
+     * @return a completion stage completing with the underlying stage's outcome
+     */
+    public <T> CompletionStage<T> runAsyncWithOutcome(
+            final CubismOperation operation,
+            final CubismOperationOrigin origin,
+            final Optional<String> subjectId,
+            final Supplier<? extends CompletionStage<T>> invocation,
+            final Predicate<T> confirmedPredicate) {
+        final CubismOperation semantic = Objects.requireNonNull(operation, "operation");
+        final CubismOperationOrigin eventOrigin = Objects.requireNonNull(origin, "origin");
+        final Optional<String> eventSubject = Objects.requireNonNull(subjectId, "subjectId");
+        final Supplier<? extends CompletionStage<T>> action = Objects.requireNonNull(invocation, "invocation");
+        final Predicate<T> isConfirmed = Objects.requireNonNull(confirmedPredicate, "confirmedPredicate");
+        final EnumSet<CubismOperation> operations = active.get();
+        final boolean addedToInstance = operations.add(semantic);
+        enterThreadOperation(semantic);
+        final CubismOperationEvent event = addedToInstance
+                ? new CubismOperationEvent(
+                        sequence.incrementAndGet(), semantic, eventOrigin, eventSubject, Optional.empty())
+                : null;
+        final CompletionStage<T> stage;
+        try {
+            if (event != null) {
+                publishBeforeSafely(event);
+            }
+            stage = Objects.requireNonNull(action.get(), "stage");
+        } finally {
+            leaveThreadOperation(semantic);
+            if (addedToInstance) {
+                operations.remove(semantic);
+            }
+            if (operations.isEmpty()) {
+                active.remove();
+            }
+        }
+        final CompletableFuture<T> upstream = stage.toCompletableFuture();
+        final CompletableFuture<T> wrapped = new CompletableFuture<>();
+        upstream.whenComplete((result, failure) -> {
+            if (failure != null) {
+                wrapped.completeExceptionally(failure);
+                return;
+            }
+            if (event != null) {
+                publishAfterSafely(event, isConfirmed.test(result));
+            }
+            wrapped.complete(result);
+        });
+        wrapped.whenComplete((ignored, failure) -> {
+            if (wrapped.isCancelled()) {
+                upstream.cancel(false);
+            }
+        });
+        return wrapped;
     }
 
     /** Returns whether the given semantic operation is currently active on the calling thread. */

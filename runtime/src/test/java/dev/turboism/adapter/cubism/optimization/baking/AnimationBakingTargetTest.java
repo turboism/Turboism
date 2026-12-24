@@ -21,7 +21,7 @@ final class AnimationBakingTargetTest {
             assertTrue(byDigest.isPresent(), "Expected reviewed target for " + version);
             assertEquals(byDigest, byVersion, "Digest and version lookups must match for " + version);
             assertEquals(version, byDigest.get().version());
-            assertEquals(5, byDigest.get().rewrittenOwners().size());
+            assertEquals(8, byDigest.get().rewrittenOwners().size());
             assertEquals(
                     Set.copyOf(byDigest.get().rewrittenOwners()), byDigest.get().targetOwners());
             assertTrue(byDigest.get().targetOwners().contains(AnimationBakingTarget.APP_CTRL_COMMANDS_OWNER));
@@ -29,6 +29,9 @@ final class AnimationBakingTargetTest {
             assertTrue(byDigest.get().targetOwners().contains(AnimationBakingTarget.HEADER_ROW_EDIT_PANEL_OWNER));
             assertTrue(byDigest.get().targetOwners().contains(AnimationBakingTarget.GRAPH_EDITOR_OWNER));
             assertTrue(byDigest.get().targetOwners().contains(AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER));
+            assertTrue(byDigest.get().targetOwners().contains(AnimationBakingTarget.PARAMETER_EFFECT_OWNER));
+            assertTrue(byDigest.get().targetOwners().contains(AnimationBakingTarget.EFFECT_MANAGER_OWNER));
+            assertTrue(byDigest.get().targetOwners().contains(AnimationBakingTarget.PARAMETER_SET_OWNER));
         }
     }
 
@@ -60,13 +63,16 @@ final class AnimationBakingTargetTest {
     @Test
     void exposesDotSeparatedBinaryNamesForVerifiedOwnersOnly() {
         final Set<String> names = AnimationBakingTarget.allReviewedTargetClassNames();
-        assertEquals(5, names.size());
+        assertEquals(8, names.size());
         assertTrue(names.contains("com.live2d.cubism.appCtrlImpl.a"));
         assertTrue(names.contains("com.live2d.cubism.doc.animation.movie.track.CMvTrack_Group_Instance"));
         assertTrue(
                 names.contains("com.live2d.cubism.view.palette.timeline.insidePanel.headerPanel.HeaderRowEditPanel"));
         assertTrue(names.contains("com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.GraphEditor"));
         assertTrue(names.contains("com.live2d.graphics3d.view.glWrapper.GLJPanelWrapper$c"));
+        assertTrue(names.contains("com.live2d.cubism.doc.animation.movie.effect.CMvEffect_Live2DParameter"));
+        assertTrue(names.contains("com.live2d.cubism.doc.animation.movie.track.CMvEffectManager"));
+        assertTrue(names.contains("com.live2d.cubism.doc.model.param.CParameterSet"));
         assertTrue(names.stream().noneMatch(name -> name.contains("/")));
     }
 }

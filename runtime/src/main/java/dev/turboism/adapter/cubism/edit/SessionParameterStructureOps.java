@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.edit.EditParameterNode;
 import dev.turboism.sdk.cubism.edit.EditParameterStructureEntry;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
 import dev.turboism.sdk.cubism.edit.ParameterStructureOps;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import java.util.ArrayList;
@@ -98,6 +99,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
                     Integer.valueOf(ops.groupChildren(access, parent).size()));
             ops.addUndo(access, undo, "Turboism: Add Parameter");
             ops.finishWrite(access);
+            ops.recordMutation(CubismOperation.MANAGE_PARAMETERS, idValue, "AddParameter");
             return true;
         });
     }
@@ -132,6 +134,8 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
                     Integer.valueOf(ops.groupChildren(access, root).size()));
             ops.addUndo(access, undo, "Turboism: Add Parameter Group");
             ops.finishWrite(access);
+            ops.recordMutation(
+                    CubismOperation.MANAGE_PARAMETER_GROUPS, ops.idValue(access, hostGroupId), "AddParameterGroup");
             return true;
         });
     }
@@ -154,6 +158,8 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
             }
             updateParameter(access, ops.requireParameterSource(access, request.id()), request);
             ops.finishWrite(access);
+            ops.recordMutation(
+                    CubismOperation.UPDATE_PARAMETER_DEFINITION, request.id().value(), "EditParameter");
             return true;
         });
     }
@@ -205,6 +211,16 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
                         access, access.invoke("cubism.editor-model.parameter-group.label-color", group), labelColor);
             }
             ops.finishWrite(access);
+            final CubismOperation groupOp = request.labelColor().isPresent()
+                            && request.name().isEmpty()
+                            && request.newId().isEmpty()
+                    ? CubismOperation.SET_PARAMETER_GROUP_LABEL_COLOR
+                    : (request.name().isPresent()
+                                    && request.newId().isEmpty()
+                                    && request.labelColor().isEmpty()
+                            ? CubismOperation.RENAME_PARAMETER_GROUP
+                            : CubismOperation.MANAGE_PARAMETER_GROUPS);
+            ops.recordMutation(groupOp, request.id().value(), "EditParameterGroup");
             return true;
         });
     }
@@ -229,6 +245,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
                     Boolean.TRUE);
             ops.addUndo(access, undo, "Turboism: Delete Parameter");
             ops.finishWrite(access);
+            ops.recordMutation(CubismOperation.MANAGE_PARAMETERS, request.id().value(), "DeleteParameter");
             return true;
         });
     }
@@ -257,6 +274,8 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
                     Boolean.TRUE);
             ops.addUndo(access, undo, "Turboism: Delete Parameter Group");
             ops.finishWrite(access);
+            ops.recordMutation(
+                    CubismOperation.MANAGE_PARAMETER_GROUPS, request.id().value(), "DeleteParameterGroup");
             return true;
         });
     }
@@ -282,6 +301,7 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
                     Integer.valueOf(index));
             ops.addUndo(access, undo, "Turboism: Move Parameter");
             ops.finishWrite(access);
+            ops.recordMutation(CubismOperation.MANAGE_PARAMETERS, request.id().value(), "MoveParameter");
             return true;
         });
     }
@@ -314,6 +334,8 @@ final class SessionParameterStructureOps implements ParameterStructureOps {
                     Integer.valueOf(clampedIndex));
             ops.addUndo(access, addUndo, "Turboism: Move Parameter Group");
             ops.finishWrite(access);
+            ops.recordMutation(
+                    CubismOperation.MANAGE_PARAMETER_GROUPS, request.id().value(), "MoveParameterGroup");
             return true;
         });
     }

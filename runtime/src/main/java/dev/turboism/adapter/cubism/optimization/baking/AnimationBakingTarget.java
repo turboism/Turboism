@@ -40,19 +40,20 @@ public record AnimationBakingTarget(
             TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "appCtrlCommandsOwner");
 
     /** Descriptor of {@code command_BakePhysics} and {@code command_BakeMotionSync}. */
-    public static final String BAKE_COMMAND_DESCRIPTOR = "(Lcom/live2d/cubism/CEAppCtrl;)V";
+    public static final String BAKE_COMMAND_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "bakeCommandDescriptor");
 
     /** Internal name of {@code CMvTrack_Group_Instance}. */
     public static final String TRACK_GROUP_INSTANCE_OWNER =
-            "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance";
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "trackGroupInstanceOwner");
 
     /** Internal name of {@code HeaderRowEditPanel}. */
     public static final String HEADER_ROW_EDIT_PANEL_OWNER =
-            "com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel";
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "headerRowEditPanelOwner");
 
     /** Internal name of {@code GraphEditor}. */
     public static final String GRAPH_EDITOR_OWNER =
-            "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor";
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "graphEditorOwner");
 
     /** Internal name of the Cubism OpenGL viewport display listener. */
     public static final String VIEWPORT_DISPLAY_OWNER =
@@ -63,13 +64,123 @@ public record AnimationBakingTarget(
 
     /** Field descriptor of {@link #VIEWPORT_CANVAS_FIELD}. */
     public static final String VIEWPORT_CANVAS_FIELD_DESCRIPTOR =
-            "Lcom/live2d/graphics3d/view/glWrapper/GLJPanelWrapper;";
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "viewportCanvasFieldDescriptor");
 
     /** Standard timeline and Graph Editor repaint method name. */
-    public static final String PAINT_EXE_METHOD = "paint_exe";
+    public static final String PAINT_EXE_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paintExeMethod");
 
     /** Track group form-animation evaluation method name. */
-    public static final String UPDATE_TRACK_GROUP_FOR_FA_METHOD = "updateTrackInstance_testImpl_forFA";
+    public static final String UPDATE_TRACK_GROUP_FOR_FA_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "updateTrackGroupForFaMethod");
+
+    /** Internal name of {@code CMvEffect_Live2DParameter} hosting parameter-to-track lookups. */
+    public static final String PARAMETER_EFFECT_OWNER =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "parameterEffectOwner");
+
+    /** Method name on {@link #PARAMETER_EFFECT_OWNER} looking up a parameter track by source. */
+    public static final String PARAM_TRACK_BY_SOURCE_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramTrackBySourceMethod");
+
+    /** Descriptor of {@link #PARAM_TRACK_BY_SOURCE_METHOD}. */
+    public static final String PARAM_TRACK_BY_SOURCE_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramTrackBySourceDescriptor");
+
+    /** Method name on {@link #PARAMETER_EFFECT_OWNER} looking up a parameter track by ID. */
+    public static final String PARAM_TRACK_BY_ID_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramTrackByIdMethod");
+
+    /** Descriptor of {@link #PARAM_TRACK_BY_ID_METHOD}. */
+    public static final String PARAM_TRACK_BY_ID_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramTrackByIdDescriptor");
+
+    /** Internal name of {@code CMvEffectManager} hosting curve-builder/attribute lookups. */
+    public static final String EFFECT_MANAGER_OWNER =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "effectManagerOwner");
+
+    /** Method name on {@link #EFFECT_MANAGER_OWNER} looking up an attribute by {@code CAttrId}. */
+    public static final String EFFECT_MANAGER_GET_ATTR_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "effectManagerGetAttrMethod");
+
+    /** Descriptor of {@link #EFFECT_MANAGER_GET_ATTR_METHOD}. */
+    public static final String EFFECT_MANAGER_GET_ATTR_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "effectManagerGetAttrDescriptor");
+
+    /** Internal name of {@code CParameterSet} hosting bulk parameter propagation during baking. */
+    public static final String PARAMETER_SET_OWNER =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "parameterSetOwner");
+
+    /** Internal name of {@code CParameter}. */
+    public static final String PARAMETER_OWNER =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "parameterOwner");
+
+    /** Method name on {@link #PARAMETER_SET_OWNER} copying parameter values by GUID. */
+    public static final String PARAM_SET_COPY_BY_GUID_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetCopyByGuidMethod");
+
+    /** Method name on {@link #PARAMETER_SET_OWNER} copying parameter values by ID. */
+    public static final String PARAM_SET_COPY_BY_ID_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetCopyByIdMethod");
+
+    /** Descriptor of {@link #PARAM_SET_COPY_BY_GUID_METHOD} and {@link #PARAM_SET_COPY_BY_ID_METHOD}. */
+    public static final String PARAM_SET_COPY_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetCopyDescriptor");
+
+    /** Method name on {@link #PARAMETER_SET_OWNER} returning the parameter list. */
+    public static final String PARAM_SET_GET_PARAMETERS_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetParametersMethod");
+
+    /** Descriptor of {@link #PARAM_SET_GET_PARAMETERS_METHOD}. */
+    public static final String PARAM_SET_GET_PARAMETERS_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetParametersDescriptor");
+
+    /** Method name on {@link #PARAMETER_SET_OWNER} looking up a parameter by GUID. */
+    public static final String PARAM_SET_GET_BY_GUID_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetByGuidMethod");
+
+    /** Descriptor of {@link #PARAM_SET_GET_BY_GUID_METHOD}. */
+    public static final String PARAM_SET_GET_BY_GUID_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetByGuidDescriptor");
+
+    /** Method name on {@link #PARAMETER_SET_OWNER} looking up a parameter by ID. */
+    public static final String PARAM_SET_GET_BY_ID_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetByIdMethod");
+
+    /** Descriptor of {@link #PARAM_SET_GET_BY_ID_METHOD}. */
+    public static final String PARAM_SET_GET_BY_ID_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetGetByIdDescriptor");
+
+    /** Method name on {@link #PARAMETER_OWNER} returning the parameter GUID. */
+    public static final String PARAM_GET_GUID_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetGuidMethod");
+
+    /** Descriptor of {@link #PARAM_GET_GUID_METHOD}. */
+    public static final String PARAM_GET_GUID_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetGuidDescriptor");
+
+    /** Method name on {@link #PARAMETER_OWNER} returning the parameter ID. */
+    public static final String PARAM_GET_ID_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetIdMethod");
+
+    /** Descriptor of {@link #PARAM_GET_ID_METHOD}. */
+    public static final String PARAM_GET_ID_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetIdDescriptor");
+
+    /** Method name on {@link #PARAMETER_OWNER} reading the float value. */
+    public static final String PARAM_GET_VALUE_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetValueMethod");
+
+    /** Descriptor of {@link #PARAM_GET_VALUE_METHOD}. */
+    public static final String PARAM_GET_VALUE_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramGetValueDescriptor");
+
+    /** Method name on {@link #PARAMETER_OWNER} writing the float value. */
+    public static final String PARAM_SET_VALUE_METHOD =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetValueMethod");
+
+    /** Descriptor of {@link #PARAM_SET_VALUE_METHOD}. */
+    public static final String PARAM_SET_VALUE_DESCRIPTOR =
+            TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "paramSetValueDescriptor");
 
     private static final String VALUE_BAKE_PHYSICS_METHOD = "bakePhysicsMethod";
     private static final String VALUE_BAKE_MOTION_SYNC_METHOD = "bakeMotionSyncMethod";
@@ -145,7 +256,10 @@ public record AnimationBakingTarget(
                 TRACK_GROUP_INSTANCE_OWNER,
                 HEADER_ROW_EDIT_PANEL_OWNER,
                 GRAPH_EDITOR_OWNER,
-                VIEWPORT_DISPLAY_OWNER);
+                VIEWPORT_DISPLAY_OWNER,
+                PARAMETER_EFFECT_OWNER,
+                EFFECT_MANAGER_OWNER,
+                PARAMETER_SET_OWNER);
     }
 
     private static Optional<AnimationBakingTarget> resolveForVersion(

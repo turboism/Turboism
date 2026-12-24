@@ -199,7 +199,17 @@ final class PermissionCheckedModel implements CubismModel {
         final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest checked =
                 Objects.requireNonNull(request, "request");
         return facade.runSemanticWithOutcome(
-                CubismOperation.UPDATE_PHYSICS_SETTINGS, delegate.id().value(), () -> delegate.bakePhysics(checked));
+                CubismOperation.BAKE_PHYSICS, delegate.id().value(), () -> delegate.bakePhysics(checked));
+    }
+
+    @Override
+    public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult>
+            bakePhysicsAsync(final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
+        facade.requireModelWrite("model.bakePhysicsAsync");
+        final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest checked =
+                Objects.requireNonNull(request, "request");
+        return facade.runSemanticAsyncWithOutcome(
+                CubismOperation.BAKE_PHYSICS, delegate.id().value(), () -> delegate.bakePhysicsAsync(checked));
     }
 
     @Override
@@ -291,7 +301,9 @@ final class PermissionCheckedModel implements CubismModel {
                 final ControllerSpec checked = java.util.Objects.requireNonNull(spec, "spec");
                 final String subject = checked.controllerGuid() != null ? checked.controllerGuid() : checked.name();
                 facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_PARAMETERS, subject, () -> controllers.upsertController(checked));
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                        subject,
+                        () -> controllers.upsertController(checked));
             }
 
             @Override
@@ -299,7 +311,7 @@ final class PermissionCheckedModel implements CubismModel {
                 facade.requireModelWrite("model.parameterControllers.removeController");
                 final String checkedGuid = java.util.Objects.requireNonNull(controllerGuid, "controllerGuid");
                 facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_PARAMETERS,
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
                         checkedGuid,
                         () -> controllers.removeController(checkedGuid));
             }
@@ -315,7 +327,9 @@ final class PermissionCheckedModel implements CubismModel {
                 facade.requireModelWrite("model.parameterControllers.importJson");
                 final String checkedJson = java.util.Objects.requireNonNull(json, "json");
                 facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_PARAMETERS, delegate.name(), () -> controllers.importJson(checkedJson));
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                        delegate.name(),
+                        () -> controllers.importJson(checkedJson));
             }
 
             @Override
@@ -324,7 +338,7 @@ final class PermissionCheckedModel implements CubismModel {
                 final String start = java.util.Objects.requireNonNull(startControllerGuid, "startControllerGuid");
                 final String end = java.util.Objects.requireNonNull(endControllerGuid, "endControllerGuid");
                 return facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARAMETERS,
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
                         start + "->" + end,
                         () -> controllers.convertToLineController(start, end));
             }
@@ -334,7 +348,9 @@ final class PermissionCheckedModel implements CubismModel {
                 facade.requireModelWrite("model.parameterControllers.splitLineController");
                 final String checked = java.util.Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
                 return facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARAMETERS, checked, () -> controllers.splitLineController(checked));
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
+                        checked,
+                        () -> controllers.splitLineController(checked));
             }
 
             @Override
@@ -342,7 +358,7 @@ final class PermissionCheckedModel implements CubismModel {
                 facade.requireModelWrite("model.parameterControllers.reverseLineControllerDirection");
                 final String checked = java.util.Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
                 return facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARAMETERS,
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
                         checked,
                         () -> controllers.reverseLineControllerDirection(checked));
             }
@@ -358,7 +374,7 @@ final class PermissionCheckedModel implements CubismModel {
                 facade.requireModelWrite("model.parameterControllers.setCalculationOrder");
                 final List<CalculationOrderUpdate> checked = java.util.Objects.requireNonNull(order, "order");
                 facade.runSemanticConfirmed(
-                        CubismOperation.MANAGE_PARAMETERS,
+                        CubismOperation.MANAGE_PARAMETER_CONTROLLERS,
                         delegate.name(),
                         () -> controllers.setCalculationOrder(checked));
             }
@@ -367,7 +383,7 @@ final class PermissionCheckedModel implements CubismModel {
             public PreviewBakeResult previewBake() {
                 facade.requireModelWrite("model.parameterControllers.previewBake");
                 return facade.runSemanticWithOutcome(
-                        CubismOperation.MANAGE_PARAMETERS, delegate.name(), controllers::previewBake);
+                        CubismOperation.BAKE_PARAMETER_CONTROLLERS, delegate.name(), controllers::previewBake);
             }
         };
     }
@@ -1070,6 +1086,43 @@ final class PermissionCheckedModel implements CubismModel {
                                 blendSubject,
                                 () -> blend.setWeightLimits(limits));
                     }
+
+                    @Override
+                    public dev.turboism.sdk.cubism.model.ParameterInterpolation interpolation() {
+                        facade.requireModelRead("model.parameterBindings.blendShapes.interpolation");
+                        return blend.interpolation();
+                    }
+
+                    @Override
+                    public dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics interpolationDiagnostics() {
+                        facade.requireModelRead("model.parameterBindings.blendShapes.interpolationDiagnostics");
+                        return blend.interpolationDiagnostics();
+                    }
+
+                    @Override
+                    public void setInterpolation(final dev.turboism.sdk.cubism.model.ParameterInterpolation settings) {
+                        facade.requireModelWrite("model.parameterBindings.blendShapes.setInterpolation");
+                        facade.runSemanticConfirmed(
+                                CubismOperation.SET_PARAMETER_INTERPOLATION,
+                                blendSubject,
+                                () -> blend.setInterpolation(settings));
+                    }
+
+                    @Override
+                    public void removeInterpolation() {
+                        facade.requireModelWrite("model.parameterBindings.blendShapes.removeInterpolation");
+                        facade.runSemanticConfirmed(
+                                CubismOperation.SET_PARAMETER_INTERPOLATION, blendSubject, blend::removeInterpolation);
+                    }
+
+                    @Override
+                    public void bakeExtendedInterpolation() {
+                        facade.requireModelWrite("model.parameterBindings.blendShapes.bakeExtendedInterpolation");
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                blend::bakeExtendedInterpolation);
+                    }
                 };
             }
 
@@ -1078,6 +1131,13 @@ final class PermissionCheckedModel implements CubismModel {
                     final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
                 facade.requireModelRead("model.parameterBindings.interpolation");
                 return operations.interpolation(target);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics interpolationDiagnostics(
+                    final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
+                facade.requireModelRead("model.parameterBindings.interpolationDiagnostics");
+                return operations.interpolationDiagnostics(target);
             }
 
             @Override

@@ -106,7 +106,17 @@ public final class SemanticHistoryOperationCatalog {
      * @return the descriptor, or empty when the pair is not admitted
      */
     public static Optional<Descriptor> descriptor(final String targetType, final String property) {
-        return Optional.ofNullable(DESCRIPTORS.get(new Key(targetType, property)));
+        final Descriptor core = DESCRIPTORS.get(new Key(targetType, property));
+        if (core != null) {
+            return Optional.of(core);
+        }
+        for (final NativeHistoryDomainCatalog.PropertyRule rule :
+                NativeHistoryDomainCatalog.instance().properties()) {
+            if (rule.targetType().equals(targetType) && rule.property().equals(property)) {
+                return Optional.of(new Descriptor(targetType, property, OBJECT_SCOPE, rule.valueKind()));
+            }
+        }
+        return Optional.empty();
     }
 
     /**
