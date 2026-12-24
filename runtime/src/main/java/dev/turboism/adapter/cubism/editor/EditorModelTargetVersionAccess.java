@@ -105,6 +105,13 @@ final class EditorModelTargetVersionAccess {
             resolver.invoke(ALIAS_MODEL_SOURCE_UPDATE_INSTANCES, source);
             refreshEditorUi(resolver.invokeStatic(ALIAS_APP_INSTANCE));
             modelGuard.requireCurrent(expectedIdentity, expectedModel);
+            final Optional<ModelTargetVersion> actual = readTargetVersion(source);
+            if (actual.isEmpty() || !version.equals(actual.get())) {
+                throw new IllegalStateException("Cubism model target-version write did not persist: expected "
+                        + version
+                        + ", actual "
+                        + actual.map(Enum::name).orElse("UNSELECTED"));
+            }
             return null;
         });
     }

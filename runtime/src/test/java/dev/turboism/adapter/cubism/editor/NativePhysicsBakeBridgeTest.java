@@ -508,6 +508,139 @@ final class NativePhysicsBakeBridgeTest {
         assertEquals(0, host.editMode.beginCount);
     }
 
+    @Test
+    void backupSceneMissingFromSceneDocsAbortsEditGroup() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        host.fileContent.dropAddedSceneDoc = true;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> NativePhysicsBakeBridge.bake(
+                        resolver,
+                        (id, m) -> {},
+                        null,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, true)));
+
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertTrue(host.editMode.lastCanceled, "failed backup readback must abort native edit group");
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
+    void droppedKeyframeWriteInEveryFrameModeAbortsEditGroup() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        host.hairAttr.sequence.dropSetDoubleValue = true;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> NativePhysicsBakeBridge.bake(
+                        resolver,
+                        (id, m) -> {},
+                        null,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        defaultRequest(false, PhysicsSettings.CurveMode.EVERY_FRAME, false)));
+
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertTrue(host.editMode.lastCanceled, "dropped keyframe write must abort native edit group");
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
+    void nullSequencePointsReadbackAbortsWithoutSilentFallback() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        host.hairAttr.sequence.returnNullPoints = true;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> NativePhysicsBakeBridge.bake(
+                        resolver,
+                        (id, m) -> {},
+                        null,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, false)));
+
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertTrue(host.editMode.lastCanceled, "null ALIAS_SEQ_POINTS must abort instead of falling back");
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
+    void partialRangeBakeDroppingOutOfRangeKeyframeAbortsEditGroup() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.startFrame = 0;
+        host.movieInfo.duration = 31;
+        host.movieInfo.loopMotion = true;
+        host.hairAttr.sequence.points.put(2, 0.25);
+        host.hairAttr.sequence.points.put(25, -0.75);
+        host.hairAttr.sequence.dropFrameOnForceUpdate = 2;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(10),
+                Optional.of(15),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.OPTIMAL_CURVE,
+                false);
+
+        final IllegalStateException error = assertThrows(
+                IllegalStateException.class,
+                () -> NativePhysicsBakeBridge.bake(
+                        resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request));
+
+        assertTrue(error.getMessage().contains("out-of-range keyframe"));
+        assertEquals(1, host.editMode.beginCount);
+        assertEquals(1, host.editMode.endCount);
+        assertTrue(host.editMode.lastCanceled, "lost out-of-range keyframe must abort native edit group");
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
+    @Test
+    void rollbackFailureDuringAbortIsAttachedAsSuppressedToPrimaryReadbackFailure() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.loopMotion = true;
+        host.hairAttr.sequence.returnNullPoints = true;
+        final IllegalStateException rollbackError = new IllegalStateException("edit-end rollback failure");
+        host.editMode.endFailure = rollbackError;
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        final IllegalStateException primary = assertThrows(
+                IllegalStateException.class,
+                () -> NativePhysicsBakeBridge.bake(
+                        resolver,
+                        (id, m) -> {},
+                        null,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, false)));
+
+        assertTrue(primary.getMessage().contains("Physics bake readback failed"));
+        assertEquals(1, host.editMode.endCount);
+        assertTrue(host.editMode.lastCanceled);
+        assertTrue(primary.getSuppressed().length >= 1, "rollback failure must be attached via addSuppressed");
+        assertFalse(AnimationBakingBridge.isBakingActive());
+    }
+
     private static PhysicsSettings.PhysicsBakeRequest defaultRequest(
             final boolean includeBreath, final PhysicsSettings.CurveMode mode, final boolean backup) {
         return new PhysicsSettings.PhysicsBakeRequest(
@@ -728,6 +861,9 @@ final class NativePhysicsBakeBridgeTest {
         int clearCount;
         int optimizeCount;
         int forceUpdateCount;
+        boolean dropSetDoubleValue;
+        boolean returnNullPoints;
+        Integer dropFrameOnForceUpdate;
 
         FakeMutableSequence() {
             this.ownerAttr = null;
@@ -753,6 +889,9 @@ final class NativePhysicsBakeBridgeTest {
         }
 
         public void setDoubleValueAuto(final int frame, final double value) {
+            if (dropSetDoubleValue) {
+                return;
+            }
             points.put(frame, value);
             bezierPoints.put(frame, new FakeBezierPt(frame, value));
         }
@@ -780,6 +919,9 @@ final class NativePhysicsBakeBridgeTest {
         }
 
         public Object[] getPoints() {
+            if (returnNullPoints) {
+                return null;
+            }
             final FakeBezierPt[] result = new FakeBezierPt[points.size()];
             int i = 0;
             for (final var entry : points.entrySet()) {
@@ -790,6 +932,10 @@ final class NativePhysicsBakeBridgeTest {
 
         public void forceUpdate() {
             forceUpdateCount++;
+            if (dropFrameOnForceUpdate != null) {
+                points.remove(dropFrameOnForceUpdate);
+                bezierPoints.remove(dropFrameOnForceUpdate);
+            }
         }
     }
 
@@ -1014,6 +1160,7 @@ final class NativePhysicsBakeBridgeTest {
         int endCount;
         boolean lastCanceled;
         FakeGroupUndo lastEdit;
+        RuntimeException endFailure;
 
         public FakeGroupUndo beginEdit(final String label) {
             beginCount++;
@@ -1024,6 +1171,9 @@ final class NativePhysicsBakeBridgeTest {
         public void endEdit(final boolean cancel, final Object extra) {
             endCount++;
             lastCanceled = cancel;
+            if (endFailure != null) {
+                throw endFailure;
+            }
         }
     }
 
@@ -1090,6 +1240,7 @@ final class NativePhysicsBakeBridgeTest {
     public static final class FakeAnimationFileContent {
         final FakeAnimation animation;
         final List<FakeSceneDoc> sceneDocs = new ArrayList<>();
+        boolean dropAddedSceneDoc;
 
         FakeAnimationFileContent(final FakeAnimation animation, final FakeSceneDoc doc) {
             this.animation = animation;
@@ -1106,6 +1257,13 @@ final class NativePhysicsBakeBridgeTest {
 
         public void addScene(final FakeSceneSource scene, final boolean activate) {
             animation.scenes.add(scene);
+            if (!dropAddedSceneDoc) {
+                final FakeSceneDoc template = sceneDocs.isEmpty() ? null : sceneDocs.get(0);
+                sceneDocs.add(new FakeSceneDoc(
+                        scene,
+                        template != null ? template.editMode : new FakeEditMode(),
+                        template != null ? template.completePack : new FakeCompletePack()));
+            }
         }
 
         public void deleteScene(final FakeSceneDoc doc) {
@@ -1342,6 +1500,7 @@ final class NativePhysicsBakeBridgeTest {
         final FakeEditMode editMode = new FakeEditMode();
         final FakeCompletePack completePack = new FakeCompletePack();
         final FakeAnimation animation;
+        final FakeAnimationFileContent fileContent;
         final FakeModel simModel;
         final FakeModelSource modelSource;
         final Object model = new Object();
@@ -1361,8 +1520,8 @@ final class NativePhysicsBakeBridgeTest {
                     "scene-1", "Scene1", movieInfo, rootTrack, List.of(new FakeSceneInstance(sceneTime)));
             final FakeSceneDoc sceneDoc = new FakeSceneDoc(scene, editMode, completePack);
             this.animation = new FakeAnimation("Anim1", scene);
-            final FakeAnimationFileContent animContent = new FakeAnimationFileContent(animation, sceneDoc);
-            final FakeModelingDocument modelingDoc = new FakeModelingDocument(new FakeProject(List.of(animContent)));
+            this.fileContent = new FakeAnimationFileContent(animation, sceneDoc);
+            final FakeModelingDocument modelingDoc = new FakeModelingDocument(new FakeProject(List.of(fileContent)));
             FakeAppCtrl.CURRENT = new FakeAppCtrl(modelingDoc);
 
             final FakeParameterSet paramSet = new FakeParameterSet(List.of(
