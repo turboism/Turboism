@@ -8,6 +8,8 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
+import dev.turboism.sdk.cubism.mesh.MeshEditService;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
 import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
@@ -337,6 +339,13 @@ final class McpHttpServer implements AutoCloseable {
             stage.enter("context.services().find(ArtMeshMirrorService.class)");
             final ArtMeshMirrorService artMeshMirror =
                     context.services().find(ArtMeshMirrorService.class).orElseGet(ArtMeshMirrorService::unavailable);
+            stage.enter("context.services().find(AutoMeshAlgorithmRegistry.class)");
+            final AutoMeshAlgorithmRegistry autoMeshAlgorithms = context.services()
+                    .find(AutoMeshAlgorithmRegistry.class)
+                    .orElseGet(AutoMeshAlgorithmRegistry::unavailable);
+            stage.enter("context.services().find(MeshEditService.class)");
+            final MeshEditService meshEdit =
+                    context.services().find(MeshEditService.class).orElseGet(MeshEditService::unavailable);
             stage.enter("context.uiScheduler()");
             final UiScheduler uiScheduler = context.uiScheduler();
             stage.enter("context.userFiles()");
@@ -389,7 +398,9 @@ final class McpHttpServer implements AutoCloseable {
                             userFiles,
                             sessionIdleTimeoutMinutes,
                             objectMirror,
-                            artMeshMirror),
+                            artMeshMirror,
+                            autoMeshAlgorithms,
+                            meshEdit),
                     stage);
         } catch (McpStartupFailure failure) {
             throw failure;
@@ -585,7 +596,15 @@ final class McpHttpServer implements AutoCloseable {
         final McpParameterStructureDomain parameterStructure =
                 new McpParameterStructureDomain(execution, storedAuthoring::context);
         final McpArtMeshGeometryDomain meshGeometry = new McpArtMeshGeometryDomain(
-                checked.cubism(), checked.selectionQuery(), execution, storedAuthoring::context);
+                checked.cubism(),
+                checked.selectionQuery(),
+                checked.autoMeshAlgorithms(),
+                execution,
+                storedAuthoring::context);
+        final McpAutoMeshAlgorithmDomain autoMeshAlgorithms =
+                new McpAutoMeshAlgorithmDomain(checked.autoMeshAlgorithms(), execution);
+        final McpMeshEditDomain meshEdit =
+                new McpMeshEditDomain(checked.meshEdit(), execution, storedAuthoring::context);
         final McpBlendShapeDomain blendShapes =
                 new McpBlendShapeDomain(checked.cubism(), execution, storedAuthoring::context);
         final McpParameterInterpolationDomain parameterInterpolation =
@@ -643,6 +662,8 @@ final class McpHttpServer implements AutoCloseable {
                         motionSync.tools(),
                         validation.tools(),
                         meshGeometry.tools(),
+                        autoMeshAlgorithms.tools(),
+                        meshEdit.tools(),
                         blendShapes.tools(),
                         parameterInterpolation.tools(),
                         skinning.tools(),
@@ -1447,7 +1468,57 @@ final class McpHttpServer implements AutoCloseable {
             UserFileAccessService userFiles,
             int sessionIdleTimeoutMinutes,
             ObjectMirrorRelationService objectMirror,
-            ArtMeshMirrorService artMeshMirror) {
+            ArtMeshMirrorService artMeshMirror,
+            AutoMeshAlgorithmRegistry autoMeshAlgorithms,
+            MeshEditService meshEdit) {
+        Dependencies(
+                PluginLogger logger,
+                ModelObjectService modelObjects,
+                ModelHierarchyQueryService hierarchyQuery,
+                SelectionQueryService selectionQuery,
+                CubismReadCapabilityService read,
+                CubismClipMaskService clipMasks,
+                CubismFacade cubism,
+                CubismHistory history,
+                WorkspaceService workspace,
+                WorkspaceLayoutService workspaceLayout,
+                DiagnosticReport diagnostics,
+                EditorCommandService editorCommands,
+                UiScheduler uiScheduler,
+                Path stateDir,
+                int port,
+                int requestsPerMinute,
+                boolean requireAuthForRead,
+                UserFileAccessService userFiles,
+                int sessionIdleTimeoutMinutes,
+                ObjectMirrorRelationService objectMirror,
+                ArtMeshMirrorService artMeshMirror) {
+            this(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    objectMirror,
+                    artMeshMirror,
+                    AutoMeshAlgorithmRegistry.unavailable(),
+                    MeshEditService.unavailable());
+        }
+
         Dependencies(
                 PluginLogger logger,
                 ModelObjectService modelObjects,
@@ -1662,6 +1733,8 @@ final class McpHttpServer implements AutoCloseable {
             userFiles = Objects.requireNonNull(userFiles, "userFiles");
             objectMirror = Objects.requireNonNull(objectMirror, "objectMirror");
             artMeshMirror = Objects.requireNonNull(artMeshMirror, "artMeshMirror");
+            autoMeshAlgorithms = Objects.requireNonNull(autoMeshAlgorithms, "autoMeshAlgorithms");
+            meshEdit = Objects.requireNonNull(meshEdit, "meshEdit");
             uiScheduler = Objects.requireNonNull(uiScheduler, "uiScheduler");
             stateDir = Objects.requireNonNull(stateDir, "stateDir")
                     .toAbsolutePath()

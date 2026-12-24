@@ -1786,4 +1786,15 @@ final class PermissionCheckedModel implements CubismModel {
                 delegate.id().value(),
                 () -> delegate.replaceArtMeshClipMasks(checked));
     }
+
+    @Override
+    public void shiftDrawOrders(final List<dev.turboism.sdk.cubism.model.DrawOrderShift> shifts) {
+        facade.requireModelWrite("model.shiftDrawOrders");
+        final List<dev.turboism.sdk.cubism.model.DrawOrderShift> checked =
+                dev.turboism.sdk.cubism.model.DrawOrderShift.requireUnique(shifts);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_DRAWABLE_KEYFORM_DRAW_ORDERS_BATCH,
+                delegate.id().value(),
+                () -> delegate.shiftDrawOrders(checked));
+    }
 }

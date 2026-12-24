@@ -171,7 +171,13 @@ final class McpSdkCoverageGuardTest {
                                         McpParameterControllerDomain.OP_SET_CALCULATION_ORDER)),
                         Map.entry(
                                 McpAutoFaceDomain.APPLY,
-                                Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION)));
+                                Set.of(McpAutoFaceDomain.OP_GENERATE_DEFORMERS, McpAutoFaceDomain.OP_GENERATE_MOTION)),
+                        Map.entry(McpArtMeshGeometryDomain.RESIZE_WITH_SCALE, Set.of("resize_artmesh_with_scale")),
+                        Map.entry(McpArtMeshGeometryDomain.SHIFT_DRAW_ORDERS, Set.of("shift_artmesh_draw_orders")),
+                        Map.entry(McpArtMeshGeometryDomain.TOPOLOGY_OP, Set.of("fit_contour", "auto_connect", "reset")),
+                        Map.entry(
+                                McpMeshEditDomain.EDIT_POINTS_EDGES,
+                                Set.of("add_points", "move_points", "delete_points", "add_edges", "delete_edges")));
                 final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(
@@ -202,27 +208,20 @@ final class McpSdkCoverageGuardTest {
                 assertFalse(transactionEligible);
                 assertEquals("RUNTIME_VERIFIED", undoVerification);
                 assertEquals(
-                        Map.of(
-                                        McpKeyformWriteDomain.WRITE,
-                                        "ordinary_stored_batch",
-                                        McpPoseGridDomain.SCAN,
-                                        "pose_grid",
-                                        McpMaskDomain.WRITE,
-                                        "clip_mask_batch",
-                                        McpSourcePropertiesDomain.WRITE,
-                                        "source_properties_batch",
-                                        McpImageBindingDomain.BIND,
-                                        "existing_model_image_binding",
-                                        McpParameterStructureDomain.APPLY,
-                                        "parameter_structure_batch",
-                                        McpMeshCreationDomain.CREATE,
-                                        "source_mesh_creation_batch",
-                                        McpBindingInitializationDomain.APPLY,
-                                        "initialize_ordinary_grid",
-                                        McpBlendShapeDomain.APPLY,
-                                        "blend_shape_operations",
-                                        McpParameterInterpolationDomain.APPLY,
-                                        "parameter_interpolation_operations")
+                        Map.ofEntries(
+                                        Map.entry(McpKeyformWriteDomain.WRITE, "ordinary_stored_batch"),
+                                        Map.entry(McpPoseGridDomain.SCAN, "pose_grid"),
+                                        Map.entry(McpMaskDomain.WRITE, "clip_mask_batch"),
+                                        Map.entry(McpSourcePropertiesDomain.WRITE, "source_properties_batch"),
+                                        Map.entry(McpImageBindingDomain.BIND, "existing_model_image_binding"),
+                                        Map.entry(McpParameterStructureDomain.APPLY, "parameter_structure_batch"),
+                                        Map.entry(McpMeshCreationDomain.CREATE, "source_mesh_creation_batch"),
+                                        Map.entry(McpBindingInitializationDomain.APPLY, "initialize_ordinary_grid"),
+                                        Map.entry(McpBlendShapeDomain.APPLY, "blend_shape_operations"),
+                                        Map.entry(
+                                                McpParameterInterpolationDomain.APPLY,
+                                                "parameter_interpolation_operations"),
+                                        Map.entry(McpArtMeshGeometryDomain.AUTO_MESH, "auto_mesh_batch"))
                                 .get(row.get("endpoint")),
                         row.get("operation"));
                 assertNotNull(row.get("operation"));
