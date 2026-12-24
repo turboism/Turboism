@@ -14,13 +14,13 @@ import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import java.util.Objects;
 
-@SuppressWarnings("deprecation")
 record CubismContextServices(
         CubismFacade cubismFacade,
         SelectionQueryService selectionQueryService,
         ModelHierarchyQueryService modelHierarchyQueryService,
         CubismReadCapabilityService cubismReadCapabilityService,
         ModelObjectService modelObjectService,
+        @SuppressWarnings("deprecation") // Retains deprecated PhysicsEditorService slot for plugin compatibility
         PhysicsEditorService physicsEditorService,
         HostTableSurfaceService hostTableSurfaceService,
         HostPanelSurfaceService hostPanelSurfaceService,
@@ -44,6 +44,7 @@ record CubismContextServices(
     }
 
     @Override
+    @SuppressWarnings("deprecation") // Installs deprecated PhysicsEditorService for plugin compatibility
     public void registerServices(final RuntimePluginServiceDirectory directory) {
         directory.installWhenPresent(PluginService.SELECTION_QUERY, this::selectionQueryService);
         directory.installWhenPresent(PluginService.MODEL_HIERARCHY_QUERY, this::modelHierarchyQueryService);

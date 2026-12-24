@@ -121,6 +121,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     }
 
     /** Reports whether ordinary mode contains a selected editable ArtMesh or Warp Deformer. */
+    @Override
     public boolean isEligible() {
         return EdtDispatch.call("modeling tool eligibility", () -> {
             if (!isAvailable()) return false;
@@ -168,6 +169,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     }
 
     /** Activates the authorized exact registration, or stops it when already active. */
+    @Override
     public void toggle(String pluginId, long pluginGeneration, String toolId) {
         edt(() -> {
             final Key key = new Key(pluginId, pluginGeneration, toolId);
@@ -242,6 +244,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     }
 
     /** Checks selection state for an exact registration identity. */
+    @Override
     public boolean isActive(String pluginId, long pluginGeneration, String toolId) {
         return EdtDispatch.call(
                 "modeling tool state",
@@ -291,6 +294,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     }
 
     /** Subscribes reversible toolbar-state synchronization to serialized coordinator changes. */
+    @Override
     public Registration onStateChanged(Runnable listener) {
         listeners.add(Objects.requireNonNull(listener, "listener"));
         return () -> listeners.remove(listener);

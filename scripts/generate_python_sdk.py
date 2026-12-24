@@ -1196,6 +1196,9 @@ _READ_ONLY_OVERRIDES = frozenset({
 
 _MUTATING_OVERRIDES = frozenset({
     ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
+    ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
     ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
     ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),
@@ -1206,6 +1209,7 @@ _MUTATING_OVERRIDES = frozenset({
 # when a later SDK addition introduces another nested class with the same leaf name.
 _LEGACY_NESTED_ALIAS_PINS: dict[tuple[str, str], str] = {
     ("cubism.model", "BindingSpec"): "AutoYure.BindingSpec",
+    ("cubism.model", "MorphKey"): "ArtMeshAuthoringSnapshot.MorphKey",
 }
 
 
@@ -1598,7 +1602,7 @@ def render_java_dispatcher(
                     )
                 else:
                     arg_exprs.append(
-                        f"({p_type.java_source_name}) bridge.fromWire(args[{p_idx}], {p_type.java_class_literal})"
+                        f"bridge.fromWire(args[{p_idx}], {p_type.java_class_literal})"
                     )
             joined_args = ", ".join(arg_exprs)
             if m.is_field_getter:
@@ -1924,7 +1928,7 @@ def render_java_dispatcher(
                     )
                 else:
                     ctor_args.append(
-                        f"({t.java_source_name}) bridge.fromWire({raw_expr}, {t.java_class_literal})"
+                        f"bridge.fromWire({raw_expr}, {t.java_class_literal})"
                     )
             lines.append(f"                return new {jname}({', '.join(ctor_args)});")
             lines.append("            }")

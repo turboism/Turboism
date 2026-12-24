@@ -439,7 +439,7 @@ public final class RuntimeEventBroker {
                 descriptor.methodOrdinal(),
                 true,
                 true,
-                event -> invokeSafely(owner, invoker, descriptor, (EventBus.TurboismEvent) event));
+                event -> invokeSafely(owner, invoker, descriptor, event));
         return registration;
     }
 

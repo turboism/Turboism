@@ -302,8 +302,8 @@ public final class RuntimeMeshEditUiService {
         }
         final Object children = property(container, "children");
         if (children instanceof List) {
-            @SuppressWarnings("rawtypes")
-            final List raw = (List) children;
+            @SuppressWarnings("unchecked") // Host container children list is reflectively typed
+            final List<Object> raw = (List<Object>) children;
             raw.remove(child);
             raw.add(index, child);
         } else {

@@ -33,13 +33,22 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import javax.swing.CellRendererPane;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JLayeredPane;
+import javax.swing.JPopupMenu;
 import javax.swing.JTable;
 import javax.swing.JTextPane;
+import javax.swing.JToolTip;
 import javax.swing.JTree;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
+import javax.swing.plaf.basic.ComboPopup;
 
 /**
  * Session-level host attachment for palette tab filter boxes.
@@ -81,6 +90,8 @@ public class PaletteFilterHostOperations
             AWTEvent.CONTAINER_EVENT_MASK | AWTEvent.HIERARCHY_EVENT_MASK | AWTEvent.WINDOW_EVENT_MASK;
 
     private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
+    private static final int ALL_KINDS_MASK = (1 << PaletteKind.values().length) - 1;
+    private static final int DISCOVERY_SHIFT = PaletteKind.values().length;
 
     /** Palette kind names understood by this host. */
     public enum PaletteKind {
@@ -111,11 +122,13 @@ public class PaletteFilterHostOperations
                             dev.turboism.sdk.ui.resource.UiIconRef, Boolean, Optional<javax.swing.Icon>>
                     resolver) {
         nativeIconResolver = Objects.requireNonNull(resolver, "resolver");
+        bumpAllContributionVersions();
     }
 
     /** Releases the previous connection's native icon owner. */
     public void clearNativeIconResolver() {
         nativeIconResolver = (reference, disabled) -> Optional.empty();
+        bumpAllContributionVersions();
     }
 
     private final PaletteControllerResolver controllerResolver;
@@ -132,12 +145,21 @@ public class PaletteFilterHostOperations
     private final AWTEventListener structureWatch = this::onStructureEvent;
 
     private final PropertyChangeListener appearanceWatch = event -> {
-        if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) requestReconcile();
+        if (LOOK_AND_FEEL_PROPERTY.equals(event.getPropertyName())) {
+            markAllDirtyWithDiscovery();
+            requestReconcile();
+        }
     };
 
     private volatile boolean structureWatching;
     private final java.util.concurrent.atomic.AtomicBoolean reconcileQueued =
             new java.util.concurrent.atomic.AtomicBoolean();
+    private final AtomicInteger dirtyMask = new AtomicInteger();
+    private final AtomicInteger discoveryMask = new AtomicInteger();
+    private final AtomicLong[] contributionVersions = new AtomicLong[PaletteKind.values().length];
+    private final long[] attachCounts = new long[PaletteKind.values().length];
+    private long reconcileRuns;
+    private long windowFallbackScans;
     /** Set while this class mutates the host tree, so its own events are not a demand. */
     private boolean applying;
 
@@ -177,32 +199,40 @@ public class PaletteFilterHostOperations
         for (PaletteKind kind : PaletteKind.values()) {
             states.put(kind, new PaletteFilterState(kind));
             toolbarContributions.put(kind, List.of());
+            contributionVersions[kind.ordinal()] = new AtomicLong();
         }
     }
 
     /** Binds the scene table host as the single owner of scene row filtering. */
     public void bindSceneFilterSink(final SceneFilterSink sink) {
         this.sceneFilterSink = Objects.requireNonNull(sink, "sink");
+        bumpContributionVersion(PaletteKind.SCENE);
     }
 
     /** Binds the framework Cubism log service so log filtering drives pre-render filtering. */
     public void bindCubismLogService(final dev.turboism.sdk.runtime.CubismLogService service) {
         this.cubismLogService = Objects.requireNonNull(service, "service");
+        bumpContributionVersion(PaletteKind.LOG);
     }
 
     /** Binds the exact native parameter-row catalog populated by the verified row hook. */
     public void bindParameterRows(final dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator source) {
         this.parameterRows = Objects.requireNonNull(source, "source");
+        bumpContributionVersion(PaletteKind.PARAMETER);
     }
 
     /** Binds the exact Editor-model resolver used to enumerate rows created before hook installation. */
     public void bindParameterRowsResolver(final VerifiedMemberResolver resolver) {
         this.parameterRowsResolver = Objects.requireNonNull(resolver, "resolver");
+        bumpContributionVersion(PaletteKind.PARAMETER);
+        bumpContributionVersion(PaletteKind.DEFORMER);
     }
 
     /** Clears the session-owned parameter-row resolver during host replacement or shutdown. */
     public void clearParameterRowsResolver() {
         this.parameterRowsResolver = null;
+        bumpContributionVersion(PaletteKind.PARAMETER);
+        bumpContributionVersion(PaletteKind.DEFORMER);
     }
 
     /**
@@ -213,11 +243,13 @@ public class PaletteFilterHostOperations
      */
     public void bindControlAppearanceResolver(final VerifiedMemberResolver resolver) {
         this.controlAppearanceResolver = Objects.requireNonNull(resolver, "resolver");
+        bumpContributionVersion(PaletteKind.DEFORMER);
     }
 
     /** Clears the session-owned control-appearance resolver during host replacement or shutdown. */
     public void clearControlAppearanceResolver() {
         this.controlAppearanceResolver = null;
+        bumpContributionVersion(PaletteKind.DEFORMER);
     }
 
     /**
@@ -232,6 +264,7 @@ public class PaletteFilterHostOperations
         closed = false;
         connected = true;
         watchStructure();
+        markAllDirtyWithDiscovery();
         requestReconcile();
     }
 
@@ -253,33 +286,268 @@ public class PaletteFilterHostOperations
     /**
      * Host structure event: a demand unless this class caused it.
      *
-     * <p>Any container add or remove can create or rebuild a palette, so discovery accepts every
-     * container event; a hierarchy event can only matter when one side of the change is a palette
-     * this session already owns.
+     * <p>Transient UI container mutations (tooltips, popup menus, combo boxes, cell renderers,
+     * table cell editors, and components outside visible Cubism windows) are rejected in a
+     * zero-allocation fast path. Mutations inside an already-bound palette are ignored unless they
+     * affect the palette root, toolbar, table, or log text pane.
      */
-    private void onStructureEvent(final AWTEvent event) {
+    void onStructureEvent(final AWTEvent event) {
         if (event == null || !connected || applying) return;
-        if (!isStructuralDemand(event)) return;
+        final int demand = classifyStructureEvent(event);
+        if (demand == 0) return;
+        recordDemand(demand & ALL_KINDS_MASK, (demand >>> DISCOVERY_SHIFT) & ALL_KINDS_MASK);
         requestReconcile();
     }
 
-    private boolean isStructuralDemand(final AWTEvent event) {
+    boolean isStructuralDemand(final AWTEvent event) {
+        return classifyStructureEvent(event) != 0;
+    }
+
+    /**
+     * Classifies a structure event into packed bitmasks (lower bits = dirty kinds, upper bits =
+     * discovery-allowed kinds) without allocating any collections. Returns {@code 0} when the event
+     * should be ignored.
+     */
+    private int classifyStructureEvent(final AWTEvent event) {
         if (event instanceof WindowEvent window) {
-            return window.getID() == WindowEvent.WINDOW_OPENED || window.getID() == WindowEvent.WINDOW_CLOSED;
+            return classifyWindowEvent(window);
         }
-        if (event instanceof ContainerEvent) {
+        if (event instanceof ContainerEvent containerEvent) {
+            return classifyContainerEvent(containerEvent);
+        }
+        if (event instanceof HierarchyEvent hierarchyEvent) {
+            return classifyHierarchyEvent(hierarchyEvent);
+        }
+        return 0;
+    }
+
+    private int classifyWindowEvent(final WindowEvent event) {
+        final int id = event.getID();
+        if (id == WindowEvent.WINDOW_OPENED) {
+            final Window window = event.getWindow();
+            if (window != null && !PaletteComponentFinder.isVisibleCubismWindow(window)) {
+                return 0;
+            }
+            final int discoveryKinds = unboundRequestedKindsMask();
+            return discoveryKinds == 0 ? 0 : packDemand(discoveryKinds, discoveryKinds);
+        }
+        if (id == WindowEvent.WINDOW_CLOSED) {
+            final int boundKinds = boundKindsMask();
+            return boundKinds == 0 ? 0 : packDemand(boundKinds, 0);
+        }
+        return 0;
+    }
+
+    private int classifyContainerEvent(final ContainerEvent event) {
+        final Container container = event.getContainer();
+        if (container == null) {
+            return 0;
+        }
+        final Component child = event.getChild();
+        if (child != null && isTransientUiComponent(child)) {
+            return 0;
+        }
+        if (container instanceof JLayeredPane layeredPane
+                && child != null
+                && layeredPane.getLayer(child) >= JLayeredPane.POPUP_LAYER) {
+            return 0;
+        }
+        Window window = null;
+        for (Component current = container; current != null; current = current.getParent()) {
+            if (isTransientUiAncestor(current)) {
+                return 0;
+            }
+            if (current instanceof Window ancestorWindow) {
+                window = ancestorWindow;
+                break;
+            }
+        }
+        if (window != null) {
+            if (!PaletteComponentFinder.isVisibleCubismWindow(window)) {
+                return 0;
+            }
+        } else if (controllerResolver == null) {
+            return 0;
+        }
+
+        int affectedBoundMask = 0;
+        boolean insideBoundPalette = false;
+        for (PaletteKind kind : PaletteKind.values()) {
+            final PaletteFilterState state = states.get(kind);
+            if (state.controller == null || state.root == null) {
+                continue;
+            }
+            if (isInsideBoundPalette(container, state)) {
+                insideBoundPalette = true;
+                if (affectsPaletteStructure(child, state)) {
+                    affectedBoundMask |= kindBit(kind);
+                }
+            } else if (affectsPaletteStructure(child, state)) {
+                affectedBoundMask |= kindBit(kind);
+            }
+        }
+        if (insideBoundPalette) {
+            return affectedBoundMask == 0 ? 0 : packDemand(affectedBoundMask, affectedBoundMask);
+        }
+        if (event.getID() == ContainerEvent.COMPONENT_ADDED) {
+            final int discoveryKinds = unboundRequestedKindsMask() | affectedBoundMask;
+            return discoveryKinds == 0 ? 0 : packDemand(discoveryKinds, discoveryKinds);
+        }
+        if (event.getID() == ContainerEvent.COMPONENT_REMOVED) {
+            return affectedBoundMask == 0 ? 0 : packDemand(affectedBoundMask, 0);
+        }
+        return 0;
+    }
+
+    private int classifyHierarchyEvent(final HierarchyEvent event) {
+        if (!(event.getSource() instanceof Component source) || isTransientUiComponent(source)) {
+            return 0;
+        }
+        int affectedMask = 0;
+        for (PaletteKind kind : PaletteKind.values()) {
+            final PaletteFilterState state = states.get(kind);
+            final JComponent root = state.root;
+            if (root == null) {
+                continue;
+            }
+            if (root == source || SwingUtilities.isDescendingFrom(root, source)) {
+                affectedMask |= kindBit(kind);
+            } else if (SwingUtilities.isDescendingFrom(source, root) && affectsPaletteStructure(source, state)) {
+                affectedMask |= kindBit(kind);
+            }
+        }
+        return affectedMask == 0 ? 0 : packDemand(affectedMask, 0);
+    }
+
+    private static boolean isTransientUiComponent(final Component component) {
+        return component instanceof JToolTip
+                || component instanceof JPopupMenu
+                || component instanceof CellRendererPane
+                || component instanceof ComboPopup;
+    }
+
+    private static boolean isTransientUiAncestor(final Component component) {
+        return isTransientUiComponent(component) || component instanceof JComboBox<?> || component instanceof JTable;
+    }
+
+    private static boolean isInsideBoundPalette(final Container container, final PaletteFilterState state) {
+        return isSameOrDescendant(container, state.root)
+                || isSameOrDescendant(container, state.toolbar)
+                || (state.toolbarPlacement != null && isSameOrDescendant(container, state.toolbarPlacement.wrapper))
+                || isSameOrDescendant(container, state.wrapper)
+                || isSameOrDescendant(container, state.scrollShell)
+                || isSameOrDescendant(container, state.toolbarPanel);
+    }
+
+    private static boolean affectsPaletteStructure(final Component child, final PaletteFilterState state) {
+        if (child == null) {
+            return false;
+        }
+        if (matchesOrContains(child, state.root)
+                || matchesOrContains(child, state.toolbar)
+                || matchesOrContains(child, state.table)
+                || matchesOrContains(child, state.sourceTextPane)
+                || matchesOrContains(child, state.scrollShell)
+                || matchesOrContains(child, state.wrapper)
+                || matchesOrContains(child, state.toolbarPanel)
+                || (state.filterBox != null && matchesOrContains(child, state.filterBox.panel))
+                || (state.toolbarPlacement != null && matchesOrContains(child, state.toolbarPlacement.wrapper))) {
             return true;
         }
-        if (!(event instanceof HierarchyEvent)) return false;
-        if (!(event.getSource() instanceof Component source)) return false;
-        for (PaletteKind kind : PaletteKind.values()) {
-            final JComponent root = states.get(kind).root;
-            if (root == null) continue;
-            if (root == source
-                    || SwingUtilities.isDescendingFrom(source, root)
-                    || SwingUtilities.isDescendingFrom(root, source)) return true;
+        for (JButton button : state.toolbarButtons.values()) {
+            if (matchesOrContains(child, button)) {
+                return true;
+            }
         }
         return false;
+    }
+
+    private static boolean isSameOrDescendant(final Component candidate, final Component ancestor) {
+        return ancestor != null && (candidate == ancestor || SwingUtilities.isDescendingFrom(candidate, ancestor));
+    }
+
+    private static boolean matchesOrContains(final Component changed, final Component target) {
+        return target != null && (changed == target || SwingUtilities.isDescendingFrom(target, changed));
+    }
+
+    private static int kindBit(final PaletteKind kind) {
+        return 1 << kind.ordinal();
+    }
+
+    private static int packDemand(final int dirty, final int discovery) {
+        return (dirty & ALL_KINDS_MASK) | ((discovery & ALL_KINDS_MASK) << DISCOVERY_SHIFT);
+    }
+
+    private void recordDemand(final int dirty, final int discovery) {
+        if (dirty != 0) {
+            dirtyMask.getAndUpdate(current -> current | dirty);
+        }
+        if (discovery != 0) {
+            discoveryMask.getAndUpdate(current -> current | discovery);
+        }
+    }
+
+    private void markAllDirtyWithDiscovery() {
+        recordDemand(ALL_KINDS_MASK, ALL_KINDS_MASK);
+    }
+
+    private void bumpContributionVersion(final PaletteKind kind) {
+        contributionVersions[kind.ordinal()].incrementAndGet();
+    }
+
+    private void bumpAllContributionVersions() {
+        for (AtomicLong version : contributionVersions) {
+            version.incrementAndGet();
+        }
+    }
+
+    private long contributionVersion(final PaletteKind kind) {
+        return contributionVersions[kind.ordinal()].get();
+    }
+
+    private int boundKindsMask() {
+        int mask = 0;
+        for (PaletteKind kind : PaletteKind.values()) {
+            final PaletteFilterState state = states.get(kind);
+            if (state.controller != null || state.root != null) {
+                mask |= kindBit(kind);
+            }
+        }
+        return mask;
+    }
+
+    private int unboundRequestedKindsMask() {
+        int mask = 0;
+        for (PaletteKind kind : PaletteKind.values()) {
+            final PaletteFilterState state = states.get(kind);
+            if (state.controller != null && state.attached) {
+                continue;
+            }
+            if (hasAnyContribution(kind)) {
+                mask |= kindBit(kind);
+            }
+        }
+        return mask;
+    }
+
+    private boolean hasAnyContribution(final PaletteKind kind) {
+        final List<PaletteToolbarHostOperations.ButtonContribution> buttons = toolbarContributions.get(kind);
+        if (buttons != null && !buttons.isEmpty()) {
+            return true;
+        }
+        return highestOrderContribution(kind) != null;
+    }
+
+    private static int kindsMaskForFilterContributions(
+            final List<PaletteFilterRegistry.PaletteFilterContribution> contributions) {
+        if (contributions == null || contributions.isEmpty()) {
+            return 0;
+        }
+        int mask = 0;
+        for (PaletteFilterRegistry.PaletteFilterContribution contribution : contributions) {
+            mask |= kindBit(paletteKind(contribution.paletteId()));
+        }
+        return mask;
     }
 
     /** Coalesces host structure/appearance demands into one reconcile on the EDT. */
@@ -312,11 +580,24 @@ public class PaletteFilterHostOperations
     public void onPaletteFilterVisibilityChanged(
             final String pluginId, final List<PaletteFilterRegistry.PaletteFilterContribution> contributions) {
         Objects.requireNonNull(pluginId, "pluginId");
-        if (contributions.isEmpty()) {
-            contributionsByPlugin.remove(pluginId);
+        final List<PaletteFilterRegistry.PaletteFilterContribution> previous;
+        final List<PaletteFilterRegistry.PaletteFilterContribution> next =
+                contributions.isEmpty() ? List.of() : List.copyOf(contributions);
+        if (next.isEmpty()) {
+            previous = contributionsByPlugin.remove(pluginId);
         } else {
-            contributionsByPlugin.put(pluginId, List.copyOf(contributions));
+            previous = contributionsByPlugin.put(pluginId, next);
         }
+        final int affected = kindsMaskForFilterContributions(previous) | kindsMaskForFilterContributions(next);
+        if (affected == 0) {
+            return;
+        }
+        for (PaletteKind kind : PaletteKind.values()) {
+            if ((affected & kindBit(kind)) != 0) {
+                bumpContributionVersion(kind);
+            }
+        }
+        recordDemand(affected, affected);
         requestReconcile();
     }
 
@@ -327,11 +608,22 @@ public class PaletteFilterHostOperations
         for (PaletteFilterRegistry.PaletteFilterContribution contribution : requested) {
             paletteKind(contribution.paletteId());
         }
+        final List<PaletteFilterRegistry.PaletteFilterContribution> previous;
         if (requested.isEmpty()) {
-            contributionsByPlugin.remove("__authority__");
+            previous = contributionsByPlugin.remove("__authority__");
         } else {
-            contributionsByPlugin.put("__authority__", requested);
+            previous = contributionsByPlugin.put("__authority__", requested);
         }
+        final int affected = kindsMaskForFilterContributions(previous) | kindsMaskForFilterContributions(requested);
+        if (affected == 0) {
+            return;
+        }
+        for (PaletteKind kind : PaletteKind.values()) {
+            if ((affected & kindBit(kind)) != 0) {
+                bumpContributionVersion(kind);
+            }
+        }
+        recordDemand(affected, affected);
         requestReconcile();
     }
 
@@ -353,22 +645,46 @@ public class PaletteFilterHostOperations
             }
             next.get(kind).add(contribution);
         }
+        int affected = 0;
         for (PaletteKind kind : PaletteKind.values()) {
-            toolbarContributions.put(kind, List.copyOf(next.get(kind)));
+            final List<PaletteToolbarHostOperations.ButtonContribution> updated = List.copyOf(next.get(kind));
+            final List<PaletteToolbarHostOperations.ButtonContribution> previous =
+                    toolbarContributions.put(kind, updated);
+            if (!Objects.equals(previous, updated)) {
+                bumpContributionVersion(kind);
+                affected |= kindBit(kind);
+            } else if (!updated.isEmpty() && !states.get(kind).attached) {
+                affected |= kindBit(kind);
+            }
         }
+        if (affected == 0) {
+            return;
+        }
+        recordDemand(affected, affected);
         requestReconcile();
     }
 
     @Override
     public void reconcileNow() {
+        markAllDirtyWithDiscovery();
         requestReconcile();
     }
 
     @Override
     public void clearContributions() {
+        int affected = 0;
         for (PaletteKind kind : PaletteKind.values()) {
-            toolbarContributions.put(kind, List.of());
+            final List<PaletteToolbarHostOperations.ButtonContribution> previous =
+                    toolbarContributions.put(kind, List.of());
+            if (previous != null && !previous.isEmpty()) {
+                bumpContributionVersion(kind);
+                affected |= kindBit(kind);
+            }
         }
+        if (affected == 0) {
+            return;
+        }
+        recordDemand(affected, affected);
         requestReconcile();
     }
 
@@ -392,16 +708,40 @@ public class PaletteFilterHostOperations
     }
 
     private boolean reconcilePalettes() {
+        final int dirty = dirtyMask.getAndSet(0);
+        final int discovery = discoveryMask.getAndSet(0);
+        if (dirty == 0 && discovery == 0) {
+            return true;
+        }
+        reconcileRuns++;
         boolean allAttached = true;
         for (PaletteKind kind : PaletteKind.values()) {
+            final int bit = kindBit(kind);
+            final boolean kindDirty = (dirty & bit) != 0;
+            final boolean allowDiscovery = (discovery & bit) != 0;
+            if (!kindDirty && !allowDiscovery) {
+                continue;
+            }
             final PaletteFilterRegistry.PaletteFilterContribution filter = highestOrderContribution(kind);
             final List<PaletteToolbarHostOperations.ButtonContribution> buttons = toolbarContributions.get(kind);
             final PaletteFilterState state = states.get(kind);
             if (filter == null && (buttons == null || buttons.isEmpty())) {
-                detach(state);
+                if (state.controller != null
+                        || state.root != null
+                        || state.filterBox != null
+                        || !state.toolbarButtons.isEmpty()) {
+                    detach(state);
+                }
                 continue;
             }
-            if (!attach(state, filter)) {
+            final long currentVersion = contributionVersion(kind);
+            if (state.controller != null
+                    && state.attached
+                    && state.appliedContributionVersion == currentVersion
+                    && bindingIsCurrent(state)) {
+                continue;
+            }
+            if (!attach(state, filter, currentVersion, allowDiscovery)) {
                 allAttached = false;
             }
         }
@@ -437,16 +777,34 @@ public class PaletteFilterHostOperations
         return highestOrderContribution(kind) == null ? 0 : 1;
     }
 
+    long reconcileCount() {
+        return reconcileRuns;
+    }
+
+    long windowFallbackScanCount() {
+        return windowFallbackScans;
+    }
+
+    long attachCount(final PaletteKind kind) {
+        return attachCounts[kind.ordinal()];
+    }
+
     // ------------------------------------------------------------------ attach
 
     private boolean attach(
-            final PaletteFilterState state, final PaletteFilterRegistry.PaletteFilterContribution contribution) {
+            final PaletteFilterState state,
+            final PaletteFilterRegistry.PaletteFilterContribution contribution,
+            final long contributionVersion,
+            final boolean allowDiscovery) {
         if (!bindingIsCurrent(state)) {
             resetBinding(state, true);
         }
         if (state.controller == null) {
+            if (!allowDiscovery) {
+                return false;
+            }
             final Object resolved = controllerResolver == null
-                    ? resolvePaletteController(state.kind)
+                    ? resolvePaletteController(state.kind, true)
                     : controllerResolver.resolve(state.kind);
             if (resolved == null) {
                 lastAttachStatus.put(state.kind, "root-not-found");
@@ -462,6 +820,7 @@ public class PaletteFilterHostOperations
             }
         }
         final boolean installed;
+        attachCounts[state.kind.ordinal()]++;
         try {
             installed = switch (state.kind) {
                 case SCENE -> attachScene(state, contribution);
@@ -478,6 +837,9 @@ public class PaletteFilterHostOperations
         }
         if (!installed) {
             resetBinding(state, true);
+        } else {
+            state.attached = true;
+            state.appliedContributionVersion = contributionVersion;
         }
         return installed;
     }
@@ -492,6 +854,10 @@ public class PaletteFilterHostOperations
             if (!PaletteComponentFinder.isInVisibleCubismWindow(root)) {
                 return false;
             }
+        }
+        final Container toolbar = state.toolbar;
+        if (toolbar != null && (!toolbar.isDisplayable() || !PaletteComponentFinder.isInVisibleCubismWindow(toolbar))) {
+            return false;
         }
         final JTable table = state.table;
         if (table != null && (!table.isDisplayable() || !PaletteComponentFinder.isInVisibleCubismWindow(table))) {
@@ -522,6 +888,11 @@ public class PaletteFilterHostOperations
                     return false;
                 }
             } else if (state.toolbarPlacement == null || !state.toolbarPlacement.isCurrent()) {
+                return false;
+            }
+        }
+        for (JButton button : state.toolbarButtons.values()) {
+            if (button.getParent() == null) {
                 return false;
             }
         }
@@ -602,6 +973,8 @@ public class PaletteFilterHostOperations
         state.lastKeyword = "";
         state.lastFiltered = "";
         state.filterText = filterText;
+        state.attached = false;
+        state.appliedContributionVersion = -1L;
     }
 
     // ------------------------------------------------------- palette resolution
@@ -610,7 +983,7 @@ public class PaletteFilterHostOperations
      * Resolves the palette root per kind using 5.3.02 structural anchors rather
      * than a uniform class-name substring scan.
      */
-    private Object resolvePaletteController(final PaletteKind kind) {
+    private Object resolvePaletteController(final PaletteKind kind, final boolean allowFallbackScan) {
         switch (kind) {
             case SCENE -> {
                 final JTable remembered = PaletteComponentFinder.findRememberedSceneTable();
@@ -638,7 +1011,11 @@ public class PaletteFilterHostOperations
                 }
             }
         }
+        if (!allowFallbackScan) {
+            return null;
+        }
         // Fallback: class-path hint scan (kept for unknown shapes; fails closed otherwise).
+        windowFallbackScans++;
         for (Window window : Window.getWindows()) {
             // A window that is not showing cannot display a palette; skipping it
             // prunes the host's cached hidden dialogs from the idle poll.

@@ -76,11 +76,13 @@ public final class ProjectFileLifecycleCoordinator implements ProjectFileComplet
     }
 
     /** Registers a runtime-owned synchronous completion listener. */
+    @Override
     public void registerCompletionListener(final Consumer<ProjectFileOperationResult> listener) {
         completionListeners.add(Objects.requireNonNull(listener, "listener"));
     }
 
     /** Detaches a runtime completion listener when its owner closes. */
+    @Override
     public void unregisterCompletionListener(final Consumer<ProjectFileOperationResult> listener) {
         completionListeners.remove(Objects.requireNonNull(listener, "listener"));
     }

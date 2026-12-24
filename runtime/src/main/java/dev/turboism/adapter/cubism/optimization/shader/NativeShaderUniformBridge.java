@@ -53,8 +53,8 @@ public final class NativeShaderUniformBridge {
     private static final String USE_PROGRAM_PREFIX = "use program ";
     private static final String[] USE_PROGRAM_LABELS = buildUseProgramLabels();
     private static final Map.Entry<?, ?>[] EMPTY_ENTRIES = new Map.Entry<?, ?>[0];
-    private static final ThreadLocal<EntryPool> ENTRY_POOL = ThreadLocal.withInitial(EntryPool::new);
-    private static final ThreadLocal<RenderThreadState> THREAD_STATE = ThreadLocal.withInitial(RenderThreadState::new);
+    private static final ThreadLocal<EntryPool> ENTRY_POOL = new ThreadLocal<>();
+    private static final ThreadLocal<RenderThreadState> THREAD_STATE = new ThreadLocal<>();
 
     private static final String METHOD_GL_GET_UNIFORM_LOCATION = "glGetUniformLocation";
     private static final String METHOD_GET_CONTEXT = "getContext";
@@ -98,6 +98,15 @@ public final class NativeShaderUniformBridge {
     /** Installer lifecycle switch. Disabling leaves transformed calls on the official path. */
     public static void enabled(boolean value) {
         enabled = value;
+        if (!value) {
+            CACHE.clearAndAdvanceEpoch();
+            final RenderThreadState rs = THREAD_STATE.get();
+            if (rs != null) {
+                rs.clearAll();
+            }
+            THREAD_STATE.remove();
+            ENTRY_POOL.remove();
+        }
     }
 
     /**
@@ -175,7 +184,12 @@ public final class NativeShaderUniformBridge {
         if (map == null || map.isEmpty()) {
             return EMPTY_ENTRIES;
         }
-        return ENTRY_POOL.get().borrow(map);
+        EntryPool pool = ENTRY_POOL.get();
+        if (pool == null) {
+            pool = new EntryPool();
+            ENTRY_POOL.set(pool);
+        }
+        return pool.borrow(map);
     }
 
     /**
@@ -187,7 +201,14 @@ public final class NativeShaderUniformBridge {
         if (entries == null || entries.length == 0) {
             return;
         }
-        ENTRY_POOL.get().release(entries);
+        final EntryPool pool = ENTRY_POOL.get();
+        if (pool == null) {
+            return;
+        }
+        pool.release(entries);
+        if (!enabled && !pool.hasInUse()) {
+            ENTRY_POOL.remove();
+        }
     }
 
     /**
@@ -199,19 +220,42 @@ public final class NativeShaderUniformBridge {
      * @param handle non-zero native GL context handle
      */
     public static void beginFrame(final Object gl, final Object context, final long handle) {
-        final RenderThreadState rs = THREAD_STATE.get();
-        if (gl == null || context == null || handle == 0L) {
-            rs.clearFrame();
+        if (!enabled) {
+            final RenderThreadState rs = THREAD_STATE.get();
+            if (rs != null) {
+                rs.clearAll();
+                THREAD_STATE.remove();
+            }
             return;
         }
-        rs.beginFrame(gl, context, handle, invalidationEpoch);
+        if (gl == null || context == null || handle == 0L) {
+            final RenderThreadState rs = THREAD_STATE.get();
+            if (rs != null) {
+                rs.clearFrame();
+            }
+            return;
+        }
+        final RenderThreadState rs = threadState();
+        final long epoch = invalidationEpoch;
+        rs.syncEpoch(epoch);
+        rs.beginFrame(gl, context, handle, epoch);
     }
 
     /**
      * Closes the active render-thread frame scope and clears frame-retained host references.
      */
     public static void endFrame() {
-        THREAD_STATE.get().clearFrame();
+        final RenderThreadState rs = THREAD_STATE.get();
+        if (rs == null) {
+            return;
+        }
+        if (!enabled) {
+            rs.clearAll();
+            THREAD_STATE.remove();
+            return;
+        }
+        rs.clearFrame();
+        rs.syncEpoch(invalidationEpoch);
     }
 
     /**
@@ -230,8 +274,9 @@ public final class NativeShaderUniformBridge {
         if (!enabled || program <= 0 || name == null || gl == null || shader == null) {
             return original(gl, program, name);
         }
-        final RenderThreadState rs = THREAD_STATE.get();
+        final RenderThreadState rs = threadState();
         final long epoch = invalidationEpoch;
+        rs.syncEpoch(epoch);
         if (rs.isFrameValid(gl, epoch)) {
             final State warmState = findValidState(rs, shader, rs.frameContext, rs.frameHandle, program, epoch);
             if (warmState != null) {
@@ -249,6 +294,7 @@ public final class NativeShaderUniformBridge {
         final long handle = rs.verifiedHandle;
         rs.clearVerified();
         final long currentEpoch = invalidationEpoch;
+        rs.syncEpoch(currentEpoch);
         State state = findValidState(rs, shader, context, handle, program, currentEpoch);
         if (state != null) {
             final int cached = state.lookupLocation(name);
@@ -304,8 +350,9 @@ public final class NativeShaderUniformBridge {
                 || shader == null) {
             return true;
         }
-        final RenderThreadState rs = THREAD_STATE.get();
+        final RenderThreadState rs = threadState();
         final long epoch = invalidationEpoch;
+        rs.syncEpoch(epoch);
         if (rs.isFrameValid(gl, epoch)) {
             final State warmState = findValidState(rs, shader, rs.frameContext, rs.frameHandle, program, epoch);
             if (warmState != null) {
@@ -322,7 +369,9 @@ public final class NativeShaderUniformBridge {
         final Object context = rs.verifiedContext;
         final long handle = rs.verifiedHandle;
         rs.clearVerified();
-        final State state = findValidState(rs, shader, context, handle, program, invalidationEpoch);
+        final long currentEpoch = invalidationEpoch;
+        rs.syncEpoch(currentEpoch);
+        final State state = findValidState(rs, shader, context, handle, program, currentEpoch);
         if (state != null && state.matchesMatrix(kind, location, values)) {
             MATRIX_HITS.increment();
             return false;
@@ -359,8 +408,9 @@ public final class NativeShaderUniformBridge {
                 || shader == null) {
             return;
         }
-        final RenderThreadState rs = THREAD_STATE.get();
+        final RenderThreadState rs = threadState();
         final long epoch = invalidationEpoch;
+        rs.syncEpoch(epoch);
         if (rs.isFrameValid(gl, epoch)) {
             final State warmState = findValidState(rs, shader, rs.frameContext, rs.frameHandle, program, epoch);
             if (warmState != null) {
@@ -375,6 +425,7 @@ public final class NativeShaderUniformBridge {
         final long handle = rs.verifiedHandle;
         rs.clearVerified();
         final long currentEpoch = invalidationEpoch;
+        rs.syncEpoch(currentEpoch);
         State state = findValidState(rs, shader, context, handle, program, currentEpoch);
         if (state == null) {
             state = CACHE.getOrCreate(shader, context, handle, program);
@@ -462,6 +513,10 @@ public final class NativeShaderUniformBridge {
     public static void invalidate(Object shader) {
         if (shader != null) {
             CACHE.remove(shader);
+            final RenderThreadState rs = THREAD_STATE.get();
+            if (rs != null && rs.lastState != null && rs.lastState.shaderRef.get() == shader) {
+                rs.lastState = null;
+            }
         }
         INVALIDATIONS.incrementAndGet();
     }
@@ -471,7 +526,33 @@ public final class NativeShaderUniformBridge {
      */
     public static void invalidateAll() {
         CACHE.clearAndAdvanceEpoch();
+        final RenderThreadState rs = THREAD_STATE.get();
+        if (rs != null) {
+            rs.syncEpoch(invalidationEpoch);
+        }
         INVALIDATIONS.incrementAndGet();
+    }
+
+    private static RenderThreadState threadState() {
+        RenderThreadState rs = THREAD_STATE.get();
+        if (rs == null) {
+            rs = new RenderThreadState();
+            THREAD_STATE.set(rs);
+        }
+        return rs;
+    }
+
+    static boolean hasThreadState() {
+        return THREAD_STATE.get() != null;
+    }
+
+    static boolean hasEntryPool() {
+        return ENTRY_POOL.get() != null;
+    }
+
+    static boolean hasRetainedThreadStateReferences() {
+        final RenderThreadState rs = THREAD_STATE.get();
+        return rs != null && rs.hasRetainedReferences();
     }
 
     private static final class EntryPool {
@@ -506,6 +587,19 @@ public final class NativeShaderUniformBridge {
                     return;
                 }
             }
+        }
+
+        boolean hasInUse() {
+            for (int i = 0; i < REENTRANT_POOL_LIMIT; i++) {
+                final EntryBuffer buffer = buffers[i];
+                if (buffer == null) {
+                    return false;
+                }
+                if (buffer.inUse) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static Map.Entry<?, ?>[] allocateFallbackEntries(final HashMap<?, ?> map) {
@@ -606,6 +700,7 @@ public final class NativeShaderUniformBridge {
     }
 
     private static final class RenderThreadState {
+        private long cachedEpoch;
         private Class<?> lastGlClass;
         private GlAccess lastGlAccess;
         private Class<?> lastContextClass;
@@ -623,6 +718,45 @@ public final class NativeShaderUniformBridge {
         long verifiedHandle;
 
         State lastState;
+
+        void syncEpoch(final long epoch) {
+            if (cachedEpoch == epoch) {
+                return;
+            }
+            clearCachedAccessors();
+            clearFrame();
+            clearVerified();
+            cachedEpoch = epoch;
+        }
+
+        void clearCachedAccessors() {
+            this.lastGlClass = null;
+            this.lastGlAccess = null;
+            this.lastContextClass = null;
+            this.lastContextAccess = null;
+            this.lastShaderClass = null;
+            this.lastShaderAccess = null;
+        }
+
+        void clearAll() {
+            clearCachedAccessors();
+            clearFrame();
+            clearVerified();
+            this.cachedEpoch = 0L;
+        }
+
+        boolean hasRetainedReferences() {
+            return lastGlClass != null
+                    || lastGlAccess != null
+                    || lastContextClass != null
+                    || lastContextAccess != null
+                    || lastShaderClass != null
+                    || lastShaderAccess != null
+                    || frameGl != null
+                    || frameContext != null
+                    || verifiedContext != null
+                    || lastState != null;
+        }
 
         GlAccess glAccess(final Object gl) {
             final Class<?> type = gl.getClass();
@@ -1187,7 +1321,13 @@ public final class NativeShaderUniformBridge {
     }
 
     private static int original(final Object gl, final int program, final String name) {
-        return original(THREAD_STATE.get(), gl, program, name);
+        QUERIES.incrementAndGet();
+        try {
+            return (int) GL.get(gl.getClass()).glGetUniformLocation().invokeExact(gl, program, name);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            throw wrapOrRethrow(failure);
+        }
     }
 
     private static int original(final RenderThreadState rs, final Object gl, final int program, final String name) {

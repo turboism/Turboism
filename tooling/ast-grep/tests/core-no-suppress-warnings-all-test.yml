@@ -1,0 +1,10 @@
+id: core-no-suppress-warnings-all
+valid:
+  - 'class Core { @SuppressWarnings("unchecked") void run() {} }'
+  - 'class Core { @SuppressWarnings({"rawtypes", "unchecked"}) void run() {} }'
+  - 'class Core { @SuppressWarnings("deprecation") void run() {} }'
+invalid:
+  - 'class Core { @SuppressWarnings("all") void run() {} }'
+  - 'class Core { @SuppressWarnings({"unchecked", "all"}) void run() {} }'
+  - 'class Core { @java.lang.SuppressWarnings("all") void run() {} }'
+  - 'class Core { void run() { @SuppressWarnings("all") Object x = null; } }'

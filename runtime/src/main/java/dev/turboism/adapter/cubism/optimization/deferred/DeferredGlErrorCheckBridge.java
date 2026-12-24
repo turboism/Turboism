@@ -9,11 +9,11 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
+import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -37,7 +37,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
     private final UniformLocationHookBridge.DeferredAccessors deferredAccessors;
     private final Class<?> supportedGlType;
     private final AtomicReference<Object[]> deferredActive = new AtomicReference<>();
-    private final Map<Thread, Throwable> deferredReports = Collections.synchronizedMap(new IdentityHashMap<>());
+    private final Map<Thread, Throwable> deferredReports = Collections.synchronizedMap(new WeakHashMap<>());
     private final Map<String, Object> callbacks = new LinkedHashMap<>();
 
     private boolean installed;

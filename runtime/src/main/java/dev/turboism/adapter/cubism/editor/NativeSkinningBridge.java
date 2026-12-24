@@ -231,17 +231,20 @@ public final class NativeSkinningBridge implements SkinningService {
         try {
             final OptionsHandles optionsHandles = handlesFor(loader).optionsHandles();
             final Object nativeOptions = optionsHandles.optionsCtor().newInstance();
-            @SuppressWarnings({"unchecked", "rawtypes"})
-            final Object algorithmConstant;
-            try {
-                algorithmConstant = Enum.valueOf(
-                        (Class<? extends Enum>) optionsHandles.algorithmEnumType(),
-                        checked.weightAlgorithm().name());
-            } catch (IllegalArgumentException failure) {
+            final String algorithmName = checked.weightAlgorithm().name();
+            Object algorithmConstant = null;
+            final Object[] enumConstants = optionsHandles.algorithmEnumType().getEnumConstants();
+            if (enumConstants != null) {
+                for (final Object candidate : enumConstants) {
+                    if (candidate instanceof Enum<?> enumValue && algorithmName.equals(enumValue.name())) {
+                        algorithmConstant = candidate;
+                        break;
+                    }
+                }
+            }
+            if (algorithmConstant == null) {
                 throw new UnsupportedOperationException(
-                        "Native Skinning algorithm enum missing constant "
-                                + checked.weightAlgorithm().name(),
-                        failure);
+                        "Native Skinning algorithm enum missing constant " + algorithmName);
             }
             optionsHandles.algorithmField().set(nativeOptions, algorithmConstant);
             optionsHandles.powerField().setFloat(nativeOptions, checked.power());

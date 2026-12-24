@@ -582,7 +582,7 @@ final class EditModelTopologyCache {
             }
         }
 
-        @SuppressWarnings("unchecked")
+        @SuppressWarnings({"unchecked", "rawtypes"}) // Generic array creation requires raw List[]
         final List<Integer>[] childLists = new List[n];
         for (int i = 0; i < n; i++) {
             childLists[i] = new ArrayList<>(INITIAL_LIST_CAPACITY);
@@ -620,7 +620,7 @@ final class EditModelTopologyCache {
         }
         maxDepth = Math.max(0, highest);
         final int levelCount = n == 0 ? 0 : maxDepth + 1;
-        @SuppressWarnings("unchecked")
+        @SuppressWarnings({"unchecked", "rawtypes"}) // Generic array creation requires raw List[]
         final List<Integer>[] byLevel = new List[levelCount];
         for (int l = 0; l < levelCount; l++) {
             byLevel[l] = new ArrayList<>();
@@ -726,7 +726,7 @@ final class EditModelTopologyCache {
         allAffectersGlue = true;
         glueMeshAVisibleIdx = new int[affecters.length];
         glueMeshBVisibleIdx = new int[affecters.length];
-        @SuppressWarnings("unchecked")
+        @SuppressWarnings({"unchecked", "rawtypes"}) // Generic array creation requires raw List[]
         final List<Integer>[] adj = new List[visibleMeshes.length];
         for (int i = 0; i < affList.size(); i++) {
             final Object aff = affList.get(i);

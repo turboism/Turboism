@@ -37,7 +37,6 @@ import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import javax.swing.SwingUtilities;
 
@@ -68,44 +67,21 @@ public final class RecentPreviewPlugin implements CubismPlugin {
     private static final int MAX_REPLAY_ENTRIES = 12;
     private static final String CAPTURE_WORKER_THREAD_NAME = "recent-preview-capture";
 
-    static final int SAVE_IDLE_MILLIS = 1_500;
-    /**
-     * Input recency that marks the editor as actively used. A native render capture must never
-     * start inside this window: it runs on the EDT and can freeze canvas interaction for seconds
-     * on heavy models.
-     */
-    private static final long ACTIVE_INPUT_NANOS = TimeUnit.MILLISECONDS.toNanos(SAVE_IDLE_MILLIS);
-
     private static final int ACTIVE_MOUSE_BUTTON_MASK =
             InputEvent.BUTTON1_DOWN_MASK | InputEvent.BUTTON2_DOWN_MASK | InputEvent.BUTTON3_DOWN_MASK;
 
-    private static final long MIN_REARM_DELAY_MILLIS = 1L;
-    private static final long EDITING_INPUT_MASK = AWTEvent.MOUSE_EVENT_MASK
-            | AWTEvent.MOUSE_MOTION_EVENT_MASK
-            | AWTEvent.MOUSE_WHEEL_EVENT_MASK
-            | AWTEvent.KEY_EVENT_MASK
-            | AWTEvent.WINDOW_FOCUS_EVENT_MASK;
+    private static final long EDITING_INPUT_MASK =
+            AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK | AWTEvent.WINDOW_FOCUS_EVENT_MASK;
     private final AWTEventListener editingInput = this::onEditingInput;
     private final Set<Integer> pressedKeys = ConcurrentHashMap.newKeySet();
     private final AtomicLong deferredGeneration = new AtomicLong();
     private volatile int activeMouseButtons;
     private volatile DeferredCapture pendingDeferredCapture;
-    private boolean idleCheckArmed;
-    private volatile long lastInputNanos;
+    private boolean captureDispatched;
     private volatile ExecutorService captureWorker;
     private volatile CompletionStage<Void> preloadStage = CompletableFuture.completedStage(null);
-    IdleDelayScheduler idleDelayScheduler = RecentPreviewPlugin::defaultEnqueueAfterDelay;
-
-    @FunctionalInterface
-    interface IdleDelayScheduler {
-        void enqueueAfterDelay(long delayMillis, Runnable action);
-    }
 
     private record DeferredCapture(long generation, String name, Optional<String> hint) {}
-
-    private static void defaultEnqueueAfterDelay(final long delayMillis, final Runnable action) {
-        CompletableFuture.delayedExecutor(delayMillis, TimeUnit.MILLISECONDS).execute(action);
-    }
 
     @Override
     public void init(final PluginContext context) {
@@ -131,9 +107,11 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         requireContext();
         if (enabled) return;
         enabled = true;
-        lastInputNanos = 0L;
-        activeMouseButtons = 0;
-        pressedKeys.clear();
+        synchronized (this) {
+            activeMouseButtons = 0;
+            pressedKeys.clear();
+            captureDispatched = false;
+        }
         captureWorker = Executors.newSingleThreadExecutor(runnable -> {
             final Thread thread = new Thread(runnable, CAPTURE_WORKER_THREAD_NAME);
             thread.setDaemon(true);
@@ -159,8 +137,6 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         }
         enabled = false;
         Toolkit.getDefaultToolkit().removeAWTEventListener(editingInput);
-        activeMouseButtons = 0;
-        pressedKeys.clear();
         preloadStage = CompletableFuture.completedStage(null);
         cancelSavedPreview();
         stopCaptureWorker();
@@ -272,137 +248,109 @@ public final class RecentPreviewPlugin implements CubismPlugin {
         }
     }
 
-    /** Coalesces saves and opens until the editor has been idle; any editing input postpones the capture. */
+    /** Coalesces saves and opens and dispatches capture once no mouse button or key is held. */
     private synchronized void deferSavedPreview(final String name, final Optional<String> hint) {
         if (!enabled) return;
         final long generation = deferredGeneration.incrementAndGet();
         pendingDeferredCapture = new DeferredCapture(generation, name, hint);
-        armIdleCheckLocked(SAVE_IDLE_MILLIS);
+        dispatchPendingCaptureLocked();
     }
 
-    private void armIdleCheckLocked(final long delayMillis) {
-        if (!enabled || idleCheckArmed || pendingDeferredCapture == null) {
-            return;
-        }
-        idleCheckArmed = true;
-        idleDelayScheduler.enqueueAfterDelay(delayMillis, this::onIdleCheckDue);
-    }
-
-    /** Marks the editor active and tracks held buttons/keys without spawning delayed tasks per input event. */
-    private void onEditingInput(final AWTEvent event) {
+    /** Tracks held buttons/keys and triggers any pending capture on release or focus loss. */
+    void onEditingInput(final AWTEvent event) {
         if (event instanceof WindowEvent windowEvent) {
             if (windowEvent.getID() == WindowEvent.WINDOW_LOST_FOCUS) {
-                activeMouseButtons = 0;
-                pressedKeys.clear();
+                synchronized (this) {
+                    activeMouseButtons = 0;
+                    pressedKeys.clear();
+                    dispatchPendingCaptureLocked();
+                }
             }
             return;
         }
         if (event instanceof MouseEvent mouseEvent) {
             final int id = mouseEvent.getID();
             if (id == MouseEvent.MOUSE_PRESSED || id == MouseEvent.MOUSE_RELEASED) {
-                activeMouseButtons = mouseEvent.getModifiersEx() & ACTIVE_MOUSE_BUTTON_MASK;
+                synchronized (this) {
+                    activeMouseButtons = mouseEvent.getModifiersEx() & ACTIVE_MOUSE_BUTTON_MASK;
+                    if (id == MouseEvent.MOUSE_RELEASED) {
+                        dispatchPendingCaptureLocked();
+                    }
+                }
             }
         } else if (event instanceof KeyEvent keyEvent) {
             final int id = keyEvent.getID();
             if (id == KeyEvent.KEY_PRESSED) {
-                pressedKeys.add(keyEvent.getKeyCode());
+                synchronized (this) {
+                    pressedKeys.add(keyEvent.getKeyCode());
+                }
             } else if (id == KeyEvent.KEY_RELEASED) {
-                pressedKeys.remove(keyEvent.getKeyCode());
+                synchronized (this) {
+                    pressedKeys.remove(keyEvent.getKeyCode());
+                    dispatchPendingCaptureLocked();
+                }
             }
         }
-        lastInputNanos = System.nanoTime();
     }
 
-    private synchronized void rearmPendingCapture(final DeferredCapture capture) {
-        if (!enabled || !Objects.equals(pendingDeferredCapture, capture)) {
+    /** True when any mouse button or key is currently held down. */
+    private boolean isInputActive() {
+        return activeMouseButtons != 0 || !pressedKeys.isEmpty();
+    }
+
+    private void dispatchPendingCaptureLocked() {
+        if (!enabled || captureDispatched || pendingDeferredCapture == null || isInputActive()) {
             return;
-        }
-        final long remainingMillis = remainingIdleMillis();
-        armIdleCheckLocked(remainingMillis > 0L ? remainingMillis : SAVE_IDLE_MILLIS);
-    }
-
-    /** Computes remaining milliseconds until the editor qualifies as idle, or zero when already idle. */
-    private long remainingIdleMillis() {
-        if (activeMouseButtons != 0 || !pressedKeys.isEmpty()) {
-            return SAVE_IDLE_MILLIS;
-        }
-        final long elapsedNanos = System.nanoTime() - lastInputNanos;
-        if (elapsedNanos >= ACTIVE_INPUT_NANOS) {
-            return 0L;
-        }
-        final long remainingMillis = TimeUnit.NANOSECONDS.toMillis(ACTIVE_INPUT_NANOS - elapsedNanos) + 1L;
-        return Math.min(SAVE_IDLE_MILLIS, Math.max(MIN_REARM_DELAY_MILLIS, remainingMillis));
-    }
-
-    /** True only when no mouse button or key is held and recent input has settled. */
-    private boolean isEditorIdle() {
-        return remainingIdleMillis() == 0L;
-    }
-
-    private void onIdleCheckDue() {
-        final DeferredCapture capture;
-        final RecentPreviewController current;
-        synchronized (this) {
-            idleCheckArmed = false;
-            capture = pendingDeferredCapture;
-            current = controller;
-            if (!enabled || capture == null || current == null) {
-                return;
-            }
-            // Re-arm once for the remaining idle window when input arrived or a button/key is held.
-            final long remainingMillis = remainingIdleMillis();
-            if (remainingMillis > 0L) {
-                armIdleCheckLocked(remainingMillis);
-                return;
-            }
         }
         final ExecutorService worker = captureWorker;
-        if (worker == null || worker.isShutdown()) {
-            clearPendingCapture(capture);
+        final RecentPreviewController current = controller;
+        if (worker == null || worker.isShutdown() || current == null) {
+            pendingDeferredCapture = null;
             return;
         }
+        captureDispatched = true;
         try {
-            worker.execute(() -> runDeferredCapture(capture, current));
+            worker.execute(() -> runDeferredCapture(current));
         } catch (RuntimeException rejected) {
-            clearPendingCapture(capture);
-        }
-    }
-
-    /** Refreshes recent files and dispatches capture off the EDT so pre-save hits never touch the EDT. */
-    private void runDeferredCapture(final DeferredCapture capture, final RecentPreviewController current) {
-        if (!enabled || !Objects.equals(pendingDeferredCapture, capture)) return;
-        if (!isEditorIdle()) {
-            rearmPendingCapture(capture);
-            return;
-        }
-        boolean completed = false;
-        try {
-            final List<RecentFileSummary> files = current.refreshFiles();
-            if (!enabled || !Objects.equals(pendingDeferredCapture, capture)) return;
-            if (!isEditorIdle()) {
-                rearmPendingCapture(capture);
-                return;
-            }
-            completed = true;
-            RecentPreviewController.resolveIdIn(files, capture.name(), capture.hint())
-                    .ifPresent(this::doCapture);
-        } finally {
-            if (completed) {
-                clearPendingCapture(capture);
-            }
-        }
-    }
-
-    private synchronized void clearPendingCapture(final DeferredCapture capture) {
-        if (Objects.equals(pendingDeferredCapture, capture)) {
+            captureDispatched = false;
             pendingDeferredCapture = null;
         }
     }
 
+    /** Refreshes recent files and dispatches capture off the EDT so pre-save hits never touch the EDT. */
+    private void runDeferredCapture(final RecentPreviewController current) {
+        final DeferredCapture capture;
+        synchronized (this) {
+            captureDispatched = false;
+            capture = pendingDeferredCapture;
+            if (!enabled || capture == null || isInputActive()) {
+                return;
+            }
+        }
+        final List<RecentFileSummary> files = current.refreshFiles();
+        synchronized (this) {
+            if (!enabled) {
+                return;
+            }
+            if (!Objects.equals(pendingDeferredCapture, capture)) {
+                dispatchPendingCaptureLocked();
+                return;
+            }
+            if (isInputActive()) {
+                return;
+            }
+            pendingDeferredCapture = null;
+        }
+        RecentPreviewController.resolveIdIn(files, capture.name(), capture.hint())
+                .ifPresent(this::doCapture);
+    }
+
     private synchronized void cancelSavedPreview() {
         deferredGeneration.incrementAndGet();
+        activeMouseButtons = 0;
+        pressedKeys.clear();
         pendingDeferredCapture = null;
-        idleCheckArmed = false;
+        captureDispatched = false;
     }
 
     private void stopCaptureWorker() {

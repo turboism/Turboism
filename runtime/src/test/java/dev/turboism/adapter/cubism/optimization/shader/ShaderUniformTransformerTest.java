@@ -230,6 +230,8 @@ final class ShaderUniformTransformerTest {
         assertEquals(1, stats[3]);
         assertEquals(4, stats[4], "normal and exception handlers for both loops must release entries");
 
+        final boolean previousEnabled = NativeShaderUniformBridge.enabled();
+        NativeShaderUniformBridge.enabled(true);
         try (var loader =
                 new java.net.URLClassLoader(
                         new java.net.URL[] {out.toUri().toURL()}, ShaderUniformTransformerTest.class.getClassLoader()) {
@@ -282,6 +284,8 @@ final class ShaderUniformTransformerTest {
             final java.util.Map.Entry<?, ?>[] afterThrowBuffer = NativeShaderUniformBridge.borrowMapEntries(uniforms);
             assertSame(baselineBuffer, afterThrowBuffer);
             NativeShaderUniformBridge.releaseMapEntries(afterThrowBuffer);
+        } finally {
+            NativeShaderUniformBridge.enabled(previousEnabled);
         }
     }
 

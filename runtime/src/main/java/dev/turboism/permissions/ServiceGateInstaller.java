@@ -64,6 +64,7 @@ public final class ServiceGateInstaller {
     private static final Set<String> TERMINAL_VERBS = Set.of("close", "cancel", "dispose", "release", "unregister");
 
     /** The complete gate table; every row of one interface names a method that interface declares. */
+    @SuppressWarnings("deprecation") // Retains deprecated PhysicsEditorService gate rows for plugin compatibility
     private static final List<ServiceGate> ROWS = List.of(
             // Native modeling guides: reading snapshots and observing changes are reads;
             // angle and direction-constraint updates are authoring writes.

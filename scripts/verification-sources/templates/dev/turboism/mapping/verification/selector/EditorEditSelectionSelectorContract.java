@@ -72,6 +72,7 @@ public final class EditorEditSelectionSelectorContract {
         Set.of("cubism.editor-model.update-manager.set-selection")
     );
 
+    @SafeVarargs
     private static Set<String> unionAll(final Set<String>... sets) {
         final HashSet<String> values = new HashSet<>();
         for (final Set<String> set : sets) {

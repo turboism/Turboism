@@ -99,46 +99,6 @@ public record ShellServices(
                 Optional.empty());
     }
 
-    /**
-     * Creates shell services without update-notes tracking, for legacy test callers.
-     *
-     * @param settings the settings
-     * @param cubismJvmSettings the cubism JVM settings
-     * @param optimizationSettings the optimization settings
-     * @param settingsContributions the settings contributions
-     * @param plugins the plugins
-     * @param floatingPanelActions the floating panel actions
-     * @param logs the logs
-     * @param update the update
-     * @param keybindings the keybindings
-     * @param guide the guide
-     */
-    public ShellServices(
-            final RuntimeSettingsService settings,
-            final CubismJvmSettingsService cubismJvmSettings,
-            final OptimizationSettingsService optimizationSettings,
-            final dev.turboism.sdk.ui.settings.SettingsContributionSource settingsContributions,
-            final CorePluginManagement plugins,
-            final FloatingPanelActions floatingPanelActions,
-            final RuntimeLogReader logs,
-            final CoreUpdateService update,
-            final KeybindingService keybindings,
-            final GuidePreferences guide) {
-        this(
-                settings,
-                cubismJvmSettings,
-                optimizationSettings,
-                settingsContributions,
-                plugins,
-                floatingPanelActions,
-                logs,
-                update,
-                keybindings,
-                guide,
-                UpdateNotesService.unavailable(),
-                Optional.empty());
-    }
-
     /** Runtime-supplied panel docking actions for the framework shell. */
     public interface FloatingPanelActions {
         /**

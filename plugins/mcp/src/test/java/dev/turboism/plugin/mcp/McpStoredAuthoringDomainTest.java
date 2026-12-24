@@ -132,6 +132,7 @@ final class McpStoredAuthoringDomainTest {
     void pagesThreeNativeSnapshotTypesWithoutRereadingOrMovingPose() {
         for (String tool : List.of(
                 McpStoredAuthoringDomain.MESHES_READ,
+                McpStoredAuthoringDomain.ART_PATHS_READ,
                 McpStoredAuthoringDomain.WARPS_READ,
                 McpStoredAuthoringDomain.ROTATIONS_READ)) {
             var fixture = new Fixture();
@@ -324,6 +325,37 @@ final class McpStoredAuthoringDomainTest {
         int nativeReads;
         RuntimeException readFailure;
         ArtMeshAuthoringSnapshot mesh = mesh("mesh-source");
+        final ArtPathAuthoringSnapshot artPath = new ArtPathAuthoringSnapshot(
+                new ArtPathId("object-1"),
+                "art-path-source",
+                true,
+                Optional.of("brush-1"),
+                Optional.of("CUBIC"),
+                List.of(new ArtPathAuthoringSnapshot.Axis(
+                        "native-parameter-guid", new ParameterId("duplicate-display-id"), -1, 0, 1, List.of(0F))),
+                List.of(new ArtPathAuthoringSnapshot.Cell(
+                        "stored-form-guid",
+                        List.of(new ArtPathAuthoringSnapshot.Coordinate("native-parameter-guid", 0)))),
+                List.of(new ArtPathAuthoringSnapshot.Form(
+                        "stored-form-guid",
+                        List.of(
+                                new ArtPathPoint(
+                                        Optional.of("pt-0"),
+                                        new Point2(0, 0),
+                                        2.0F,
+                                        0.9F,
+                                        new Color(0.2F, 0.3F, 0.4F, 1.0F),
+                                        true),
+                                new ArtPathPoint(
+                                        Optional.of("pt-1"),
+                                        new Point2(10, 5),
+                                        1.0F,
+                                        1.0F,
+                                        ArtPathPoint.DEFAULT_COLOR,
+                                        false)),
+                        500,
+                        Optional.of(0.85F))),
+                List.of());
         final WarpAuthoringSnapshot warp = new WarpAuthoringSnapshot(
                 new DeformerId("object-1"),
                 "warp-source",
@@ -347,6 +379,7 @@ final class McpStoredAuthoringDomainTest {
                 List.of(new RotationAuthoringSnapshot.Form(
                         "stored-form-guid", new RotationDeformerForm(12, 1, 2, 1.1F, false, true))));
         final Drawable drawable = proxy(Drawable.class, (method, args) -> readObject(method, mesh));
+        final ArtPath artPathHandle = proxy(ArtPath.class, (method, args) -> readObject(method, artPath));
         final WarpDeformer warpHandle = proxy(WarpDeformer.class, (method, args) -> readObject(method, warp));
         final RotationDeformer rotationHandle =
                 proxy(RotationDeformer.class, (method, args) -> readObject(method, rotation));
@@ -357,6 +390,11 @@ final class McpStoredAuthoringDomainTest {
             case "drawables" ->
                 proxy(Drawables.class, (m, a) -> {
                     if (m.equals("find")) return drawable;
+                    throw new UnsupportedOperationException(m);
+                });
+            case "artPaths" ->
+                proxy(ArtPaths.class, (m, a) -> {
+                    if (m.equals("find")) return artPathHandle;
                     throw new UnsupportedOperationException(m);
                 });
             case "deformers" ->

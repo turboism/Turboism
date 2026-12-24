@@ -1,0 +1,18 @@
+id: core-no-suppress-warnings-all
+language: Java
+severity: error
+message: Core production modules must not use @SuppressWarnings("all"); suppress only the specific warning category with an inline rationale.
+files:
+  - sdk/src/main/java/**/*.java
+  - core/*/src/main/java/**/*.java
+  - bootstrap/src/main/java/**/*.java
+  - runtime/src/main/java/**/*.java
+rule:
+  all:
+    - any:
+        - pattern: '@SuppressWarnings($$$)'
+        - pattern: '@java.lang.SuppressWarnings($$$)'
+    - has:
+        kind: string_literal
+        regex: '^"all"$'
+        stopBy: end
