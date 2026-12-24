@@ -65,6 +65,8 @@ public final class EditorPhysicsBakeSelectorContract {
             "cubism.editor-model.guid.value",
             "cubism.editor-model.attr-f.class",
             "cubism.editor-model.attr-f.value-data",
+            "cubism.editor-model.attr.key-frames",
+            "cubism.editor-model.attr.remove-value-auto",
             "cubism.editor-model.mutable-sequence.class",
             "cubism.editor-model.mutable-sequence.force-update",
             "cubism.editor-model.movie-info.fps",

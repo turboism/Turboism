@@ -79,6 +79,8 @@ final class NativePhysicsBakeBridge {
     private static final String ALIAS_EFFECT_PARAM_CLASS = "cubism.editor-model.effect-parameter.class";
     private static final String ALIAS_EFFECT_ATTRS = "cubism.editor-model.effect.attrs";
     private static final String ALIAS_ATTR_ID = "cubism.editor-model.attr.id";
+    private static final String ALIAS_ATTR_KEY_FRAMES = "cubism.editor-model.attr.key-frames";
+    private static final String ALIAS_ATTR_REMOVE_VALUE_AUTO = "cubism.editor-model.attr.remove-value-auto";
     private static final String ALIAS_ATTR_F_CLASS = "cubism.editor-model.attr-f.class";
     private static final String ALIAS_ATTR_F_VALUE_DATA = "cubism.editor-model.attr-f.value-data";
     private static final String ALIAS_SEQ_CLASS = "cubism.editor-model.mutable-sequence.class";
@@ -179,11 +181,13 @@ final class NativePhysicsBakeBridge {
                 positiveOrDefault(doubleValue(resolver.invoke(ALIAS_MOVIE_FPS, movieInfo), "scene fps"), 30.0);
         final boolean loopMotion = flag(resolver.invoke(ALIAS_MOVIE_LOOP, movieInfo), "scene loop flag");
 
+        final int sceneEnd = sceneStart + Math.max(0, sceneDuration - 1);
         final int fromFrame = request.fromFrame().orElse(sceneStart);
-        final int toFrame = request.toFrame().orElse(sceneStart + Math.max(0, sceneDuration - 1));
+        final int toFrame = request.toFrame().orElse(sceneEnd);
         if (toFrame < fromFrame) {
             throw new IllegalArgumentException("endFrame (" + toFrame + ") must be >= startFrame (" + fromFrame + ").");
         }
+        final boolean partialRange = fromFrame > sceneStart || toFrame < sceneEnd;
 
         final Map<ParameterId, FloatAttrBinding> trackAttrs = collectTrackFloatAttributes(resolver, target.trackSource);
         if (trackAttrs.isEmpty()) {
@@ -238,6 +242,7 @@ final class NativePhysicsBakeBridge {
                         simulated,
                         fromFrame,
                         toFrame,
+                        partialRange,
                         effectivePhysicsFps,
                         request);
             } finally {
@@ -374,6 +379,7 @@ final class NativePhysicsBakeBridge {
             final Map<ParameterId, double[]> simulated,
             final int fromFrame,
             final int toFrame,
+            final boolean partialRange,
             final double effectivePhysicsFps,
             final PhysicsSettings.PhysicsBakeRequest request) {
         final Object sceneDocument = sceneDocument(resolver, target.fileContent, target.sceneSource);
@@ -433,16 +439,8 @@ final class NativePhysicsBakeBridge {
             for (final ParameterId paramId : outputParams) {
                 final FloatAttrBinding binding = trackAttrs.get(paramId);
                 final double[] values = simulated.get(paramId);
-                resolver.invoke(ALIAS_SEQ_CLEAR, binding.sequence);
-                for (int i = 0; i < values.length; i++) {
-                    resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, fromFrame + i, values[i]);
-                }
-                if (request.curveMode() == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
-                    resolver.invoke(ALIAS_SEQ_OPTIMIZE, seqCompanion, binding.sequence, null);
-                }
-                resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
-                final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, binding.sequence);
-                final int pointCount = rawPoints instanceof Object[] array ? array.length : values.length;
+                final int pointCount = writeParameterRange(
+                        resolver, binding, values, fromFrame, toFrame, partialRange, request.curveMode(), seqCompanion);
                 keyframesByParameter.put(paramId, pointCount);
                 totalKeyframesWritten += pointCount;
             }
@@ -466,6 +464,55 @@ final class NativePhysicsBakeBridge {
                 backupSceneGuid,
                 totalKeyframesWritten,
                 keyframesByParameter);
+    }
+
+    /** Preserves keyframes outside partial bake bounds to avoid erasing user-authored curves. */
+    private static int writeParameterRange(
+            final VerifiedMemberResolver resolver,
+            final FloatAttrBinding binding,
+            final double[] values,
+            final int fromFrame,
+            final int toFrame,
+            final boolean partialRange,
+            final PhysicsSettings.CurveMode curveMode,
+            final Object seqCompanion) {
+        if (partialRange) {
+            final int[] existingFrames = existingKeyframeFrames(resolver, binding.attr);
+            boolean hasOutOfRange = false;
+            for (final int frame : existingFrames) {
+                if (frame < fromFrame || frame > toFrame) {
+                    hasOutOfRange = true;
+                    break;
+                }
+            }
+            if (hasOutOfRange) {
+                for (final int frame : existingFrames) {
+                    if (frame >= fromFrame && frame <= toFrame) {
+                        resolver.invoke(ALIAS_ATTR_REMOVE_VALUE_AUTO, binding.attr, frame);
+                    }
+                }
+                for (int i = 0; i < values.length; i++) {
+                    resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, fromFrame + i, values[i]);
+                }
+                resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
+                return values.length;
+            }
+        }
+        resolver.invoke(ALIAS_SEQ_CLEAR, binding.sequence);
+        for (int i = 0; i < values.length; i++) {
+            resolver.invoke(ALIAS_SEQ_SET_DOUBLE_AUTO, binding.sequence, fromFrame + i, values[i]);
+        }
+        if (curveMode == PhysicsSettings.CurveMode.OPTIMAL_CURVE) {
+            resolver.invoke(ALIAS_SEQ_OPTIMIZE, seqCompanion, binding.sequence, null);
+        }
+        resolver.invoke(ALIAS_SEQ_FORCE_UPDATE, binding.sequence);
+        final Object rawPoints = resolver.invoke(ALIAS_SEQ_POINTS, binding.sequence);
+        return rawPoints instanceof Object[] array ? array.length : values.length;
+    }
+
+    private static int[] existingKeyframeFrames(final VerifiedMemberResolver resolver, final Object attr) {
+        final Object rawFrames = resolver.invoke(ALIAS_ATTR_KEY_FRAMES, attr);
+        return rawFrames instanceof int[] frames ? frames : new int[0];
     }
 
     private static void addUndoEntry(

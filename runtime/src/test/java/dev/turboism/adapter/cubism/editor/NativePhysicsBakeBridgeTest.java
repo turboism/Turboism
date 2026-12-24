@@ -124,6 +124,42 @@ final class NativePhysicsBakeBridgeTest {
     }
 
     @Test
+    void partialRangeBakePreservesOutOfRangeKeyframes() {
+        final FakeHost host = new FakeHost();
+        host.movieInfo.startFrame = 0;
+        host.movieInfo.duration = 31;
+        host.movieInfo.loopMotion = true;
+        host.hairAttr.sequence.points.put(2, 0.25);
+        host.hairAttr.sequence.points.put(12, 9.5);
+        host.hairAttr.sequence.points.put(25, -0.75);
+        final VerifiedMemberResolver resolver = host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+
+        final var request = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim1", "scene-1", "track-1"),
+                Optional.of(10),
+                Optional.of(15),
+                Set.of(),
+                Set.of(new ParameterId("ParamHairFront")),
+                Optional.of(30.0),
+                false,
+                PhysicsSettings.CurveMode.OPTIMAL_CURVE,
+                false);
+
+        final PhysicsSettings.PhysicsBakeResult result = NativePhysicsBakeBridge.bake(
+                resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request);
+
+        assertEquals(0, host.hairAttr.sequence.clearCount);
+        assertEquals(0, host.hairAttr.sequence.optimizeCount);
+        assertEquals(0.25, host.hairAttr.sequence.points.get(2));
+        assertEquals(-0.75, host.hairAttr.sequence.points.get(25));
+        assertTrue(host.hairAttr.sequence.points.containsKey(10));
+        assertTrue(host.hairAttr.sequence.points.containsKey(15));
+        assertFalse(Double.valueOf(9.5).equals(host.hairAttr.sequence.points.get(12)));
+        assertEquals(6, result.keyframeCountsByParameter().get(new ParameterId("ParamHairFront")));
+        assertEquals(6, result.totalKeyframesWritten());
+    }
+
+    @Test
     void restoresPlayheadAndBakingSessionOnSimulationFailure() {
         final FakeHost host = new FakeHost();
         host.sceneTime.frame = 42;
@@ -307,6 +343,14 @@ final class NativePhysicsBakeBridgeTest {
 
         public FakeMutableSequence getValueData() {
             return sequence;
+        }
+
+        public int[] getKeyFrames() {
+            return sequence.points.keySet().stream().mapToInt(Integer::intValue).toArray();
+        }
+
+        public void removeValueAuto(final int frame) {
+            sequence.points.remove(frame);
         }
     }
 
@@ -1212,6 +1256,18 @@ final class NativePhysicsBakeBridgeTest {
                             FakeAttrF.class,
                             "getValueData",
                             "()L" + internal(FakeMutableSequence.class) + ";",
+                            1,
+                            8));
+            selectors.put(
+                    "cubism.editor-model.attr.key-frames",
+                    method("cubism.editor-model.attr.key-frames", FakeAttrF.class, "getKeyFrames", "()[I", 1, 8));
+            selectors.put(
+                    "cubism.editor-model.attr.remove-value-auto",
+                    method(
+                            "cubism.editor-model.attr.remove-value-auto",
+                            FakeAttrF.class,
+                            "removeValueAuto",
+                            "(I)V",
                             1,
                             8));
             selectors.put(
