@@ -19,8 +19,11 @@ import dev.turboism.sdk.geometry.ConstrainedDelaunay;
 import dev.turboism.sdk.geometry.MeshRefiner;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.ui.CanvasHintNotification;
+import dev.turboism.sdk.ui.settings.SettingsBinding;
+import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.test.plugin.FakePluginContext;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.LinkedHashMap;
@@ -31,6 +34,9 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
+import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.junit.jupiter.api.Test;
 
 final class PythonSdkGenericCoercionTest {
@@ -402,6 +408,258 @@ final class PythonSdkGenericCoercionTest {
                     assertInstanceOf(BlendShapeOperations.class, decodedOps.orElseThrow());
             proxyOps.bind(List.of(0.0f, 1.0f));
             assertTrue(bindCalled.get());
+        } finally {
+            scope.close();
+        }
+    }
+
+    private interface GenericHookFixture {
+        Optional<String> resolveOptionalPath();
+
+        List<Integer> collectIndices();
+
+        Map<String, Float> computeWeights();
+
+        List<? extends Number> upperBoundedNumbers();
+
+        List<? super Integer> lowerBoundedIntegers();
+
+        List<?> unboundedList();
+
+        <E extends Enum<E>> List<E> selfReferentialBound();
+    }
+
+    private static PythonSdkGatewaySession newSyncSession(
+            final DisposableScope scope,
+            final ObjectHandleRegistry handles,
+            final Map<Integer, Object> syncResultsByCallbackId) {
+        return newSession(scope, handles, new PythonSdkGatewaySession.CallbackSender() {
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+            @Override
+            public Object sendSyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final Duration timeout)
+                    throws Exception {
+                final Object raw = syncResultsByCallbackId.get(callbackId);
+                return raw == null ? null : msgpackRoundTrip(raw);
+            }
+        });
+    }
+
+    @Test
+    void callbackReturnTypeResolverHandlesWildcardsNestedGenericsSuperinterfacesAndCaching() throws Exception {
+        final Method supplierGet = Supplier.class.getMethod("get");
+        final SdkTypeDescriptor nestedSupplier = SdkTypeDescriptor.of(
+                Supplier.class,
+                SdkTypeDescriptor.of(
+                        Optional.class, SdkTypeDescriptor.of(List.class, SdkTypeDescriptor.of(Integer.class))));
+        final SdkTypeDescriptor resolvedNested = CallbackReturnTypeResolver.resolve(nestedSupplier, supplierGet);
+        assertEquals(
+                SdkTypeDescriptor.of(
+                        Optional.class, SdkTypeDescriptor.of(List.class, SdkTypeDescriptor.of(Integer.class))),
+                resolvedNested);
+        assertTrue(
+                resolvedNested == CallbackReturnTypeResolver.resolve(nestedSupplier, supplierGet),
+                "Expected cached SdkTypeDescriptor instance on repeated lookup");
+
+        // UnaryOperator<Integer> extends Function<Integer, Integer>; apply() is declared on Function
+        final Method functionApply = Function.class.getMethod("apply", Object.class);
+        final SdkTypeDescriptor unaryInt =
+                SdkTypeDescriptor.of(UnaryOperator.class, SdkTypeDescriptor.of(Integer.class));
+        assertEquals(SdkTypeDescriptor.of(Integer.class), CallbackReturnTypeResolver.resolve(unaryInt, functionApply));
+
+        // Raw unparameterized Supplier.get() resolves safely to Object.class
+        assertEquals(
+                SdkTypeDescriptor.of(Object.class),
+                CallbackReturnTypeResolver.resolve(SdkTypeDescriptor.of(Supplier.class), supplierGet));
+
+        // Wildcards and self-referential type bounds
+        final Method upper = GenericHookFixture.class.getMethod("upperBoundedNumbers");
+        final Method lower = GenericHookFixture.class.getMethod("lowerBoundedIntegers");
+        final Method unbounded = GenericHookFixture.class.getMethod("unboundedList");
+        final Method selfRef = GenericHookFixture.class.getMethod("selfReferentialBound");
+        assertEquals(
+                SdkTypeDescriptor.of(List.class, SdkTypeDescriptor.of(Number.class)),
+                CallbackReturnTypeResolver.resolve(upper));
+        assertEquals(
+                SdkTypeDescriptor.of(List.class, SdkTypeDescriptor.of(Object.class)),
+                CallbackReturnTypeResolver.resolve(lower));
+        assertEquals(
+                SdkTypeDescriptor.of(List.class, SdkTypeDescriptor.of(Object.class)),
+                CallbackReturnTypeResolver.resolve(unbounded));
+        assertEquals(
+                SdkTypeDescriptor.of(List.class, SdkTypeDescriptor.of(Enum.class)),
+                CallbackReturnTypeResolver.resolve(selfRef));
+        assertTrue(
+                CallbackReturnTypeResolver.resolve(upper) == CallbackReturnTypeResolver.resolve(upper),
+                "Expected cached Method return descriptor");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void genericCallbackProxiesCoerceOptionalNumericContainerAndMultiMethodReturns() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final Map<Integer, Object> responses = new LinkedHashMap<>();
+            responses.put(101, "/tmp/model.cmo3");
+            responses.put(102, null);
+            responses.put(103, 42);
+            responses.put(104, 3.25);
+            responses.put(105, List.of(1, 2, 3));
+            responses.put(106, Map.of("alpha", 0.5, "beta", 1.25));
+            responses.put(107, Boolean.TRUE);
+            responses.put(108, 7);
+
+            final PythonSdkGatewaySession session = newSyncSession(scope, new ObjectHandleRegistry(), responses);
+
+            // Supplier<Optional<String>>: present and empty
+            final SdkTypeDescriptor optStringSupplier = SdkTypeDescriptor.of(
+                    Supplier.class, SdkTypeDescriptor.of(Optional.class, SdkTypeDescriptor.of(String.class)));
+            final Supplier<Optional<String>> presentBrowse =
+                    (Supplier<Optional<String>>) session.fromWire(Map.of("$cb", 101), optStringSupplier);
+            assertEquals(Optional.of("/tmp/model.cmo3"), presentBrowse.get());
+
+            final Supplier<Optional<String>> emptyBrowse =
+                    (Supplier<Optional<String>>) session.fromWire(Map.of("$cb", 102), optStringSupplier);
+            assertEquals(Optional.empty(), emptyBrowse.get());
+
+            // Supplier<Integer>: wire Long -> Integer
+            final SdkTypeDescriptor intSupplierDesc =
+                    SdkTypeDescriptor.of(Supplier.class, SdkTypeDescriptor.of(Integer.class));
+            final Supplier<Integer> intSupplier =
+                    (Supplier<Integer>) session.fromWire(Map.of("$cb", 103), intSupplierDesc);
+            final Integer intVal = intSupplier.get();
+            assertEquals(Integer.valueOf(42), intVal);
+            assertInstanceOf(Integer.class, intVal);
+
+            // Supplier<Float>: wire Double -> Float
+            final SdkTypeDescriptor floatSupplierDesc =
+                    SdkTypeDescriptor.of(Supplier.class, SdkTypeDescriptor.of(Float.class));
+            final Supplier<Float> floatSupplier =
+                    (Supplier<Float>) session.fromWire(Map.of("$cb", 104), floatSupplierDesc);
+            final Float floatVal = floatSupplier.get();
+            assertEquals(Float.valueOf(3.25f), floatVal);
+            assertInstanceOf(Float.class, floatVal);
+
+            // Function<String, List<Integer>>: wire List<Long> -> List<Integer>
+            final SdkTypeDescriptor fnListIntDesc = SdkTypeDescriptor.of(
+                    Function.class,
+                    SdkTypeDescriptor.of(String.class),
+                    SdkTypeDescriptor.of(List.class, SdkTypeDescriptor.of(Integer.class)));
+            final Function<String, List<Integer>> fnListInt =
+                    (Function<String, List<Integer>>) session.fromWire(Map.of("$cb", 105), fnListIntDesc);
+            final List<Integer> intList = fnListInt.apply("keys");
+            assertEquals(List.of(1, 2, 3), intList);
+            for (final Object elem : intList) {
+                assertInstanceOf(Integer.class, elem);
+            }
+
+            // Function<String, Map<String, Float>>: wire Map<String, Double> -> Map<String, Float>
+            final SdkTypeDescriptor fnMapFloatDesc = SdkTypeDescriptor.of(
+                    Function.class,
+                    SdkTypeDescriptor.of(String.class),
+                    SdkTypeDescriptor.of(
+                            Map.class, SdkTypeDescriptor.of(String.class), SdkTypeDescriptor.of(Float.class)));
+            final Function<String, Map<String, Float>> fnMapFloat =
+                    (Function<String, Map<String, Float>>) session.fromWire(Map.of("$cb", 106), fnMapFloatDesc);
+            final Map<String, Float> floatMap = fnMapFloat.apply("weights");
+            assertEquals(Map.of("alpha", 0.5f, "beta", 1.25f), floatMap);
+            for (final Object val : floatMap.values()) {
+                assertInstanceOf(Float.class, val);
+            }
+
+            // Multi-method generic interface SettingsBinding<Boolean> & SettingsBinding<Integer>
+            final SdkTypeDescriptor boolBindingDesc =
+                    SdkTypeDescriptor.of(SettingsBinding.class, SdkTypeDescriptor.of(Boolean.class));
+            final SettingsBinding<Boolean> boolBinding = (SettingsBinding<Boolean>)
+                    session.fromWire(Map.of("$cbm", Map.of("read", 107, "write", 199)), boolBindingDesc);
+            assertEquals(Boolean.TRUE, boolBinding.read());
+            assertInstanceOf(Boolean.class, boolBinding.read());
+
+            final SdkTypeDescriptor intBindingDesc =
+                    SdkTypeDescriptor.of(SettingsBinding.class, SdkTypeDescriptor.of(Integer.class));
+            final SettingsBinding<Integer> intBinding = (SettingsBinding<Integer>)
+                    session.fromWire(Map.of("$cbm", Map.of("read", 108, "write", 199)), intBindingDesc);
+            assertEquals(Integer.valueOf(7), intBinding.read());
+            assertInstanceOf(Integer.class, intBinding.read());
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void settingsControlFilePathRecordDecodesBrowseCallbackWithOptionalStringReturn() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final Map<Integer, Object> responses = new LinkedHashMap<>();
+            responses.put(201, "/initial/path");
+            responses.put(202, "/browsed/path");
+            responses.put(203, null);
+            final PythonSdkGatewaySession session = newSyncSession(scope, new ObjectHandleRegistry(), responses);
+
+            final Map<String, Object> presentFields = new LinkedHashMap<>();
+            presentFields.put("id", "model-path");
+            presentFields.put("label", "Model Path");
+            presentFields.put("columns", 24);
+            presentFields.put("binding", Map.of("$cbm", Map.of("read", 201, "write", 299)));
+            presentFields.put("browse_label", "Browse...");
+            presentFields.put("browse", Map.of("$cb", 202));
+
+            final Object decodedPresent = GeneratedSdkDispatcher.INSTANCE.decodeValueType(
+                    SettingsControl.FilePath.class.getName(), msgpackRoundTrip(presentFields), session);
+            final SettingsControl.FilePath presentControl =
+                    assertInstanceOf(SettingsControl.FilePath.class, decodedPresent);
+            assertEquals("/initial/path", presentControl.binding().read());
+            assertEquals(Optional.of("/browsed/path"), presentControl.browse().get());
+
+            final Map<String, Object> emptyFields = new LinkedHashMap<>(presentFields);
+            emptyFields.put("browse", Map.of("$cb", 203));
+            final Object decodedEmpty = GeneratedSdkDispatcher.INSTANCE.decodeValueType(
+                    SettingsControl.FilePath.class.getName(), msgpackRoundTrip(emptyFields), session);
+            final SettingsControl.FilePath emptyControl =
+                    assertInstanceOf(SettingsControl.FilePath.class, decodedEmpty);
+            assertEquals(Optional.empty(), emptyControl.browse().get());
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void invokeHookCallbackDecodesParameterizedGenericReturnTypes() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final Map<Integer, Object> responses = new LinkedHashMap<>();
+            responses.put(301, "/hook/path.moc3");
+            responses.put(302, null);
+            responses.put(303, List.of(10, 20, 30));
+            responses.put(304, Map.of("jaw", 0.75, "eye", 1.5));
+            final PythonSdkGatewaySession session = newSyncSession(scope, new ObjectHandleRegistry(), responses);
+
+            final Method optMethod = GenericHookFixture.class.getMethod("resolveOptionalPath");
+            assertEquals(Optional.of("/hook/path.moc3"), session.invokeHookCallback(optMethod, 301, new Object[0]));
+            assertEquals(Optional.empty(), session.invokeHookCallback(optMethod, 302, new Object[0]));
+
+            final Method listMethod = GenericHookFixture.class.getMethod("collectIndices");
+            final List<Integer> indices = (List<Integer>) session.invokeHookCallback(listMethod, 303, new Object[0]);
+            assertEquals(List.of(10, 20, 30), indices);
+            for (final Object elem : indices) {
+                assertInstanceOf(Integer.class, elem);
+            }
+
+            final Method mapMethod = GenericHookFixture.class.getMethod("computeWeights");
+            final Map<String, Float> weights =
+                    (Map<String, Float>) session.invokeHookCallback(mapMethod, 304, new Object[0]);
+            assertEquals(Map.of("jaw", 0.75f, "eye", 1.5f), weights);
+            for (final Object val : weights.values()) {
+                assertInstanceOf(Float.class, val);
+            }
         } finally {
             scope.close();
         }
