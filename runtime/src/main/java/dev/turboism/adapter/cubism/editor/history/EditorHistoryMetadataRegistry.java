@@ -105,6 +105,9 @@ public final class EditorHistoryMetadataRegistry {
      *
      * <p>Like {@link #registerObserved(Object, HistoryEntryDetail)}, this records host-attributed
      * metadata weakly by reference identity without claiming Turboism provenance.</p>
+     *
+     * @param swingEdit host Swing {@code UndoableEdit} instance keyed weakly by reference identity
+     * @param decoded full Swing decode result observed at ingress time
      */
     public static synchronized void registerObservedSwing(
             final Object swingEdit, final SwingUndoDecoderRegistry.SwingDecodeResult decoded) {
