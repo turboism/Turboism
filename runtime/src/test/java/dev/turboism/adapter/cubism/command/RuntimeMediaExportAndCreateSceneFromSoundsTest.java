@@ -63,12 +63,34 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
                     List.of(
                             Stubs.permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "plugin", "test"),
                             Stubs.permission(PermissionIds.TURBOISM_FILE_READ, "plugin", "test"),
+                            Stubs.permission(PermissionIds.TURBOISM_FILE_WRITE, "plugin", "test"),
+                            Stubs.permission(PermissionIds.TURBOISM_PROCESS, "plugin", "test")),
+                    ignored -> {},
+                    Clock.systemUTC());
+            final CubismPermissionGate noProcessGate = new CubismPermissionGate(
+                    "test.plugin",
+                    List.of(
+                            Stubs.permission(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE, "plugin", "test"),
+                            Stubs.permission(PermissionIds.TURBOISM_FILE_READ, "plugin", "test"),
                             Stubs.permission(PermissionIds.TURBOISM_FILE_WRITE, "plugin", "test")),
                     ignored -> {},
                     Clock.systemUTC());
 
             final RuntimeUserFileAccessService mp4Files = fileService(outMp4, scheduler, scope);
             final UserFileHandle mp4Write = requestGrant(mp4Files, "mp4", UserFileMode.WRITE);
+            final RuntimeEditorCommandService deniedVideoService =
+                    new RuntimeEditorCommandService(recordingAdapter, noProcessGate, mp4Files);
+            assertEquals(
+                    EditorCommandResult.Status.PERMISSION_DENIED,
+                    deniedVideoService
+                            .execute(new EditorFileCommandRequest(
+                                    EditorFileCommand.EXPORT_VIDEO,
+                                    mp4Write,
+                                    EditorOverwritePolicy.REPLACE_EXISTING,
+                                    Optional.of(EditorVideoExportOptions.defaults())))
+                            .status());
+            assertEquals(0, executed.size());
+
             final RuntimeEditorCommandService mp4Service =
                     new RuntimeEditorCommandService(recordingAdapter, gate, mp4Files);
 
@@ -107,7 +129,20 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
             assertEquals(EditorFileCommand.EXPORT_ANIMATED_GIF, executed.get(1).command());
 
             final RuntimeUserFileAccessService pngFiles = fileService(outPng, scheduler, scope);
-            final UserFileHandle pngWrite = requestGrant(pngFiles, "png", UserFileMode.WRITE);
+            final UserFileHandle singlePngWrite = requestGrant(pngFiles, "png-single", UserFileMode.WRITE);
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalArgumentException.class,
+                    () -> new EditorFileCommandRequest(
+                            EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                            singlePngWrite,
+                            EditorOverwritePolicy.REPLACE_EXISTING,
+                            Optional.of(EditorPngSequenceExportOptions.defaults())));
+            final UserFileHandle pngWrite = pngFiles.requestBundleWrite(new UserFileRequest(
+                            "png", "png", List.of(), UserFileMode.WRITE, UserFileLifetime.UNTIL_DISABLE))
+                    .toCompletableFuture()
+                    .get(2, TimeUnit.SECONDS)
+                    .handle()
+                    .orElseThrow();
             final RuntimeEditorCommandService pngService =
                     new RuntimeEditorCommandService(recordingAdapter, gate, pngFiles);
             final EditorCommandResult pngResult = pngService.execute(new EditorFileCommandRequest(
@@ -117,6 +152,7 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
                     Optional.of(EditorPngSequenceExportOptions.defaults())));
             assertEquals(EditorCommandResult.Status.EXECUTED, pngResult.status());
             assertEquals(EditorFileCommand.EXPORT_PNG_SEQUENCE, executed.get(2).command());
+            assertTrue(executed.get(2).bundleScoped());
         } finally {
             scope.close();
             if (!scheduler.isClosed()) {
@@ -159,6 +195,33 @@ final class RuntimeMediaExportAndCreateSceneFromSoundsTest {
             final EditorCommandResult revokedResult = service.execute(request);
             assertNotEquals(EditorCommandResult.Status.EXECUTED, revokedResult.status());
             assertEquals(1, soundCalls.size());
+        } finally {
+            scope.close();
+            if (!scheduler.isClosed()) {
+                scheduler.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void userFileGrantResolverRejectsCrossPluginHandlesAndMissingCaller() throws Exception {
+        final Path wav = tempDir.resolve("owned.wav");
+        Files.writeString(wav, "RIFF");
+        final DisposableScope scope = new DisposableScope();
+        final RuntimeScheduler scheduler = new RuntimeScheduler(
+                new DefaultWorkBudgetPolicy(),
+                new PluginWorkExecutorRegistry(1, 32, ignored -> {}, Clock.systemUTC()),
+                ignored -> {});
+        try {
+            final RuntimeUserFileAccessService files = fileService(wav, scheduler, scope);
+            final UserFileHandle readGrant = requestGrant(files, "owned", UserFileMode.READ);
+            assertEquals(
+                    wav.toRealPath(),
+                    dev.turboism.userfile.UserFileGrantResolver.resolveReadFile("test.plugin", readGrant));
+            org.junit.jupiter.api.Assertions.assertNull(
+                    dev.turboism.userfile.UserFileGrantResolver.resolveReadFile("other.plugin", readGrant));
+            org.junit.jupiter.api.Assertions.assertNull(
+                    dev.turboism.userfile.UserFileGrantResolver.resolveReadFile(null, readGrant));
         } finally {
             scope.close();
             if (!scheduler.isClosed()) {

@@ -1,0 +1,318 @@
+{
+  "format": "turboism.verification-family/v1",
+  "family": "editor-command-animation",
+  "base": {
+    "format": "turboism.static.verification.record",
+    "schemaVersion": 1,
+    "adapterSliceId": "adapter.editor-command.animation",
+    "capabilityIds": [
+      "cubism.editor-command.animation"
+    ],
+    "evidenceType": "JAR_METADATA",
+    "owner": "runtime-editor-command-animation-provider",
+    "status": "VERIFIED_STATIC",
+    "verifiedBy": "turboism-editor-command-animation-static-verifier",
+    "safeMode": "Fail closed and keep typed animation creation commands unavailable when exact artifact identity, classloader identity, or animation lifecycle selectors do not match.",
+    "capabilityConditions": {
+      "cubism.editor-command.animation": [
+        "structure"
+      ]
+    }
+  },
+  "fieldRanges": [],
+  "artifactRanges": [],
+  "selectors": [
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.companion",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimation",
+        "memberName": "Companion",
+        "descriptor": "Lcom/live2d/cubism/doc/animation/CAnimation$a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.01"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.create",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimation$a",
+        "memberName": "a",
+        "descriptor": "(Ljava/lang/String;)Lcom/live2d/cubism/doc/animation/CAnimation;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.02"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.setup",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimation",
+        "memberName": "setup",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.03"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.verify",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CAnimation",
+        "memberName": "verify$default",
+        "descriptor": "(Lcom/live2d/cubism/doc/animation/CAnimation;ZLcom/live2d/util/verify/a;ILjava/lang/Object;)V",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.04"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.opener-instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/appCtrlImpl/a;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.05"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.animation.open-content",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/cubism/CEAppCtrl;Lcom/live2d/cubism/doc/animation/CAnimation;Ljava/io/File;ZLcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/animation/CAnimationFileContent;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_animation.06"
+        }
+      ]
+    }
+  ],
+  "selectorOrder": [
+    {
+      "versions": "5.0.00-",
+      "value": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5
+      ]
+    }
+  ],
+  "layouts": [
+    {
+      "versions": "5.0.00-",
+      "value": {
+        "keyOrder": [
+          "format",
+          "schemaVersion",
+          "verificationId",
+          "adapterSliceId",
+          "capabilityIds",
+          "cubismVersion",
+          "profileId",
+          "artifact",
+          "evidenceType",
+          "evidencePath",
+          "owner",
+          "status",
+          "verifiedBy",
+          "verifiedAt",
+          "safeMode",
+          "selectors",
+          "capabilityConditions"
+        ],
+        "artifactKeyOrder": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "indent": 2,
+        "fieldStyle": {},
+        "duplicateValues": {}
+      }
+    }
+  ],
+  "releases": {
+    "5.0.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.04": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.05": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.0.06": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.1.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.2.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.00": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.01": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.02": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.03": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.04": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    },
+    "5.3.05": {
+      "verifiedAt": "2026-12-23T00:00:00Z"
+    }
+  }
+}

@@ -6,6 +6,7 @@ import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
+import java.nio.file.Path;
 import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Set;
@@ -121,6 +122,42 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             final VerifiedMemberResolver externalAppResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
             final java.util.function.Consumer<java.io.File> templateApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                null,
+                null,
+                null,
+                authoringWriter,
+                templateApplier);
+    }
+
+    /**
+     * Builds an adapter with independent domain-scoped verification slice resolvers for modeling,
+     * animation, and export parameterized commands.
+     *
+     * @param resolver the editor-command resolver; {@code null} leaves editor commands unavailable
+     * @param editorModelResolver the editor-model resolver; {@code null} leaves model-backed commands unavailable
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     * @param externalAppResolver the external-application resolver; {@code null} leaves external-app commands unavailable
+     * @param modelingCommandResolver the modeling command slice resolver; {@code null} leaves modeling reflection unavailable
+     * @param animationCommandResolver the animation command slice resolver; {@code null} leaves animation creation unavailable
+     * @param exportCommandResolver the export command slice resolver; {@code null} leaves model PNG/PSD export unavailable
+     * @param authoringWriter the authoring transaction writer for transactional CSV imports; may be {@code null}
+     * @param templateApplier the session-bound template file applier for modeling template commands; may be {@code null}
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
         this.typed = resolver == null
@@ -130,6 +167,9 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         editorModelResolver,
                         APP_INSTANCE,
                         externalAppResolver,
+                        modelingCommandResolver,
+                        animationCommandResolver,
+                        exportCommandResolver,
                         authoringWriter,
                         templateApplier);
         this.typedFileCommands = fileCommandResolver == null
@@ -138,6 +178,9 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         fileCommandResolver,
                         editorModelResolver,
                         VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                        null,
+                        null,
+                        null,
                         null,
                         authoringWriter,
                         templateApplier);
@@ -184,6 +227,14 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         try {
+            if (command.command() == dev.turboism.sdk.cubism.command.EditorFileCommand.EXPORT_VIDEO) {
+                final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
+                        onEdt(() -> operations.renderVideoFramesOnEdt(command));
+                if (staging.immediateResult() != null) {
+                    return staging.immediateResult();
+                }
+                return operations.encodeRenderedVideoOffEdt(command, staging);
+            }
             return onEdt(() -> operations.execute(command));
         } catch (RuntimeException exception) {
             reportFailure(command.commandId(), exception);
@@ -193,13 +244,18 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
 
     @Override
     public EditorCommandResult execute(final EditorParameterizedRequest command) {
+        return execute(command, null);
+    }
+
+    @Override
+    public EditorCommandResult execute(final EditorParameterizedRequest command, final Path resolvedFile) {
         Objects.requireNonNull(command, "command");
         if (typed == null) return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         if (!command.command().supports(resolver.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
         }
         try {
-            return onEdt(() -> typed.execute(command));
+            return onEdt(() -> typed.execute(command, resolvedFile));
         } catch (VerifiedTypedEditorCommandOperations.InvalidState invalidState) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId());
         } catch (RuntimeException exception) {

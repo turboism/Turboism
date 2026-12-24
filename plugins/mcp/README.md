@@ -242,6 +242,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.revoke_grant` | Withdraw a grant and discard any late native authorization. |
 | `turboism.documents.open` | Open a `.cmo3`, `.can3`, or `.psd` file with a one-use READ grant. |
 | `turboism.documents.import_psd` | Import a PSD into a new modeling document. |
+| `turboism.documents.reimport_psd` | Re-import an authorized PSD into the active modeling document (`REPLACE_RAW_IMAGES` or `ADD_AS_NEW_LAYERED_IMAGE`) under Undo. |
 | `turboism.documents.save` | Save the expected active model in place with CAS verification. |
 | `turboism.documents.save_as` | Save the expected active model to a user-authorized destination (`REJECT_EXISTING` or `REPLACE_EXISTING`). |
 | `turboism.documents.csv_import_model_ids` | Import model object IDs from CSV through an authorized READ grant. |
@@ -260,7 +261,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.inspect` | Asynchronously observe byte count and SHA-256 through a one-use READ grant. |
 | `turboism.files.inspect_result` | Read the retained bounded file observation without waiting for I/O. |
 | `turboism.capabilities.read` | Reads operation effects, version support, transaction eligibility, and SDK coverage. |
-| `turboism.editor_commands.execute` | Executes discoverable direct and typed non-file Editor commands. |
+| `turboism.editor_commands.execute` | Executes discoverable direct and typed non-file Editor commands (`canvas_settings`, `external_app_settings`, `grid_settings`, `modeling_statistics`, `resize_model`, `modeling_reflection`, `new_animation`; listed dynamically in `turboism://host/editor-commands`). |
 | `turboism.physics.presets` | Lists, edits, applies, and resets physics presets, and imports or exports preset XML. |
 | `turboism.physics.simulate` | Simulates physics sweeps, calibrates output scale, and exchanges `.physics3.json`. |
 | `turboism.physics.window` | Controls the Physics Simulator window, cursor tracking, playlists, and scene groups. |
@@ -269,6 +270,8 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.animation.keyframe.write` | Edits animation keyframes, curve types, Bezier handles, and `setAttributeProperties` (`active`/`editable`). |
 | `turboism.animation.playback` | Controls animation timeline playhead, playback state, and preview range across Cubism 5.0.00–5.3.05. |
 | `turboism.animation.bake` | Runs native animation bake workflows (physics and curve baking). |
+| `turboism.animation.form.read` | Reads Form Animation object tracks and keyframes on a Live2D model animation track (`GLOBAL` / `LOCAL` scopes). |
+| `turboism.animation.form.write` | Creates, updates, or removes Form Animation keyframes on a Live2D model animation track with native Undo. |
 | `turboism.effect_parameter_groups.read` | Reads Eye Blink and Lip Sync effect parameter groups across Cubism 5.0.00–5.3.05. |
 | `turboism.effect_parameter_groups.apply` | Replaces Eye Blink and Lip Sync effect parameter groups with CAS validation and native Undo. |
 | `turboism.motion_sync.read` | Reads active model MotionSync settings across Cubism 5.1.00–5.3.05. |
@@ -283,6 +286,10 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.export.animation.execute` | Executes a planned animation export to an authorized WRITE grant. |
 | `turboism.export.animation.result` | Reads retained animation export outcomes and artifact hashes without host reads. |
 | `turboism.export.animation.cancel` | Requests cooperative cancellation before file-write admission. |
+| `turboism.export.media.plan` | Plans an authorized scene media export (`VIDEO`, `ANIMATED_GIF`, or `PNG_SEQUENCE`) without writing files. |
+| `turboism.export.media.execute` | Executes a planned scene media export asynchronously (`PNG_SEQUENCE` requires `bundleScoped: true` WRITE grant; `VIDEO` encodes off-EDT via `ffmpeg`, `includeAudio: true` fails closed). |
+| `turboism.export.media.result` | Reads retained scene media export outcomes without host reads. |
+| `turboism.export.media.cancel` | Requests cooperative cancellation of a scene media export before write admission. |
 
 The complete batch is checked against its input schema before the first write. A malformed later entry rejects the request without applying earlier entries. Valid-shaped batches can still partially succeed when a runtime operation fails; completed results are preserved and `stopOnError` controls subsequent execution. A native atomic sub-operation does not make the whole MCP batch a transaction.
 

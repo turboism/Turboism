@@ -20,15 +20,22 @@ public final class UserFileGrantResolver {
     private UserFileGrantResolver() {}
 
     /**
-     * Resolves an active {@link UserFileMode#READ} grant to its validated host {@link Path}, or
-     * returns {@code null} when the grant is invalid, revoked, wrong-mode, or fails path checks.
+     * Resolves an active {@link UserFileMode#READ} grant owned by {@code callerPluginId} to its
+     * validated host {@link Path}, or returns {@code null} when rejected.
      *
+     * @param callerPluginId authenticated plugin ID owning the active Cubism facade
      * @param handle opaque SDK user-file handle
      * @return validated host path, or {@code null} if rejected
      */
-    public static Path resolveReadFile(final UserFileHandle handle) {
+    public static Path resolveReadFile(final String callerPluginId, final UserFileHandle handle) {
         Objects.requireNonNull(handle, "handle");
+        if (callerPluginId == null || callerPluginId.isBlank()) {
+            return null;
+        }
         if (!(handle instanceof RuntimeUserFileHandle runtimeHandle)) {
+            return null;
+        }
+        if (!runtimeHandle.ownedByPlugin(callerPluginId)) {
             return null;
         }
         if (runtimeHandle.mode() != UserFileMode.READ) {
@@ -55,8 +62,10 @@ public final class UserFileGrantResolver {
             if (Files.isSymbolicLink(target)) {
                 return false;
             }
-            return Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS) && Files.isReadable(target);
-        } catch (final SecurityException failure) {
+            return Files.isRegularFile(target, LinkOption.NOFOLLOW_LINKS)
+                    && Files.isReadable(target)
+                    && target.toRealPath().equals(target);
+        } catch (final java.io.IOException | SecurityException failure) {
             return false;
         }
     }

@@ -728,6 +728,7 @@ final class VerifiedEditorFileCommandOperations {
     }
 
     EditorCommandResult exportSceneAsPngSequence(final ResolvedEditorFileCommand command) {
+        if (!command.bundleScoped()) return rejected(command);
         if (!admit(command)) return rejected(command);
         final EditorPngSequenceExportOptions options;
         if (command.options().isPresent()) {
@@ -907,16 +908,33 @@ final class VerifiedEditorFileCommandOperations {
         }
     }
 
+    private static final long VIDEO_ENCODE_TIMEOUT_SECONDS = 300L;
+
+    record VideoRenderStaging(
+            EditorCommandResult immediateResult, Path tempDir, double fps, EditorVideoExportOptions options) {}
+
     EditorCommandResult exportSceneAsVideo(final ResolvedEditorFileCommand command) {
-        if (!admit(command)) return rejected(command);
+        final VideoRenderStaging staging = renderVideoFramesOnEdt(command);
+        if (staging.immediateResult() != null) {
+            return staging.immediateResult();
+        }
+        return encodeRenderedVideoOffEdt(command, staging);
+    }
+
+    /** Renders scene PNG frames on the Cubism UI thread and disposes the native render context before encoding. */
+    VideoRenderStaging renderVideoFramesOnEdt(final ResolvedEditorFileCommand command) {
+        if (!admit(command)) return new VideoRenderStaging(rejected(command), null, 0.0, null);
         final EditorVideoExportOptions options;
         if (command.options().isPresent()) {
             if (!(command.options().get() instanceof EditorVideoExportOptions typed)) {
-                return rejected(command);
+                return new VideoRenderStaging(rejected(command), null, 0.0, null);
             }
             options = typed;
         } else {
             options = EditorVideoExportOptions.defaults();
+        }
+        if (options.includeAudio()) {
+            return new VideoRenderStaging(unavailable(command), null, 0.0, null);
         }
         if (!hasAll(
                 appInstanceAlias,
@@ -933,21 +951,22 @@ final class VerifiedEditorFileCommandOperations {
                 MEDIA_RENDER_CTX_CREATE,
                 MEDIA_RENDER_CTX_DISPOSE,
                 MEDIA_EXPORT_FRAME_PNG)) {
-            return unavailable(command);
+            return new VideoRenderStaging(unavailable(command), null, 0.0, null);
         }
         final Object sceneDoc = activeSceneDocument();
-        if (sceneDoc == null) return invalidState(command);
+        if (sceneDoc == null) return new VideoRenderStaging(invalidState(command), null, 0.0, null);
         final SceneExportBounds bounds = resolveSceneExportBounds(
                 sceneDoc, options.width(), options.height(), options.fps(), options.startFrame(), options.endFrame());
-        if (bounds == null) return invalidState(command);
+        if (bounds == null) return new VideoRenderStaging(invalidState(command), null, 0.0, null);
         final Object appCtrlImpl = resolver.readStaticField(MEDIA_APP_CTRL_INSTANCE);
-        if (appCtrlImpl == null) return unavailable(command);
+        if (appCtrlImpl == null) return new VideoRenderStaging(unavailable(command), null, 0.0, null);
         Path tempDir = null;
         Object renderCtx = null;
+        boolean staged = false;
         try {
             tempDir = Files.createTempDirectory("turboism-video-export-");
             renderCtx = createRenderContext(sceneDoc, bounds.width(), bounds.height(), options.transparentBackground());
-            if (renderCtx == null) return failed(command);
+            if (renderCtx == null) return new VideoRenderStaging(failed(command), null, 0.0, null);
             final Object frameTime = resolver.construct(MEDIA_FRAME_TIME_CREATE, bounds.startFrame());
             int frameIndex = 0;
             for (int frame = bounds.startFrame(); frame <= bounds.endFrame(); frame++) {
@@ -963,20 +982,49 @@ final class VerifiedEditorFileCommandOperations {
                         options.transparentBackground(),
                         Boolean.FALSE);
             }
-            final List<String> ffmpegCmd = buildVideoEncodeCommand(tempDir, command.file(), bounds.fps(), options);
-            final Process process =
-                    new ProcessBuilder(ffmpegCmd).redirectErrorStream(true).start();
-            final int exitCode = process.waitFor();
-            return exitCode == 0 ? executed(command) : failed(command);
-        } catch (IOException | InterruptedException | RuntimeException failure) {
-            if (failure instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            return failed(command);
+            staged = true;
+            return new VideoRenderStaging(null, tempDir, bounds.fps(), options);
+        } catch (IOException | RuntimeException failure) {
+            return new VideoRenderStaging(failed(command), null, 0.0, null);
         } finally {
             if (renderCtx != null) {
                 resolver.invoke(MEDIA_RENDER_CTX_DISPOSE, renderCtx);
             }
+            if (!staged && tempDir != null) {
+                deleteDirectoryQuietly(tempDir);
+            }
+        }
+    }
+
+    /** Encodes staged PNG frames through ffmpeg off the UI thread with discarded output and a bounded timeout. */
+    EditorCommandResult encodeRenderedVideoOffEdt(
+            final ResolvedEditorFileCommand command, final VideoRenderStaging staging) {
+        final Path tempDir = staging.tempDir();
+        try {
+            final List<String> ffmpegCmd =
+                    buildVideoEncodeCommand(tempDir, command.file(), staging.fps(), staging.options());
+            final Process process;
+            try {
+                process = new ProcessBuilder(ffmpegCmd)
+                        .redirectErrorStream(true)
+                        .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                        .start();
+            } catch (IOException launchFailure) {
+                return unavailable(command);
+            }
+            final boolean finished =
+                    process.waitFor(VIDEO_ENCODE_TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                return failed(command);
+            }
+            return process.exitValue() == 0 ? executed(command) : failed(command);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return failed(command);
+        } catch (RuntimeException failure) {
+            return failed(command);
+        } finally {
             if (tempDir != null) {
                 deleteDirectoryQuietly(tempDir);
             }

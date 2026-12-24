@@ -1,9 +1,12 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.cubism.editor.EditorTrackAssetGrantBridge;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import java.util.List;
 import java.util.Map;
@@ -196,6 +199,48 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         final AnimationTrack added = facade.runSemanticWithOutcome(
                 CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.addChildTrack(kind, name));
         return new PermissionCheckedAnimationTrack(facade, added);
+    }
+
+    @Override
+    public Optional<AnimationFormAnimation> formAnimation() {
+        facade.requireModelRead("model.animationTrack.formAnimation");
+        return delegate.formAnimation().map(form -> new PermissionCheckedAnimationFormAnimation(facade, form));
+    }
+
+    @Override
+    public Optional<String> textContent() {
+        facade.requireModelRead("model.animationTrack.textContent");
+        return delegate.textContent();
+    }
+
+    @Override
+    public AnimationTrack addChildTrack(
+            final AnimationTrackKind kind, final String name, final AnimationTrackAssetBinding assetBinding) {
+        facade.requireModelWrite("model.animationTrack.addChildTrack");
+        Objects.requireNonNull(assetBinding, "assetBinding");
+        if (assetBinding instanceof AnimationTrackAssetBinding.FileAsset) {
+            facade.requireFileRead("model.animationTrack.addChildTrack");
+        }
+        final AnimationTrack added = facade.runSemanticWithOutcome(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> EditorTrackAssetGrantBridge.withCallerPlugin(
+                        facade.pluginId(), () -> delegate.addChildTrack(kind, name, assetBinding)));
+        return new PermissionCheckedAnimationTrack(facade, added);
+    }
+
+    @Override
+    public void bindAsset(final AnimationTrackAssetBinding assetBinding) {
+        facade.requireModelWrite("model.animationTrack.bindAsset");
+        Objects.requireNonNull(assetBinding, "assetBinding");
+        if (assetBinding instanceof AnimationTrackAssetBinding.FileAsset) {
+            facade.requireFileRead("model.animationTrack.bindAsset");
+        }
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> EditorTrackAssetGrantBridge.runWithCallerPlugin(
+                        facade.pluginId(), () -> delegate.bindAsset(assetBinding)));
     }
 
     @Override

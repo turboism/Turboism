@@ -20,9 +20,13 @@ class EditorParameterizedCommandCatalogTest {
         assertFalse(EditorParameterizedCommand.FADE_SETTING.supports("5.2.03"));
         Set<EditorParameterizedCommand> verified = Set.of(
                 EditorParameterizedCommand.CREATE_SCENE_FROM_SOUNDS,
+                EditorParameterizedCommand.EXPORT_MODEL_AS_PNG,
+                EditorParameterizedCommand.EXPORT_MODEL_AS_PSD,
                 EditorParameterizedCommand.EXTERNAL_APP_SETTING,
                 EditorParameterizedCommand.GRID_SETTING,
+                EditorParameterizedCommand.MODELING_REFLECTION,
                 EditorParameterizedCommand.MODEL_SETTING,
+                EditorParameterizedCommand.NEW_ANIMATION,
                 EditorParameterizedCommand.RESIZE_MODEL_DOCUMENT);
         assertTrue(java.util.Arrays.stream(EditorParameterizedCommand.values())
                 .filter(command -> !verified.contains(command))

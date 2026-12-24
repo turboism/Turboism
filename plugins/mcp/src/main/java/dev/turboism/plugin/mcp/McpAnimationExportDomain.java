@@ -882,9 +882,9 @@ final class McpAnimationExportDomain implements AutoCloseable {
     }
 
     private void performMedia(final MediaJob job) {
-        boolean nativeStarted = false;
         try {
-            McpRequestRegistry.inSession(
+            final record PreparedMediaExport(MediaPlan plan, EditorFileCommandRequest fileRequest) {}
+            final PreparedMediaExport prepared = McpRequestRegistry.inSession(
                     job.key.session,
                     () -> execution.ui(() -> {
                         checkMedia(job);
@@ -896,6 +896,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
                             finishMedia(job, "NOT_WRITTEN", "UNAVAILABLE", null);
                             return null;
                         }
+                        final boolean requireBundle = plan.command == EditorFileCommand.EXPORT_PNG_SEQUENCE;
                         synchronized (this) {
                             checkMedia(job);
                             job.exportAdmitted = true;
@@ -906,7 +907,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
                                     (String) job.request.get("grantId"),
                                     UserFileMode.WRITE,
                                     plan.extensions,
-                                    false);
+                                    requireBundle);
                             checkMedia(job);
                             job.phase = "WRITING";
                             job.writeAdmitted = true;
@@ -916,31 +917,32 @@ final class McpAnimationExportDomain implements AutoCloseable {
                                 job.lease.handle(),
                                 plan.overwritePolicy,
                                 java.util.Optional.of(plan.options));
-                        final EditorCommandResult result = commands.execute(fileRequest);
-                        if (result == null || !plan.command.id().equals(result.commandId())) {
-                            finishMedia(job, "OUTCOME_UNKNOWN", "RESULT_COMMAND_MISMATCH", null);
-                        } else if (result.executed()) {
-                            job.fileWriteConfirmed = true;
-                            finishMedia(
-                                    job,
-                                    "WRITTEN",
-                                    "NATIVE_MEDIA_EXPORT_REPORTED",
-                                    result.status().name());
-                        } else if (result.status() == EditorCommandResult.Status.FAILED) {
-                            finishMedia(
-                                    job,
-                                    "OUTCOME_UNKNOWN",
-                                    "NATIVE_FAILED",
-                                    result.status().name());
-                        } else {
-                            finishMedia(
-                                    job,
-                                    "NOT_WRITTEN",
-                                    result.status().name(),
-                                    result.status().name());
-                        }
-                        return null;
+                        return new PreparedMediaExport(plan, fileRequest);
                     }));
+            if (prepared == null) {
+                return;
+            }
+            // Invoke commands.execute off the UI thread so video encoding does not block the Swing EDT.
+            final EditorCommandResult result = commands.execute(prepared.fileRequest());
+            if (result == null || !prepared.plan().command.id().equals(result.commandId())) {
+                finishMedia(job, "OUTCOME_UNKNOWN", "RESULT_COMMAND_MISMATCH", null);
+            } else if (result.executed()) {
+                job.fileWriteConfirmed = true;
+                finishMedia(
+                        job,
+                        "WRITTEN",
+                        "NATIVE_MEDIA_EXPORT_REPORTED",
+                        result.status().name());
+            } else if (result.status() == EditorCommandResult.Status.FAILED) {
+                finishMedia(
+                        job, "OUTCOME_UNKNOWN", "NATIVE_FAILED", result.status().name());
+            } else {
+                finishMedia(
+                        job,
+                        "NOT_WRITTEN",
+                        result.status().name(),
+                        result.status().name());
+            }
         } catch (CancellationException failure) {
             finishMedia(job, "CANCELLED", "CANCELLED_BEFORE_WRITE", null);
         } catch (RuntimeException failure) {

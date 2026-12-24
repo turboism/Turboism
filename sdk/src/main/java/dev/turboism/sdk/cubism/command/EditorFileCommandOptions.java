@@ -13,6 +13,7 @@ public sealed interface EditorFileCommandOptions
         permits EditorEmbeddedModelExportOptions,
                 EditorMotionExportOptions,
                 EditorModelTrackSelectionOptions,
+                EditorPsdReimportOptions,
                 EditorVideoExportOptions,
                 EditorAnimatedGifExportOptions,
                 EditorPngSequenceExportOptions {

@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.command.EditorPsdReimportOptions;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import java.util.*;
 
@@ -89,6 +90,32 @@ final class McpDocumentFileSchemas {
                 title = "Import authorized PSD into a new model";
                 description =
                         "Import an authorized PSD file directly into a new Cubism modeling document without blocking modal dialogs. Requires a same-session one-use READ grant with allowedExtensions=[psd] and a current documents.read snapshot. Automatically selects the recommended preview reduction ratio for large PSDs, creates Parts, ArtMeshes, default meshes, clipping masks, and standard parameters, and opens the new model document. Rediscover documents and spatial summary after EXECUTED.";
+            }
+            case McpDocumentFileDomain.REIMPORT_PSD -> {
+                input.put("grantId", text(128));
+                input.put("expectedState", state());
+                input.put(
+                        "mode",
+                        enumSchema(Arrays.stream(EditorPsdReimportOptions.Mode.values())
+                                .map(Enum::name)
+                                .toList()));
+                input.put(
+                        "rawImageIds",
+                        Map.of(
+                                "type",
+                                "array",
+                                "items",
+                                text(4096),
+                                "minItems",
+                                1,
+                                "maxItems",
+                                256,
+                                "uniqueItems",
+                                true));
+                required.addAll(List.of("grantId", "expectedState", "mode"));
+                title = "Re-import authorized PSD into active model";
+                description =
+                        "Re-imports an authorized external PSD file into the expected active Cubism modeling document without blocking modal dialogs. Requires a same-session one-use READ grant with allowedExtensions=[psd], expectedState (six-field modeling state), and mode (REPLACE_RAW_IMAGES with target rawImageIds, or ADD_AS_NEW_LAYERED_IMAGE to add layers into the active model under Undo). Validates expectedState before grant consumption and immediately before dispatch. Exact operationId replay returns retained outcome without re-running; query documents.file_result on timeout. No raw paths/handles.";
             }
             case McpDocumentFileDomain.CSV_IMPORT_MODEL_IDS -> {
                 input.put("grantId", text(128));
@@ -204,58 +231,6 @@ final class McpDocumentFileSchemas {
                 title = "Replace source model resource on an animation track";
                 description =
                         "Invokes typed REPLACE_MODEL_RESOURCE on the active animation document using a same-session one-use READ grant restricted to allowedExtensions=[cmo3] and a current documents.read snapshot. Optional targetTrack selects a specific Live2D model track by zero-based trackIndex or trackId (GUID/name). EXTERNAL_SIDE_EFFECT, no Undo. No raw paths/handles.";
-            }
-            case McpDocumentFileDomain.EXPORT_SCENE_VIDEO -> {
-                input.put("grantId", text(128));
-                input.put("documentSnapshotId", text(128));
-                input.put("overwritePolicy", overwritePolicy());
-                input.put("width", nonNegativeInteger());
-                input.put("height", nonNegativeInteger());
-                input.put("fps", Map.of("type", "number", "minimum", 0));
-                input.put("startFrame", nonNegativeInteger());
-                input.put("endFrame", nonNegativeInteger());
-                input.put("transparentBackground", booleanSchema());
-                input.put("quality", integer(1, 100));
-                input.put("includeAudio", booleanSchema());
-                input.put("format", enumSchema(List.of("MP4", "MOV", "WEBM")));
-                required.addAll(List.of("grantId", "documentSnapshotId", "overwritePolicy"));
-                title = "Export active animation scene as video";
-                description =
-                        "Invokes typed EXPORT_VIDEO on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[mp4, mov, webm] and a current documents.read snapshot. Optional fields configure EditorVideoExportOptions. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
-            }
-            case McpDocumentFileDomain.EXPORT_SCENE_GIF -> {
-                input.put("grantId", text(128));
-                input.put("documentSnapshotId", text(128));
-                input.put("overwritePolicy", overwritePolicy());
-                input.put("width", nonNegativeInteger());
-                input.put("height", nonNegativeInteger());
-                input.put("fps", Map.of("type", "number", "minimum", 0));
-                input.put("startFrame", nonNegativeInteger());
-                input.put("endFrame", nonNegativeInteger());
-                input.put("transparentBackground", booleanSchema());
-                input.put("loop", booleanSchema());
-                input.put("quality", integer(1, 100));
-                required.addAll(List.of("grantId", "documentSnapshotId", "overwritePolicy"));
-                title = "Export active animation scene as animated GIF";
-                description =
-                        "Invokes typed EXPORT_ANIMATED_GIF on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[gif] and a current documents.read snapshot. Optional fields configure EditorAnimatedGifExportOptions. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
-            }
-            case McpDocumentFileDomain.EXPORT_SCENE_PNG_SEQUENCE -> {
-                input.put("grantId", text(128));
-                input.put("documentSnapshotId", text(128));
-                input.put("overwritePolicy", overwritePolicy());
-                input.put("width", nonNegativeInteger());
-                input.put("height", nonNegativeInteger());
-                input.put("fps", Map.of("type", "number", "minimum", 0));
-                input.put("startFrame", nonNegativeInteger());
-                input.put("endFrame", nonNegativeInteger());
-                input.put("transparentBackground", booleanSchema());
-                input.put("quality", integer(1, 100));
-                input.put("zeroPadDigits", integer(1, 8));
-                required.addAll(List.of("grantId", "documentSnapshotId", "overwritePolicy"));
-                title = "Export active animation scene as PNG image sequence";
-                description =
-                        "Invokes typed EXPORT_PNG_SEQUENCE on the active animation document using a same-session one-use WRITE grant restricted to allowedExtensions=[png] and a current documents.read snapshot. Optional fields configure EditorPngSequenceExportOptions. EXTERNAL_SIDE_EFFECT, no Undo, no persistence proof. No raw paths/handles.";
             }
             default -> {
                 title = "Read document file operation result";

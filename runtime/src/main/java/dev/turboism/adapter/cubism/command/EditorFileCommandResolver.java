@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.nio.file.Path;
 
@@ -23,6 +24,17 @@ public interface EditorFileCommandResolver {
      * @return validated host path, or {@code null} when the grant cannot be admitted
      */
     default Path resolveReadFile(final UserFileHandle handle) {
+        return null;
+    }
+
+    /**
+     * Resolves a write-mode {@link UserFileHandle} grant for file-backed parameterized export commands.
+     *
+     * @param file the opaque user-file grant
+     * @param overwritePolicy overwrite policy enforced against existing targets
+     * @return the validated target path, or {@code null} when the grant cannot be resolved
+     */
+    default Path resolveWriteTarget(final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
         return null;
     }
 

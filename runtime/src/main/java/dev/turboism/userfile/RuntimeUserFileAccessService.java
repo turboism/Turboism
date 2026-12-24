@@ -326,6 +326,21 @@ public final class RuntimeUserFileAccessService
         return authorization.target;
     }
 
+    @Override
+    public Path resolveWriteTarget(final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
+        final UserFileHandle validatedFile = Objects.requireNonNull(file, "file");
+        final EditorOverwritePolicy validatedPolicy = Objects.requireNonNull(overwritePolicy, "overwritePolicy");
+        final Authorization authorization =
+                authorize(validatedFile, UserFileMode.WRITE, PermissionIds.TURBOISM_FILE_WRITE);
+        if (authorization.error != null) return null;
+        if (!currentPathStillValid(authorization.target, UserFileMode.WRITE)) return null;
+        if (validatedPolicy == EditorOverwritePolicy.REJECT_EXISTING
+                && Files.exists(authorization.target, LinkOption.NOFOLLOW_LINKS)) {
+            return null;
+        }
+        return authorization.target;
+    }
+
     /**
      * Revalidates the grant target right before admission so a path replaced by a symlink or a
      * non-regular file after selection cannot be handed to a host adapter. This is resolver-side
@@ -461,7 +476,7 @@ public final class RuntimeUserFileAccessService
             throw new IOException("selected user file has no leaf name");
         }
         return new RuntimeUserFileHandle(
-                ownerToken, fileName.toString(), request.mode(), request.lifetime(), target, bundleGrant);
+                ownerToken, pluginId, fileName.toString(), request.mode(), request.lifetime(), target, bundleGrant);
     }
 
     private static Path validateSelection(final UserFileRequest request, final Path selected) throws IOException {

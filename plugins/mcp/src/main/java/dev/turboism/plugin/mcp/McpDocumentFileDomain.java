@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.command.*;
+import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.ui.UserFileMode;
@@ -14,6 +15,7 @@ final class McpDocumentFileDomain {
     static final String SAVE_AS = "turboism.documents.save_as";
     static final String OPEN = "turboism.documents.open";
     static final String IMPORT_PSD = "turboism.documents.import_psd";
+    static final String REIMPORT_PSD = "turboism.documents.reimport_psd";
     static final String RESULT = "turboism.documents.file_result";
     static final String CSV_IMPORT_MODEL_IDS = "turboism.documents.csv_import_model_ids";
     static final String CSV_IMPORT_PARAMETERS = "turboism.documents.csv_import_parameters";
@@ -27,9 +29,6 @@ final class McpDocumentFileDomain {
     static final String APPLY_MODELING_TEMPLATE = "turboism.documents.apply_modeling_template";
     static final String REPLACE_MODEL = "turboism.documents.replace_model";
     static final String REPLACE_MODEL_RESOURCE = "turboism.documents.replace_model_resource";
-    static final String EXPORT_SCENE_VIDEO = "turboism.documents.export_scene_video";
-    static final String EXPORT_SCENE_GIF = "turboism.documents.export_scene_gif";
-    static final String EXPORT_SCENE_PNG_SEQUENCE = "turboism.documents.export_scene_png_sequence";
     static final int MAX_OPERATIONS = 128;
 
     private static final String PROVIDER_CAPABILITY = "cubism.editor-ui.top-menu";
@@ -41,9 +40,6 @@ final class McpDocumentFileDomain {
     private static final Set<String> CMO3_EXTENSIONS = Set.of("cmo3");
     private static final Set<String> MOC3_EXTENSIONS = Set.of("moc3");
     private static final Set<String> JSON_EXTENSIONS = Set.of("json");
-    private static final Set<String> VIDEO_EXTENSIONS = Set.of("mp4", "mov", "webm");
-    private static final Set<String> GIF_EXTENSIONS = Set.of("gif");
-    private static final Set<String> PNG_EXTENSIONS = Set.of("png");
 
     private final EditorCommandService commands;
     private final McpFileGrantDomain grants;
@@ -107,6 +103,12 @@ final class McpDocumentFileDomain {
                 PSD_EXTENSIONS,
                 "authorized_psd_import",
                 "Typed READ grant PSD-to-model import without blocking modal dialogs.");
+        var reimportPsd = fileTool(
+                REIMPORT_PSD,
+                EditorFileCommand.REIMPORT_PSD,
+                PSD_EXTENSIONS,
+                "authorized_psd_reimport",
+                "Typed READ grant PSD re-import into the active model (replace matched raw images or add as new layered image) without blocking modal dialogs.");
         var csvImportModelIds = fileTool(
                 CSV_IMPORT_MODEL_IDS,
                 EditorFileCommand.CSV_IMPORT_MODEL_IDS,
@@ -179,30 +181,13 @@ final class McpDocumentFileDomain {
                 CMO3_EXTENSIONS,
                 "authorized_replace_model_resource",
                 "Typed READ grant source model resource replacement on an animation track; no Undo.");
-        var exportSceneVideo = fileTool(
-                EXPORT_SCENE_VIDEO,
-                EditorFileCommand.EXPORT_VIDEO,
-                VIDEO_EXTENSIONS,
-                "authorized_export_scene_video",
-                "Typed WRITE grant native scene video export (.mp4/.mov/.webm) with optional EditorVideoExportOptions; no persistence proof.");
-        var exportSceneGif = fileTool(
-                EXPORT_SCENE_GIF,
-                EditorFileCommand.EXPORT_ANIMATED_GIF,
-                GIF_EXTENSIONS,
-                "authorized_export_scene_gif",
-                "Typed WRITE grant native scene animated GIF export (.gif) with optional EditorAnimatedGifExportOptions; no persistence proof.");
-        var exportScenePngSequence = fileTool(
-                EXPORT_SCENE_PNG_SEQUENCE,
-                EditorFileCommand.EXPORT_PNG_SEQUENCE,
-                PNG_EXTENSIONS,
-                "authorized_export_scene_png_sequence",
-                "Typed WRITE grant native scene PNG sequence export (.png) with optional EditorPngSequenceExportOptions; no persistence proof.");
 
         return McpToolCatalog.of(List.of(
                 saveAs,
                 saveInPlace,
                 open,
                 importPsd,
+                reimportPsd,
                 csvImportModelIds,
                 csvImportParameters,
                 csvExportModelIds,
@@ -215,9 +200,6 @@ final class McpDocumentFileDomain {
                 applyModelingTemplate,
                 replaceModel,
                 replaceModelResource,
-                exportSceneVideo,
-                exportSceneGif,
-                exportScenePngSequence,
                 result));
     }
 
@@ -352,14 +334,7 @@ final class McpDocumentFileDomain {
 
     private static boolean usesDocumentSnapshot(EditorFileCommand command) {
         return switch (command) {
-            case OPEN,
-                    IMPORT_SCENE_FROM_ANIMATION,
-                    EXPORT_MOTION,
-                    EXPORT_VIDEO,
-                    EXPORT_ANIMATED_GIF,
-                    EXPORT_PNG_SEQUENCE,
-                    REPLACE_MODEL,
-                    REPLACE_MODEL_RESOURCE -> true;
+            case OPEN, IMPORT_SCENE_FROM_ANIMATION, EXPORT_MOTION, REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> true;
             default -> false;
         };
     }
@@ -425,79 +400,16 @@ final class McpDocumentFileDomain {
                 yield Optional.of(new EditorModelTrackSelectionOptions(
                         parseTrackTarget((Map<String, Object>) args.get("targetTrack"))));
             }
-            case EXPORT_VIDEO -> {
-                boolean hasAny = args.containsKey("width")
-                        || args.containsKey("height")
-                        || args.containsKey("fps")
-                        || args.containsKey("startFrame")
-                        || args.containsKey("endFrame")
-                        || args.containsKey("transparentBackground")
-                        || args.containsKey("quality")
-                        || args.containsKey("includeAudio")
-                        || args.containsKey("format");
-                if (!hasAny) {
-                    yield Optional.empty();
+            case REIMPORT_PSD -> {
+                var mode = EditorPsdReimportOptions.Mode.valueOf((String) args.get("mode"));
+                List<RawImageId> rawImageIds = List.of();
+                if (args.containsKey("rawImageIds") && args.get("rawImageIds") != null) {
+                    var rawList = (List<Object>) args.get("rawImageIds");
+                    rawImageIds = rawList.stream()
+                            .map(id -> new RawImageId((String) id))
+                            .toList();
                 }
-                var defaults = EditorVideoExportOptions.defaults();
-                var format = args.containsKey("format")
-                        ? EditorVideoExportOptions.VideoFormat.valueOf((String) args.get("format"))
-                        : defaults.format();
-                yield Optional.of(new EditorVideoExportOptions(
-                        intArg(args, "width", defaults.width()),
-                        intArg(args, "height", defaults.height()),
-                        doubleArg(args, "fps", defaults.fps()),
-                        intArg(args, "startFrame", defaults.startFrame()),
-                        intArg(args, "endFrame", defaults.endFrame()),
-                        booleanArg(args, "transparentBackground", defaults.transparentBackground()),
-                        intArg(args, "quality", defaults.quality()),
-                        booleanArg(args, "includeAudio", defaults.includeAudio()),
-                        format));
-            }
-            case EXPORT_ANIMATED_GIF -> {
-                boolean hasAny = args.containsKey("width")
-                        || args.containsKey("height")
-                        || args.containsKey("fps")
-                        || args.containsKey("startFrame")
-                        || args.containsKey("endFrame")
-                        || args.containsKey("transparentBackground")
-                        || args.containsKey("loop")
-                        || args.containsKey("quality");
-                if (!hasAny) {
-                    yield Optional.empty();
-                }
-                var defaults = EditorAnimatedGifExportOptions.defaults();
-                yield Optional.of(new EditorAnimatedGifExportOptions(
-                        intArg(args, "width", defaults.width()),
-                        intArg(args, "height", defaults.height()),
-                        doubleArg(args, "fps", defaults.fps()),
-                        intArg(args, "startFrame", defaults.startFrame()),
-                        intArg(args, "endFrame", defaults.endFrame()),
-                        booleanArg(args, "transparentBackground", defaults.transparentBackground()),
-                        booleanArg(args, "loop", defaults.loop()),
-                        intArg(args, "quality", defaults.quality())));
-            }
-            case EXPORT_PNG_SEQUENCE -> {
-                boolean hasAny = args.containsKey("width")
-                        || args.containsKey("height")
-                        || args.containsKey("fps")
-                        || args.containsKey("startFrame")
-                        || args.containsKey("endFrame")
-                        || args.containsKey("transparentBackground")
-                        || args.containsKey("quality")
-                        || args.containsKey("zeroPadDigits");
-                if (!hasAny) {
-                    yield Optional.empty();
-                }
-                var defaults = EditorPngSequenceExportOptions.defaults();
-                yield Optional.of(new EditorPngSequenceExportOptions(
-                        intArg(args, "width", defaults.width()),
-                        intArg(args, "height", defaults.height()),
-                        doubleArg(args, "fps", defaults.fps()),
-                        intArg(args, "startFrame", defaults.startFrame()),
-                        intArg(args, "endFrame", defaults.endFrame()),
-                        booleanArg(args, "transparentBackground", defaults.transparentBackground()),
-                        intArg(args, "quality", defaults.quality()),
-                        intArg(args, "zeroPadDigits", defaults.zeroPadDigits())));
+                yield Optional.of(new EditorPsdReimportOptions(mode, rawImageIds));
             }
             default -> Optional.empty();
         };
