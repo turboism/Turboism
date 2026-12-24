@@ -4,20 +4,14 @@ import static dev.turboism.plugin.mcp.McpJsonSupport.safeMessage;
 import static dev.turboism.plugin.mcp.McpSchemas.entry;
 import static dev.turboism.plugin.mcp.McpSchemas.immutableMap;
 
-import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
-import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
-import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
-import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
-import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntry;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
-import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.json.Json;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -209,8 +203,9 @@ final class McpHistoryCommandDomain {
                 new ToolDefinition(
                         EDITOR_COMMANDS_EXECUTE,
                         "Execute an Editor command",
-                        "Executes a currently available direct EditorCommand or one of five exact typed request "
-                                + "records. File-command requests and raw path fields are intentionally unsupported.",
+                        "Executes a currently available direct EditorCommand or a registered MCP-safe typed "
+                                + "request contract. File-command requests and raw path fields are intentionally "
+                                + "unsupported.",
                         editorCommandSchema(),
                         immutableMap(
                                 entry("readOnlyHint", false),
@@ -353,43 +348,15 @@ final class McpHistoryCommandDomain {
     }
 
     private Map<String, Object> executeEditorCommand(final Map<String, Object> arguments) {
-        only(
-                arguments,
-                "kind",
-                "commandId",
-                "widthPixels",
-                "heightPixels",
-                "port",
-                "allowRemoteConnections",
-                "spacingPixels",
-                "color",
-                "autoUpdate",
-                "percent");
         final String kind = requiredString(arguments, "kind");
-        final EditorCommandResult result =
-                switch (kind) {
-                    case "direct" -> executeDirect(requiredString(arguments, "commandId"));
-                    case "canvas_settings" ->
-                        editorCommands.execute(new EditorCanvasSettingsRequest(
-                                requiredInteger(arguments, "widthPixels"), requiredInteger(arguments, "heightPixels")));
-                    case "external_app_settings" ->
-                        editorCommands.execute(new EditorExternalAppSettingsRequest(
-                                requiredInteger(arguments, "port"),
-                                requiredBoolean(arguments, "allowRemoteConnections")));
-                    case "grid_settings" ->
-                        editorCommands.execute(new EditorGridSettingsRequest(
-                                requiredInteger(arguments, "spacingPixels"),
-                                color(requiredObject(arguments, "color"))));
-                    case "modeling_statistics" ->
-                        editorCommands.execute(
-                                new EditorModelingStatisticsRequest(requiredBoolean(arguments, "autoUpdate")));
-                    case "resize_model" ->
-                        editorCommands.execute(new EditorResizeModelRequest(requiredInteger(arguments, "percent")));
-                    default ->
-                        throw new InputException(
-                                "kind must be direct, canvas_settings, external_app_settings, grid_settings, "
-                                        + "modeling_statistics, or resize_model");
-                };
+        final EditorCommandResult result;
+        if ("direct".equals(kind)) {
+            only(arguments, "kind", "commandId");
+            result = executeDirect(requiredString(arguments, "commandId"));
+        } else {
+            result = editorCommands.execute(
+                    McpParameterizedCommandRegistry.defaultRegistry().parse(kind, arguments));
+        }
         return commandResult(result);
     }
 
@@ -422,32 +389,7 @@ final class McpHistoryCommandDomain {
     }
 
     private static List<Map<String, Object>> typedContracts() {
-        return List.of(
-                typedContract(
-                        "canvas_settings",
-                        "EditorCanvasSettingsRequest",
-                        "model.setting",
-                        "widthPixels",
-                        "heightPixels"),
-                typedContract(
-                        "external_app_settings",
-                        "EditorExternalAppSettingsRequest",
-                        "external.app.setting",
-                        "port",
-                        "allowRemoteConnections"),
-                typedContract("grid_settings", "EditorGridSettingsRequest", "grid.setting", "spacingPixels", "color"),
-                typedContract(
-                        "modeling_statistics", "EditorModelingStatisticsRequest", "modeling.statistics", "autoUpdate"),
-                typedContract("resize_model", "EditorResizeModelRequest", "resize.model.document", "percent"));
-    }
-
-    private static Map<String, Object> typedContract(
-            final String kind, final String requestType, final String commandId, final String... fields) {
-        return immutableMap(
-                entry("kind", kind),
-                entry("requestType", requestType),
-                entry("commandId", commandId),
-                entry("fields", List.of(fields)));
+        return McpParameterizedCommandRegistry.defaultRegistry().typedContracts();
     }
 
     private static HistoryMoveResult stale(final HistorySnapshot current) {
@@ -627,110 +569,20 @@ final class McpHistoryCommandDomain {
                 entry("isError", semanticError));
     }
 
-    private static Color color(final Map<String, Object> values) {
-        only(values, "red", "green", "blue", "alpha");
-        return new Color(
-                requiredFloat(values, "red"),
-                requiredFloat(values, "green"),
-                requiredFloat(values, "blue"),
-                requiredFloat(values, "alpha"));
-    }
-
     private static Map<String, Object> editorCommandSchema() {
-        return immutableMap(
-                entry("type", "object"),
-                entry(
-                        "oneOf",
-                        List.of(
-                                objectSchema(
-                                        immutableMap(
-                                                entry("kind", constantSchema("direct")),
-                                                entry(
-                                                        "commandId",
-                                                        stringSchema(
-                                                                "A direct command currently listed by"
-                                                                        + " turboism://host/editor-commands.",
-                                                                1,
-                                                                MAX_ARGUMENT_STRING_LENGTH))),
-                                        List.of("kind", "commandId")),
-                                objectSchema(
-                                        immutableMap(
-                                                entry("kind", constantSchema("canvas_settings")),
-                                                entry(
-                                                        "widthPixels",
-                                                        integerSchema("Canvas width in pixels.", 16, 30_000)),
-                                                entry(
-                                                        "heightPixels",
-                                                        integerSchema("Canvas height in pixels.", 16, 30_000))),
-                                        List.of("kind", "widthPixels", "heightPixels")),
-                                objectSchema(
-                                        immutableMap(
-                                                entry("kind", constantSchema("external_app_settings")),
-                                                entry("port", integerSchema("External-application port.", 1, 65_535)),
-                                                entry("allowRemoteConnections", booleanSchema())),
-                                        List.of("kind", "port", "allowRemoteConnections")),
-                                objectSchema(
-                                        immutableMap(
-                                                entry("kind", constantSchema("grid_settings")),
-                                                entry(
-                                                        "spacingPixels",
-                                                        integerSchema("Grid spacing in pixels.", 1, 30_000)),
-                                                entry(
-                                                        "color",
-                                                        objectSchema(
-                                                                immutableMap(
-                                                                        entry("red", numberSchema()),
-                                                                        entry("green", numberSchema()),
-                                                                        entry("blue", numberSchema()),
-                                                                        entry("alpha", constantSchema(1))),
-                                                                List.of("red", "green", "blue", "alpha")))),
-                                        List.of("kind", "spacingPixels", "color")),
-                                objectSchema(
-                                        immutableMap(
-                                                entry("kind", constantSchema("modeling_statistics")),
-                                                entry("autoUpdate", booleanSchema())),
-                                        List.of("kind", "autoUpdate")),
-                                objectSchema(
-                                        immutableMap(
-                                                entry("kind", constantSchema("resize_model")),
-                                                entry("percent", integerSchema("Model scale percentage.", 1, 5_000))),
-                                        List.of("kind", "percent")))));
-    }
-
-    private static Map<String, Object> objectSchema(final Map<String, Object> properties, final List<String> required) {
-        return immutableMap(
-                entry("type", "object"),
-                entry("properties", properties),
-                entry("required", List.copyOf(required)),
-                entry("additionalProperties", false));
-    }
-
-    private static Map<String, Object> constantSchema(final Object value) {
-        return immutableMap(entry("const", value));
-    }
-
-    private static Map<String, Object> stringSchema(final String description, final int minimum, final int maximum) {
-        return immutableMap(
-                entry("type", "string"),
-                entry("description", description),
-                entry("minLength", minimum),
-                entry("maxLength", maximum));
-    }
-
-    private static Map<String, Object> integerSchema(final String description, final int minimum, final int maximum) {
-        return immutableMap(
-                entry("type", "integer"),
-                entry("description", description),
-                entry("minimum", minimum),
-                entry("maximum", maximum));
-    }
-
-    private static Map<String, Object> booleanSchema() {
-        return immutableMap(entry("type", "boolean"));
-    }
-
-    private static Map<String, Object> numberSchema() {
-        return immutableMap(entry("type", "number"));
+        final List<Map<String, Object>> oneOf = new ArrayList<>();
+        oneOf.add(McpParameterizedCommandRegistry.objectSchema(
+                immutableMap(
+                        entry("kind", McpParameterizedCommandRegistry.constantSchema("direct")),
+                        entry(
+                                "commandId",
+                                McpParameterizedCommandRegistry.stringSchema(
+                                        "A direct command currently listed by" + " turboism://host/editor-commands.",
+                                        1,
+                                        MAX_ARGUMENT_STRING_LENGTH))),
+                List.of("kind", "commandId")));
+        oneOf.addAll(McpParameterizedCommandRegistry.defaultRegistry().oneOfSchemas());
+        return immutableMap(entry("type", "object"), entry("oneOf", List.copyOf(oneOf)));
     }
 
     private static Map<String, Object> immutableArguments(final Map<String, Object> arguments) {
@@ -743,7 +595,7 @@ final class McpHistoryCommandDomain {
         return Collections.unmodifiableMap(result);
     }
 
-    private static Map<String, Object> requiredObject(final Map<String, Object> values, final String key) {
+    static Map<String, Object> requiredObject(final Map<String, Object> values, final String key) {
         final Object value = values.get(key);
         if (!(value instanceof Map<?, ?> raw)) throw new InputException(key + " must be an object");
         final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
@@ -756,7 +608,7 @@ final class McpHistoryCommandDomain {
         return Collections.unmodifiableMap(result);
     }
 
-    private static String requiredString(final Map<String, Object> values, final String key) {
+    static String requiredString(final Map<String, Object> values, final String key) {
         final Object value = values.get(key);
         if (!(value instanceof String text)) throw new InputException(key + " must be a string");
         final String normalized = text.strip();
@@ -772,13 +624,13 @@ final class McpHistoryCommandDomain {
         return Optional.of(requiredString(values, key));
     }
 
-    private static boolean requiredBoolean(final Map<String, Object> values, final String key) {
+    static boolean requiredBoolean(final Map<String, Object> values, final String key) {
         final Object value = values.get(key);
         if (!(value instanceof Boolean result)) throw new InputException(key + " must be a boolean");
         return result;
     }
 
-    private static int requiredInteger(final Map<String, Object> values, final String key) {
+    static int requiredInteger(final Map<String, Object> values, final String key) {
         if (!values.containsKey(key)) throw new InputException(key + " is required");
         return integer(values.get(key), key);
     }
@@ -824,7 +676,7 @@ final class McpHistoryCommandDomain {
         throw new InputException(label + " must be an integer");
     }
 
-    private static float requiredFloat(final Map<String, Object> values, final String key) {
+    static float requiredFloat(final Map<String, Object> values, final String key) {
         if (!values.containsKey(key)) throw new InputException(key + " is required");
         final Object value = values.get(key);
         if (!(value instanceof Number number)) throw new InputException(key + " must be a number");
@@ -833,7 +685,7 @@ final class McpHistoryCommandDomain {
         return result;
     }
 
-    private static void only(final Map<String, Object> values, final String... allowed) {
+    static void only(final Map<String, Object> values, final String... allowed) {
         final Set<String> names = Set.of(allowed);
         for (String key : values.keySet()) {
             if (!names.contains(key)) throw new InputException("unknown argument: " + key);
@@ -896,8 +748,8 @@ final class McpHistoryCommandDomain {
         }
     }
 
-    private static final class InputException extends RuntimeException {
-        private InputException(final String message) {
+    static final class InputException extends RuntimeException {
+        InputException(final String message) {
             super(message);
         }
     }

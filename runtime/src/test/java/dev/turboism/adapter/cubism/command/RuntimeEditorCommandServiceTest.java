@@ -259,6 +259,90 @@ class RuntimeEditorCommandServiceTest {
     }
 
     @Test
+    void wave1ModelingAndAnimationRequireModelWriteOnly() {
+        AtomicInteger calls = new AtomicInteger();
+        var reflect = new dev.turboism.sdk.cubism.command.EditorModelingReflectionRequest(
+                dev.turboism.sdk.cubism.command.EditorModelingReflectionRequest.Axis.HORIZONTAL);
+        var newAnim = new dev.turboism.sdk.cubism.command.EditorNewAnimationRequest("Scene 1");
+
+        RuntimeEditorCommandService readOnly = new RuntimeEditorCommandService(
+                adapter(calls),
+                gate(List.of(permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION))));
+        assertEquals(
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                readOnly.execute(reflect).status());
+        assertEquals(
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                readOnly.execute(newAnim).status());
+        assertEquals(0, calls.get());
+
+        RuntimeEditorCommandService writer = new RuntimeEditorCommandService(
+                adapter(calls),
+                gate(List.of(permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_WRITE_PERMISSION))));
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED, writer.execute(reflect).status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED, writer.execute(newAnim).status());
+        assertEquals(2, calls.get());
+    }
+
+    @Test
+    void wave1ExportsRequireModelReadAndFileWriteAndResolveWriteGrants() {
+        AtomicInteger calls = new AtomicInteger();
+        var png = new dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest(
+                handle(UserFileMode.WRITE, "out.png", false), EditorOverwritePolicy.REJECT_EXISTING, 512, 512);
+        var psd = new dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest(
+                handle(UserFileMode.WRITE, "out.psd", false), EditorOverwritePolicy.REPLACE_EXISTING, 512, 512);
+
+        RuntimeEditorCommandService readOnly = new RuntimeEditorCommandService(
+                adapter(calls),
+                gate(List.of(permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION))));
+        assertEquals(
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                readOnly.execute(png).status());
+        assertEquals(
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                readOnly.execute(psd).status());
+
+        RuntimeEditorCommandService fileWriteOnly = new RuntimeEditorCommandService(
+                adapter(calls), gate(List.of(permission(PermissionIds.TURBOISM_FILE_WRITE))));
+        assertEquals(
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                fileWriteOnly.execute(png).status());
+        assertEquals(0, calls.get());
+
+        EditorFileCommandResolver resolver = new EditorFileCommandResolver() {
+            @Override
+            public ResolvedEditorFileCommand resolve(final EditorFileCommandRequest request) {
+                return null;
+            }
+
+            @Override
+            public Path resolveWriteTarget(final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
+                return Path.of("/tmp/" + file.displayName());
+            }
+        };
+        RuntimeEditorCommandService exporter = new RuntimeEditorCommandService(
+                adapter(calls),
+                gate(List.of(
+                        permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                        permission(PermissionIds.TURBOISM_FILE_WRITE))),
+                resolver);
+        assertEquals(EditorCommandResult.Status.EXECUTED, exporter.execute(png).status());
+        assertEquals(EditorCommandResult.Status.EXECUTED, exporter.execute(psd).status());
+        assertEquals(2, calls.get());
+
+        RuntimeEditorCommandService rejecting = new RuntimeEditorCommandService(
+                adapter(calls),
+                gate(List.of(
+                        permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                        permission(PermissionIds.TURBOISM_FILE_WRITE))),
+                EditorFileCommandResolver.unavailable());
+        assertEquals(EditorCommandResult.Status.REJECTED, rejecting.execute(png).status());
+        assertEquals(2, calls.get());
+    }
+
+    @Test
     void openingRequiresModelWriteBeforeResolvingTheHandle() {
         AtomicInteger calls = new AtomicInteger();
         AtomicInteger resolutions = new AtomicInteger();
