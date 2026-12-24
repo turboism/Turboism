@@ -763,6 +763,9 @@ public final class HistoryPanelService {
                     case "row" -> "history.property.row";
                     case "meshTopology" -> "history.property.mesh-topology";
                     case "keyforms" -> "history.property.keyforms";
+                    case "brushGuid" -> "history.property.brush-guid";
+                    case "curveType" -> "history.property.curve-type";
+                    case "labelColor" -> "history.property.label-color";
                     case PROPERTY_SELECTION -> "history.property.selection";
                     default -> null;
                 };
@@ -773,6 +776,7 @@ public final class HistoryPanelService {
         final String key =
                 switch (target.type()) {
                     case "ART_MESH" -> "history.target.art-mesh";
+                    case "ART_PATH" -> "history.target.art-path";
                     case "PARAMETER" -> "history.target.parameter";
                     case "PART" -> "history.target.part";
                     case "WARP_DEFORMER" -> "history.target.warp-deformer";

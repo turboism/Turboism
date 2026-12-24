@@ -260,6 +260,9 @@ final class HistoryPanelTestFixtures {
                 case "history.property.reflect-x" -> "reflect X";
                 case "history.property.reflect-y" -> "reflect Y";
                 case "history.property.translation" -> "translation";
+                case "history.property.brush-guid" -> "brush";
+                case "history.property.curve-type" -> "curve type";
+                case "history.property.label-color" -> "label color";
                 case "history.panel.empty" -> "No history yet";
                 case "history.entry.action.add" -> "Add";
                 case "history.entry.action.remove" -> "Remove";
@@ -277,7 +280,9 @@ final class HistoryPanelTestFixtures {
                 case "history.relation.deformer-parent.detach" -> "{0} leaves deformer {1}";
                 case "history.relation.part-membership.detach" -> "{0} leaves part {1}";
                 case "history.target.art-mesh" -> "Artmesh";
+                case "history.target.art-path" -> "Artpath";
                 case "history.target.parameter" -> "Parameter";
+                case "history.target.parameter-group" -> "Parameter group";
                 case "history.target.part" -> "Part";
                 case "history.target.warp-deformer" -> "Warp deformer";
                 case "history.target.rotation-deformer" -> "Rotation deformer";

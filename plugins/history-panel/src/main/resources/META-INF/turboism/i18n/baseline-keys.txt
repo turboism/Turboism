@@ -33,15 +33,18 @@ history.panel.title
 history.panel.unavailable
 history.panel.unavailable.detail
 history.property.angle
+history.property.brush-guid
 history.property.col
 history.property.control-point-positions
 history.property.culling
+history.property.curve-type
 history.property.draw-order
 history.property.drawable-a
 history.property.drawable-b
 history.property.id
 history.property.intensity
 history.property.keyforms
+history.property.label-color
 history.property.locked
 history.property.mesh-topology
 history.property.multiply-color
@@ -63,6 +66,7 @@ history.relation.deformer-parent.set
 history.relation.part-membership.detach
 history.relation.part-membership.join
 history.target.art-mesh
+history.target.art-path
 history.target.deformer
 history.target.document
 history.target.drawable
