@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.drag;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -26,9 +27,6 @@ import org.objectweb.asm.Opcodes;
  * deferral with release flush, and same-cursor elision.
  */
 public final class EditDragResponsivenessTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "edit-drag-responsiveness";
-
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
     private static final String INTEGER_OWNER = "java/lang/Integer";
     private static final String INTEGER_VALUE_OF_METHOD = "valueOf";
@@ -202,9 +200,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             return null;
         }
         try {
-            final List<String> displayShape = ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID,
-                    "default",
+            final List<String> displayShape = ReviewedMethodShape.read(
                     reference,
                     EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
                     EditDragResponsivenessTarget.DISPLAY_METHOD,
@@ -237,9 +233,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             if (!applied[0]) {
                 return null;
             }
-            return ReviewedMethodShape.readObserved(
-                    CONTRACT_ID,
-                    "default",
+            return ReviewedMethodShape.read(
                     writer.toByteArray(),
                     EditDragResponsivenessTarget.CANVAS_DISPLAY_OWNER,
                     EditDragResponsivenessTarget.DISPLAY_METHOD,
@@ -336,7 +330,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false, false, false};
         reader.accept(
@@ -378,9 +372,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
     private byte[] transformWidget(final byte[] bytes) {
         final String owner = EditDragResponsivenessTarget.WIDGET_OWNER;
-        final List<String> observed = ReviewedMethodShape.readObserved(
-                CONTRACT_ID,
-                "default",
+        final List<String> observed = ReviewedMethodShape.read(
                 bytes,
                 owner,
                 EditDragResponsivenessTarget.SET_CURSOR_METHOD,
@@ -397,7 +389,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false, false};
         reader.accept(
@@ -444,7 +436,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false};
         reader.accept(
@@ -530,7 +522,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false};
         reader.accept(
@@ -570,7 +562,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             failure = "edit drag responsiveness shape changed: " + owner;
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         final boolean[] applied = {false};
         reader.accept(
@@ -617,8 +609,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
     private static List<String> requireShape(
             final byte[] reference, final String owner, final String method, final String descriptor) {
-        final List<String> shape =
-                ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", reference, owner, method, descriptor);
+        final List<String> shape = ReviewedMethodShape.read(reference, owner, method, descriptor);
         if (shape == null) {
             throw new IllegalArgumentException("reviewed method absent: " + owner + '.' + method + descriptor);
         }
@@ -631,8 +622,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             final String method,
             final String descriptor,
             final List<String> expected) {
-        return expected.equals(
-                ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, owner, method, descriptor));
+        return expected.equals(ReviewedMethodShape.read(bytes, owner, method, descriptor));
     }
 
     private static void emitPredicateConsult(

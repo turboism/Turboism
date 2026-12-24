@@ -5,10 +5,23 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Immutable complete ArtMesh geometry committed as one Editor operation. */
+/**
+ * Immutable complete ArtMesh geometry committed as one Editor operation.
+ *
+ * @param positions the positions
+ * @param uvs the uvs
+ * @param triangleIndices the triangle indices
+ */
 @CubismEditor
 public record ArtMeshGeometry(List<Point2> positions, List<Point2> uvs, List<Integer> triangleIndices) {
 
+    /**
+     * Creates a new {@code ArtMeshGeometry} instance.
+     *
+     * @param positions the positions
+     * @param uvs the uvs
+     * @param triangleIndices the triangle indices
+     */
     public ArtMeshGeometry {
         positions = copyPoints(positions, "positions");
         uvs = copyPoints(uvs, "uvs");
@@ -37,6 +50,10 @@ public record ArtMeshGeometry(List<Point2> positions, List<Point2> uvs, List<Int
      * {@code Drawable#replaceGeometry(ArtMeshGeometry)} to project a multi-selection move.</p>
      *
      * @throws IndexOutOfBoundsException when {@code index} is outside the vertex range
+     * @param index the index
+     * @param x the x
+     * @param y the y
+     * @return the resulting {@code ArtMeshGeometry}
      */
     public ArtMeshGeometry withVertexPosition(final int index, final float x, final float y) {
         final ArrayList<Point2> changed = new ArrayList<>(positions);

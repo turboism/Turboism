@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.scenehandler;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -23,9 +24,6 @@ import org.objectweb.asm.Opcodes;
  * depth-first mouse-handler lists and selectively invalidate on mouse-handler mutations.
  */
 public final class SceneHandlerCacheTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "scene-handler-cache";
-
     private static final String FUNCTION = "java/util/function/Function";
     private static final String BIFUNCTION = "java/util/function/BiFunction";
     private static final String CONSUMER = "java/util/function/Consumer";
@@ -83,9 +81,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
         Objects.requireNonNull(entitiesReference, "entitiesReference");
         Objects.requireNonNull(componentsReference, "componentsReference");
 
-        inputEventShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        inputEventShape = ReviewedMethodShape.read(
                 viewReference,
                 SceneHandlerCacheTarget.VIEW_CONTEXT_OWNER,
                 SceneHandlerCacheTarget.INPUT_EVENT_METHOD,
@@ -94,51 +90,37 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
                 .map(profile ->
                         WarpAltMirrorNativeMethodTransformer.composedInputIngressShape(profile, viewReference, loader))
                 .orElse(null);
-        entitiesAddShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        entitiesAddShape = ReviewedMethodShape.read(
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_ADD_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_ADD_DESCRIPTOR);
-        entitiesRemoveShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        entitiesRemoveShape = ReviewedMethodShape.read(
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_DESCRIPTOR);
-        entitiesRemoveAllShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        entitiesRemoveAllShape = ReviewedMethodShape.read(
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_DESCRIPTOR);
-        entitiesRemoveAtShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        entitiesRemoveAtShape = ReviewedMethodShape.read(
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_AT_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_AT_DESCRIPTOR);
-        entitiesRemoveIfShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        entitiesRemoveIfShape = ReviewedMethodShape.read(
                 entitiesReference,
                 SceneHandlerCacheTarget.ENTITIES_OWNER,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_METHOD,
                 SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_DESCRIPTOR);
-        componentsAddShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        componentsAddShape = ReviewedMethodShape.read(
                 componentsReference,
                 SceneHandlerCacheTarget.COMPONENTS_OWNER,
                 SceneHandlerCacheTarget.COMPONENTS_METHOD,
                 SceneHandlerCacheTarget.COMPONENTS_ADD_DESCRIPTOR);
-        componentsRemoveShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
+        componentsRemoveShape = ReviewedMethodShape.read(
                 componentsReference,
                 SceneHandlerCacheTarget.COMPONENTS_OWNER,
                 SceneHandlerCacheTarget.COMPONENTS_METHOD,
@@ -209,9 +191,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
     }
 
     private byte[] rewriteViewContext(final byte[] bytes) {
-        final List<String> observed = ReviewedMethodShape.readObserved(
-                CONTRACT_ID,
-                "default",
+        final List<String> observed = ReviewedMethodShape.read(
                 bytes,
                 SceneHandlerCacheTarget.VIEW_CONTEXT_OWNER,
                 SceneHandlerCacheTarget.INPUT_EVENT_METHOD,
@@ -221,7 +201,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
             failure = "CEViewContext.onInputEvent_exe method shape mismatch";
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = hostWriter(reader);
         final int[] localSites = {0};
         reader.accept(
@@ -354,37 +334,27 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
     }
 
     private byte[] rewriteEntities(final byte[] bytes) {
-        if (!entitiesAddShape.equals(ReviewedMethodShape.readObserved(
-                        CONTRACT_ID,
-                        "default",
+        if (!entitiesAddShape.equals(ReviewedMethodShape.read(
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_ADD_METHOD,
                         SceneHandlerCacheTarget.ENTITIES_ADD_DESCRIPTOR))
-                || !entitiesRemoveShape.equals(ReviewedMethodShape.readObserved(
-                        CONTRACT_ID,
-                        "default",
+                || !entitiesRemoveShape.equals(ReviewedMethodShape.read(
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_METHOD,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_DESCRIPTOR))
-                || !entitiesRemoveAllShape.equals(ReviewedMethodShape.readObserved(
-                        CONTRACT_ID,
-                        "default",
+                || !entitiesRemoveAllShape.equals(ReviewedMethodShape.read(
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_METHOD,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_DESCRIPTOR))
-                || !entitiesRemoveAtShape.equals(ReviewedMethodShape.readObserved(
-                        CONTRACT_ID,
-                        "default",
+                || !entitiesRemoveAtShape.equals(ReviewedMethodShape.read(
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_AT_METHOD,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_AT_DESCRIPTOR))
-                || !entitiesRemoveIfShape.equals(ReviewedMethodShape.readObserved(
-                        CONTRACT_ID,
-                        "default",
+                || !entitiesRemoveIfShape.equals(ReviewedMethodShape.read(
                         bytes,
                         SceneHandlerCacheTarget.ENTITIES_OWNER,
                         SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_METHOD,
@@ -392,7 +362,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
             failure = "Entities method shape mismatch";
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = hostWriter(reader);
         final int[] localSites = {0};
         reader.accept(
@@ -440,16 +410,12 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
     }
 
     private byte[] rewriteComponents(final byte[] bytes) {
-        if (!componentsAddShape.equals(ReviewedMethodShape.readObserved(
-                        CONTRACT_ID,
-                        "default",
+        if (!componentsAddShape.equals(ReviewedMethodShape.read(
                         bytes,
                         SceneHandlerCacheTarget.COMPONENTS_OWNER,
                         SceneHandlerCacheTarget.COMPONENTS_METHOD,
                         SceneHandlerCacheTarget.COMPONENTS_ADD_DESCRIPTOR))
-                || !componentsRemoveShape.equals(ReviewedMethodShape.readObserved(
-                        CONTRACT_ID,
-                        "default",
+                || !componentsRemoveShape.equals(ReviewedMethodShape.read(
                         bytes,
                         SceneHandlerCacheTarget.COMPONENTS_OWNER,
                         SceneHandlerCacheTarget.COMPONENTS_METHOD,
@@ -457,7 +423,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
             failure = "Components method shape mismatch";
             return null;
         }
-        final ClassReader reader = new ClassReader(bytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
         final ClassWriter writer = hostWriter(reader);
         final int[] localSites = {0};
         reader.accept(
@@ -522,7 +488,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
 
     private static int[] inspectInputEventSlots(final byte[] viewReference) {
         final int[] result = {-1, -1, 0, 0};
-        new ClassReader(viewReference)
+        AdapterBytecode.newClassReader(viewReference)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

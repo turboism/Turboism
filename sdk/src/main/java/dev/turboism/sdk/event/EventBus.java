@@ -25,10 +25,20 @@ public interface EventBus {
     /**
      * Subscribes {@code listener} to events assignable to {@code type}. Closing the returned
      * {@link Registration} unsubscribes the listener.
+     *
+     * @param <T> the value type
+     * @param type the type
+     * @param listener the listener
+     * @return the subscribe
      */
     <T extends TurboismEvent> Registration subscribe(Class<T> type, Consumer<T> listener);
 
-    /** Publishes {@code event} to every matching subscriber. */
+    /**
+     * Publishes {@code event} to every matching subscriber.
+     *
+     * @param <T> the value type
+     * @param event the event
+     */
     <T extends TurboismEvent> void publish(T event);
 
     /**

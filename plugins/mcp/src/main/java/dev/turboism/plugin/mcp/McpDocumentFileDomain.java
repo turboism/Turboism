@@ -209,10 +209,13 @@ final class McpDocumentFileDomain {
             Set<String> allowedExtensions,
             String operationName,
             String reason) {
+        McpExecutionAffinity affinity = command == EditorFileCommand.REIMPORT_PSD
+                ? McpExecutionAffinity.DIRECT
+                : McpExecutionAffinity.UI_THREAD;
         return McpRegisteredTool.typed(
                         McpDocumentFileSchemas.definition(toolName),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
-                        McpExecutionAffinity.UI_THREAD,
+                        affinity,
                         false,
                         McpVersionSupport.forFileCommand(
                                 PROVIDER_CAPABILITY,
@@ -259,6 +262,14 @@ final class McpDocumentFileDomain {
             job.claimed = true;
         }
         try {
+            if (job.command == EditorFileCommand.REIMPORT_PSD) {
+                // Keep PSD staging and parsing off the Swing EDT; bracket only state admission and
+                // readback on the UI thread while VerifiedEditorCommandAdapter bounds native writes.
+                return execution.direct(() -> {
+                    runOffEdtFileCommand(job);
+                    return output(job);
+                });
+            }
             // Captures caller session/cancellation before crossing the UI queue. After native start,
             // this bridge awaits actual completion; a client timeout must query file_result.
             return execution.ui(() -> {
@@ -472,6 +483,10 @@ final class McpDocumentFileDomain {
         return map.containsKey(key) ? ((Number) map.get(key)).floatValue() : defaultValue;
     }
 
+    private static double doubleArg(Map<String, Object> map, String key, double defaultValue) {
+        return map.containsKey(key) ? ((Number) map.get(key)).doubleValue() : defaultValue;
+    }
+
     private Map<String, Object> conflictOrError(Map<String, Object> args) {
         String session = McpRequestRegistry.currentSessionId();
         synchronized (jobs) {
@@ -540,36 +555,7 @@ final class McpDocumentFileDomain {
                     after = Map.copyOf(state.get());
                 } catch (RuntimeException ignored) {
                 }
-                if (result.executed()) {
-                    String successCode;
-                    if (job.command == EditorFileCommand.OPEN) {
-                        successCode = "NATIVE_OPEN_DISPATCHED_REDISCOVER_DOCUMENTS";
-                    } else if (job.command == EditorFileCommand.SAVE_AS) {
-                        successCode = (!useSnapshot && (after == null || !after.equals(expected)))
-                                ? "STATE_READBACK_WARNING"
-                                : "NATIVE_SAVE_REPORTED";
-                    } else if (expectsUnchangedModelState(job.command, useSnapshot)
-                            && (after == null || !after.equals(expected))) {
-                        successCode = "STATE_READBACK_WARNING";
-                    } else {
-                        successCode = "NATIVE_FILE_COMMAND_REPORTED";
-                    }
-                    finish(job, "EXECUTED", successCode, result.status().name(), after);
-                } else if (result.status() == EditorCommandResult.Status.FAILED) {
-                    finish(
-                            job,
-                            "OUTCOME_UNKNOWN",
-                            "NATIVE_FAILED",
-                            result.status().name(),
-                            after);
-                } else {
-                    finish(
-                            job,
-                            "NOT_APPLIED",
-                            result.status().name(),
-                            result.status().name(),
-                            after);
-                }
+                finishFileCommandResult(job, result, expected, useSnapshot, after);
             }
         } catch (CancellationException canceled) {
             finish(job, nativeStarted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED", "CANCELED", null, null);
@@ -580,6 +566,103 @@ final class McpDocumentFileDomain {
                     nativeStarted ? "NATIVE_EXCEPTION" : "ADMISSION_REJECTED",
                     null,
                     null);
+        }
+    }
+
+    /** Executes an off-EDT-capable file command with short UI-thread state admission and readback. */
+    private void runOffEdtFileCommand(Job job) {
+        synchronized (jobs) {
+            if (!job.outcome.equals("QUEUED")) return;
+            job.outcome = "RUNNING";
+        }
+        boolean nativeStarted = false;
+        try {
+            boolean useSnapshot = job.useDocumentSnapshot;
+            if (useSnapshot && documents == null) {
+                finish(job, "NOT_APPLIED", "UNAVAILABLE", null, null);
+                return;
+            }
+            var expected = useSnapshot
+                    ? documents.expectedSnapshot((String) job.args.get("documentSnapshotId"))
+                    : expected(job.args);
+            String preCheckError = execution.ui(() -> {
+                var before = useSnapshot ? documents.capture() : state.get();
+                if (!before.equals(expected)) {
+                    return "STALE_STATE";
+                }
+                return commands.isAvailable() ? null : "UNAVAILABLE";
+            });
+            if (preCheckError != null) {
+                finish(job, "NOT_APPLIED", preCheckError, null, null);
+                return;
+            }
+            boolean requireBundle = job.command == EditorFileCommand.EXPORT_EMBEDDED_MODEL;
+            UserFileMode mode = job.command.mode();
+            try (var grant = grants.consume(
+                    job.key.session, (String) job.args.get("grantId"), mode, job.allowedExtensions, requireBundle)) {
+                EditorOverwritePolicy policy = mode == UserFileMode.READ
+                        ? EditorOverwritePolicy.REJECT_EXISTING
+                        : EditorOverwritePolicy.valueOf((String) job.args.get("overwritePolicy"));
+                var request = new EditorFileCommandRequest(job.command, grant.handle(), policy, job.options);
+                boolean stateStillMatches = execution.ui(() -> {
+                    if (useSnapshot) documents.expectedSnapshot((String) job.args.get("documentSnapshotId"));
+                    return (useSnapshot ? documents.capture() : state.get()).equals(expected);
+                });
+                if (!stateStillMatches) {
+                    finish(job, "NOT_APPLIED", "STALE_STATE", null, null);
+                    return;
+                }
+                McpRequestRegistry.throwIfCancelled();
+                nativeStarted = true;
+                var result = commands.execute(request);
+                if (result == null || !result.commandId().equals(job.command.id())) {
+                    finish(job, "OUTCOME_UNKNOWN", "RESULT_COMMAND_MISMATCH", null, null);
+                    return;
+                }
+                Map<String, Object> after = null;
+                try {
+                    after = execution.ui(() -> Map.copyOf(state.get()));
+                } catch (RuntimeException ignored) {
+                }
+                finishFileCommandResult(job, result, expected, useSnapshot, after);
+            }
+        } catch (CancellationException canceled) {
+            finish(job, nativeStarted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED", "CANCELED", null, null);
+        } catch (RuntimeException failure) {
+            finish(
+                    job,
+                    nativeStarted ? "OUTCOME_UNKNOWN" : "NOT_APPLIED",
+                    nativeStarted ? "NATIVE_EXCEPTION" : "ADMISSION_REJECTED",
+                    null,
+                    null);
+        }
+    }
+
+    private void finishFileCommandResult(
+            Job job,
+            EditorCommandResult result,
+            Map<String, Object> expected,
+            boolean useSnapshot,
+            Map<String, Object> after) {
+        if (result.executed()) {
+            String successCode;
+            if (job.command == EditorFileCommand.OPEN) {
+                successCode = "NATIVE_OPEN_DISPATCHED_REDISCOVER_DOCUMENTS";
+            } else if (job.command == EditorFileCommand.SAVE_AS) {
+                successCode = (!useSnapshot && (after == null || !after.equals(expected)))
+                        ? "STATE_READBACK_WARNING"
+                        : "NATIVE_SAVE_REPORTED";
+            } else if (expectsUnchangedModelState(job.command, useSnapshot)
+                    && (after == null || !after.equals(expected))) {
+                successCode = "STATE_READBACK_WARNING";
+            } else {
+                successCode = "NATIVE_FILE_COMMAND_REPORTED";
+            }
+            finish(job, "EXECUTED", successCode, result.status().name(), after);
+        } else if (result.status() == EditorCommandResult.Status.FAILED) {
+            finish(job, "OUTCOME_UNKNOWN", "NATIVE_FAILED", result.status().name(), after);
+        } else {
+            finish(job, "NOT_APPLIED", result.status().name(), result.status().name(), after);
         }
     }
 

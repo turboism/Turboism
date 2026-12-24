@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -69,7 +70,7 @@ public final class ExtendedInterpolationSetupTarget {
         final int[] totalCalls = {0};
         final int[] anchoredCalls = {0};
         final int[] wovenSlots = {0};
-        new ClassReader(classFile)
+        AdapterBytecode.newClassReader(classFile)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

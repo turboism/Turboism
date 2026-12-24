@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
@@ -399,7 +400,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 }
             }
 
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] matched = {0};
             reader.accept(
@@ -854,7 +855,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final byte[] bytes, final String methodName, final String methodDesc) {
         final int safetyMargin = localSafetyMargin();
         final int[] res = {0, safetyMargin};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -910,7 +911,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final byte[] bytes, final String methodName, final String methodDesc) {
         final int safetyMargin = localSafetyMargin();
         final int[] res = {0, safetyMargin};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -1002,7 +1003,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private static SelectionDrawScan inspectSelectionDrawMethod(final byte[] bytes) {
         final int safetyMargin = localSafetyMargin();
         final SelectionDrawScan[] res = {null};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -1136,7 +1137,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static String detectLegacyOverlayMethod(final byte[] bytes) {
         final String[] found = {null};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -1188,7 +1189,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static MethodSpec detectActionMethod(final byte[] bytes) {
         final MethodSpec[] found = {null};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -1220,7 +1221,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final String owner, final MethodSpec method, final byte[] bytes, final ActionTransformAnchors prior) {
         if (WarpDeformEditTarget.ACTION_LEGACY_TRANSFORM_FLOATS_METHOD.equals(method.name())) {
             final String[] captured = new String[8];
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override
@@ -1293,7 +1294,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         }
         if (WarpDeformEditTarget.ACTION_OFFSET_FLOATS_METHOD.equals(method.name())) {
             final String[] captured = new String[6];
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override
@@ -1365,7 +1366,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private static SoftSelectionAnchor inspectSoftSelection(final byte[] bytes) {
         final String[] methodDesc = {null};
         final int[] slots = {-1, -1, 0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -1457,7 +1458,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static int countBufferUploadsInSelectedPoint(final byte[] bytes) {
         final int[] count = {0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -1736,6 +1737,9 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         @Override
         public void visitCode() {
             super.visitCode();
+            final BytecodeContractTable.MethodContract methodContract =
+                    BytecodeContractTable.load(CONTRACT_ID).method("get01ExQuad");
+            final int arg4Slot = methodContract.hostSlot("arg4");
             final Label tryStart = new Label();
             final Label tryEnd = new Label();
             final Label handler = new Label();
@@ -1748,7 +1752,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             mv.visitVarInsn(Opcodes.FLOAD, 1);
             mv.visitVarInsn(Opcodes.FLOAD, 2);
             mv.visitVarInsn(Opcodes.ALOAD, 3);
-            mv.visitVarInsn(Opcodes.ALOAD, 4);
+            mv.visitVarInsn(Opcodes.ALOAD, arg4Slot);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, MH_GET01_EX_QUAD_DESC, false);
             mv.visitInsn(Opcodes.DUP);

@@ -8,14 +8,20 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.skinning.SkinningService;
+import java.lang.ref.SoftReference;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
 
@@ -72,9 +78,12 @@ public final class NativeSkinningBridge implements SkinningService {
             EditorRefreshRequirement.CANVAS,
             EditorRefreshRequirement.MARK_DIRTY);
 
+    private static final Map<ClassLoader, SoftReference<LoaderHandles>> HANDLES_CACHE = new WeakHashMap<>();
+
     private final ClassLoader hostLoader;
     private final EditorAuthoringWriter authoringWriter;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
+    private volatile LoaderHandles cachedHandles;
 
     /**
      * Creates a session-bound Glue Skinning bridge backed by the verified host classloader and
@@ -148,8 +157,10 @@ public final class NativeSkinningBridge implements SkinningService {
             }
             final Object meshSource = find(list(context.source(), ALL_MESHES), artMeshId);
             final Object guid = call(meshSource, GET_GUID);
-            final Object mesh =
-                    invoke(context.model().getClass().getMethod(GET_MESH, guid.getClass()), context.model(), guid);
+            final Object mesh = invoke(
+                    context.handles().getMeshMethod(context.model().getClass(), guid.getClass()),
+                    context.model(),
+                    guid);
             if (Boolean.TRUE.equals(call(meshSource, IS_LOCKED))
                     || list(mesh, POINTS).isEmpty()) {
                 throw new IllegalArgumentException(INVALID_MESH);
@@ -168,11 +179,11 @@ public final class NativeSkinningBridge implements SkinningService {
                 previous = rotation;
             }
             final Object options = buildNativeOptions(context.loader(), skinningOptions);
-            final Object core = type(context.loader(), CORE).getField(SINGLETON).get(null);
-            final Method prepare = core.getClass().getMethod(SINGLETON, type(context.loader(), MODEL), List.class);
+            final Object core =
+                    context.handles().contextHandles().coreSingletonField().get(null);
+            final Method prepare = context.handles().prepareMethod(core.getClass());
             final Object prepared = invoke(prepare, core, context.model(), chain);
-            final Method applyMethod = NonInteractiveSkinningCore.resolve(core.getClass());
-            applyMethod.setAccessible(true);
+            final Method applyMethod = context.handles().applyMethod(core.getClass());
             final Set<String> before = new HashSet<>(ids(list(context.source(), ALL_GLUES)));
             final AtomicReference<Object> editRef = new AtomicReference<>();
             final AtomicReference<List<String>> createdRef = new AtomicReference<>(List.of());
@@ -218,28 +229,13 @@ public final class NativeSkinningBridge implements SkinningService {
         final SkinningService.SkinningOptions checked =
                 skinningOptions == null ? SkinningService.SkinningOptions.defaults() : skinningOptions;
         try {
-            final Class<?> optionsType = type(loader, OPTIONS);
-            final Class<?> algorithmEnumType = type(loader, OPTIONS_ALGORITHM_ENUM);
-            if (!algorithmEnumType.isEnum()) {
-                throw new UnsupportedOperationException(
-                        "Native Skinning algorithm type is not an enum: " + algorithmEnumType.getName());
-            }
-            final Object nativeOptions = optionsType.getConstructor().newInstance();
-            final Field algorithmField = optionsType.getDeclaredField(OPTIONS_ALGORITHM_FIELD);
-            if (algorithmField.getType() != algorithmEnumType) {
-                throw new UnsupportedOperationException("Native Skinning algorithm field type mismatch: "
-                        + algorithmField.getType().getName());
-            }
-            final Field powerField = optionsType.getDeclaredField(OPTIONS_POWER_FIELD);
-            if (powerField.getType() != float.class) {
-                throw new UnsupportedOperationException("Native Skinning power field type mismatch: "
-                        + powerField.getType().getName());
-            }
+            final OptionsHandles optionsHandles = handlesFor(loader).optionsHandles();
+            final Object nativeOptions = optionsHandles.optionsCtor().newInstance();
             @SuppressWarnings({"unchecked", "rawtypes"})
             final Object algorithmConstant;
             try {
                 algorithmConstant = Enum.valueOf(
-                        (Class<? extends Enum>) algorithmEnumType,
+                        (Class<? extends Enum>) optionsHandles.algorithmEnumType(),
                         checked.weightAlgorithm().name());
             } catch (IllegalArgumentException failure) {
                 throw new UnsupportedOperationException(
@@ -247,10 +243,8 @@ public final class NativeSkinningBridge implements SkinningService {
                                 + checked.weightAlgorithm().name(),
                         failure);
             }
-            algorithmField.setAccessible(true);
-            algorithmField.set(nativeOptions, algorithmConstant);
-            powerField.setAccessible(true);
-            powerField.setFloat(nativeOptions, checked.power());
+            optionsHandles.algorithmField().set(nativeOptions, algorithmConstant);
+            optionsHandles.powerField().setFloat(nativeOptions, checked.power());
             return nativeOptions;
         } catch (ReflectiveOperationException | LinkageError failure) {
             throw new UnsupportedOperationException("Native Skinning options signature mismatch", failure);
@@ -287,23 +281,37 @@ public final class NativeSkinningBridge implements SkinningService {
 
     private Context context() throws ReflectiveOperationException {
         final ClassLoader loader = this.hostLoader;
-        final Class<?> appType = type(loader, APP);
-        final Object companion = appType.getField(COMPANION).get(null);
+        final LoaderHandles handles = handles();
+        final ContextHandles ctxHandles = handles.contextHandles();
+        final Object companion = ctxHandles.appCompanionField().get(null);
         final Object app = call(companion, INSTANCE);
         if (app == null) throw new UnsupportedOperationException(UNAVAILABLE);
         final Object mode = call(app, CURRENT_MODE);
-        if (!type(loader, MAIN_MODE).isInstance(mode)) throw new UnsupportedOperationException(UNAVAILABLE);
+        if (!ctxHandles.mainModeType().isInstance(mode)) throw new UnsupportedOperationException(UNAVAILABLE);
         final Object model = call(call(app, CURRENT_VIEW), GET_MODEL);
-        final Class<?> core = type(loader, CORE);
-        core.getMethod(
-                SINGLETON,
-                type(loader, MODEL),
-                type(loader, MESH),
-                List.class,
-                type(loader, OPTIONS),
-                type(loader, GROUP));
-        NonInteractiveSkinningCore.resolve(core);
-        return new Context(loader, app, mode, model, call(model, GET_SOURCE), type(loader, ROTATION_SOURCE));
+        return new Context(loader, handles, app, mode, model, call(model, GET_SOURCE), ctxHandles.rotationType());
+    }
+
+    private LoaderHandles handles() {
+        LoaderHandles handles = this.cachedHandles;
+        if (handles == null) {
+            handles = handlesFor(this.hostLoader);
+            this.cachedHandles = handles;
+        }
+        return handles;
+    }
+
+    private static LoaderHandles handlesFor(final ClassLoader loader) {
+        synchronized (HANDLES_CACHE) {
+            final SoftReference<LoaderHandles> ref = HANDLES_CACHE.get(loader);
+            final LoaderHandles cached = ref == null ? null : ref.get();
+            if (cached != null) {
+                return cached;
+            }
+            final LoaderHandles created = new LoaderHandles(loader);
+            HANDLES_CACHE.put(loader, new SoftReference<>(created));
+            return created;
+        }
     }
 
     private static Class<?> type(final ClassLoader loader, final String name) throws ClassNotFoundException {
@@ -358,6 +366,119 @@ public final class NativeSkinningBridge implements SkinningService {
         if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException(WRONG_THREAD);
     }
 
+    private record ContextHandles(
+            Field appCompanionField,
+            Class<?> mainModeType,
+            Class<?> modelType,
+            Field coreSingletonField,
+            Class<?> rotationType) {}
+
+    private record OptionsHandles(
+            Constructor<?> optionsCtor, Class<?> algorithmEnumType, Field algorithmField, Field powerField) {}
+
+    private record GetMeshKey(Class<?> modelType, Class<?> guidType) {}
+
+    private static final class LoaderHandles {
+        private final ClassLoader loader;
+        private volatile ContextHandles contextHandles;
+        private volatile OptionsHandles optionsHandles;
+        private final ConcurrentMap<GetMeshKey, Method> getMeshMethods = new ConcurrentHashMap<>();
+        private final ConcurrentMap<Class<?>, Method> prepareMethods = new ConcurrentHashMap<>();
+        private final ConcurrentMap<Class<?>, Method> applyMethods = new ConcurrentHashMap<>();
+
+        LoaderHandles(final ClassLoader loader) {
+            this.loader = loader;
+        }
+
+        ContextHandles contextHandles() throws ReflectiveOperationException {
+            ContextHandles resolved = this.contextHandles;
+            if (resolved != null) {
+                return resolved;
+            }
+            final Class<?> appType = type(loader, APP);
+            final Field companionField = appType.getField(COMPANION);
+            final Class<?> mainModeType = type(loader, MAIN_MODE);
+            final Class<?> modelType = type(loader, MODEL);
+            final Class<?> coreType = type(loader, CORE);
+            final Field coreSingletonField = coreType.getField(SINGLETON);
+            coreType.getMethod(
+                    SINGLETON, modelType, type(loader, MESH), List.class, type(loader, OPTIONS), type(loader, GROUP));
+            final Method applyMethod = ReflectAccess.open(NonInteractiveSkinningCore.resolve(coreType));
+            applyMethods.putIfAbsent(coreType, applyMethod);
+            final Class<?> rotationType = type(loader, ROTATION_SOURCE);
+            resolved = new ContextHandles(companionField, mainModeType, modelType, coreSingletonField, rotationType);
+            this.contextHandles = resolved;
+            return resolved;
+        }
+
+        OptionsHandles optionsHandles() throws ReflectiveOperationException {
+            OptionsHandles resolved = this.optionsHandles;
+            if (resolved != null) {
+                return resolved;
+            }
+            final Class<?> optionsType = type(loader, OPTIONS);
+            final Class<?> algorithmEnumType = type(loader, OPTIONS_ALGORITHM_ENUM);
+            if (!algorithmEnumType.isEnum()) {
+                throw new UnsupportedOperationException(
+                        "Native Skinning algorithm type is not an enum: " + algorithmEnumType.getName());
+            }
+            final Constructor<?> optionsCtor = optionsType.getConstructor();
+            final Field algorithmField = optionsType.getDeclaredField(OPTIONS_ALGORITHM_FIELD);
+            if (algorithmField.getType() != algorithmEnumType) {
+                throw new UnsupportedOperationException("Native Skinning algorithm field type mismatch: "
+                        + algorithmField.getType().getName());
+            }
+            final Field powerField = optionsType.getDeclaredField(OPTIONS_POWER_FIELD);
+            if (powerField.getType() != float.class) {
+                throw new UnsupportedOperationException("Native Skinning power field type mismatch: "
+                        + powerField.getType().getName());
+            }
+            ReflectAccess.open(algorithmField);
+            ReflectAccess.open(powerField);
+            resolved = new OptionsHandles(optionsCtor, algorithmEnumType, algorithmField, powerField);
+            this.optionsHandles = resolved;
+            return resolved;
+        }
+
+        Method getMeshMethod(final Class<?> modelType, final Class<?> guidType) throws NoSuchMethodException {
+            final GetMeshKey key = new GetMeshKey(modelType, guidType);
+            final Method cached = getMeshMethods.get(key);
+            if (cached != null) {
+                return cached;
+            }
+            final Method resolved = modelType.getMethod(GET_MESH, guidType);
+            final Method existing = getMeshMethods.putIfAbsent(key, resolved);
+            return existing == null ? resolved : existing;
+        }
+
+        Method prepareMethod(final Class<?> coreClass) throws ReflectiveOperationException {
+            final Method cached = prepareMethods.get(coreClass);
+            if (cached != null) {
+                return cached;
+            }
+            final Method resolved =
+                    coreClass.getMethod(SINGLETON, contextHandles().modelType(), List.class);
+            final Method existing = prepareMethods.putIfAbsent(coreClass, resolved);
+            return existing == null ? resolved : existing;
+        }
+
+        Method applyMethod(final Class<?> coreClass) throws ReflectiveOperationException {
+            final Method cached = applyMethods.get(coreClass);
+            if (cached != null) {
+                return cached;
+            }
+            final Method resolved = ReflectAccess.open(NonInteractiveSkinningCore.resolve(coreClass));
+            final Method existing = applyMethods.putIfAbsent(coreClass, resolved);
+            return existing == null ? resolved : existing;
+        }
+    }
+
     private record Context(
-            ClassLoader loader, Object app, Object mode, Object model, Object source, Class<?> rotationType) {}
+            ClassLoader loader,
+            LoaderHandles handles,
+            Object app,
+            Object mode,
+            Object model,
+            Object source,
+            Class<?> rotationType) {}
 }

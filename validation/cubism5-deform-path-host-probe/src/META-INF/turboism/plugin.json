@@ -1,0 +1,47 @@
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 2,
+  "id": "dev.turboism.validation.cubism5-deform-path",
+  "name": "Cubism 5 Deform Path Host Validation Exerciser",
+  "version": "0.0.0",
+  "description": "Task-local exerciser for DeformPathService target inspection on a real Cubism Editor host.",
+  "entrypoints": [
+    "dev.turboism.validation.cubism5deformpath.Cubism5DeformPathHostValidationPlugin"
+  ],
+  "turboismApi": "[0.70.19,1.0.0)",
+  "authors": [
+    {
+      "name": "Turboism Validation"
+    }
+  ],
+  "license": "Project License",
+  "website": "https://turboism.dev",
+  "resources": [],
+  "i18n": {
+    "baseName": "META-INF/turboism/i18n/messages",
+    "locales": []
+  },
+  "dependencies": [],
+  "permissions": [
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Inspects active model Deform Paths during host validation."
+    },
+    {
+      "id": "turboism.cubism.project.read",
+      "scope": "application",
+      "reason": "Subscribes to project document and file lifecycle events."
+    },
+    {
+      "id": "turboism.event.subscribe",
+      "scope": "application",
+      "reason": "Subscribes to event-driven active-model readiness signals on the event bus."
+    }
+  ],
+  "capabilities": [],
+  "environment": {
+    "requiresCubism": true,
+    "ui": "none"
+  }
+}

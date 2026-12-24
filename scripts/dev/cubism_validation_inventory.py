@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 from pathlib import Path
 import re
@@ -106,6 +107,82 @@ def reconcile_unregistered_scripts(root: Path = ROOT) -> dict[str, Any]:
         "classified": classified,
         "unclassified": unclassified,
     }
+
+
+def _load_task_plugin_aliases(root: Path) -> dict[str, str]:
+    """Parse TASK_PLUGIN_ALIASES from scripts/compat_matrix/constants.py without importing it."""
+    constants_path = root / "scripts/compat_matrix/constants.py"
+    if not constants_path.is_file():
+        return {}
+    tree = ast.parse(constants_path.read_text(encoding="utf-8"), filename=str(constants_path))
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name) and target.id == "TASK_PLUGIN_ALIASES":
+                    value = ast.literal_eval(node.value)
+                    if isinstance(value, dict):
+                        return {str(k): str(v) for k, v in value.items()}
+    return {}
+
+
+def check_plugin_catalog_parity(root: Path = ROOT) -> list[str]:
+    """Verify every first-party plugin maps to an active catalog task and existing module."""
+    findings: list[str] = []
+    plugins_dir = root / "plugins"
+    discovered = sorted(
+        path.relative_to(plugins_dir).parts[0]
+        for path in plugins_dir.glob("*/src/main/resources/META-INF/turboism/plugin.json")
+    ) if plugins_dir.is_dir() else []
+    discovered_set = set(discovered)
+
+    manifest_path = root / "scripts/preview/host-validation-tasks.json"
+    if not manifest_path.is_file():
+        return [f"missing host validation task catalog: {manifest_path.relative_to(root).as_posix()}"]
+    tasks = read_json(manifest_path).get("tasks") or {}
+    aliases = _load_task_plugin_aliases(root)
+
+    active_plugins_with_task: set[str] = set()
+    for task_name, task in sorted(tasks.items()):
+        if not isinstance(task, dict):
+            continue
+        declared_plugin = task.get("plugin")
+        alias_plugin = aliases.get(task_name)
+        if declared_plugin is not None:
+            if declared_plugin not in discovered_set:
+                findings.append(
+                    f"scripts/preview/host-validation-tasks.json: task '{task_name}' "
+                    f"references missing plugin module 'plugins/{declared_plugin}'"
+                )
+            elif alias_plugin is not None and alias_plugin != declared_plugin:
+                findings.append(
+                    f"scripts/compat_matrix/constants.py: TASK_PLUGIN_ALIASES['{task_name}']="
+                    f"'{alias_plugin}' disagrees with catalog plugin '{declared_plugin}'"
+                )
+        resolved = alias_plugin or declared_plugin
+        runnable = task.get("runnable", True)
+        if runnable and resolved in discovered_set:
+            active_plugins_with_task.add(resolved)
+
+    for task_name, target_plugin in sorted(aliases.items()):
+        if target_plugin not in discovered_set:
+            findings.append(
+                f"scripts/compat_matrix/constants.py: TASK_PLUGIN_ALIASES['{task_name}'] "
+                f"references missing plugin module 'plugins/{target_plugin}'"
+            )
+
+    aliased_plugins = set(aliases.values())
+    for plugin in discovered:
+        if plugin not in active_plugins_with_task:
+            findings.append(
+                f"plugins/{plugin}: first-party plugin has no active runnable task in "
+                "scripts/preview/host-validation-tasks.json"
+            )
+        if plugin not in aliased_plugins:
+            findings.append(
+                f"plugins/{plugin}: first-party plugin is missing from TASK_PLUGIN_ALIASES in "
+                "scripts/compat_matrix/constants.py"
+            )
+    return findings
 
 
 def _collect_repo_metadata(root: Path) -> tuple[
@@ -375,6 +452,11 @@ def main(argv: list[str] | None = None) -> int:
             + ", ".join(unclassified),
             file=sys.stderr,
         )
+        return 1
+    parity_findings = check_plugin_catalog_parity(root)
+    if parity_findings:
+        for finding in parity_findings:
+            print(f"plugin catalog parity failure: {finding}", file=sys.stderr)
         return 1
     if not table_path.is_file():
         print(f"missing verification table: {table_path}", file=sys.stderr)

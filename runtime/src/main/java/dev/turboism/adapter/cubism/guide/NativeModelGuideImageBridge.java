@@ -4,7 +4,6 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.verification.ModelGuideImageVerificationManifest;
-import dev.turboism.mapping.verification.ReviewedSliceRecord;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.guide.GuideImageId;
 import dev.turboism.sdk.cubism.guide.ModelGuideImage;
@@ -24,7 +23,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Collectors;
 import javax.imageio.ImageIO;
 
 /**
@@ -45,9 +43,7 @@ public final class NativeModelGuideImageBridge {
     public static final String WRITE_CAPABILITY_ID = "cubism.model-guide-image.write";
 
     /** Cubism Editor versions that support Model Guide Images (5.2.00 through 5.3.05). */
-    public static final Set<String> SUPPORTED_VERSIONS = ModelGuideImageVerificationManifest.records().stream()
-            .map(ReviewedSliceRecord::cubismVersion)
-            .collect(Collectors.toUnmodifiableSet());
+    public static final Set<String> SUPPORTED_VERSIONS = ModelGuideImageVerificationManifest.reviewedCubismVersions();
 
     private static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.model-guide-image.model-source.root-part",

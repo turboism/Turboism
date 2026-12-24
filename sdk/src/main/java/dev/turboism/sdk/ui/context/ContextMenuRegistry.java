@@ -50,6 +50,7 @@ public interface ContextMenuRegistry {
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements ContextMenuRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override
@@ -66,8 +67,11 @@ public interface ContextMenuRegistry {
 
     /** Host menu a contribution attaches to, and the object kinds that menu can carry. */
     enum Location {
+        /** Deformer tab option. */
         DEFORMER_TAB(EnumSet.of(ObjectKind.WARP_DEFORMER, ObjectKind.ROTATION_DEFORMER, ObjectKind.ART_MESH)),
+        /** Parameter tab option. */
         PARAMETER_TAB(EnumSet.of(ObjectKind.PARAMETER, ObjectKind.PARAMETER_FOLDER)),
+        /** Part tab option. */
         PART_TAB(EnumSet.of(
                 ObjectKind.PART,
                 ObjectKind.PART_FOLDER,
@@ -75,6 +79,7 @@ public interface ContextMenuRegistry {
                 ObjectKind.WARP_DEFORMER,
                 ObjectKind.ROTATION_DEFORMER,
                 ObjectKind.ART_MESH)),
+        /** Workspace object option. */
         WORKSPACE_OBJECT(EnumSet.allOf(ObjectKind.class));
 
         private final Set<ObjectKind> supportedKinds;
@@ -114,13 +119,21 @@ public interface ContextMenuRegistry {
 
     /** Category of model object a context-menu selection can contain. */
     enum ObjectKind {
+        /** Warp deformer option. */
         WARP_DEFORMER,
+        /** Rotation deformer option. */
         ROTATION_DEFORMER,
+        /** Art mesh option. */
         ART_MESH,
+        /** Part option. */
         PART,
+        /** Part folder option. */
         PART_FOLDER,
+        /** Glue option. */
         GLUE,
+        /** Parameter option. */
         PARAMETER,
+        /** Parameter folder option. */
         PARAMETER_FOLDER
     }
 
@@ -158,6 +171,8 @@ public interface ContextMenuRegistry {
          *
          * @throws IllegalArgumentException when a relative placement has no anchor, or an
          *     absolute placement supplies one
+         * @param kind the kind
+         * @param anchorId the anchor ID
          */
         public Placement {
             kind = Objects.requireNonNull(kind, "kind");
@@ -226,6 +241,16 @@ public interface ContextMenuRegistry {
             String actionId,
             List<ContextMenuEntry> children,
             Placement placement) {
+        /**
+         * Creates a new {@code ContextMenuEntry} instance.
+         *
+         * @param kind the kind
+         * @param id the ID
+         * @param label the label
+         * @param actionId the action ID
+         * @param children the children
+         * @param placement the placement
+         */
         public ContextMenuEntry {
             kind = Objects.requireNonNull(kind, "kind");
             id = ContextMenuContracts.requireText(id, "id");
@@ -327,7 +352,23 @@ public interface ContextMenuRegistry {
         }
     }
 
-    /** One validated context-menu entry descriptor. */
+    /**
+     * One validated context-menu entry descriptor.
+     *
+     * @param id the ID
+     * @param actionId the action ID
+     * @param label the label
+     * @param icon the icon
+     * @param context the context
+     * @param location the location
+     * @param objectKinds the object kinds
+     * @param priority the priority
+     * @param target the target
+     * @param operation the operation
+     * @param entry the entry
+     * @param placement the placement
+     * @param visibleWhen the visible when
+     */
     record ContextMenuContribution(
             String id,
             String actionId,
@@ -342,6 +383,23 @@ public interface ContextMenuRegistry {
             ContextMenuEntry entry,
             Placement placement,
             Predicate<ContextMenuSelection> visibleWhen) {
+        /**
+         * Creates a new {@code ContextMenuContribution} instance.
+         *
+         * @param id the ID
+         * @param actionId the action ID
+         * @param label the label
+         * @param icon the icon
+         * @param context the context
+         * @param location the location
+         * @param objectKinds the object kinds
+         * @param priority the priority
+         * @param target the target
+         * @param operation the operation
+         * @param entry the entry
+         * @param placement the placement
+         * @param visibleWhen the visible when
+         */
         public ContextMenuContribution {
             id = ContextMenuContracts.requireText(id, "id");
             actionId = ContextMenuContracts.requireText(actionId, "actionId");
@@ -366,6 +424,17 @@ public interface ContextMenuRegistry {
             }
         }
 
+        /**
+         * Creates a new {@code ContextMenuContribution} instance.
+         *
+         * @param id the ID
+         * @param actionId the action ID
+         * @param label the label
+         * @param icon the icon
+         * @param location the location
+         * @param objectKinds the object kinds
+         * @param priority the priority
+         */
         public ContextMenuContribution(
                 final String id,
                 final String actionId,
@@ -390,6 +459,18 @@ public interface ContextMenuRegistry {
                     null);
         }
 
+        /**
+         * Creates a new {@code ContextMenuContribution} instance.
+         *
+         * @param id the ID
+         * @param actionId the action ID
+         * @param label the label
+         * @param icon the icon
+         * @param location the location
+         * @param objectKinds the object kinds
+         * @param priority the priority
+         * @param visibleWhen the visible when
+         */
         public ContextMenuContribution(
                 final String id,
                 final String actionId,
@@ -415,6 +496,15 @@ public interface ContextMenuRegistry {
                     visibleWhen);
         }
 
+        /**
+         * Creates a new {@code ContextMenuContribution} instance.
+         *
+         * @param id the ID
+         * @param location the location
+         * @param objectKinds the object kinds
+         * @param priority the priority
+         * @param entry the entry
+         */
         public ContextMenuContribution(
                 final String id,
                 final Location location,
@@ -437,6 +527,22 @@ public interface ContextMenuRegistry {
                     null);
         }
 
+        /**
+         * Creates a new {@code ContextMenuContribution} instance.
+         *
+         * @param id the ID
+         * @param actionId the action ID
+         * @param label the label
+         * @param icon the icon
+         * @param context the context
+         * @param location the location
+         * @param objectKinds the object kinds
+         * @param priority the priority
+         * @param target the target
+         * @param operation the operation
+         * @param entry the entry
+         * @param placement the placement
+         */
         public ContextMenuContribution(
                 final String id,
                 final String actionId,
@@ -466,13 +572,31 @@ public interface ContextMenuRegistry {
                     null);
         }
 
-        /** Compatibility constructor for the earlier context-string Preview shape. */
+        /**
+         * Compatibility constructor for the earlier context-string Preview shape.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param icon the icon
+         * @param context the context
+         * @param priority the priority
+         */
         public ContextMenuContribution(
                 final String id, final String label, final String icon, final String context, final int priority) {
             this(id, label, icon, context, priority, Target.SELECTION, Operation.ACTION);
         }
 
-        /** Compatibility constructor retained for panel-tab host contributions. */
+        /**
+         * Compatibility constructor retained for panel-tab host contributions.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param icon the icon
+         * @param context the context
+         * @param priority the priority
+         * @param target the target
+         * @param operation the operation
+         */
         public ContextMenuContribution(
                 final String id,
                 final String label,
@@ -510,13 +634,17 @@ public interface ContextMenuRegistry {
 
     /** What a contributed entry operates on: the current selection or the panel tab itself. */
     enum Target {
+        /** Selection option. */
         SELECTION,
+        /** Panel tab option. */
         PANEL_TAB
     }
 
     /** What a contributed entry does: invoke a registered action or toggle the panel's floating state. */
     enum Operation {
+        /** Action option. */
         ACTION,
+        /** Toggle panel floating option. */
         TOGGLE_PANEL_FLOATING
     }
 }

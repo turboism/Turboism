@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.glerror;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -26,9 +27,6 @@ import org.objectweb.asm.Opcodes;
  * {@code -Dturboism.validation.glGetErrorElision=true}.
  */
 public final class GlGetErrorElisionTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "gl-get-error-elision";
-
     /** Opt-in system property; the experiment is off by default. */
     public static final String ENABLE_PROPERTY = "turboism.validation.glGetErrorElision";
 
@@ -70,8 +68,7 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
         this.artifact =
                 Objects.requireNonNull(artifact, "artifact").toAbsolutePath().normalize();
         this.target = Objects.requireNonNull(target, "target");
-        shape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID, "default", reference, target.owner(), target.method(), target.descriptor());
+        shape = ReviewedMethodShape.read(reference, target.owner(), target.method(), target.descriptor());
         if (shape == null) {
             throw new IllegalArgumentException("reviewed error-check method absent");
         }
@@ -119,8 +116,7 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
             if (rewritten == null) {
                 return null;
             }
-            return ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID, "default", rewritten, target.owner(), target.method(), target.descriptor());
+            return ReviewedMethodShape.read(rewritten, target.owner(), target.method(), target.descriptor());
         } catch (Exception | LinkageError failure) {
             return null;
         }
@@ -153,12 +149,11 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
                 failure = "glGetError elision source mismatch";
                 return null;
             }
-            if (!shape.equals(ReviewedMethodShape.readObserved(
-                    CONTRACT_ID, "default", bytes, target.owner(), target.method(), target.descriptor()))) {
+            if (!shape.equals(ReviewedMethodShape.read(bytes, target.owner(), target.method(), target.descriptor()))) {
                 failure = "glGetError check method changed";
                 return null;
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final int[] replaced = {0};
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
@@ -197,7 +192,7 @@ public final class GlGetErrorElisionTransformer implements ClassFileTransformer 
     /** Counts the exact {@code GL.glGetError()I} interface call sites in the target method. */
     private int sites(final byte[] bytes) {
         final int[] count = {0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

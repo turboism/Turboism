@@ -23,6 +23,7 @@ import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -42,10 +43,9 @@ final class HostSessionCoordinators {
     private static final String RUNTIME_GRANT_SCOPE = "runtime";
     private static final String RUNTIME_GRANT_REASON = "Runtime-owned texture-atlas automatic-layout dispatch.";
 
-    private final DynamicRuntimeHostAdapters dynamic = new DynamicRuntimeHostAdapters();
+    private final DynamicRuntimeHostAdapters dynamic;
     private final DynamicCubismModelAccess dynamicModelAccess = new DynamicCubismModelAccess();
-    private final HostSnapshotSource modelAppearanceSource =
-            PluginScopedCubismModelAccess.appearanceSource(dynamic.view().projectWorkspace(), dynamicModelAccess);
+    private final HostSnapshotSource modelAppearanceSource;
     private final DynamicCoreRuntimeInfo dynamicCoreRuntime = new DynamicCoreRuntimeInfo();
     private final EditorObjectLifecycleCoordinator editorObjectLifecycle = new EditorObjectLifecycleCoordinator();
     private final DynamicEditorCommandAdapter dynamicEditorCommands =
@@ -136,7 +136,11 @@ final class HostSessionCoordinators {
     HostSessionCoordinators(
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
                     textureAtlasSelectionPersistence,
-            final Supplier<Locale> effectiveLocale) {
+            final Supplier<Locale> effectiveLocale,
+            final Consumer<String> recentPreviewDiagnosticSink) {
+        this.dynamic = new DynamicRuntimeHostAdapters(recentPreviewDiagnosticSink);
+        this.modelAppearanceSource =
+                PluginScopedCubismModelAccess.appearanceSource(dynamic.view().projectWorkspace(), dynamicModelAccess);
         this.physicsEditorCoordinator = new PhysicsEditorCoordinator(
                 previewSurfaces, Objects.requireNonNull(effectiveLocale, "effectiveLocale"), this::activeModelId);
         this.textureAtlasSelection = new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection(

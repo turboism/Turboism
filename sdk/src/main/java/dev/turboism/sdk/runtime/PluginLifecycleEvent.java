@@ -25,6 +25,11 @@ import java.util.Objects;
  *   <li>The runtime delivers live observations only and does not replay prior verdicts.
  *       Subscription requires the {@code turboism.plugin.lifecycle.observe} permission.</li>
  * </ul>
+ *
+ * @param pluginId the plugin ID
+ * @param generation the generation
+ * @param phase the phase
+ * @param outcome the outcome
  */
 public record PluginLifecycleEvent(String pluginId, long generation, Phase phase, Outcome outcome)
         implements TurboismEvent {
@@ -35,6 +40,14 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
      */
     public static final long NO_ADMITTED_GENERATION = -1L;
 
+    /**
+     * Creates a new {@code PluginLifecycleEvent} instance.
+     *
+     * @param pluginId the plugin ID
+     * @param generation the generation
+     * @param phase the phase
+     * @param outcome the outcome
+     */
     public PluginLifecycleEvent {
         pluginId = requireId(pluginId);
         if (generation < NO_ADMITTED_GENERATION) {
@@ -82,6 +95,13 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
      * @param phase the phase that is starting
      */
     public record Before(String pluginId, long admittedGeneration, Phase phase) implements TurboismEvent {
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param pluginId the plugin ID
+         * @param admittedGeneration the admitted generation
+         * @param phase the phase
+         */
         public Before {
             pluginId = requireId(pluginId);
             if (admittedGeneration < NO_ADMITTED_GENERATION) {
@@ -100,6 +120,13 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
      * @param phase the phase that reached its success point
      */
     public record On(String pluginId, long admittedGeneration, Phase phase) implements TurboismEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param pluginId the plugin ID
+         * @param admittedGeneration the admitted generation
+         * @param phase the phase
+         */
         public On {
             pluginId = requireId(pluginId);
             if (admittedGeneration < NO_ADMITTED_GENERATION) {
@@ -115,6 +142,11 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
      * @param verdict the settled verdict this state reports
      */
     public record After(PluginLifecycleEvent verdict) implements TurboismEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param verdict the verdict
+         */
         public After {
             verdict = Objects.requireNonNull(verdict, "verdict");
         }

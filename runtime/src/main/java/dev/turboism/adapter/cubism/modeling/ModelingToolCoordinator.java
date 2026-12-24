@@ -12,10 +12,17 @@ import dev.turboism.sdk.cubism.modeling.ModelingToolContext;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
+import dev.turboism.ui.toolbar.ModelingToolbarCoordinator;
 import java.awt.AWTEvent;
 import java.awt.HeadlessException;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
+import java.awt.event.FocusEvent;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.awt.event.WindowEvent;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,12 +31,12 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 
 /** Host-session owner of ordinary tools. All transitions and native operations serialize on the EDT. */
-public final class ModelingToolCoordinator implements AutoCloseable {
+public final class ModelingToolCoordinator implements ModelingToolbarCoordinator, AutoCloseable {
     private static final long LIFETIME_EVENT_MASK = AWTEvent.MOUSE_EVENT_MASK
             | AWTEvent.KEY_EVENT_MASK
-            | AWTEvent.WINDOW_EVENT_MASK
-            | AWTEvent.CONTAINER_EVENT_MASK
-            | AWTEvent.FOCUS_EVENT_MASK;
+            | AWTEvent.FOCUS_EVENT_MASK
+            | AWTEvent.WINDOW_FOCUS_EVENT_MASK
+            | AWTEvent.WINDOW_EVENT_MASK;
     private static final String LOG_CATEGORY = "modeling-tool";
     private static final String ACTIVATE_PERMISSION_REASON = "modelingTools.activate";
     private static final String CONNECT_EDT_LABEL = "modeling tool connect";
@@ -37,9 +44,10 @@ public final class ModelingToolCoordinator implements AutoCloseable {
 
     private final Map<Key, Entry> tools = new HashMap<>();
     private final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
-    private final AtomicBoolean lifetimeCheckQueued = new AtomicBoolean();
+    private final AtomicBoolean reconcileQueued = new AtomicBoolean();
     private NativeModelingToolSessionResolver sessions;
     private Active active;
+    private Toolkit lifetimeToolkit;
     private AWTEventListener lifetimeListener;
     private java.util.List<Object> viewListeners;
     private Object viewCallback;
@@ -74,14 +82,14 @@ public final class ModelingToolCoordinator implements AutoCloseable {
                 viewListeners = typed;
                 viewCallback = resolver.createBiFunctionalListElementProxy(VIEW_LISTENERS, (previous, next) -> {
                     if (active != null && active.identity.view() != next) deactivateOnEdt();
-                    changed();
+                    if (!reconcileLifetimeOnEdt()) changed();
                     // Native view notifications ignore the erased callback result.
                     return null;
                 });
                 viewListeners.add(viewCallback);
             }
-            startLifetime();
-            changed();
+            ensureLifetimeListener();
+            if (!reconcileLifetimeOnEdt()) changed();
         });
     }
 
@@ -91,7 +99,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
             if (generation != hostGeneration || closed) return;
             lifecycleReady = ready;
             if (!ready) deactivateOnEdt();
-            changed();
+            if (!reconcileLifetimeOnEdt()) changed();
         };
         if (ready) {
             EdtDispatch.post(LIFECYCLE_READY_EDT_LABEL, update);
@@ -141,7 +149,8 @@ public final class ModelingToolCoordinator implements AutoCloseable {
             if (closed) throw new IllegalStateException("modeling tool coordinator is closed");
             if (tools.putIfAbsent(key, entry) != null)
                 throw new IllegalStateException("modeling tool is already registered");
-            startLifetime();
+            ensureLifetimeListener();
+            reconcileLifetimeOnEdt();
         });
         final AtomicBoolean disposed = new AtomicBoolean();
         return () -> {
@@ -192,14 +201,15 @@ public final class ModelingToolCoordinator implements AutoCloseable {
                 throw new IllegalStateException("modeling target changed during activation");
             final Active candidate = new Active(key, entry, identity, ++activationGeneration);
             active = candidate;
+            candidate.attachHierarchyListener();
             try {
                 entry.tool.activate(candidate);
                 if (active != candidate) {
                     candidate.close();
                     return;
                 }
-                startLifetime();
-                changed();
+                ensureLifetimeListener();
+                if (!reconcileLifetimeOnEdt()) changed();
             } catch (RuntimeException | Error failure) {
                 // @containment-exempt: cleanups run and merge before rethrow with fatal prioritized
                 Throwable toThrow = failure;
@@ -247,6 +257,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
     public void nativeToolActivated(Object app) {
         edtEventually(() -> {
             if (active != null && active.identity.app() == app) deactivateOnEdt();
+            reconcileLifetimeOnEdt();
         });
     }
 
@@ -255,8 +266,13 @@ public final class ModelingToolCoordinator implements AutoCloseable {
         edtEventually(() -> {
             if (active != null && active.identity.document() == document && active.identity.mode() != mode)
                 deactivateOnEdt();
-            changed();
+            if (!reconcileLifetimeOnEdt()) changed();
         });
+    }
+
+    /** Queues an EDT reconciliation pass for programmatic selection or session changes. */
+    public void requestReconcile() {
+        queueReconcile();
     }
 
     /** Subscribes reversible toolbar-state synchronization to serialized coordinator changes. */
@@ -286,54 +302,82 @@ public final class ModelingToolCoordinator implements AutoCloseable {
         changed();
     }
 
-    private void startLifetime() {
-        if (sessions == null || tools.isEmpty()) return;
-        if (lifetimeListener == null) {
-            final AWTEventListener listener = event -> scheduleLifetimeCheck();
-            try {
-                Toolkit.getDefaultToolkit().addAWTEventListener(listener, LIFETIME_EVENT_MASK);
-                lifetimeListener = listener;
-            } catch (HeadlessException ignored) {
-                // Headless tests verify state transitions via direct calls and view/mode callbacks.
+    private void ensureLifetimeListener() {
+        if (sessions == null || tools.isEmpty() || lifetimeListener != null) return;
+        final AWTEventListener listener = event -> {
+            if (shouldReconcile(event)) {
+                queueReconcile();
             }
+        };
+        try {
+            final Toolkit toolkit = Toolkit.getDefaultToolkit();
+            toolkit.addAWTEventListener(listener, LIFETIME_EVENT_MASK);
+            lifetimeToolkit = toolkit;
+            lifetimeListener = listener;
+        } catch (HeadlessException | SecurityException ignored) {
+            // Restricted or headless environments still process direct lifecycle and hierarchy callbacks.
         }
-        scheduleLifetimeCheck();
     }
 
     private void stopLifetime() {
         if (lifetimeListener != null) {
             try {
-                Toolkit.getDefaultToolkit().removeAWTEventListener(lifetimeListener);
-            } catch (HeadlessException ignored) {
-                // Toolkit unavailable in headless environments.
+                final Toolkit toolkit = lifetimeToolkit != null ? lifetimeToolkit : Toolkit.getDefaultToolkit();
+                toolkit.removeAWTEventListener(lifetimeListener);
+            } catch (HeadlessException | SecurityException ignored) {
+                // Toolkit unavailable or restricted in this environment.
             }
             lifetimeListener = null;
+            lifetimeToolkit = null;
         }
+        reconcileQueued.set(false);
+        eligible = false;
     }
 
-    private void scheduleLifetimeCheck() {
-        if (closed || !lifetimeCheckQueued.compareAndSet(false, true)) {
+    private static boolean shouldReconcile(AWTEvent event) {
+        if (event == null) return false;
+        return switch (event.getID()) {
+            case MouseEvent.MOUSE_RELEASED,
+                    KeyEvent.KEY_RELEASED,
+                    FocusEvent.FOCUS_GAINED,
+                    WindowEvent.WINDOW_GAINED_FOCUS,
+                    WindowEvent.WINDOW_ACTIVATED -> true;
+            default -> false;
+        };
+    }
+
+    private void queueReconcile() {
+        if (closed || !reconcileQueued.compareAndSet(false, true)) {
             return;
         }
-        SwingUtilities.invokeLater(this::verifyLifetimeOnEdt);
+        SwingUtilities.invokeLater(() -> {
+            reconcileQueued.set(false);
+            reconcileLifetimeOnEdt();
+        });
     }
 
-    private void verifyLifetimeOnEdt() {
-        lifetimeCheckQueued.set(false);
+    private boolean reconcileLifetimeOnEdt() {
         if (closed || sessions == null || tools.isEmpty()) {
-            return;
+            return false;
         }
+        boolean notified = false;
         try {
-            if (active != null && !current(active)) deactivateOnEdt();
+            if (active != null && !current(active)) {
+                deactivateOnEdt();
+                notified = true;
+            }
             final boolean next = isEligible();
             if (eligible != next) {
                 eligible = next;
                 changed();
+                notified = true;
             }
         } catch (Throwable failure) {
-            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+            FatalErrors.rethrowIfFatal(failure);
             deactivateOnEdt();
+            notified = true;
         }
+        return notified;
     }
 
     private boolean current(Active candidate) {
@@ -436,6 +480,7 @@ public final class ModelingToolCoordinator implements AutoCloseable {
         private final Entry entry;
         private final NativeModelingToolSessionResolver.Identity identity;
         private final long activation;
+        private HierarchyListener hierarchyListener;
         private RuntimeModelingBrush brush;
         private boolean closed;
 
@@ -444,6 +489,31 @@ public final class ModelingToolCoordinator implements AutoCloseable {
             this.entry = entry;
             this.identity = identity;
             this.activation = activation;
+        }
+
+        private void attachHierarchyListener() {
+            final HierarchyListener listener = event -> {
+                final long flags = event.getChangeFlags();
+                final boolean revoked = ((flags & HierarchyEvent.DISPLAYABILITY_CHANGED) != 0
+                                && !identity.component().isDisplayable())
+                        || ((flags & HierarchyEvent.SHOWING_CHANGED) != 0
+                                && !identity.component().isShowing())
+                        || ((flags & HierarchyEvent.PARENT_CHANGED) != 0
+                                && identity.component().getParent() == null);
+                if (!revoked) return;
+                final Runnable revoke = () -> {
+                    if (closed || active != this) return;
+                    deactivateOnEdt();
+                    reconcileLifetimeOnEdt();
+                };
+                if (SwingUtilities.isEventDispatchThread()) {
+                    revoke.run();
+                } else {
+                    edtEventually(revoke);
+                }
+            };
+            hierarchyListener = listener;
+            identity.component().addHierarchyListener(listener);
         }
 
         @Override
@@ -477,6 +547,10 @@ public final class ModelingToolCoordinator implements AutoCloseable {
         public void close() {
             if (closed) return;
             closed = true;
+            if (hierarchyListener != null) {
+                identity.component().removeHierarchyListener(hierarchyListener);
+                hierarchyListener = null;
+            }
             if (brush != null) brush.close();
         }
     }

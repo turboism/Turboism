@@ -320,7 +320,7 @@ public final class EditorDocumentTestFixtures {
         final float x;
         final float y;
 
-        GVector2(final float x, final float y) {
+        public GVector2(final float x, final float y) {
             this.x = x;
             this.y = y;
         }
@@ -1164,7 +1164,8 @@ public final class EditorDocumentTestFixtures {
 
     public static final class ModelTrack extends TrackSource {
         final ModelSource model;
-        final ResourceFile resourceRef;
+        ResourceFile resourceRef;
+        final FormAnimationSet formAnimationSet = new FormAnimationSet();
 
         public ModelTrack(final SceneSource scene, final String name) {
             super(new TrackGuid().value(), name, new int[0], new EffectManager());
@@ -1191,6 +1192,218 @@ public final class EditorDocumentTestFixtures {
         public ResourceFile resourceRef() {
             return resourceRef;
         }
+
+        public FormAnimationSet formAnimationSet() {
+            return formAnimationSet;
+        }
+
+        public void setModel(final ResourceLinkedModel linked) {
+            this.resourceRef = new ResourceFile(linked.file);
+        }
+    }
+
+    public static final class FormAnimationSet {
+        final java.util.Map<Object, FormKeyForms> globalFormMap = new java.util.LinkedHashMap<>();
+        final java.util.Map<Object, FormKeyForms> localFormMap = new java.util.LinkedHashMap<>();
+        int updateTrackInstanceCalls;
+        int prepareUndoCalls;
+
+        public java.util.Map<Object, FormKeyForms> formMap(final boolean isLocal) {
+            return isLocal ? localFormMap : globalFormMap;
+        }
+
+        public FormObject createKeyFrame(
+                final ParamControllableGuid guid,
+                final int frame,
+                final boolean copyPrevious,
+                final boolean local,
+                final boolean editAttr,
+                final boolean clearTmp) {
+            final java.util.Map<Object, FormKeyForms> map = formMap(local);
+            FormKeyForms track = map.values().stream()
+                    .filter(candidate -> candidate.guid.value().equals(guid.value()))
+                    .findFirst()
+                    .orElse(null);
+            if (track == null) {
+                track = new FormKeyForms(guid.value(), guid.value(), new java.util.ArrayList<>());
+                map.put(guid, track);
+            }
+            for (FormFrame existing : track.keyframes) {
+                if (existing.pos == frame) {
+                    return existing.targetForm;
+                }
+            }
+            final java.util.List<PointRef> pts = new java.util.ArrayList<>();
+            if (copyPrevious && !track.keyframes.isEmpty()) {
+                for (PointRef p : track.keyframes.get(track.keyframes.size() - 1).targetForm.points) {
+                    pts.add(new PointRef(p.pos.x, p.pos.y));
+                }
+            } else {
+                pts.add(new PointRef(0.0f, 0.0f));
+                pts.add(new PointRef(1.0f, 1.0f));
+            }
+            final FormObject form = new FormObject(pts);
+            track.keyframes.add(new FormFrame(frame, form));
+            return form;
+        }
+
+        public void removeKeyFrame(final ParamControllableGuid guid, final int frame, final boolean local) {
+            final FormKeyForms track = formMap(local).values().stream()
+                    .filter(candidate -> candidate.guid.value().equals(guid.value()))
+                    .findFirst()
+                    .orElse(null);
+            if (track != null) {
+                track.keyframes.removeIf(kf -> kf.pos == frame);
+            }
+        }
+
+        public void updateTrackInstance(final int frame, final boolean force) {
+            updateTrackInstanceCalls++;
+        }
+
+        public Undo prepareUndo() {
+            prepareUndoCalls++;
+            return new Undo();
+        }
+    }
+
+    public static final class FormKeyForms {
+        final Id guid;
+        final String name;
+        final java.util.List<FormFrame> keyframes;
+
+        FormKeyForms(final String guid, final String name, final java.util.List<FormFrame> keyframes) {
+            this.guid = new Id(guid);
+            this.name = name;
+            this.keyframes = keyframes;
+        }
+
+        public Id guid() {
+            return guid;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public java.util.List<FormFrame> keyframes() {
+            return keyframes;
+        }
+    }
+
+    public static final class FormFrame {
+        final int pos;
+        final FormObject targetForm;
+
+        FormFrame(final int pos, final FormObject targetForm) {
+            this.pos = pos;
+            this.targetForm = targetForm;
+        }
+
+        public int pos() {
+            return pos;
+        }
+
+        public FormObject targetForm() {
+            return targetForm;
+        }
+    }
+
+    public static final class FormObject {
+        final java.util.List<PointRef> points;
+        boolean updated;
+
+        FormObject(final java.util.List<PointRef> points) {
+            this.points = points;
+        }
+
+        public java.util.List<PointRef> allPointRef() {
+            return points;
+        }
+
+        public void setUpdated() {
+            this.updated = true;
+        }
+    }
+
+    public static final class PointRef {
+        GVector2 pos;
+
+        PointRef(final float x, final float y) {
+            this.pos = new GVector2(x, y);
+        }
+
+        public GVector2 pos() {
+            return pos;
+        }
+
+        public void moveToLocal(final GVector2 target, final float weight) {
+            this.pos = new GVector2(target.x, target.y);
+        }
+    }
+
+    public static final class ParamControllableGuid extends Id {
+        public ParamControllableGuid(final java.util.UUID value) {
+            super(value.toString());
+        }
+    }
+
+    public static final class ResourceLinkedSound {
+        final java.io.File file;
+
+        public ResourceLinkedSound(final java.io.File file) {
+            this.file = file;
+        }
+    }
+
+    public static final class ResourceLinkedImage {
+        final java.io.File file;
+
+        public ResourceLinkedImage(final java.io.File file) {
+            this.file = file;
+        }
+    }
+
+    public static final class ResourceLinkedGuideImages {
+        final java.io.File file;
+
+        public ResourceLinkedGuideImages(final java.io.File file) {
+            this.file = file;
+        }
+    }
+
+    public static final class ResourceLinkedModel {
+        final java.io.File file;
+
+        public ResourceLinkedModel(final java.io.File file) {
+            this.file = file;
+        }
+    }
+
+    public static final class ResourceLinkedMoc3 {
+        final java.io.File file;
+
+        public ResourceLinkedMoc3(final java.io.File file) {
+            this.file = file;
+        }
+    }
+
+    public static final class TextLayer {
+        String text = "";
+
+        public static TextLayer createSample(final String text) {
+            final TextLayer layer = new TextLayer();
+            layer.text = text;
+            return layer;
+        }
+
+        public String text() {
+            return text;
+        }
+
+        public void setText(final String text) {
+            this.text = text;
+        }
     }
 
     public static final class ResourceFile {
@@ -1206,7 +1419,7 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static final class SceneTrack extends TrackSource {
-        final Id resourceGuid;
+        Id resourceGuid;
 
         public SceneTrack() {
             super("scene-track", "", new int[0], new EffectManager());
@@ -1221,9 +1434,15 @@ public final class EditorDocumentTestFixtures {
         public Id resourceGuid() {
             return resourceGuid;
         }
+
+        public void replaceScene(final Id guid, final boolean sync) {
+            this.resourceGuid = guid;
+        }
     }
 
     public static class ImageTrack extends TrackSource {
+        ResourceLinkedImage resource;
+
         public ImageTrack() {
             super("image-track", "", new int[0], new EffectManager());
         }
@@ -1231,9 +1450,15 @@ public final class EditorDocumentTestFixtures {
         ImageTrack(final String guid, final String name, final int[] keyFrames, final EffectManager effectManager) {
             super(guid, name, keyFrames, effectManager);
         }
+
+        public void replaceResource(final ResourceLinkedImage resource) {
+            this.resource = resource;
+        }
     }
 
     public static final class GuideImageTrack extends TrackSource {
+        ResourceLinkedGuideImages resource;
+
         public GuideImageTrack() {
             super("guide-image-track", "", new int[0], new EffectManager());
         }
@@ -1241,9 +1466,15 @@ public final class EditorDocumentTestFixtures {
         GuideImageTrack(final String guid, final String name) {
             super(guid, name, new int[0], new EffectManager());
         }
+
+        public void replaceResource(final ResourceLinkedGuideImages resource) {
+            this.resource = resource;
+        }
     }
 
     public static final class TextTrack extends TrackSource {
+        TextLayer textLayer = new TextLayer();
+
         public TextTrack() {
             this("text-track", "", new int[0], new EffectManager());
         }
@@ -1255,9 +1486,19 @@ public final class EditorDocumentTestFixtures {
         TextTrack(final String guid, final String name, final int[] keyFrames, final EffectManager effectManager) {
             super(guid, name, keyFrames, effectManager);
         }
+
+        public TextLayer textLayer() {
+            return textLayer;
+        }
+
+        public void setTextLayer(final TextLayer textLayer) {
+            this.textLayer = textLayer;
+        }
     }
 
     public static final class Moc3Track extends TrackSource {
+        ResourceLinkedMoc3 resource;
+
         public Moc3Track(final SceneSource scene, final String name) {
             super(new TrackGuid().value(), name, new int[0], new EffectManager());
         }
@@ -1265,15 +1506,25 @@ public final class EditorDocumentTestFixtures {
         Moc3Track(final String guid, final String name) {
             super(guid, name, new int[0], new EffectManager());
         }
+
+        public void setMoc3(final ResourceLinkedMoc3 resource) {
+            this.resource = resource;
+        }
     }
 
     public static final class SoundTrack extends TrackSource {
+        ResourceLinkedSound resource;
+
         public SoundTrack() {
             super("sound-track", "", new int[0], new EffectManager());
         }
 
         SoundTrack(final String guid, final String name, final int[] keyFrames) {
             super(guid, name, keyFrames, new EffectManager());
+        }
+
+        public void replaceResource(final ResourceLinkedSound resource) {
+            this.resource = resource;
         }
     }
 

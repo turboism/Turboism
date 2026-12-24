@@ -20,6 +20,15 @@ import java.util.Set;
  * <p>{@code deformerParentGuids} holds only child-to-parent edges that resolve inside
  * {@link #deformerGuids()}; a deformer whose host parent edge is absent or points outside
  * the deformer census is a root (the host's own downward traversal semantics).</p>
+ *
+ * @param deformerGuids the deformer guids
+ * @param deformerParentGuids the deformer parent guids
+ * @param artMeshGuids the art mesh guids
+ * @param physicsSettingGuids the physics setting guids
+ * @param motionSyncSettingGuids the motion sync setting guids
+ * @param passThroughGuids the pass through guids
+ * @param reservedSourceNames the reserved source names
+ * @param reservedSourceIds the reserved source IDs
  */
 @CubismEditor(from = "5.1.00")
 public record ProtectedExportCensus(
@@ -32,6 +41,18 @@ public record ProtectedExportCensus(
         Set<String> reservedSourceNames,
         Set<String> reservedSourceIds) {
 
+    /**
+     * Creates a new {@code ProtectedExportCensus} instance.
+     *
+     * @param deformerGuids the deformer guids
+     * @param deformerParentGuids the deformer parent guids
+     * @param artMeshGuids the art mesh guids
+     * @param physicsSettingGuids the physics setting guids
+     * @param motionSyncSettingGuids the motion sync setting guids
+     * @param passThroughGuids the pass through guids
+     * @param reservedSourceNames the reserved source names
+     * @param reservedSourceIds the reserved source IDs
+     */
     public ProtectedExportCensus {
         deformerGuids = sortedGuids(deformerGuids, "deformerGuids");
         artMeshGuids = sortedGuids(artMeshGuids, "artMeshGuids");

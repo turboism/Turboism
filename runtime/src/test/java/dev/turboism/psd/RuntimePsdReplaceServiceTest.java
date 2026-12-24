@@ -460,6 +460,7 @@ class RuntimePsdReplaceServiceTest {
         allocation.useSourceName("原图 模型.PSD");
         Files.writeString(allocation.validatedPath(), "runtime PSD replace fixture");
         final PsdStableSnapshot.Snapshot baseline = PsdStableSnapshot.capture(allocation);
+        final PsdWatchHub watchHub = new PsdWatchHub("test.plugin");
         final RuntimePsdEditFile file = new RuntimePsdEditFile(
                 "test.plugin",
                 BINDING,
@@ -470,12 +471,13 @@ class RuntimePsdReplaceServiceTest {
                 Runnable::run,
                 Runnable::run,
                 path -> {},
-                (task, delayMillis) -> () -> {},
-                System::nanoTime,
-                baseline.sha256());
+                watchHub,
+                baseline.sha256(),
+                baseline.sourceMetadata());
         registry.register(BINDING, file, allocation);
         final PsdFileRevision revision = registry.issueRevision(BINDING, file, baseline);
         file.beginWatching(revision);
+        watchHub.close();
         return new Fixture(
                 new RuntimePsdReplaceService("test.plugin", permissionChecker, active::get, Runnable::run, registry),
                 file,

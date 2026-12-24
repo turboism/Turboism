@@ -22,10 +22,22 @@ import java.util.Objects;
 public record AtlasPageAppendPlan(
         int pageWidth, int pageHeight, int pageCount, List<String> pageNames, List<ModelImagePlacement> placements) {
 
+    /** Constant for max page count. */
     public static final int MAX_PAGE_COUNT = 32;
+    /** Constant for max page dimension. */
     public static final int MAX_PAGE_DIMENSION = 8192;
+    /** Constant for max total pixels. */
     public static final long MAX_TOTAL_PIXELS = 536_870_912L; // 32 * 4096 * 4096
 
+    /**
+     * Creates a new {@code AtlasPageAppendPlan} instance.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param pageCount the page count
+     * @param pageNames the page names
+     * @param placements the placements
+     */
     public AtlasPageAppendPlan {
         if (pageWidth <= 0 || pageHeight <= 0) {
             throw new IllegalArgumentException(
@@ -111,6 +123,14 @@ public record AtlasPageAppendPlan(
         }
     }
 
+    /**
+     * Creates a new {@code AtlasPageAppendPlan} instance.
+     *
+     * @param pageWidth the page width
+     * @param pageHeight the page height
+     * @param pageCount the page count
+     * @param placements the placements
+     */
     public AtlasPageAppendPlan(
             final int pageWidth,
             final int pageHeight,

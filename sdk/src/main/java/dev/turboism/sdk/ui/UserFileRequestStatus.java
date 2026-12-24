@@ -8,8 +8,12 @@ package dev.turboism.sdk.ui;
  * {@code UNAVAILABLE} means no runtime file surface was present.</p>
  */
 public enum UserFileRequestStatus {
+    /** Granted option. */
     GRANTED,
+    /** Canceled option. */
     CANCELED,
+    /** Denied option. */
     DENIED,
+    /** Unavailable option. */
     UNAVAILABLE
 }

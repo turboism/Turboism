@@ -20,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /** Stable adapter bundle whose calls are leased to one current host-session bundle. */
@@ -30,6 +31,7 @@ final class DynamicRuntimeHostAdapters {
     private final Set<TrackedRegistration> registrations = ConcurrentHashMap.newKeySet();
     private final Set<RecentPreviewRegistration> recentPreviewRegistrations = ConcurrentHashMap.newKeySet();
     private final Set<String> emittedRecentPreviewDiagnostics = ConcurrentHashMap.newKeySet();
+    private final Consumer<String> recentPreviewDiagnosticSink;
     private final RuntimeHostAdapters safeMode = RuntimeHostAdapters.safeMode();
     private final RuntimeHostAdapters view = createView();
 
@@ -37,6 +39,15 @@ final class DynamicRuntimeHostAdapters {
     private boolean acceptingCalls;
     private int inFlight;
     private Runnable onOutermostAdapterCallComplete = () -> {};
+
+    DynamicRuntimeHostAdapters() {
+        this(ignored -> {});
+    }
+
+    DynamicRuntimeHostAdapters(final Consumer<String> recentPreviewDiagnosticSink) {
+        this.recentPreviewDiagnosticSink =
+                Objects.requireNonNull(recentPreviewDiagnosticSink, "recentPreviewDiagnosticSink");
+    }
 
     RuntimeHostAdapters view() {
         return view;
@@ -57,7 +68,7 @@ final class DynamicRuntimeHostAdapters {
                 final String diagnostic =
                         "adapter-diag:preview-rebind:" + failure.getClass().getSimpleName();
                 if (emittedRecentPreviewDiagnostics.add(diagnostic)) {
-                    dev.turboism.kernel.RecentPreviewDiagnostics.emit(diagnostic);
+                    recentPreviewDiagnosticSink.accept(diagnostic);
                 }
             }
         }

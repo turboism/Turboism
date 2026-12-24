@@ -946,6 +946,253 @@
       },
       "intermediary": "",
       "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;Lcom/live2d/cubism/doc/animation/io/IMotion3Exportable;ZIIIIIZZZ)Ljava/lang/String;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.60",
+      "kind": "field",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.app-ctrl-instance",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/appCtrlImpl/a;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.61",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.scene-width",
+      "runtime": "getWidth",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument"
+      },
+      "intermediary": "",
+      "descriptor": "()I"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.62",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.scene-height",
+      "runtime": "getHeight",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/CSceneDocument"
+      },
+      "intermediary": "",
+      "descriptor": "()I"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.63",
+      "kind": "constructor",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.canvas-create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/graphics/CImageCanvas"
+      },
+      "intermediary": "",
+      "descriptor": "(II)V"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.64",
+      "kind": "constructor",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.array-list-create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/type/CArrayList"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.65",
+      "kind": "constructor",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.frame-time-create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/a"
+      },
+      "intermediary": "",
+      "descriptor": "(I)V"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.66",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.frame-time-set",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/core/a"
+      },
+      "intermediary": "",
+      "descriptor": "(I)V"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.67",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.export-frame-png",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a$a;Lcom/live2d/cubism/doc/animation/movie/core/a;Ljava/io/File;Lcom/live2d/util/a/a;ZZ)V"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.68",
+      "kind": "field",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.create-scene-from-sounds.instance",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/a/a"
+      },
+      "intermediary": "",
+      "descriptor": "Lcom/live2d/cubism/view/palette/timeline/a/a;"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.69",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.create-scene-from-sounds.execute",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/view/palette/timeline/a/a"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/view/palette/timeline/a/a;Lcom/live2d/cubism/CEAppCtrl;Lcom/live2d/cubism/doc/animation/movie/track/resource/CResource_Linked_Model;Ljava/util/List;)V"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.70",
+      "kind": "constructor",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.render-ctx-create",
+      "runtime": "<init>",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a$a"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/doc/animation/CSceneDocument;IIZZ)V"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.72",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.render-ctx-dispose",
+      "runtime": "h",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a$a"
+      },
+      "intermediary": "",
+      "descriptor": "()V"
+    },
+    {
+      "semanticName": "cubism.mapping.editor_file_commands.74",
+      "kind": "method",
+      "owner": "editor-file-commands-5.3",
+      "name": "cubism.editor-command.file.media.export-gif",
+      "runtime": "a",
+      "profile": "cubism-${version}",
+      "status": "DRAFT",
+      "stability": "experimental",
+      "source": "jar-metadata-probe",
+      "verifiedBy": "none",
+      "verifiedAt": null,
+      "confidence": "high",
+      "x.verification": {
+        "ownerInternalName": "com/live2d/cubism/appCtrlImpl/a"
+      },
+      "intermediary": "",
+      "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
     }
   ]
 }

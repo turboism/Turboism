@@ -4,7 +4,19 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.List;
 import java.util.Objects;
 
-/** Immutable state of the active document's native Undo history. */
+/**
+ * Immutable state of the active document's native Undo history.
+ *
+ * @param availability the availability
+ * @param generation the generation
+ * @param revision the revision
+ * @param position the position
+ * @param entries the entries
+ * @param canUndo the can undo
+ * @param canRedo the can redo
+ * @param documentBindingId the document binding ID
+ * @param managerBindingId the manager binding ID
+ */
 @CubismEditor
 public record HistorySnapshot(
         Availability availability,
@@ -17,6 +29,17 @@ public record HistorySnapshot(
         String documentBindingId,
         String managerBindingId) {
 
+    /**
+     * Creates a new {@code HistorySnapshot} instance.
+     *
+     * @param availability the availability
+     * @param generation the generation
+     * @param revision the revision
+     * @param position the position
+     * @param entries the entries
+     * @param canUndo the can undo
+     * @param canRedo the can redo
+     */
     public HistorySnapshot(
             final Availability availability,
             final long generation,
@@ -28,6 +51,19 @@ public record HistorySnapshot(
         this(availability, generation, revision, position, entries, canUndo, canRedo, "", "");
     }
 
+    /**
+     * Creates a new {@code HistorySnapshot} instance.
+     *
+     * @param availability the availability
+     * @param generation the generation
+     * @param revision the revision
+     * @param position the position
+     * @param entries the entries
+     * @param canUndo the can undo
+     * @param canRedo the can redo
+     * @param documentBindingId the document binding ID
+     * @param managerBindingId the manager binding ID
+     */
     public HistorySnapshot {
         availability = Objects.requireNonNull(availability, "availability");
         if (generation < 0) throw new IllegalArgumentException("generation must not be negative");
@@ -76,7 +112,9 @@ public record HistorySnapshot(
     /** Whether the host's Undo history could be read at all. */
     @CubismEditor
     public enum Availability {
+        /** Available option. */
         AVAILABLE,
+        /** Unavailable option. */
         UNAVAILABLE
     }
 }

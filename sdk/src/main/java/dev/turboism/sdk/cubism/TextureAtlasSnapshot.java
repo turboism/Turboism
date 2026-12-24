@@ -20,6 +20,10 @@ public record TextureAtlasSnapshot(String atlasId, int width, int height, List<S
      * @throws IllegalArgumentException if {@code atlasId} is null or blank, or either dimension is
      *     less than 1
      * @throws NullPointerException if {@code textureIds} is null
+     * @param atlasId the atlas ID
+     * @param width the width
+     * @param height the height
+     * @param textureIds the texture IDs
      */
     public TextureAtlasSnapshot {
         if (atlasId == null || atlasId.isBlank()) {

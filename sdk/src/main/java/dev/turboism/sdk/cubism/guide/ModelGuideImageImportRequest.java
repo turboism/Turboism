@@ -42,6 +42,11 @@ public record ModelGuideImageImportRequest(
         transform = transform == null ? ModelGuideImageTransform.identity() : transform;
     }
 
+    /**
+     * Returns a defensive copy of the encoded image bytes.
+     *
+     * @return a copy of the encoded PNG or JPEG image bytes
+     */
     @Override
     public byte[] imageBytes() {
         return imageBytes.clone();

@@ -1,7 +1,8 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -38,8 +39,8 @@ public final class DeformerControlRowRendererMethodTransformer implements ClassF
             byte[] bytes) {
         if (!owner.equals(className) || candidateLoader != loader || bytes == null) return null;
         final boolean[] changed = {false};
-        final ClassReader reader = new ClassReader(bytes);
-        final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
+        final ClassReader reader = AdapterBytecode.newClassReader(bytes);
+        final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
                     @Override
@@ -50,12 +51,15 @@ public final class DeformerControlRowRendererMethodTransformer implements ClassF
                         changed[0] = true;
                         final Type returnType = Type.getReturnType(desc);
                         if (!returnType.equals(Type.getType(java.awt.Component.class))) return delegate;
+                        final int rowSlot = BytecodeContractTable.load("deformer-control-row-renderer")
+                                .method("render")
+                                .hostSlot("row");
                         return new MethodVisitor(Opcodes.ASM9, delegate) {
                             @Override
                             public void visitInsn(int opcode) {
                                 if (opcode == Opcodes.ARETURN) {
                                     visitVarInsn(Opcodes.ALOAD, 0);
-                                    visitVarInsn(Opcodes.ILOAD, 5);
+                                    visitVarInsn(Opcodes.ILOAD, rowSlot);
                                     visitMethodInsn(
                                             Opcodes.INVOKESTATIC,
                                             BRIDGE,

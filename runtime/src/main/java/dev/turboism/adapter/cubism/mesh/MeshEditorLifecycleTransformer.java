@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -80,7 +80,7 @@ public final class MeshEditorLifecycleTransformer implements ClassFileTransforme
             final int[] endCount = {0};
             final int[] setModeCount = {0};
             final boolean document = profile.modelingDocumentOwnerInternalName().equals(className);
-            final byte[] transformed = HostClassWriters.rewriteClass(
+            final byte[] transformed = AdapterBytecode.rewriteClass(
                     classfileBuffer,
                     loader,
                     writer -> new ClassVisitor(Opcodes.ASM9, writer) {

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
@@ -22,8 +23,6 @@ import org.objectweb.asm.Opcodes;
 
 /** Substitutes only the image argument of one reviewed native texture-creation call. */
 public final class TextureUploadPreparationTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "texture-upload-preparation";
     /** Exact 5.3.x native texture factory. */
     public static final String TARGET = OptimizationHostNames.textureUploadPreparationTargetDefault();
     /** Same factory owner on Cubism 5.2.x, where the class kept its earlier name. */
@@ -56,8 +55,8 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
         expectedLoader = loader;
         this.artifact = artifact == null ? null : artifact.toAbsolutePath().normalize();
         this.owner = Objects.requireNonNull(owner, "owner");
-        reviewedShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID, "default", reference, owner, OptimizationHostNames.REVIEWED_SHAPE, METHOD_DESCRIPTOR);
+        reviewedShape =
+                ReviewedMethodShape.read(reference, owner, OptimizationHostNames.REVIEWED_SHAPE, METHOD_DESCRIPTOR);
         if (reviewedShape == null) throw new IllegalArgumentException("reviewed texture factory absent");
     }
 
@@ -80,13 +79,13 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
         if (loader != expectedLoader || !owner.equals(name) || bytes == null) return null;
         try {
             if (artifact != null && !HostCodeSource.matchesArtifact(domain, artifact)) return null;
-            if (!reviewedShape.equals(ReviewedMethodShape.readObserved(
-                    CONTRACT_ID, "default", bytes, owner, OptimizationHostNames.METHOD_A2, METHOD_DESCRIPTOR))) {
+            if (!reviewedShape.equals(
+                    ReviewedMethodShape.read(bytes, owner, OptimizationHostNames.METHOD_A2, METHOD_DESCRIPTOR))) {
                 failure = "native texture factory body differs from reviewed artifact";
                 return null;
             }
             int[] sites = {0}, locals = {0};
-            ClassReader reader = new ClassReader(bytes);
+            ClassReader reader = AdapterBytecode.newClassReader(bytes);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9) {
                         @Override

@@ -8,8 +8,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.cubism.edit.EditSession;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.ArtPaths;
 import dev.turboism.sdk.cubism.model.AutoYureConfig;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -81,6 +83,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationAttribute.class.getName() + "#setKeyframes",
             AnimationDocument.class.getName() + "#createScene",
             AnimationDocument.class.getName() + "#duplicateScene",
+            AnimationFormAnimation.class.getName() + "#createKeyframe",
             AnimationScene.class.getName() + "#addGroupTrack",
             AnimationScene.class.getName() + "#addTrack",
             AnimationTrack.class.getName() + "#addChildGroup",
@@ -163,6 +166,33 @@ final class CubismModelGatewayPermissionExhaustiveTest {
                     continue;
                 }
                 final boolean dispatchReadOnly = GeneratedSdkDispatcher.INSTANCE.isReadOnly(methodId);
+                final boolean zeroArgAutoCloseableClose = AutoCloseable.class.isAssignableFrom(iface)
+                        && "close".equals(method.getName())
+                        && method.getParameterCount() == 0
+                        && method.getReturnType() == void.class;
+                if (zeroArgAutoCloseableClose) {
+                    verifiedReadOnly++;
+                    if (dispatchReadOnly) {
+                        failures.add("Void terminal close() classified as readOnly=true: " + signature(iface, method));
+                        continue;
+                    }
+                    try {
+                        GatewayPermissionPolicy.checkReceiverPermissions(
+                                proxy,
+                                method.getName(),
+                                method.getParameterCount(),
+                                dispatchReadOnly,
+                                READ_ONLY_PERMISSIONS,
+                                true);
+                    } catch (CubismPermissionException unexpected) {
+                        failures.add("AutoCloseable close() denied with MODEL_READ alone: "
+                                + signature(iface, method)
+                                + " ("
+                                + unexpected.getMessage()
+                                + ")");
+                    }
+                    continue;
+                }
                 final boolean expectedMutating = method.getReturnType() == void.class
                         || NON_VOID_MUTATING_METHODS.contains(iface.getName() + "#" + method.getName());
 
@@ -379,6 +409,9 @@ final class CubismModelGatewayPermissionExhaustiveTest {
         }
         if (iface == MotionSyncSettings.MappingDetail.class) {
             return new MotionSyncSettings.InfluencyDetail("A", 1.0f, 1.0f, false);
+        }
+        if (iface == AnimationTrackAssetBinding.class) {
+            return new AnimationTrackAssetBinding.TextAsset("test");
         }
         return Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> null);
     }

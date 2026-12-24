@@ -24,9 +24,6 @@ import org.objectweb.asm.Opcodes;
  * {@code GMaterial.setup}.
  */
 public final class RenderMatrixTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "render-matrix";
-
     /** Internal name of {@code GMeshRenderer}. */
     public static final String MESH_RENDERER_OWNER = "com/live2d/graphics3d/component/GMeshRenderer";
 
@@ -127,17 +124,12 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
         Objects.requireNonNull(meshRendererReference, "meshRendererReference");
         Objects.requireNonNull(lineRendererReference, "lineRendererReference");
 
-        sortingShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID,
-                "default",
-                meshRendererReference,
-                MESH_RENDERER_OWNER,
-                SORTING_Z_METHOD,
-                SORTING_Z_DESCRIPTOR);
-        meshRenderShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID, "default", meshRendererReference, MESH_RENDERER_OWNER, RENDER_METHOD, RENDER_DESCRIPTOR);
-        lineRenderShape = ReviewedMethodShape.resolveExpected(
-                CONTRACT_ID, "default", lineRendererReference, LINE_RENDERER_OWNER, RENDER_METHOD, RENDER_DESCRIPTOR);
+        sortingShape = ReviewedMethodShape.read(
+                meshRendererReference, MESH_RENDERER_OWNER, SORTING_Z_METHOD, SORTING_Z_DESCRIPTOR);
+        meshRenderShape =
+                ReviewedMethodShape.read(meshRendererReference, MESH_RENDERER_OWNER, RENDER_METHOD, RENDER_DESCRIPTOR);
+        lineRenderShape =
+                ReviewedMethodShape.read(lineRendererReference, LINE_RENDERER_OWNER, RENDER_METHOD, RENDER_DESCRIPTOR);
         if (sortingShape == null || meshRenderShape == null || lineRenderShape == null) {
             throw new IllegalArgumentException("reviewed renderer matrix method absent");
         }
@@ -196,10 +188,10 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
     }
 
     private byte[] transformMeshRenderer(final byte[] bytes) {
-        final List<String> observedSorting = ReviewedMethodShape.readObserved(
-                CONTRACT_ID, "default", bytes, MESH_RENDERER_OWNER, SORTING_Z_METHOD, SORTING_Z_DESCRIPTOR);
-        final List<String> observedRender = ReviewedMethodShape.readObserved(
-                CONTRACT_ID, "default", bytes, MESH_RENDERER_OWNER, RENDER_METHOD, RENDER_DESCRIPTOR);
+        final List<String> observedSorting =
+                ReviewedMethodShape.read(bytes, MESH_RENDERER_OWNER, SORTING_Z_METHOD, SORTING_Z_DESCRIPTOR);
+        final List<String> observedRender =
+                ReviewedMethodShape.read(bytes, MESH_RENDERER_OWNER, RENDER_METHOD, RENDER_DESCRIPTOR);
         if (!sortingShape.equals(observedSorting) || !meshRenderShape.equals(observedRender)) {
             failure = "GMeshRenderer method shape changed";
             return null;
@@ -232,8 +224,8 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
     }
 
     private byte[] transformLineRenderer(final byte[] bytes) {
-        final List<String> observedRender = ReviewedMethodShape.readObserved(
-                CONTRACT_ID, "default", bytes, LINE_RENDERER_OWNER, RENDER_METHOD, RENDER_DESCRIPTOR);
+        final List<String> observedRender =
+                ReviewedMethodShape.read(bytes, LINE_RENDERER_OWNER, RENDER_METHOD, RENDER_DESCRIPTOR);
         if (!lineRenderShape.equals(observedRender)) {
             failure = "GLineRenderer.render shape changed";
             return null;

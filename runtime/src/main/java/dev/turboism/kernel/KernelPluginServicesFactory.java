@@ -159,6 +159,7 @@ final class KernelPluginServicesFactory implements AutoCloseable {
             history.attachEventBroker(eventBroker);
         }
         hostAccess.textureAtlasLayouts().attachEventBroker(eventBroker);
+        hostAccess.textureAtlasEditorUi().attachEventBroker(eventBroker);
         if (hostAccess.sceneTable() instanceof dev.turboism.ui.table.RuntimeSceneTableService sceneTable) {
             sceneTable.attachEventBroker(eventBroker);
         }
@@ -354,23 +355,24 @@ final class KernelPluginServicesFactory implements AutoCloseable {
             final DisposableScope scope,
             final RuntimeEventBroker.Owner eventOwner,
             final ClassLoader classLoader) {
-        return new CorePluginContext.Dependencies(
-                descriptor,
-                new KernelPluginLogger(log, descriptor.id()),
-                paths,
-                uiScheduler,
-                scheduler,
-                new KernelDiagnosticReport(),
-                scope,
-                sessionSnapshotSource,
-                M12ReadSnapshotSource.EMPTY,
-                new PreviewUiHostStateSource(paths),
-                event -> log.debug(descriptor.id(), event.toString()),
-                Clock.systemUTC(),
-                failureCollector,
-                eventBroker,
-                Objects.requireNonNull(eventOwner, "eventOwner").key(),
-                Objects.requireNonNull(classLoader, "classLoader"));
+        return CorePluginContext.Dependencies.builder(
+                        descriptor,
+                        new KernelPluginLogger(log, descriptor.id()),
+                        paths,
+                        uiScheduler,
+                        scheduler,
+                        new KernelDiagnosticReport(),
+                        scope)
+                .hostSnapshotSource(sessionSnapshotSource)
+                .m12ReadSnapshotSource(M12ReadSnapshotSource.EMPTY)
+                .uiHostStateSource(new PreviewUiHostStateSource(paths))
+                .cubismAuditSink(event -> log.debug(descriptor.id(), event.toString()))
+                .clock(Clock.systemUTC())
+                .failureSink(failureCollector)
+                .eventBroker(eventBroker)
+                .eventOwner(Objects.requireNonNull(eventOwner, "eventOwner").key())
+                .pluginClassLoader(Objects.requireNonNull(classLoader, "classLoader"))
+                .build();
     }
 
     private RuntimePluginLocalization localization(final PluginDescriptor descriptor, final ClassLoader classLoader) {

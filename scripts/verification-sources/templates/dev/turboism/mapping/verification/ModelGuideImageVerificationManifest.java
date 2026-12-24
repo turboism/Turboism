@@ -1,5 +1,6 @@
 package dev.turboism.mapping.verification;
 
+import dev.turboism.internal.ReviewedVersions;
 import java.util.Set;
 
 /**
@@ -136,6 +137,15 @@ public final class ModelGuideImageVerificationManifest {
         "cubism.model-guide-image.controllable-source.get-local-name",
         "cubism.model-guide-image.controllable-source.set-local-name"
     );
+
+    /**
+     * Reviewed exact Cubism versions this model-guide-image trust root can serve.
+     *
+     * @return the reviewed Cubism version set
+     */
+    public static Set<String> reviewedCubismVersions() {
+        return ReviewedVersions.since("5.2.00");
+    }
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         if (artifact.size() == ARTIFACT_SIZE_5_2_00

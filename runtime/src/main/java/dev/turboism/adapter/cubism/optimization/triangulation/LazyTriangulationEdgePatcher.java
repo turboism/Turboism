@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.ArrayList;
@@ -126,7 +127,7 @@ final class LazyTriangulationEdgePatcher implements Opcodes {
 
     // Owned tests can substitute a bridge; production always uses the fixed owner.
     static byte[] patchShape(byte[] bytes, Function<String, byte[]> definitions, String bridge) {
-        ClassReader reader = new ClassReader(bytes);
+        ClassReader reader = AdapterBytecode.newClassReader(bytes);
         require(reader.getClassName().equals(H), "host owner");
         ClassWriter writer = HostClassWriters.newDefinitionFrameWriter(reader, definitions);
         int[] methods = {0};

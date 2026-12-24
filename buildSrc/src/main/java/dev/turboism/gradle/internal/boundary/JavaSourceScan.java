@@ -169,12 +169,23 @@ public final class JavaSourceScan {
             Pattern.compile("(?<![\\w$])dev\\.turboism\\.internal(?:\\.[A-Za-z_$][\\w$]*)+(?![\\w$])");
 
     /*
-     * Runtime thread and JSON construction is owned by two canonical factories. Every other
-     * runtime source must call them, so thread ownership, daemon flags, shutdown order and
-     * Jackson hardening stay reviewable in one place instead of thirty.
+     * Runtime thread, JSON, and ZIP archive construction is owned by canonical factories. Every
+     * other runtime source must call them, so thread ownership, daemon flags, shutdown order,
+     * Jackson hardening, and strict ZIP structural validation stay reviewable in one place.
+     *
+     * Three reviewed host-artifact optimization classes are explicitly allowlisted for raw ZIP
+     * access: ArchiveReadBridge (host model-open ZipInputStream fallback bridge),
+     * LazyTriangulationEdgePreparation (trusted host/Kotlin bytecode inspection), and
+     * TextureAtlasTriangleSetTransformer (trusted host JAR class lookup).
      */
     private static final String RUNTIME_EXEC_FACTORY = RUNTIME_JAVA + "runtime/exec/RuntimeThreads.java";
     private static final String RUNTIME_JSON_FACTORY = RUNTIME_JAVA + "runtime/json/RuntimeJson.java";
+    private static final String RUNTIME_ZIP_OWNER = RUNTIME_JAVA + "core/archive/StrictZipArchive.java";
+    private static final Set<String> RUNTIME_ZIP_OWNERS = Set.of(
+            RUNTIME_ZIP_OWNER,
+            RUNTIME_JAVA + "adapter/cubism/optimization/modelopen/ArchiveReadBridge.java",
+            RUNTIME_JAVA + "adapter/cubism/optimization/triangulation/LazyTriangulationEdgePreparation.java",
+            RUNTIME_JAVA + "adapter/cubism/optimization/triangulation/TextureAtlasTriangleSetTransformer.java");
 
     private static final List<OwnedConstruction> OWNED_CONSTRUCTIONS = List.of(
             new OwnedConstruction(
@@ -201,15 +212,29 @@ public final class JavaSourceScan {
                     Pattern.compile("\\bJsonMapper\\s*\\.\\s*builder\\s*\\("),
                     "JsonMapper.builder()",
                     Set.of(RUNTIME_JSON_FACTORY),
-                    "use RuntimeJson so Jackson hardening stays canonical"));
+                    "use RuntimeJson so Jackson hardening stays canonical"),
+            new OwnedConstruction(
+                    Pattern.compile("\\bnew\\s+(?:java\\s*\\.\\s*util\\s*\\.\\s*zip\\s*\\.\\s*)?ZipFile\\s*\\("),
+                    "new ZipFile",
+                    RUNTIME_ZIP_OWNERS,
+                    "use StrictZipArchive so EOCD, CEN/LOC, CRC, and ratio checks stay canonical"),
+            new OwnedConstruction(
+                    Pattern.compile("\\bnew\\s+(?:java\\s*\\.\\s*util\\s*\\.\\s*zip\\s*\\.\\s*)?ZipInputStream\\s*\\("),
+                    "new ZipInputStream",
+                    RUNTIME_ZIP_OWNERS,
+                    "use StrictZipArchive so EOCD, CEN/LOC, CRC, and ratio checks stay canonical"));
 
     /**
-     * Rejects direct executor and {@code ObjectMapper} construction inside {@code :runtime}.
+     * Rejects direct executor, {@code ObjectMapper}, and raw ZIP construction inside
+     * {@code :runtime}.
      *
-     * <p>Only {@code runtime/exec/RuntimeThreads.java} may build a thread pool and only
-     * {@code runtime/json/RuntimeJson.java} may build a mapper. Comments and string literals are
-     * stripped first, so a Javadoc mention of {@code new ObjectMapper()} stays legal while a real
-     * construction does not.
+     * <p>Only {@code runtime/exec/RuntimeThreads.java} may build a thread pool, only
+     * {@code runtime/json/RuntimeJson.java} may build a mapper, and only
+     * {@code core/archive/StrictZipArchive.java} (plus the three explicitly allowlisted
+     * host-artifact optimization classes) may construct {@code ZipFile} or {@code ZipInputStream}.
+     * Comments and string literals are stripped first, so a Javadoc mention of
+     * {@code new ObjectMapper()} or {@code new ZipFile(...)} stays legal while a real construction
+     * does not.
      *
      * @param file a source file already read from disk
      * @return one message per construction, in source order
@@ -239,30 +264,30 @@ public final class JavaSourceScan {
         return violations;
     }
 
-    private static final String RUNTIME_HOST_CLASS_WRITERS =
-            RUNTIME_JAVA + "adapter/cubism/optimization/HostClassWriters.java";
+    private static final String RUNTIME_ADAPTER_BYTECODE = RUNTIME_JAVA + "adapter/bytecode/AdapterBytecode.java";
     private static final Pattern EXTENDS_CLASS_WRITER =
             Pattern.compile("\\bextends\\s+(?:org\\s*\\.\\s*objectweb\\s*\\.\\s*asm\\s*\\.\\s*)?ClassWriter\\b");
     private static final Pattern NEW_CLASS_WRITER =
             Pattern.compile("\\bnew\\s+(?:org\\s*\\.\\s*objectweb\\s*\\.\\s*asm\\s*\\.\\s*)?ClassWriter\\s*\\(");
+    private static final Pattern NEW_CLASS_READER =
+            Pattern.compile("\\bnew\\s+(?:org\\s*\\.\\s*objectweb\\s*\\.\\s*asm\\s*\\.\\s*)?ClassReader\\s*\\(");
     private static final Pattern GET_COMMON_SUPER_CLASS = Pattern.compile("\\bgetCommonSuperClass\\s*\\(");
     private static final String CLASS_WRITER_BOUNDARY_NOTE =
-            "route custom ClassWriter subclasses and getCommonSuperClass resolvers through HostClassWriters";
+            "route ClassReader/ClassWriter construction and getCommonSuperClass resolvers through AdapterBytecode";
 
     /**
-     * Rejects custom {@code ClassWriter} subclasses and {@code getCommonSuperClass} overrides
-     * anywhere in {@code :runtime} main sources except {@code HostClassWriters.java}.
+     * Rejects direct {@code ClassReader} and {@code ClassWriter} construction, custom
+     * {@code ClassWriter} subclasses, and {@code getCommonSuperClass} overrides anywhere in
+     * {@code :runtime} main sources except {@code AdapterBytecode.java}.
      *
-     * <p>Plain {@code new ClassWriter(...)} instantiations without an anonymous class body are
-     * allowed, and comments and string literals are stripped first so Javadoc mentions do not fail
-     * the check.
+     * <p>Comments and string literals are stripped first so Javadoc mentions do not fail the check.
      *
      * @param file a source file already read from disk
      * @return one message per violation, in scan order
      */
     public static List<String> runtimeClassWriterBoundaries(SourceFile file) {
         String path = file.relativePath().replace('\\', '/');
-        if (!path.startsWith(RUNTIME_MAIN) || RUNTIME_HOST_CLASS_WRITERS.equals(path)) {
+        if (!path.startsWith(RUNTIME_MAIN) || RUNTIME_ADAPTER_BYTECODE.equals(path)) {
             return List.of();
         }
         String source = stripCommentsAndStrings(String.join("\n", file.lines()));
@@ -277,18 +302,31 @@ public final class JavaSourceScan {
             violations.add("Runtime bytecode boundary violation in " + path + ":" + line
                     + ": forbidden 'extends ClassWriter' (" + CLASS_WRITER_BOUNDARY_NOTE + ")");
         }
-        Matcher newMatch = NEW_CLASS_WRITER.matcher(source);
-        while (newMatch.find()) {
-            if (isAnonymousClassBody(source, newMatch.end())) {
-                long line = source.substring(0, newMatch.start())
-                                .chars()
-                                .filter(c -> c == '\n')
-                                .count()
-                        + 1;
+        Matcher newWriterMatch = NEW_CLASS_WRITER.matcher(source);
+        while (newWriterMatch.find()) {
+            long line = source.substring(0, newWriterMatch.start())
+                            .chars()
+                            .filter(c -> c == '\n')
+                            .count()
+                    + 1;
+            if (isAnonymousClassBody(source, newWriterMatch.end())) {
                 violations.add("Runtime bytecode boundary violation in " + path + ":" + line
                         + ": forbidden anonymous 'new ClassWriter(...) {' subclass ("
                         + CLASS_WRITER_BOUNDARY_NOTE + ")");
+            } else {
+                violations.add("Runtime bytecode boundary violation in " + path + ":" + line
+                        + ": forbidden direct 'new ClassWriter(...)' (" + CLASS_WRITER_BOUNDARY_NOTE + ")");
             }
+        }
+        Matcher newReaderMatch = NEW_CLASS_READER.matcher(source);
+        while (newReaderMatch.find()) {
+            long line = source.substring(0, newReaderMatch.start())
+                            .chars()
+                            .filter(c -> c == '\n')
+                            .count()
+                    + 1;
+            violations.add("Runtime bytecode boundary violation in " + path + ":" + line
+                    + ": forbidden direct 'new ClassReader(...)' (" + CLASS_WRITER_BOUNDARY_NOTE + ")");
         }
         Matcher commonSuperMatch = GET_COMMON_SUPER_CLASS.matcher(source);
         while (commonSuperMatch.find()) {
@@ -339,10 +377,72 @@ public final class JavaSourceScan {
             new TokenRule("SwingUtilities.getRoot(", Pattern.compile("SwingUtilities\\s*\\.\\s*getRoot\\s*\\(")),
             new TokenRule(".getTopLevelAncestor()", Pattern.compile("\\.\\s*getTopLevelAncestor\\s*\\(\\s*\\)")));
 
+    private static final Pattern PACKAGE_DECLARATION_STATEMENT = Pattern.compile("\\bpackage\\s+[^;]+;");
+    private static final Pattern RUNTIME_PACKAGE_REFERENCE = Pattern.compile(
+            "(?<![\\w$.])((?:dev\\s*\\.\\s*turboism|org\\s*\\.\\s*objectweb\\s*\\.\\s*asm|java\\s*\\.\\s*lang\\s*\\.\\s*instrument)"
+                    + "(?:\\s*\\.\\s*(?:[A-Za-z_$][\\w$]*|\\*))+)");
+
     private JavaSourceScan() {}
 
     /** A source file already read by the caller; {@code relativePath} is what messages name. */
     public record SourceFile(String relativePath, List<String> lines) {}
+
+    /** A qualified package/type reference extracted from comment- and string-stripped Java source. */
+    public record QualifiedReference(int lineNumber, String target) {}
+
+    /**
+     * Extracts every {@code dev.turboism.*}, {@code org.objectweb.asm.*}, and
+     * {@code java.lang.instrument.*} reference from both {@code import} statements and inline code,
+     * after stripping comments, string/char literals, and {@code package} declarations.
+     *
+     * @param file a source file already read from disk
+     * @return all extracted references in source order with 1-based line numbers
+     */
+    public static List<QualifiedReference> runtimePackageReferences(SourceFile file) {
+        String stripped = blankPackageDeclarations(stripCommentsAndStrings(String.join("\n", file.lines())));
+        List<QualifiedReference> references = new ArrayList<>();
+        Matcher match = RUNTIME_PACKAGE_REFERENCE.matcher(stripped);
+        int lineNumber = 1;
+        int cursor = 0;
+        while (match.find()) {
+            int start = match.start(1);
+            for (int index = cursor; index < start; index++) {
+                if (stripped.charAt(index) == '\n') {
+                    lineNumber++;
+                }
+            }
+            cursor = start;
+            String normalized = match.group(1).replaceAll("\\s+", "");
+            references.add(new QualifiedReference(lineNumber, normalized));
+        }
+        return references;
+    }
+
+    /**
+     * Reports whether a normalized qualified reference targets ASM or {@code java.lang.instrument}.
+     *
+     * @param target normalized dotted target returned by {@link #runtimePackageReferences(SourceFile)}
+     * @return {@code true} when {@code target} belongs to ASM or {@code java.lang.instrument}
+     */
+    public static boolean isBytecodeReference(String target) {
+        return target.startsWith("org.objectweb.asm.") || target.startsWith("java.lang.instrument.");
+    }
+
+    private static String blankPackageDeclarations(String strippedSource) {
+        Matcher matcher = PACKAGE_DECLARATION_STATEMENT.matcher(strippedSource);
+        if (!matcher.find()) {
+            return strippedSource;
+        }
+        StringBuilder output = new StringBuilder(strippedSource);
+        do {
+            for (int index = matcher.start(); index < matcher.end(); index++) {
+                if (output.charAt(index) != '\n') {
+                    output.setCharAt(index, ' ');
+                }
+            }
+        } while (matcher.find());
+        return output.toString();
+    }
 
     /**
      * A retired package declaration. Applies to every scanned source, whoever owns it: the package

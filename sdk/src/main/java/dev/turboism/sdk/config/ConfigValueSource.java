@@ -8,10 +8,16 @@ package dev.turboism.sdk.config;
  * {@link ConfigReadResult}.
  */
 public enum ConfigValueSource {
+    /** Stored option. */
     STORED,
+    /** Default missing option. */
     DEFAULT_MISSING,
+    /** Default invalid option. */
     DEFAULT_INVALID,
+    /** Default future version option. */
     DEFAULT_FUTURE_VERSION,
+    /** Default migration failed option. */
     DEFAULT_MIGRATION_FAILED,
+    /** Default unavailable option. */
     DEFAULT_UNAVAILABLE
 }

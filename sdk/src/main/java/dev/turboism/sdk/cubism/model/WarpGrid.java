@@ -5,10 +5,25 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
-/** Immutable Warp Deformer grid committed as one Editor operation. */
+/**
+ * Immutable Warp Deformer grid committed as one Editor operation.
+ *
+ * @param rows the rows
+ * @param columns the columns
+ * @param quadTransform the quad transform
+ * @param controlPoints the control points
+ */
 @CubismEditor
 public record WarpGrid(int rows, int columns, boolean quadTransform, List<Point2> controlPoints) {
 
+    /**
+     * Creates a new {@code WarpGrid} instance.
+     *
+     * @param rows the rows
+     * @param columns the columns
+     * @param quadTransform the quad transform
+     * @param controlPoints the control points
+     */
     public WarpGrid {
         if (rows < 1 || columns < 1) {
             throw new IllegalArgumentException("rows and columns must be positive");

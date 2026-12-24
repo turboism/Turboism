@@ -16,6 +16,9 @@ public record FileChooserRequest(String id, String title, List<String> allowedEx
      *
      * @throws IllegalArgumentException when {@code id} or {@code title} is null or blank
      * @throws NullPointerException when {@code allowedExtensions} is {@code null}
+     * @param id the ID
+     * @param title the title
+     * @param allowedExtensions the allowed extensions
      */
     public FileChooserRequest {
         if (id == null || id.isBlank()) {

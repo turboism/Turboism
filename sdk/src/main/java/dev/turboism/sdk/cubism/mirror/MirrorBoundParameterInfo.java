@@ -26,7 +26,18 @@ public record MirrorBoundParameterInfo(
         float maxValue,
         boolean blendShape,
         List<Float> keyValues) {
-    /** Validates identifiers and copies key lists defensively. */
+    /**
+     * Validates identifiers and copies key lists defensively.
+     *
+     * @param parameterId the parameter ID
+     * @param parameterGuid the parameter guid
+     * @param name the name
+     * @param minValue the min value
+     * @param defaultValue the default value
+     * @param maxValue the max value
+     * @param blendShape the blend shape
+     * @param keyValues the key values
+     */
     public MirrorBoundParameterInfo {
         parameterId = MirrorContracts.requireText(parameterId, "parameterId");
         parameterGuid = parameterGuid == null ? "" : parameterGuid.trim();

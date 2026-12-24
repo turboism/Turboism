@@ -6093,6 +6093,79 @@
     },
     "turboism.cubism.command": {
       "classes": {
+        "EditorAnimatedGifExportOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "fps": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "loop": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "quality": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "transparent_background": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorAnimatedGifExportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
         "EditorCanvasSettingsRequest": {
           "bases": [
             "SdkRecord"
@@ -7363,6 +7436,42 @@
             ]
           }
         },
+        "EditorCreateSceneFromSoundsRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "sound_files": {
+              "annotation": "list[_sdk_ui.UserFileHandle]",
+              "has_default": true,
+              "order": 0
+            },
+            "target_model_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "command": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorParameterizedCommand"
+              }
+            ],
+            "command_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
         "EditorEmbeddedModelExportOptions": {
           "bases": [
             "SdkRecord"
@@ -7566,6 +7675,11 @@
               "has_default": false,
               "order": 3
             },
+            "EXPORT_ANIMATED_GIF": {
+              "annotation": "EditorFileCommand",
+              "has_default": false,
+              "order": 16
+            },
             "EXPORT_AS_TEMPLATE": {
               "annotation": "EditorFileCommand",
               "has_default": false,
@@ -7585,6 +7699,16 @@
               "annotation": "EditorFileCommand",
               "has_default": false,
               "order": 10
+            },
+            "EXPORT_PNG_SEQUENCE": {
+              "annotation": "EditorFileCommand",
+              "has_default": false,
+              "order": 17
+            },
+            "EXPORT_VIDEO": {
+              "annotation": "EditorFileCommand",
+              "has_default": false,
+              "order": 15
             },
             "IMPORT_SCENE_FROM_ANIMATION": {
               "annotation": "EditorFileCommand",
@@ -8500,6 +8624,79 @@
             ]
           }
         },
+        "EditorPngSequenceExportOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "fps": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "quality": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "transparent_background": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "zero_pad_digits": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorPngSequenceExportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
         "EditorPsdReimportOptions": {
           "bases": [
             "SdkRecord"
@@ -8607,6 +8804,108 @@
               }
             ]
           }
+        },
+        "EditorVideoExportOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "format": {
+              "annotation": "EditorVideoExportOptions.VideoFormat",
+              "has_default": true,
+              "order": 8
+            },
+            "fps": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "include_audio": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            },
+            "quality": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "transparent_background": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorVideoExportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorVideoExportOptions.VideoFormat": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "MOV": {
+              "annotation": "EditorVideoExportOptions.VideoFormat",
+              "has_default": false,
+              "order": 1
+            },
+            "MP4": {
+              "annotation": "EditorVideoExportOptions.VideoFormat",
+              "has_default": false,
+              "order": 0
+            },
+            "WEBM": {
+              "annotation": "EditorVideoExportOptions.VideoFormat",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         }
       },
       "constants": {
@@ -8621,15 +8920,20 @@
         },
         "Status": {
           "annotation": null
+        },
+        "VideoFormat": {
+          "annotation": null
         }
       },
       "exports": [
         "Availability",
         "Axis",
+        "EditorAnimatedGifExportOptions",
         "EditorCanvasSettingsRequest",
         "EditorCommand",
         "EditorCommandResult",
         "EditorCommandService",
+        "EditorCreateSceneFromSoundsRequest",
         "EditorEmbeddedModelExportOptions",
         "EditorExportModelAsPngRequest",
         "EditorExportModelAsPsdRequest",
@@ -8647,8 +8951,10 @@
         "EditorOverwritePolicy",
         "EditorParameterizedCommand",
         "EditorParameterizedRequest",
+        "EditorPngSequenceExportOptions",
         "EditorPsdReimportOptions",
         "EditorResizeModelRequest",
+        "EditorVideoExportOptions",
         "Mode",
         "SdkEnum",
         "SdkEnumValue",
@@ -8656,7 +8962,8 @@
         "SdkFuture",
         "SdkObject",
         "SdkRecord",
-        "Status"
+        "Status",
+        "VideoFormat"
       ],
       "functions": {}
     },
@@ -28147,6 +28454,236 @@
             ]
           }
         },
+        "AnimationFormAnimation": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "create_keyframe": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  }
+                ],
+                "return_annotation": "AnimationFormKeyframe"
+              }
+            ],
+            "remove_keyframe": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "track": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "AnimationFormObjectTrack | None"
+              }
+            ],
+            "tracks": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AnimationFormObjectTrack]"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "list[AnimationFormObjectTrack]"
+              }
+            ],
+            "update_keyframe_points": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  },
+                  {
+                    "annotation": "list[AnimationFormPoint]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_3"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "AnimationFormKeyframe": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "points": {
+              "annotation": "list[AnimationFormPoint]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationFormObjectTrack": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "keyframes": {
+              "annotation": "list[AnimationFormKeyframe]",
+              "has_default": true,
+              "order": 3
+            },
+            "object_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "object_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "scope": {
+              "annotation": "AnimationFormScope",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationFormPoint": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "x": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            },
+            "y": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationFormScope": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "GLOBAL": {
+              "annotation": "AnimationFormScope",
+              "has_default": false,
+              "order": 0
+            },
+            "LOCAL": {
+              "annotation": "AnimationFormScope",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "AnimationKeyframe": {
           "bases": [
             "SdkObject"
@@ -28250,6 +28787,31 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "arg_1"
+                  }
+                ],
+                "return_annotation": "AnimationTrack"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationTrackKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "AnimationTrackAssetBinding",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
                   }
                 ],
                 "return_annotation": "AnimationTrack"
@@ -28669,6 +29231,31 @@
                   }
                 ],
                 "return_annotation": "AnimationTrack"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationTrackKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_1"
+                  },
+                  {
+                    "annotation": "AnimationTrackAssetBinding",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_2"
+                  }
+                ],
+                "return_annotation": "AnimationTrack"
               }
             ],
             "attributes": [
@@ -28677,6 +29264,21 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[AnimationAttribute]"
+              }
+            ],
+            "bind_asset": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationTrackAssetBinding",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "None"
               }
             ],
             "children": [
@@ -28701,6 +29303,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "bool"
+              }
+            ],
+            "form_animation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationFormAnimation | None"
               }
             ],
             "guid": [
@@ -28973,6 +29583,14 @@
                 "return_annotation": "int"
               }
             ],
+            "text_content": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
             "user_data_events": [
               {
                 "is_async": false,
@@ -28990,6 +29608,102 @@
               }
             ]
           }
+        },
+        "AnimationTrackAssetBinding": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "of_file": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "AnimationTrackAssetBinding.FileAsset"
+              }
+            ],
+            "of_scene": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "AnimationTrackAssetBinding.SceneReference"
+              }
+            ],
+            "of_text": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arg_0"
+                  }
+                ],
+                "return_annotation": "AnimationTrackAssetBinding.TextAsset"
+              }
+            ]
+          }
+        },
+        "AnimationTrackAssetBinding.FileAsset": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "file": {
+              "annotation": "_sdk_ui.UserFileHandle",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTrackAssetBinding.SceneReference": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "scene_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTrackAssetBinding.TextAsset": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "text": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "AnimationTrackKind": {
           "bases": [
@@ -42632,6 +43346,9 @@
         "EntryKind": {
           "annotation": null
         },
+        "FileAsset": {
+          "annotation": null
+        },
         "Geometry": {
           "annotation": null
         },
@@ -42701,6 +43418,9 @@
         "ResolutionState": {
           "annotation": null
         },
+        "SceneReference": {
+          "annotation": null
+        },
         "Setting": {
           "annotation": null
         },
@@ -42719,6 +43439,9 @@
         "SyncType": {
           "annotation": null
         },
+        "TextAsset": {
+          "annotation": null
+        },
         "UseCaseType": {
           "annotation": null
         },
@@ -42733,9 +43456,15 @@
         "AnimationBezierHandle",
         "AnimationCurveType",
         "AnimationDocument",
+        "AnimationFormAnimation",
+        "AnimationFormKeyframe",
+        "AnimationFormObjectTrack",
+        "AnimationFormPoint",
+        "AnimationFormScope",
         "AnimationKeyframe",
         "AnimationScene",
         "AnimationTrack",
+        "AnimationTrackAssetBinding",
         "AnimationTrackKind",
         "ArtMesh",
         "ArtMeshAuthoringSnapshot",
@@ -42801,6 +43530,7 @@
         "Drawables",
         "EffectParameterGroups",
         "EntryKind",
+        "FileAsset",
         "FloatSequence",
         "Geometry",
         "Glue",
@@ -42901,6 +43631,7 @@
         "RotationKeyformForm",
         "RotationKeyformValues",
         "RotationMorphSnapshot",
+        "SceneReference",
         "SdkEnum",
         "SdkEnumValue",
         "SdkException",
@@ -42913,6 +43644,7 @@
         "SourceGeometryRequest",
         "SourceKind",
         "SyncType",
+        "TextAsset",
         "TextureInputBinding",
         "TexturePixels",
         "TextureRelationsSnapshot",

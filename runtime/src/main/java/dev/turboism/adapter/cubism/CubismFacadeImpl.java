@@ -656,22 +656,15 @@ public final class CubismFacadeImpl implements CubismFacade {
     final CubismPermissionGate permissionGate;
     private final ImmutableSnapshotFactory snapshotFactory;
     private final CubismModelAccess modelAccess;
-    private CubismHistory history = CubismHistory.unavailable();
-    private AuthoringTransactionService authoringTransactions = AuthoringTransactionService.unavailable();
-    private dev.turboism.sdk.cubism.edit.EditSessionService editSessions =
-            dev.turboism.sdk.cubism.edit.EditSessionService.unavailable();
-    private dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror =
-            dev.turboism.sdk.cubism.mirror.WarpMirrorService.unavailable();
-    private dev.turboism.sdk.cubism.skinning.SkinningService skinningService =
-            dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
-    private dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService =
-            dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
-    private dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
-            dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
-    private dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService =
-            dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable();
-    private dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService =
-            dev.turboism.sdk.cubism.guide.ModelGuideImageService.unavailable();
+    private final CubismHistory history;
+    private final AuthoringTransactionService authoringTransactions;
+    private final dev.turboism.sdk.cubism.edit.EditSessionService editSessions;
+    private final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror;
+    private final dev.turboism.sdk.cubism.skinning.SkinningService skinningService;
+    private final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService;
+    private final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService;
+    private final dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService;
+    private final dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -681,1115 +674,422 @@ public final class CubismFacadeImpl implements CubismFacade {
     private final RuntimeTextureAtlasEditorUi textureAtlasEditorUi;
     private final RuntimeTextureAtlasEditorSession textureAtlasEditorSession;
     private final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms;
-    private RuntimePsdExportService psdExportService;
-    private RuntimePsdReplaceService psdReplaceService;
+    private final RuntimePsdExportService psdExportService;
+    private final RuntimePsdReplaceService psdReplaceService;
     /** Plugin scope auto-tied to atlas registrations; null outside the production composition. */
-    private dev.turboism.sdk.plugin.DisposableScope pluginScope;
+    private final dev.turboism.sdk.plugin.DisposableScope pluginScope;
 
-    private volatile BooleanSupplier pluginSealed = () -> false;
+    private final BooleanSupplier pluginSealed;
 
     private static final SelectionSnapshot EMPTY_RUNTIME_SELECTION =
             new SelectionSnapshot(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
 
     final Object animationGraphOwner = new Object();
 
-    public CubismFacadeImpl(final HostSnapshotSource source, final CubismPermissionGate permissionGate) {
-        this(
-                source,
-                permissionGate,
-                new ImmutableSnapshotFactory(),
-                CubismFacadeAdapters.unavailableModelAccess(),
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                new EditorObjectLifecycleCoordinator(),
-                () -> true,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
-
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess) {
-        this(
-                source,
-                permissionGate,
-                new ImmutableSnapshotFactory(),
-                modelAccess,
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                new EditorObjectLifecycleCoordinator(),
-                () -> true,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
-
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle) {
-        this(
-                source,
-                permissionGate,
-                new ImmutableSnapshotFactory(),
-                modelAccess,
-                parameterLifecycle,
-                new PartLifecycleCoordinator(),
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                new EditorObjectLifecycleCoordinator(),
-                () -> true,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
-
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle) {
-        this(
-                source,
-                permissionGate,
-                new ImmutableSnapshotFactory(),
-                modelAccess,
-                parameterLifecycle,
-                partLifecycle,
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                new EditorObjectLifecycleCoordinator(),
-                () -> true,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
-
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final BooleanSupplier activeScope) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                parameterLifecycle,
-                partLifecycle,
-                new TextureAtlasLayoutCoordinator(),
-                new EditorObjectLifecycleCoordinator(),
-                activeScope);
-    }
-
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                CubismFacadeAdapters.unavailableCoreRuntime(),
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                new dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator(),
-                editorObjectLifecycle,
-                activeScope,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
-
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                (RuntimePsdExportService) null,
-                (RuntimePsdReplaceService) null);
-    }
-
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final RuntimePsdExportService psdExportService,
-            final RuntimePsdReplaceService psdReplaceService) {
-        this(
-                source,
-                permissionGate,
-                new ImmutableSnapshotFactory(),
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                new RuntimeTextureAtlasLayoutService(textureAtlasLayouts, permissionGate, nativeInvocations),
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                psdExportService,
-                psdReplaceService);
+    private CubismFacadeImpl(final Builder builder) {
+        this.source = builder.source;
+        this.permissionGate = builder.permissionGate;
+        this.snapshotFactory = builder.snapshotFactory;
+        this.parameterLifecycle = builder.parameterLifecycle;
+        this.partLifecycle = builder.partLifecycle;
+        this.textureAtlasLayouts = builder.resolveTextureAtlasLayouts();
+        this.editorObjectLifecycle = builder.editorObjectLifecycle;
+        this.activeScope = builder.activeScope;
+        this.coreRuntime = builder.coreRuntime;
+        this.textureAtlasEditorUi = builder.textureAtlasEditorUi;
+        this.textureAtlasEditorSession = builder.textureAtlasEditorSession;
+        this.textureAtlasAlgorithms = builder.textureAtlasAlgorithms;
+        this.history = builder.history;
+        this.authoringTransactions = builder.authoringTransactions;
+        this.editSessions = builder.editSessions;
+        this.warpMirror = builder.warpMirror;
+        this.skinningService = builder.skinningService;
+        this.modelTemplateService = builder.modelTemplateService;
+        this.deformPathService = builder.deformPathService;
+        this.onionSkinService = builder.onionSkinService;
+        this.modelGuideImageService = builder.modelGuideImageService;
+        this.psdExportService = builder.psdExportService;
+        this.psdReplaceService = builder.psdReplaceService;
+        this.pluginScope = builder.pluginScope;
+        this.pluginSealed = builder.pluginSealed;
+        this.modelAccess = CubismFacadeAdapters.permissionCheckedModelAccess(this, builder.modelAccess);
     }
 
     /**
-     * Full production construction seam including the native Undo history
-     * access. Kept separate from the canonical constructor so existing
-     * callers stay source-compatible; history is installed only by the
-     * verified host-session wiring.
-     */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                AuthoringTransactionService.unavailable());
-    }
-
-    /** Full production construction seam including history and authoring transactions. */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                authoringTransactions,
-                null,
-                () -> false);
-    }
-
-    /**
-     * Production seam that additionally binds texture-atlas algorithm registrations to the
-     * plugin's {@link DisposableScope}, so a plugin that forgets to close a registration is
-     * still detached — after waiting for its in-flight dispatches — when the scope closes.
-     */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions,
-            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
-            final BooleanSupplier pluginSealed) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms);
-        this.history = Objects.requireNonNull(history, "history");
-        this.authoringTransactions = Objects.requireNonNull(authoringTransactions, "authoringTransactions");
-        this.pluginScope = pluginScope;
-        this.pluginSealed = Objects.requireNonNull(pluginSealed, "pluginSealed");
-    }
-
-    /**
-     * Full production construction seam including history, authoring transactions, and the
-     * external-application editing-session service.
-     */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions,
-            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                authoringTransactions);
-        this.editSessions = Objects.requireNonNull(editSessions, "editSessions");
-    }
-
-    /**
-     * Full production seam combining plugin-scope owner liveness with the
-     * external-application editing-session service.
-     */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions,
-            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
-            final BooleanSupplier pluginSealed,
-            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                authoringTransactions,
-                pluginScope,
-                pluginSealed);
-        this.editSessions = Objects.requireNonNull(editSessions, "editSessions");
-    }
-
-    /** Full production construction seam including editing sessions and the Warp mirror operation service. */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions,
-            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
-            final BooleanSupplier pluginSealed,
-            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions,
-            final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                authoringTransactions,
-                pluginScope,
-                pluginSealed,
-                editSessions);
-        this.warpMirror = Objects.requireNonNull(warpMirror, "warpMirror");
-    }
-    /** Full production seam with the external-edit PSD services bound to the shared registry. */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions,
-            final RuntimePsdExportService psdExportService,
-            final RuntimePsdReplaceService psdReplaceService,
-            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
-            final BooleanSupplier pluginSealed,
-            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions,
-            final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                authoringTransactions,
-                pluginScope,
-                pluginSealed,
-                editSessions,
-                warpMirror);
-        this.psdExportService = psdExportService;
-        this.psdReplaceService = psdReplaceService;
-    }
-
-    /**
-     * Full production seam including session-bound Glue Skinning and Model Template services.
+     * Creates a fluent builder for {@link CubismFacadeImpl}.
      *
      * @param source host snapshot source
      * @param permissionGate Cubism permission gate
-     * @param modelAccess Cubism model access
-     * @param coreRuntime Cubism Core runtime info
-     * @param parameterLifecycle parameter lifecycle coordinator
-     * @param partLifecycle part lifecycle coordinator
-     * @param textureAtlasLayouts texture atlas layout coordinator
-     * @param nativeInvocations texture atlas native invocation coordinator
-     * @param editorObjectLifecycle editor object lifecycle coordinator
-     * @param activeScope active plugin scope supplier
-     * @param textureAtlasEditorUi texture atlas editor UI service
-     * @param textureAtlasEditorSession texture atlas editor session
-     * @param textureAtlasAlgorithms texture atlas layout algorithm registry
-     * @param history Cubism history service
-     * @param authoringTransactions authoring transaction service
-     * @param psdExportService PSD export service
-     * @param psdReplaceService PSD replace service
-     * @param pluginScope plugin disposable scope
-     * @param pluginSealed plugin sealed state supplier
-     * @param editSessions edit session service
-     * @param warpMirror warp mirror service
-     * @param skinningService session-bound Glue Skinning service
-     * @param modelTemplateService session-bound Model Template service
+     * @return a new facade builder
      */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions,
-            final RuntimePsdExportService psdExportService,
-            final RuntimePsdReplaceService psdReplaceService,
-            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
-            final BooleanSupplier pluginSealed,
-            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions,
-            final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror,
-            final dev.turboism.sdk.cubism.skinning.SkinningService skinningService,
-            final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                authoringTransactions,
-                psdExportService,
-                psdReplaceService,
-                pluginScope,
-                pluginSealed,
-                editSessions,
-                warpMirror,
-                skinningService,
-                modelTemplateService,
-                dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable());
+    public static Builder builder(final HostSnapshotSource source, final CubismPermissionGate permissionGate) {
+        return new Builder(source, permissionGate);
     }
 
     /**
-     * Full production seam including session-bound Glue Skinning, Model Template, and Deform Path services.
-     *
-     * @param source host snapshot source
-     * @param permissionGate Cubism permission gate
-     * @param modelAccess Cubism model access
-     * @param coreRuntime Cubism Core runtime info
-     * @param parameterLifecycle parameter lifecycle coordinator
-     * @param partLifecycle part lifecycle coordinator
-     * @param textureAtlasLayouts texture atlas layout coordinator
-     * @param nativeInvocations texture atlas native invocation coordinator
-     * @param editorObjectLifecycle editor object lifecycle coordinator
-     * @param activeScope active plugin scope supplier
-     * @param textureAtlasEditorUi texture atlas editor UI service
-     * @param textureAtlasEditorSession texture atlas editor session
-     * @param textureAtlasAlgorithms texture atlas layout algorithm registry
-     * @param history Cubism history service
-     * @param authoringTransactions authoring transaction service
-     * @param psdExportService PSD export service
-     * @param psdReplaceService PSD replace service
-     * @param pluginScope plugin disposable scope
-     * @param pluginSealed plugin sealed state supplier
-     * @param editSessions edit session service
-     * @param warpMirror warp mirror service
-     * @param skinningService session-bound Glue Skinning service
-     * @param modelTemplateService session-bound Model Template service
-     * @param deformPathService session-bound Deform Path service
+     * Fluent builder for {@link CubismFacadeImpl}.
      */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions,
-            final RuntimePsdExportService psdExportService,
-            final RuntimePsdReplaceService psdReplaceService,
-            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
-            final BooleanSupplier pluginSealed,
-            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions,
-            final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror,
-            final dev.turboism.sdk.cubism.skinning.SkinningService skinningService,
-            final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService,
-            final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                authoringTransactions,
-                psdExportService,
-                psdReplaceService,
-                pluginScope,
-                pluginSealed,
-                editSessions,
-                warpMirror);
-        this.skinningService = Objects.requireNonNull(skinningService, "skinningService");
-        this.modelTemplateService = Objects.requireNonNull(modelTemplateService, "modelTemplateService");
-        this.deformPathService = Objects.requireNonNull(deformPathService, "deformPathService");
-    }
+    public static final class Builder {
 
-    /**
-     * Full production construction seam including Onion Skin and Model Guide Image services.
-     *
-     * @param source host snapshot source
-     * @param permissionGate Cubism permission gate
-     * @param modelAccess model access bridge
-     * @param coreRuntime Cubism Core runtime metadata
-     * @param parameterLifecycle parameter lifecycle coordinator
-     * @param partLifecycle part lifecycle coordinator
-     * @param textureAtlasLayouts texture atlas layout coordinator
-     * @param nativeInvocations texture atlas native invocation coordinator
-     * @param editorObjectLifecycle editor object lifecycle coordinator
-     * @param activeScope supplier reporting whether the plugin scope is active
-     * @param textureAtlasEditorUi texture atlas editor UI adapter
-     * @param textureAtlasEditorSession texture atlas editor session adapter
-     * @param textureAtlasAlgorithms texture atlas layout algorithm registry
-     * @param history Cubism history adapter
-     * @param authoringTransactions authoring transaction service
-     * @param psdExportService PSD export service
-     * @param psdReplaceService PSD replace service
-     * @param pluginScope plugin disposable scope
-     * @param pluginSealed supplier reporting whether plugin registration is sealed
-     * @param editSessions edit session service
-     * @param warpMirror warp mirror service
-     * @param skinningService native skinning service
-     * @param modelTemplateService native model template service
-     * @param deformPathService native deform path service
-     * @param onionSkinService native Onion Skin service
-     * @param modelGuideImageService native Model Guide Image service
-     */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions,
-            final RuntimePsdExportService psdExportService,
-            final RuntimePsdReplaceService psdReplaceService,
-            final dev.turboism.sdk.plugin.DisposableScope pluginScope,
-            final BooleanSupplier pluginSealed,
-            final dev.turboism.sdk.cubism.edit.EditSessionService editSessions,
-            final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror,
-            final dev.turboism.sdk.cubism.skinning.SkinningService skinningService,
-            final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService,
-            final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService,
-            final dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService,
-            final dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                history,
-                authoringTransactions,
-                psdExportService,
-                psdReplaceService,
-                pluginScope,
-                pluginSealed,
-                editSessions,
-                warpMirror,
-                skinningService,
-                modelTemplateService,
-                deformPathService);
-        this.onionSkinService = Objects.requireNonNull(onionSkinService, "onionSkinService");
-        this.modelGuideImageService = Objects.requireNonNull(modelGuideImageService, "modelGuideImageService");
-    }
+        private final HostSnapshotSource source;
+        private final CubismPermissionGate permissionGate;
+        private ImmutableSnapshotFactory snapshotFactory = new ImmutableSnapshotFactory();
+        private CubismModelAccess modelAccess = CubismFacadeAdapters.unavailableModelAccess();
+        private dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime =
+                CubismFacadeAdapters.unavailableCoreRuntime();
+        private ParameterLifecycleCoordinator parameterLifecycle = new ParameterLifecycleCoordinator();
+        private PartLifecycleCoordinator partLifecycle = new PartLifecycleCoordinator();
+        private TextureAtlasLayoutCoordinator textureAtlasLayoutCoordinator;
+        private dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations;
+        private TextureAtlasLayoutService textureAtlasLayoutService;
+        private EditorObjectLifecycleCoordinator editorObjectLifecycle = new EditorObjectLifecycleCoordinator();
+        private BooleanSupplier activeScope = () -> true;
+        private RuntimeTextureAtlasEditorUi textureAtlasEditorUi = new RuntimeTextureAtlasEditorUi();
+        private RuntimeTextureAtlasEditorSession textureAtlasEditorSession =
+                RuntimeTextureAtlasEditorSession.unavailable();
+        private RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms =
+                new RuntimeTextureAtlasLayoutAlgorithmRegistry();
+        private CubismHistory history = CubismHistory.unavailable();
+        private AuthoringTransactionService authoringTransactions = AuthoringTransactionService.unavailable();
+        private dev.turboism.sdk.cubism.edit.EditSessionService editSessions =
+                dev.turboism.sdk.cubism.edit.EditSessionService.unavailable();
+        private dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror =
+                dev.turboism.sdk.cubism.mirror.WarpMirrorService.unavailable();
+        private dev.turboism.sdk.cubism.skinning.SkinningService skinningService =
+                dev.turboism.sdk.cubism.skinning.SkinningService.unavailable();
+        private dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService =
+                dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
+        private dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
+                dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
+        private dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService =
+                dev.turboism.sdk.cubism.onionskin.OnionSkinService.unavailable();
+        private dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService =
+                dev.turboism.sdk.cubism.guide.ModelGuideImageService.unavailable();
+        private RuntimePsdExportService psdExportService;
+        private RuntimePsdReplaceService psdReplaceService;
+        private dev.turboism.sdk.plugin.DisposableScope pluginScope;
+        private BooleanSupplier pluginSealed = () -> false;
 
-    /** Full production construction seam with the optional runtime PSD observation service. */
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutCoordinator textureAtlasLayouts,
-            final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator nativeInvocations,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final CubismHistory history,
-            final AuthoringTransactionService authoringTransactions,
-            final RuntimePsdExportService psdExportService,
-            final RuntimePsdReplaceService psdReplaceService) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                nativeInvocations,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                psdExportService,
-                psdReplaceService);
-        this.history = Objects.requireNonNull(history, "history");
-        this.authoringTransactions = Objects.requireNonNull(authoringTransactions, "authoringTransactions");
-    }
+        private Builder(final HostSnapshotSource source, final CubismPermissionGate permissionGate) {
+            this.source = Objects.requireNonNull(source, "source");
+            this.permissionGate = Objects.requireNonNull(permissionGate, "permissionGate");
+        }
 
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope) {
-        this(
-                source,
-                permissionGate,
-                new ImmutableSnapshotFactory(),
-                modelAccess,
-                parameterLifecycle,
-                partLifecycle,
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                editorObjectLifecycle,
-                activeScope,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
+        Builder snapshotFactory(final ImmutableSnapshotFactory snapshotFactory) {
+            this.snapshotFactory = Objects.requireNonNull(snapshotFactory, "snapshotFactory");
+            return this;
+        }
 
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final ImmutableSnapshotFactory snapshotFactory,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope) {
-        this(
-                source,
-                permissionGate,
-                snapshotFactory,
-                modelAccess,
-                CubismFacadeAdapters.unavailableCoreRuntime(),
-                parameterLifecycle,
-                partLifecycle,
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                editorObjectLifecycle,
-                activeScope,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
+        /**
+         * Sets the Cubism model access implementation.
+         *
+         * @param modelAccess Cubism model access
+         * @return this builder
+         */
+        public Builder modelAccess(final CubismModelAccess modelAccess) {
+            this.modelAccess = Objects.requireNonNull(modelAccess, "modelAccess");
+            return this;
+        }
 
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope) {
-        this(
-                source,
-                permissionGate,
-                new ImmutableSnapshotFactory(),
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                editorObjectLifecycle,
-                activeScope,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
+        /**
+         * Sets the Cubism Core runtime info.
+         *
+         * @param coreRuntime Cubism Core runtime info
+         * @return this builder
+         */
+        public Builder coreRuntime(final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime) {
+            this.coreRuntime = Objects.requireNonNull(coreRuntime, "coreRuntime");
+            return this;
+        }
 
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final CubismHistory history) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                parameterLifecycle,
-                partLifecycle,
-                editorObjectLifecycle,
-                activeScope);
-        this.history = Objects.requireNonNull(history, "history");
-    }
+        /**
+         * Configures both model access and Core runtime info from a Core model backend.
+         *
+         * @param coreBackend runtime Core model backend
+         * @return this builder
+         */
+        public Builder coreBackend(final dev.turboism.adapter.cubism.core.RuntimeCoreModelBackend coreBackend) {
+            final dev.turboism.adapter.cubism.core.RuntimeCoreModelBackend checked =
+                    Objects.requireNonNull(coreBackend, "coreBackend");
+            this.modelAccess = Objects.requireNonNull(checked.modelAccess(), "modelAccess");
+            this.coreRuntime = Objects.requireNonNull(checked.coreRuntimeInfo(), "coreRuntime");
+            return this;
+        }
 
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final CubismModelAccess modelAccess,
-            final BooleanSupplier activeScope,
-            final AuthoringTransactionService authoringTransactions) {
-        this(
-                source,
-                permissionGate,
-                modelAccess,
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new EditorObjectLifecycleCoordinator(),
-                activeScope);
-        this.authoringTransactions = Objects.requireNonNull(authoringTransactions, "authoringTransactions");
-    }
+        /**
+         * Sets the parameter lifecycle coordinator.
+         *
+         * @param parameterLifecycle parameter lifecycle coordinator
+         * @return this builder
+         */
+        public Builder parameterLifecycle(final ParameterLifecycleCoordinator parameterLifecycle) {
+            this.parameterLifecycle = Objects.requireNonNull(parameterLifecycle, "parameterLifecycle");
+            return this;
+        }
 
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final ImmutableSnapshotFactory snapshotFactory,
-            final CubismModelAccess modelAccess) {
-        this(
-                source,
-                permissionGate,
-                snapshotFactory,
-                modelAccess,
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                new EditorObjectLifecycleCoordinator(),
-                () -> true,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
+        /**
+         * Sets the part lifecycle coordinator.
+         *
+         * @param partLifecycle part lifecycle coordinator
+         * @return this builder
+         */
+        public Builder partLifecycle(final PartLifecycleCoordinator partLifecycle) {
+            this.partLifecycle = Objects.requireNonNull(partLifecycle, "partLifecycle");
+            return this;
+        }
 
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final ImmutableSnapshotFactory snapshotFactory,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle) {
-        this(
-                source,
-                permissionGate,
-                snapshotFactory,
-                modelAccess,
-                parameterLifecycle,
-                new PartLifecycleCoordinator(),
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                new EditorObjectLifecycleCoordinator(),
-                () -> true,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
+        /**
+         * Sets the texture atlas layout coordinator.
+         *
+         * @param textureAtlasLayouts texture atlas layout coordinator
+         * @return this builder
+         */
+        public Builder textureAtlasLayouts(final TextureAtlasLayoutCoordinator textureAtlasLayouts) {
+            this.textureAtlasLayoutCoordinator = Objects.requireNonNull(textureAtlasLayouts, "textureAtlasLayouts");
+            this.textureAtlasLayoutService = null;
+            return this;
+        }
 
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final ImmutableSnapshotFactory snapshotFactory,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle) {
-        this(
-                source,
-                permissionGate,
-                snapshotFactory,
-                modelAccess,
-                parameterLifecycle,
-                partLifecycle,
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                new EditorObjectLifecycleCoordinator(),
-                () -> true,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
+        /**
+         * Sets the texture atlas native invocation coordinator.
+         *
+         * @param nativeInvocations texture atlas native invocation coordinator
+         * @return this builder
+         */
+        public Builder nativeInvocations(
+                final dev.turboism.adapter.cubism.textureatlas.TextureAtlasNativeInvocationCoordinator
+                        nativeInvocations) {
+            this.nativeInvocations = Objects.requireNonNull(nativeInvocations, "nativeInvocations");
+            return this;
+        }
 
-    public CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final dev.turboism.adapter.cubism.core.RuntimeCoreModelBackend coreBackend) {
-        this(
-                source,
-                permissionGate,
-                new ImmutableSnapshotFactory(),
-                coreBackend.modelAccess(),
-                coreBackend.coreRuntimeInfo(),
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                new EditorObjectLifecycleCoordinator(),
-                () -> true,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
+        Builder textureAtlasLayoutService(final TextureAtlasLayoutService textureAtlasLayoutService) {
+            this.textureAtlasLayoutService = Objects.requireNonNull(textureAtlasLayoutService, "textureAtlasLayouts");
+            return this;
+        }
 
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime) {
-        this(
-                source,
-                permissionGate,
-                new ImmutableSnapshotFactory(),
-                CubismFacadeAdapters.unavailableModelAccess(),
-                coreRuntime,
-                new ParameterLifecycleCoordinator(),
-                new PartLifecycleCoordinator(),
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                new EditorObjectLifecycleCoordinator(),
-                () -> true,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
+        /**
+         * Sets the editor object lifecycle coordinator.
+         *
+         * @param editorObjectLifecycle editor object lifecycle coordinator
+         * @return this builder
+         */
+        public Builder editorObjectLifecycle(final EditorObjectLifecycleCoordinator editorObjectLifecycle) {
+            this.editorObjectLifecycle = Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle");
+            return this;
+        }
 
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final ImmutableSnapshotFactory snapshotFactory,
-            final CubismModelAccess modelAccess,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutService textureAtlasLayouts,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms) {
-        this(
-                source,
-                permissionGate,
-                snapshotFactory,
-                modelAccess,
-                CubismFacadeAdapters.unavailableCoreRuntime(),
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms);
-    }
+        /**
+         * Sets the active plugin scope supplier.
+         *
+         * @param activeScope active scope supplier
+         * @return this builder
+         */
+        public Builder activeScope(final BooleanSupplier activeScope) {
+            this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
+            return this;
+        }
 
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final ImmutableSnapshotFactory snapshotFactory,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope) {
-        this(
-                source,
-                permissionGate,
-                snapshotFactory,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                new RuntimeTextureAtlasLayoutService(new TextureAtlasLayoutCoordinator(), permissionGate),
-                editorObjectLifecycle,
-                activeScope,
-                new RuntimeTextureAtlasEditorUi(),
-                RuntimeTextureAtlasEditorSession.unavailable(),
-                new RuntimeTextureAtlasLayoutAlgorithmRegistry());
-    }
+        /**
+         * Sets the texture atlas editor UI service.
+         *
+         * @param textureAtlasEditorUi texture atlas editor UI service
+         * @return this builder
+         */
+        public Builder textureAtlasEditorUi(final RuntimeTextureAtlasEditorUi textureAtlasEditorUi) {
+            this.textureAtlasEditorUi = Objects.requireNonNull(textureAtlasEditorUi, "textureAtlasEditorUi");
+            return this;
+        }
 
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final ImmutableSnapshotFactory snapshotFactory,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutService textureAtlasLayouts,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms) {
-        this(
-                source,
-                permissionGate,
-                snapshotFactory,
-                modelAccess,
-                coreRuntime,
-                parameterLifecycle,
-                partLifecycle,
-                textureAtlasLayouts,
-                editorObjectLifecycle,
-                activeScope,
-                textureAtlasEditorUi,
-                textureAtlasEditorSession,
-                textureAtlasAlgorithms,
-                null,
-                null);
-    }
+        /**
+         * Sets the texture atlas editor session.
+         *
+         * @param textureAtlasEditorSession texture atlas editor session
+         * @return this builder
+         */
+        public Builder textureAtlasEditorSession(final RuntimeTextureAtlasEditorSession textureAtlasEditorSession) {
+            this.textureAtlasEditorSession =
+                    Objects.requireNonNull(textureAtlasEditorSession, "textureAtlasEditorSession");
+            return this;
+        }
 
-    CubismFacadeImpl(
-            final HostSnapshotSource source,
-            final CubismPermissionGate permissionGate,
-            final ImmutableSnapshotFactory snapshotFactory,
-            final CubismModelAccess modelAccess,
-            final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime,
-            final ParameterLifecycleCoordinator parameterLifecycle,
-            final PartLifecycleCoordinator partLifecycle,
-            final TextureAtlasLayoutService textureAtlasLayouts,
-            final EditorObjectLifecycleCoordinator editorObjectLifecycle,
-            final BooleanSupplier activeScope,
-            final RuntimeTextureAtlasEditorUi textureAtlasEditorUi,
-            final RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
-            final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms,
-            final RuntimePsdExportService psdExportService,
-            final RuntimePsdReplaceService psdReplaceService) {
-        this.source = Objects.requireNonNull(source, "source");
-        this.permissionGate = Objects.requireNonNull(permissionGate, "permissionGate");
-        this.snapshotFactory = Objects.requireNonNull(snapshotFactory, "snapshotFactory");
-        this.parameterLifecycle = Objects.requireNonNull(parameterLifecycle, "parameterLifecycle");
-        this.partLifecycle = Objects.requireNonNull(partLifecycle, "partLifecycle");
-        this.textureAtlasLayouts = Objects.requireNonNull(textureAtlasLayouts, "textureAtlasLayouts");
-        this.editorObjectLifecycle = Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle");
-        this.activeScope = Objects.requireNonNull(activeScope, "activeScope");
-        this.coreRuntime = Objects.requireNonNull(coreRuntime, "coreRuntime");
-        this.textureAtlasEditorUi =
-                textureAtlasEditorUi == null ? new RuntimeTextureAtlasEditorUi() : textureAtlasEditorUi;
-        this.textureAtlasEditorSession = textureAtlasEditorSession == null
-                ? RuntimeTextureAtlasEditorSession.unavailable()
-                : textureAtlasEditorSession;
-        this.textureAtlasAlgorithms = textureAtlasAlgorithms == null
-                ? new RuntimeTextureAtlasLayoutAlgorithmRegistry()
-                : textureAtlasAlgorithms;
-        this.psdExportService = psdExportService;
-        this.psdReplaceService = psdReplaceService;
-        this.modelAccess = CubismFacadeAdapters.permissionCheckedModelAccess(
-                this, Objects.requireNonNull(modelAccess, "modelAccess"));
+        /**
+         * Sets the texture atlas layout algorithm registry.
+         *
+         * @param textureAtlasAlgorithms texture atlas layout algorithm registry
+         * @return this builder
+         */
+        public Builder textureAtlasAlgorithms(final RuntimeTextureAtlasLayoutAlgorithmRegistry textureAtlasAlgorithms) {
+            this.textureAtlasAlgorithms = Objects.requireNonNull(textureAtlasAlgorithms, "textureAtlasAlgorithms");
+            return this;
+        }
+
+        /**
+         * Sets the Cubism history service.
+         *
+         * @param history Cubism history service
+         * @return this builder
+         */
+        public Builder history(final CubismHistory history) {
+            this.history = Objects.requireNonNull(history, "history");
+            return this;
+        }
+
+        /**
+         * Sets the authoring transaction service.
+         *
+         * @param authoringTransactions authoring transaction service
+         * @return this builder
+         */
+        public Builder authoringTransactions(final AuthoringTransactionService authoringTransactions) {
+            this.authoringTransactions = Objects.requireNonNull(authoringTransactions, "authoringTransactions");
+            return this;
+        }
+
+        /**
+         * Sets the optional runtime PSD export service.
+         *
+         * @param psdExportService PSD export service, or {@code null}
+         * @return this builder
+         */
+        public Builder psdExportService(final RuntimePsdExportService psdExportService) {
+            this.psdExportService = psdExportService;
+            return this;
+        }
+
+        /**
+         * Sets the optional runtime PSD replace service.
+         *
+         * @param psdReplaceService PSD replace service, or {@code null}
+         * @return this builder
+         */
+        public Builder psdReplaceService(final RuntimePsdReplaceService psdReplaceService) {
+            this.psdReplaceService = psdReplaceService;
+            return this;
+        }
+
+        /**
+         * Sets the plugin disposable scope bound to texture atlas registrations.
+         *
+         * @param pluginScope plugin disposable scope, or {@code null}
+         * @return this builder
+         */
+        public Builder pluginScope(final dev.turboism.sdk.plugin.DisposableScope pluginScope) {
+            this.pluginScope = pluginScope;
+            return this;
+        }
+
+        /**
+         * Sets the plugin sealed state supplier.
+         *
+         * @param pluginSealed plugin sealed supplier
+         * @return this builder
+         */
+        public Builder pluginSealed(final BooleanSupplier pluginSealed) {
+            this.pluginSealed = Objects.requireNonNull(pluginSealed, "pluginSealed");
+            return this;
+        }
+
+        /**
+         * Sets the external-application editing session service.
+         *
+         * @param editSessions edit session service
+         * @return this builder
+         */
+        public Builder editSessions(final dev.turboism.sdk.cubism.edit.EditSessionService editSessions) {
+            this.editSessions = Objects.requireNonNull(editSessions, "editSessions");
+            return this;
+        }
+
+        /**
+         * Sets the warp mirror service.
+         *
+         * @param warpMirror warp mirror service
+         * @return this builder
+         */
+        public Builder warpMirror(final dev.turboism.sdk.cubism.mirror.WarpMirrorService warpMirror) {
+            this.warpMirror = Objects.requireNonNull(warpMirror, "warpMirror");
+            return this;
+        }
+
+        /**
+         * Sets the Glue Skinning service.
+         *
+         * @param skinningService Glue Skinning service
+         * @return this builder
+         */
+        public Builder skinningService(final dev.turboism.sdk.cubism.skinning.SkinningService skinningService) {
+            this.skinningService = Objects.requireNonNull(skinningService, "skinningService");
+            return this;
+        }
+
+        /**
+         * Sets the Model Template service.
+         *
+         * @param modelTemplateService Model Template service
+         * @return this builder
+         */
+        public Builder modelTemplateService(
+                final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService) {
+            this.modelTemplateService = Objects.requireNonNull(modelTemplateService, "modelTemplateService");
+            return this;
+        }
+
+        /**
+         * Sets the Deform Path service.
+         *
+         * @param deformPathService Deform Path service
+         * @return this builder
+         */
+        public Builder deformPathService(final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService) {
+            this.deformPathService = Objects.requireNonNull(deformPathService, "deformPathService");
+            return this;
+        }
+
+        /**
+         * Sets the Onion Skin service.
+         *
+         * @param onionSkinService Onion Skin service
+         * @return this builder
+         */
+        public Builder onionSkinService(final dev.turboism.sdk.cubism.onionskin.OnionSkinService onionSkinService) {
+            this.onionSkinService = Objects.requireNonNull(onionSkinService, "onionSkinService");
+            return this;
+        }
+
+        /**
+         * Sets the Model Guide Image service.
+         *
+         * @param modelGuideImageService Model Guide Image service
+         * @return this builder
+         */
+        public Builder modelGuideImageService(
+                final dev.turboism.sdk.cubism.guide.ModelGuideImageService modelGuideImageService) {
+            this.modelGuideImageService = Objects.requireNonNull(modelGuideImageService, "modelGuideImageService");
+            return this;
+        }
+
+        /**
+         * Builds the immutable {@link CubismFacadeImpl}.
+         *
+         * @return assembled facade
+         */
+        public CubismFacadeImpl build() {
+            return new CubismFacadeImpl(this);
+        }
+
+        private TextureAtlasLayoutService resolveTextureAtlasLayouts() {
+            if (textureAtlasLayoutService != null) {
+                return textureAtlasLayoutService;
+            }
+            final TextureAtlasLayoutCoordinator coordinator = textureAtlasLayoutCoordinator != null
+                    ? textureAtlasLayoutCoordinator
+                    : new TextureAtlasLayoutCoordinator();
+            if (nativeInvocations != null) {
+                return new RuntimeTextureAtlasLayoutService(coordinator, permissionGate, nativeInvocations);
+            }
+            return new RuntimeTextureAtlasLayoutService(coordinator, permissionGate);
+        }
     }
 
     @Override
@@ -2265,6 +1565,15 @@ public final class CubismFacadeImpl implements CubismFacade {
     void requireModelWrite(final String operation) {
         requireActiveScope();
         permissionGate.require(MODEL_WRITE_PERMISSION, operation);
+    }
+
+    void requireFileRead(final String operation) {
+        requireActiveScope();
+        permissionGate.require(PermissionIds.TURBOISM_FILE_READ, operation);
+    }
+
+    String pluginId() {
+        return permissionGate.pluginId();
     }
 
     void requireActiveScope() {

@@ -8,9 +8,14 @@ package dev.turboism.sdk.hostread;
  * an {@link AsyncHostReadResult} may carry.
  */
 public enum AsyncHostReadStatus {
+    /** Queued option. */
     QUEUED,
+    /** Running option. */
     RUNNING,
+    /** Succeeded option. */
     SUCCEEDED,
+    /** Failed option. */
     FAILED,
+    /** Canceled option. */
     CANCELED
 }

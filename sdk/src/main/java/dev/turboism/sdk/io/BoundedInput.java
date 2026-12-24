@@ -65,6 +65,11 @@ public final class BoundedInput {
 
     /** A stream supplied more bytes than the caller's configured ceiling. */
     public static final class InputSizeLimitException extends IOException {
+        /**
+         * Creates a new {@code InputSizeLimitException} instance.
+         *
+         * @param maximumBytes the maximum bytes
+         */
         public InputSizeLimitException(final long maximumBytes) {
             super("Input exceeded the maximum length of " + maximumBytes + " bytes");
         }

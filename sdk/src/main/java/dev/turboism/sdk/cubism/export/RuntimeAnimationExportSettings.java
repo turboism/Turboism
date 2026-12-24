@@ -148,7 +148,12 @@ public record RuntimeAnimationExportSettings(
         return java.util.Collections.unmodifiableMap(copy);
     }
 
-    /** Convenience settings exporting only {@code .motion3.json} with default fade timings. */
+    /**
+     * Convenience settings exporting only {@code .motion3.json} with default fade timings.
+     *
+     * @param baseName the base name
+     * @return the motion only
+     */
     public static RuntimeAnimationExportSettings motionOnly(final String baseName) {
         return new RuntimeAnimationExportSettings(
                 baseName, Set.of(RuntimeAnimationAssetKind.MOTION3), 0.5, 0.5, List.of(), List.of(), List.of());
@@ -185,6 +190,13 @@ public record RuntimeAnimationExportSettings(
      */
     @CubismEditor
     public record ExpressionParameter(String id, double value, String blend) {
+        /**
+         * Creates a new {@code ExpressionParameter} instance.
+         *
+         * @param id the ID
+         * @param value the value
+         * @param blend the blend
+         */
         public ExpressionParameter {
             Objects.requireNonNull(id, "id");
             if (id.isBlank()) {
@@ -208,6 +220,12 @@ public record RuntimeAnimationExportSettings(
      */
     @CubismEditor
     public record PosePart(String id, List<String> link) {
+        /**
+         * Creates a new {@code PosePart} instance.
+         *
+         * @param id the ID
+         * @param link the link
+         */
         public PosePart {
             Objects.requireNonNull(id, "id");
             if (id.isBlank()) {
@@ -232,6 +250,13 @@ public record RuntimeAnimationExportSettings(
      */
     @CubismEditor
     public record UserDataEntry(String target, String id, String value) {
+        /**
+         * Creates a new {@code UserDataEntry} instance.
+         *
+         * @param target the target
+         * @param id the ID
+         * @param value the value
+         */
         public UserDataEntry {
             Objects.requireNonNull(target, "target");
             Objects.requireNonNull(id, "id");

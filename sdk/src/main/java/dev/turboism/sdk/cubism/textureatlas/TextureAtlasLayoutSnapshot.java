@@ -6,7 +6,17 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/** Complete immutable planning input for the active texture atlas. */
+/**
+ * Complete immutable planning input for the active texture atlas.
+ *
+ * @param target the target
+ * @param documentId the document ID
+ * @param modelId the model ID
+ * @param atlasId the atlas ID
+ * @param constraints the constraints
+ * @param items the items
+ * @param currentPlan the current plan
+ */
 @CubismEditor(from = "5.0.00")
 public record TextureAtlasLayoutSnapshot(
         TextureAtlasLayoutTarget target,
@@ -16,6 +26,17 @@ public record TextureAtlasLayoutSnapshot(
         TextureAtlasLayoutConstraints constraints,
         List<TextureAtlasLayoutItem> items,
         TextureAtlasLayoutPlan currentPlan) {
+    /**
+     * Creates a new {@code TextureAtlasLayoutSnapshot} instance.
+     *
+     * @param target the target
+     * @param documentId the document ID
+     * @param modelId the model ID
+     * @param atlasId the atlas ID
+     * @param constraints the constraints
+     * @param items the items
+     * @param currentPlan the current plan
+     */
     public TextureAtlasLayoutSnapshot {
         target = Objects.requireNonNull(target, "target");
         documentId = requireText(documentId, "documentId");

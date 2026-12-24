@@ -21,36 +21,61 @@ import java.util.Optional;
 @CubismEditor
 public interface ProjectWorkTimeService {
 
-    /** Returns the latest completed work-time observation. */
+    /**
+     * Returns the latest completed work-time observation.
+     *
+     * @return the snapshot
+     */
     ProjectWorkTimeSnapshot snapshot();
 
-    /** Returns the active project's work time, or empty when no project is active. */
+    /**
+     * Returns the active project's work time, or empty when no project is active.
+     *
+     * @return an optional active project
+     */
     default Optional<ProjectWorkTime> activeProject() {
         return snapshot().activeProject();
     }
 
-    /** Returns total Editor foreground time since this process started. */
+    /**
+     * Returns total Editor foreground time since this process started.
+     *
+     * @return the session foreground time
+     */
     default Duration sessionForegroundTime() {
         return snapshot().sessionForegroundTime();
     }
 
-    /** Returns every project with recorded work time in display order. */
+    /**
+     * Returns every project with recorded work time in display order.
+     *
+     * @return the projects
+     */
     default List<ProjectWorkTime> projects() {
         return snapshot().projects();
     }
 
-    /** Reports whether a live runtime tracker backs this instance. */
+    /**
+     * Reports whether a live runtime tracker backs this instance.
+     *
+     * @return {@code true} if is available, otherwise {@code false}
+     */
     default boolean isAvailable() {
         return true;
     }
 
-    /** Returns the fail-closed sentinel used when no tracker is installed. */
+    /**
+     * Returns the fail-closed sentinel used when no tracker is installed.
+     *
+     * @return the unavailable
+     */
     static ProjectWorkTimeService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Sentinel returned by {@link #unavailable()}. */
     enum Unavailable implements ProjectWorkTimeService {
+        /** Instance option. */
         INSTANCE;
 
         private final Instant epoch = Instant.EPOCH;

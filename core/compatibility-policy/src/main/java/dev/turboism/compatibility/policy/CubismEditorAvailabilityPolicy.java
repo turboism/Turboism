@@ -143,6 +143,9 @@ public final class CubismEditorAvailabilityPolicy {
          * Freezes the resolution lists.
          *
          * @throws NullPointerException when a component is {@code null}
+         * @param restricted the restricted
+         * @param supportedVersions the supported versions
+         * @param declarations the declarations
          */
         public Resolution {
             supportedVersions = List.copyOf(Objects.requireNonNull(supportedVersions, "supportedVersions"));

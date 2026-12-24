@@ -14,10 +14,19 @@ import java.util.Objects;
  * integrations report a constant empty selection, so this event observes the shared
  * baseline rather than native object-selection pushes; see {@code sdk/event-coverage.md}
  * for the supported-origins statement.</p>
+ *
+ * @param previousSelection the previous selection
+ * @param currentSelection the current selection
  */
 @CubismEditor
 public record SelectionChangedEvent(SelectionSummary previousSelection, SelectionSummary currentSelection)
         implements TurboismEvent {
+    /**
+     * Creates a new {@code SelectionChangedEvent} instance.
+     *
+     * @param previousSelection the previous selection
+     * @param currentSelection the current selection
+     */
     public SelectionChangedEvent {
         previousSelection = Objects.requireNonNull(previousSelection, "previousSelection");
         currentSelection = Objects.requireNonNull(currentSelection, "currentSelection");

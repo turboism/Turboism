@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelinstances;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -40,9 +41,6 @@ import org.objectweb.asm.Opcodes;
  * leave native behaviour unchanged.</p>
  */
 public final class ModelInstanceCoalesceTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "model-instance-coalesce";
-
     private final ClassLoader loader;
     private final Path artifact;
     private final Map<String, ClassSpec> specs;
@@ -108,7 +106,7 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
 
     private static ClassSpec spec(final byte[] reference, final Injection... injections) {
         Objects.requireNonNull(reference, "reference");
-        final ClassReader reader = new ClassReader(reference);
+        final ClassReader reader = AdapterBytecode.newClassReader(reference);
         final String owner = reader.getClassName();
         final Map<String, List<String>> shapes = new LinkedHashMap<>();
         final Map<String, Injection> byMethod = new LinkedHashMap<>();
@@ -117,8 +115,8 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             if (byMethod.put(key, injection) != null) {
                 throw new IllegalArgumentException("duplicate injection " + key);
             }
-            final List<String> shape = ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID, "default", reference, owner, injection.method(), injection.descriptor());
+            final List<String> shape =
+                    ReviewedMethodShape.read(reference, owner, injection.method(), injection.descriptor());
             if (shape == null) {
                 throw new IllegalArgumentException(
                         "reviewed coalescer seam absent: " + owner + "." + injection.method());
@@ -162,18 +160,13 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             for (final Map.Entry<String, List<String>> expected : spec.shapes().entrySet()) {
                 final Injection injection = spec.byMethod().get(expected.getKey());
                 if (!expected.getValue()
-                        .equals(ReviewedMethodShape.readObserved(
-                                CONTRACT_ID,
-                                "default",
-                                bytes,
-                                spec.owner(),
-                                injection.method(),
-                                injection.descriptor()))) {
+                        .equals(ReviewedMethodShape.read(
+                                bytes, spec.owner(), injection.method(), injection.descriptor()))) {
                     failure = "coalescer seam shape mismatch: " + name + "." + injection.method();
                     return null;
                 }
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] transformed = {0};
             reader.accept(

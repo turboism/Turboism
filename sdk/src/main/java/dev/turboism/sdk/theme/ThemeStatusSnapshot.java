@@ -12,6 +12,13 @@ package dev.turboism.sdk.theme;
  *             assets such as icon tints
  */
 public record ThemeStatusSnapshot(String themeId, String displayName, boolean dark) {
+    /**
+     * Creates a new {@code ThemeStatusSnapshot} instance.
+     *
+     * @param themeId the theme ID
+     * @param displayName the display name
+     * @param dark the dark
+     */
     public ThemeStatusSnapshot {
         if (themeId == null || themeId.isBlank()) {
             throw new IllegalArgumentException("themeId must not be null or blank");

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -44,9 +45,6 @@ import org.objectweb.asm.Opcodes;
  * the attested reference bytes. Any other shape fails closed.</p>
  */
 public final class DeferredGlErrorCheckTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "deferred-gl-error-check";
-
     /** Production preference property controlling deferred GL error checks. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.mesaGlThread";
 
@@ -170,8 +168,8 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                         Kind.FRAME_REPORT));
         for (final MethodSpec spec : methods) {
             final byte[] reference = spec.kind() == Kind.ERROR_SITE ? errorReference : frameReference;
-            final List<String> shape = ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID, "default", reference, spec.owner(), spec.method(), spec.descriptor());
+            final List<String> shape =
+                    ReviewedMethodShape.read(reference, spec.owner(), spec.method(), spec.descriptor());
             if (shape == null) {
                 throw new IllegalArgumentException("deferred-check method absent: " + spec.owner());
             }
@@ -222,8 +220,8 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             if (!HostCodeSource.matchesArtifact(domain, artifact)) {
                 throw new IllegalArgumentException("deferred-check artifact mismatch");
             }
-            final List<String> observed = ReviewedMethodShape.readObserved(
-                    CONTRACT_ID, "default", bytes, spec.owner(), spec.method(), spec.descriptor());
+            final List<String> observed =
+                    ReviewedMethodShape.read(bytes, spec.owner(), spec.method(), spec.descriptor());
             if (!officialShapes.get(spec.owner()).equals(observed)
                     && !composedShapes.getOrDefault(spec.owner(), List.of()).equals(observed)) {
                 throw new IllegalArgumentException("deferred-check shape mismatch: " + spec.owner());
@@ -232,7 +230,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             // site for ERROR_SITE, RETURN opcodes for FRAME_REPORT) and read
             // the input body's local ceiling for the receiver park slot.
             final int[] scan = {0, 0};
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override
@@ -279,7 +277,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                 throw new IllegalArgumentException("deferred-check error sites != 1: " + spec.owner());
             }
             final int deferredLocal = scan[1];
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] applied = {0};
             reader.accept(
@@ -336,7 +334,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
 
     private static int errorSites(final byte[] bytes, final MethodSpec spec) {
         final int[] count = {0};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

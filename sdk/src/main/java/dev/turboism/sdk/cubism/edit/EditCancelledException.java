@@ -14,21 +14,36 @@ public final class EditCancelledException extends EditSessionException {
     /** Stable diagnostic code carried by every cancellation failure. */
     public static final String CODE = "cubism.edit.cancelled";
 
+    /** Serialized cancellation source. */
     private final CancelSource source;
 
-    /** Creates a cancellation failure recording who cancelled the session. */
+    /**
+     * Creates a cancellation failure recording who cancelled the session.
+     *
+     * @param source the source
+     */
     public EditCancelledException(final CancelSource source) {
         super(CODE, "Cubism edit session was cancelled by " + Objects.requireNonNull(source, "source"));
         this.source = source;
     }
 
-    /** Creates a cancellation failure with a more specific diagnostic code. */
+    /**
+     * Creates a cancellation failure with a more specific diagnostic code.
+     *
+     * @param code the code
+     * @param message the detail message
+     * @param source the source
+     */
     public EditCancelledException(final String code, final String message, final CancelSource source) {
         super(code, message);
         this.source = Objects.requireNonNull(source, "source");
     }
 
-    /** Returns who cancelled the session, never {@code null}. */
+    /**
+     * Returns who cancelled the session, never {@code null}.
+     *
+     * @return the source
+     */
     public CancelSource source() {
         return source;
     }

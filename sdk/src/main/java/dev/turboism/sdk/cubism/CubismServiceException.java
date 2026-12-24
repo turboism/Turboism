@@ -12,6 +12,7 @@ import java.util.Objects;
 @CubismEditor
 public class CubismServiceException extends Exception {
 
+    /** Serialized service error code. */
     private final String code;
 
     /**

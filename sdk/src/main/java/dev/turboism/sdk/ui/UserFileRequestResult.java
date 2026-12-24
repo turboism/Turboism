@@ -24,6 +24,9 @@ public record UserFileRequestResult(
      *
      * @throws IllegalArgumentException when the combination violates the rules above
      * @throws NullPointerException when any component is {@code null}
+     * @param status the status
+     * @param handle the handle
+     * @param error the error
      */
     public UserFileRequestResult {
         status = java.util.Objects.requireNonNull(status, "status");

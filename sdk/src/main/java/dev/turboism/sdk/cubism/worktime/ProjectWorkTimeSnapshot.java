@@ -28,6 +28,15 @@ public record ProjectWorkTimeSnapshot(
         Optional<ProjectWorkTime> activeProject,
         List<ProjectWorkTime> projects,
         Instant observedAt) {
+    /**
+     * Creates a new {@code ProjectWorkTimeSnapshot} instance.
+     *
+     * @param editorForeground the editor foreground
+     * @param sessionForegroundTime the session foreground time
+     * @param activeProject the active project
+     * @param projects the projects
+     * @param observedAt the observed at
+     */
     public ProjectWorkTimeSnapshot {
         sessionForegroundTime = Objects.requireNonNull(sessionForegroundTime, "sessionForegroundTime");
         if (sessionForegroundTime.isNegative()) {
@@ -38,13 +47,23 @@ public record ProjectWorkTimeSnapshot(
         observedAt = Objects.requireNonNull(observedAt, "observedAt");
     }
 
-    /** Returns the canonical empty snapshot at {@code observedAt}. */
+    /**
+     * Returns the canonical empty snapshot at {@code observedAt}.
+     *
+     * @param observedAt the observed at
+     * @return the empty
+     */
     public static ProjectWorkTimeSnapshot empty(final Instant observedAt) {
         return new ProjectWorkTimeSnapshot(
                 false, Duration.ZERO, Optional.empty(), List.of(), Objects.requireNonNull(observedAt, "observedAt"));
     }
 
-    /** Looks up one recorded project by its opaque key. */
+    /**
+     * Looks up one recorded project by its opaque key.
+     *
+     * @param projectKey the project key
+     * @return an optional project
+     */
     public Optional<ProjectWorkTime> project(final String projectKey) {
         Objects.requireNonNull(projectKey, "projectKey");
         return projects.stream()

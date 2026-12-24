@@ -14,10 +14,17 @@ import java.util.Objects;
  * Several disjoint rings describe a multi-region item and stay disjoint: backends
  * may stitch them with minimal bridge edges for a single simple polygon but must
  * never inflate them.</p>
+ *
+ * @param rings the rings
  */
 @CubismEditor
 public record TextureAtlasOutline(List<double[][]> rings) {
 
+    /**
+     * Creates a new {@code TextureAtlasOutline} instance.
+     *
+     * @param rings the rings
+     */
     public TextureAtlasOutline {
         Objects.requireNonNull(rings, "rings");
         if (rings.isEmpty()) {
@@ -42,7 +49,11 @@ public record TextureAtlasOutline(List<double[][]> rings) {
         rings = List.copyOf(copies);
     }
 
-    /** Returns detached rings so issued geometry cannot be changed by a planner. */
+    /**
+     * Returns detached rings so issued geometry cannot be changed by a planner.
+     *
+     * @return the defensive copy of outline polygon rings
+     */
     @Override
     public List<double[][]> rings() {
         return rings.stream()
@@ -66,12 +77,23 @@ public record TextureAtlasOutline(List<double[][]> rings) {
         return result;
     }
 
-    /** Single-ring outline. */
+    /**
+     * Single-ring outline.
+     *
+     * @param ring the ring
+     * @return the resulting {@code TextureAtlasOutline}
+     */
     public static TextureAtlasOutline of(final double[][] ring) {
         return new TextureAtlasOutline(List.<double[][]>of(ring.clone()));
     }
 
-    /** Axis-aligned rectangle outline {@code [0,0]-[width,height]}. */
+    /**
+     * Axis-aligned rectangle outline {@code [0,0]-[width,height]}.
+     *
+     * @param width the width
+     * @param height the height
+     * @return the rect
+     */
     public static TextureAtlasOutline rect(final double width, final double height) {
         if (!(width > 0) || !(height > 0)) {
             throw new IllegalArgumentException("rect outline requires positive size");

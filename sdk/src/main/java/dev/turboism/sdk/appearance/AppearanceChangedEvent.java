@@ -20,6 +20,13 @@ import java.util.Objects;
  */
 public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus current, String originPluginId)
         implements TurboismEvent {
+    /**
+     * Creates a new {@code AppearanceChangedEvent} instance.
+     *
+     * @param previous the previous
+     * @param current the current
+     * @param originPluginId the origin plugin ID
+     */
     public AppearanceChangedEvent {
         previous = Objects.requireNonNull(previous, "previous");
         current = Objects.requireNonNull(current, "current");
@@ -36,6 +43,12 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
      * @param target the appearance status the apply is expected to install
      */
     public record Before(AppearanceStatus previous, AppearanceStatus target) implements TurboismEvent {
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param previous the previous
+         * @param target the target
+         */
         public Before {
             previous = Objects.requireNonNull(previous, "previous");
             target = Objects.requireNonNull(target, "target");
@@ -48,6 +61,11 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
      * @param current the appearance status in force
      */
     public record On(AppearanceStatus current) implements TurboismEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param current the current
+         */
         public On {
             current = Objects.requireNonNull(current, "current");
         }
@@ -59,6 +77,11 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
      * @param change the settled transition
      */
     public record After(AppearanceChangedEvent change) implements TurboismEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param change the change
+         */
         public After {
             change = Objects.requireNonNull(change, "change");
         }

@@ -6,13 +6,25 @@ import dev.turboism.sdk.CubismEditor;
 @CubismEditor
 public interface CoreRuntimeInfo {
 
-    /** Returns the admitted Cubism Core runtime version. */
+    /**
+     * Returns the admitted Cubism Core runtime version.
+     *
+     * @return the version
+     */
     CoreVersion version();
 
-    /** Returns the feature set reported by the admitted Core runtime. */
+    /**
+     * Returns the feature set reported by the admitted Core runtime.
+     *
+     * @return the capabilities
+     */
     CoreCapabilities capabilities();
 
-    /** Returns the permission-checked MOC byte inspection service. */
+    /**
+     * Returns the permission-checked MOC byte inspection service.
+     *
+     * @return the MOC inspector
+     */
     MocInspector mocInspector();
 
     /**
@@ -22,6 +34,7 @@ public interface CoreRuntimeInfo {
      * The runtime backend overrides it with the verified loader.</p>
      *
      * @throws UnsupportedOperationException when no verified Core runtime is admitted
+     * @return the MOC loader
      */
     default MocLoader mocLoader() {
         throw new UnsupportedOperationException("Owned MOC loading is unavailable.");
@@ -51,6 +64,7 @@ public interface CoreRuntimeInfo {
      * {@link UnsupportedOperationException}; probe with {@link #isAvailable()} first.
      */
     enum Unavailable implements CoreRuntimeInfo {
+        /** Instance option. */
         INSTANCE;
 
         @Override

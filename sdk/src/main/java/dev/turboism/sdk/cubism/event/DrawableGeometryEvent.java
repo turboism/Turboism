@@ -11,7 +11,11 @@ import java.util.Objects;
 public sealed interface DrawableGeometryEvent extends TurboismEvent
         permits DrawableGeometryEvent.Before, DrawableGeometryEvent.On, DrawableGeometryEvent.After {
 
-    /** Returns the detached ArtMesh projection participating in the operation. */
+    /**
+     * Returns the detached ArtMesh projection participating in the operation.
+     *
+     * @return the drawable
+     */
     Drawable drawable();
 
     /** Synchronous state published before the host geometry replacement. */
@@ -21,6 +25,13 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
         private final CallbackScope callbackScope;
         private ArtMeshGeometry geometry;
 
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param drawable the drawable
+         * @param requestedGeometry the requested geometry
+         * @param geometry the geometry
+         */
         public Before(
                 final Drawable drawable, final ArtMeshGeometry requestedGeometry, final ArtMeshGeometry geometry) {
             this(drawable, requestedGeometry, geometry, null);
@@ -37,7 +48,14 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
             this.callbackScope = callbackScope;
         }
 
-        /** Opens a callback-scoped mutable candidate for the intercepted geometry edit. */
+        /**
+         * Opens a callback-scoped mutable candidate for the intercepted geometry edit.
+         *
+         * @param drawable the drawable
+         * @param requestedGeometry the requested geometry
+         * @param geometry the geometry
+         * @return the open callback
+         */
         public static Callback openCallback(
                 final Drawable drawable, final ArtMeshGeometry requestedGeometry, final ArtMeshGeometry geometry) {
             return new Callback(drawable, requestedGeometry, geometry);
@@ -47,16 +65,28 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
         public Drawable drawable() {
             return drawable;
         }
-        /** Returns the geometry value originally requested by the write call. */
+        /**
+         * Returns the geometry value originally requested by the write call.
+         *
+         * @return the requested geometry
+         */
         public ArtMeshGeometry requestedGeometry() {
             return requestedGeometry;
         }
-        /** Returns the candidate geometry value that will be applied. */
+        /**
+         * Returns the candidate geometry value that will be applied.
+         *
+         * @return the geometry
+         */
         public ArtMeshGeometry geometry() {
             return geometry;
         }
 
-        /** Replaces the candidate geometry value for the current callback. */
+        /**
+         * Replaces the candidate geometry value for the current callback.
+         *
+         * @param geometry the geometry
+         */
         public void setGeometry(final ArtMeshGeometry geometry) {
             if (callbackScope != null) callbackScope.requireOpen();
             this.geometry = Objects.requireNonNull(geometry, "geometry");
@@ -73,7 +103,11 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
                 event = new Before(drawable, requestedGeometry, geometry, scope);
             }
 
-            /** Returns the mutable event while this callback scope remains open. */
+            /**
+             * Returns the mutable event while this callback scope remains open.
+             *
+             * @return the event
+             */
             public Before event() {
                 scope.requireOpen();
                 return event;
@@ -107,9 +141,22 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
         }
     }
 
-    /** State published after a successful geometry replacement that changed the value. */
+    /**
+     * State published after a successful geometry replacement that changed the value.
+     *
+     * @param drawable the drawable
+     * @param oldGeometry the old geometry
+     * @param newGeometry the new geometry
+     */
     record On(Drawable drawable, ArtMeshGeometry oldGeometry, ArtMeshGeometry newGeometry)
             implements DrawableGeometryEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param drawable the drawable
+         * @param oldGeometry the old geometry
+         * @param newGeometry the new geometry
+         */
         public On {
             drawable = Objects.requireNonNull(drawable, "drawable");
             oldGeometry = Objects.requireNonNull(oldGeometry, "oldGeometry");
@@ -117,8 +164,19 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
         }
     }
 
-    /** State published after every successful geometry replacement. */
+    /**
+     * State published after every successful geometry replacement.
+     *
+     * @param drawable the drawable
+     * @param finalGeometry the final geometry
+     */
     record After(Drawable drawable, ArtMeshGeometry finalGeometry) implements DrawableGeometryEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param drawable the drawable
+         * @param finalGeometry the final geometry
+         */
         public After {
             drawable = Objects.requireNonNull(drawable, "drawable");
             finalGeometry = Objects.requireNonNull(finalGeometry, "finalGeometry");

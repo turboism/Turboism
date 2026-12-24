@@ -361,6 +361,66 @@ class JavaSourceScanTest {
         assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
                         "sdk/src/main/java/Fixture.java", List.of("class F { Object m = new ObjectMapper(); }")))
                 .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        "plugins/ui-theme/src/main/java/Fixture.java",
+                        List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
+                .isEmpty());
+    }
+
+    @Test
+    void reportsDirectZipConstructionOutsideStrictZipArchiveAndAllowlistedOptimizations() {
+        String root = "runtime/src/main/java/dev/turboism/";
+        String zipNote = "use StrictZipArchive so EOCD, CEN/LOC, CRC, and ratio checks stay canonical";
+        assertEquals(
+                List.of("Forbidden runtime construction 'new ZipFile' in " + root + "ui/Fixture.java:1: " + zipNote),
+                JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java", List.of("class F { Object z = new ZipFile(\"a.zip\"); }"))));
+        assertEquals(
+                List.of("Forbidden runtime construction 'new ZipFile' in " + root + "ui/Fixture.java:1: " + zipNote),
+                JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java",
+                        List.of("class F { Object z = new java.util.zip.ZipFile(\"a.zip\"); }"))));
+        assertEquals(
+                List.of("Forbidden runtime construction 'new ZipInputStream' in " + root + "ui/Fixture.java:1: "
+                        + zipNote),
+                JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java", List.of("class F { Object z = new ZipInputStream(null); }"))));
+        assertEquals(
+                List.of("Forbidden runtime construction 'new ZipInputStream' in " + root + "ui/Fixture.java:1: "
+                        + zipNote),
+                JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java",
+                        List.of("class F { Object z = new java.util.zip.ZipInputStream(null); }"))));
+    }
+
+    @Test
+    void admitsStrictZipArchiveAllowlistedHostOptimizationsAndZipComments() {
+        String root = "runtime/src/main/java/dev/turboism/";
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "core/archive/StrictZipArchive.java",
+                        List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "adapter/cubism/optimization/modelopen/ArchiveReadBridge.java",
+                        List.of("class F { Object z = new ZipInputStream(null); }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "adapter/cubism/optimization/triangulation/LazyTriangulationEdgePreparation.java",
+                        List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "adapter/cubism/optimization/triangulation/TextureAtlasTriangleSetTransformer.java",
+                        List.of("class F { Object z = new ZipFile(\"a.zip\"); }")))
+                .isEmpty());
+        assertTrue(JavaSourceScan.directRuntimeConstructions(new JavaSourceScan.SourceFile(
+                        root + "ui/Fixture.java",
+                        List.of(
+                                "class F {",
+                                "    // new ZipFile(\"a.zip\") belongs in StrictZipArchive",
+                                "    /* new ZipInputStream(null) neither */",
+                                "    String note = \"new ZipFile(\\\"a.zip\\\")\";",
+                                "}")))
+                .isEmpty());
     }
 
     @Test
@@ -403,12 +463,13 @@ class JavaSourceScanTest {
     }
 
     @Test
-    void rejectsClassWriterSubclassesAndCommonSuperOverridesInRuntimeAdapters() {
+    void rejectsClassReaderClassWriterSubclassesAndCommonSuperOverridesInRuntimeAdapters() {
         String root = "runtime/src/main/java/dev/turboism/";
         String adapterFile = root + "adapter/cubism/Fixture.java";
         List<String> violations = JavaSourceScan.runtimeClassWriterBoundaries(new JavaSourceScan.SourceFile(
                 adapterFile,
                 List.of(
+                        "import org.objectweb.asm.ClassReader;",
                         "import org.objectweb.asm.ClassWriter;",
                         "class Fixture {",
                         "    static final class Custom extends ClassWriter { Custom() { super(0); } }",
@@ -417,21 +478,33 @@ class JavaSourceScanTest {
                         "            @Override protected String getCommonSuperClass(String a, String b) { return a; }",
                         "        };",
                         "    }",
+                        "    ClassWriter plain(ClassReader reader, byte[] raw) {",
+                        "        ClassWriter a = new ClassWriter(reader, 0);",
+                        "        ClassWriter b = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);",
+                        "        return new ClassWriter(new ClassReader(raw), ClassWriter.COMPUTE_MAXS);",
+                        "    }",
                         "}")));
-        assertEquals(3, violations.size(), violations.toString());
+        assertEquals(8, violations.size(), violations.toString());
         assertTrue(violations.get(0).contains("extends ClassWriter"), violations.get(0));
         assertTrue(violations.get(1).contains("new ClassWriter(...) {"), violations.get(1));
-        assertTrue(violations.get(2).contains("getCommonSuperClass"), violations.get(2));
+        assertTrue(violations.get(2).contains("forbidden direct 'new ClassWriter(...)'"), violations.get(2));
+        assertTrue(violations.get(3).contains("forbidden direct 'new ClassWriter(...)'"), violations.get(3));
+        assertTrue(violations.get(4).contains("forbidden direct 'new ClassWriter(...)'"), violations.get(4));
+        assertTrue(violations.get(5).contains("forbidden direct 'new ClassReader(...)'"), violations.get(5));
+        assertTrue(violations.get(6).contains("forbidden direct 'new ClassReader(...)'"), violations.get(6));
+        assertTrue(violations.get(7).contains("getCommonSuperClass"), violations.get(7));
     }
 
     @Test
-    void allowsHostClassWritersPlainInstantiationsAndCommentMentions() {
+    void allowsAdapterBytecodeAndCommentMentionsWhileRejectingHostClassWritersDirectConstruction() {
         String root = "runtime/src/main/java/dev/turboism/";
         assertTrue(JavaSourceScan.runtimeClassWriterBoundaries(new JavaSourceScan.SourceFile(
-                        root + "adapter/cubism/optimization/HostClassWriters.java",
+                        root + "adapter/bytecode/AdapterBytecode.java",
                         List.of(
-                                "class HostClassWriters {",
+                                "class AdapterBytecode {",
                                 "    static final class W extends ClassWriter { W() { super(0); } }",
+                                "    ClassReader cr(byte[] raw) { return new ClassReader(raw); }",
+                                "    ClassWriter plain(ClassReader r) { return new ClassWriter(r, 0); }",
                                 "    ClassWriter cw(ClassReader r) {",
                                 "        return new ClassWriter(r, 0) {",
                                 "            @Override protected String getCommonSuperClass(String a, String b) { return a; }",
@@ -444,15 +517,109 @@ class JavaSourceScanTest {
                         List.of(
                                 "/** {@code getCommonSuperClass} falls back to java/lang/Object; extends ClassWriter */",
                                 "class TriangulationEdgeIndexPatcher {",
-                                "    // new ClassWriter(reader, 0) { }",
-                                "    String doc = \"getCommonSuperClass(a, b)\";",
-                                "    ClassWriter plain(ClassReader reader, byte[] raw) {",
-                                "        ClassWriter a = new ClassWriter(reader, 0);",
-                                "        ClassWriter b = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);",
-                                "        return new ClassWriter(new ClassReader(raw), ClassWriter.COMPUTE_MAXS);",
-                                "    }",
+                                "    // new ClassWriter(reader, 0) { } new ClassReader(raw)",
+                                "    String doc = \"new ClassWriter(0) new ClassReader(raw) getCommonSuperClass(a, b)\";",
                                 "}")))
                 .isEmpty());
+        List<String> hostWritersViolations = JavaSourceScan.runtimeClassWriterBoundaries(new JavaSourceScan.SourceFile(
+                root + "adapter/cubism/optimization/HostClassWriters.java",
+                List.of(
+                        "class HostClassWriters {",
+                        "    ClassReader cr(byte[] raw) { return new ClassReader(raw); }",
+                        "    ClassWriter cw(ClassReader r) { return new ClassWriter(r, 0); }",
+                        "}")));
+        assertEquals(2, hostWritersViolations.size(), hostWritersViolations.toString());
+    }
+
+    @Test
+    void extractsImportAndInlineRuntimePackageReferencesWithLineNumbers() {
+        List<JavaSourceScan.QualifiedReference> references =
+                JavaSourceScan.runtimePackageReferences(new JavaSourceScan.SourceFile(
+                        "runtime/src/main/java/dev/turboism/adapter/host/Fixture.java",
+                        List.of(
+                                "package dev.turboism.adapter.host;",
+                                "",
+                                "import dev.turboism.sdk.plugin.Registration;",
+                                "import static dev.turboism.core.runtime.work.FatalErrors.*;",
+                                "import org.objectweb.asm.ClassWriter;",
+                                "import java.lang.instrument.Instrumentation;",
+                                "final class Fixture {",
+                                "    void run() {",
+                                "        dev.turboism.kernel.RecentPreviewDiagnostics.emit(\"x\");",
+                                "        Runnable r = dev.turboism.kernel.RecentPreviewDiagnostics::emit;",
+                                "        Object cw = new org.objectweb.asm.ClassWriter(0);",
+                                "        java.lang.instrument.ClassFileTransformer t = null;",
+                                "        Object spaced = dev . turboism . ui . mesh . MeshToolbarSelectorContract.CAPABILITY_ID;",
+                                "    }",
+                                "}")));
+
+        assertEquals(
+                List.of(
+                        new JavaSourceScan.QualifiedReference(3, "dev.turboism.sdk.plugin.Registration"),
+                        new JavaSourceScan.QualifiedReference(4, "dev.turboism.core.runtime.work.FatalErrors.*"),
+                        new JavaSourceScan.QualifiedReference(5, "org.objectweb.asm.ClassWriter"),
+                        new JavaSourceScan.QualifiedReference(6, "java.lang.instrument.Instrumentation"),
+                        new JavaSourceScan.QualifiedReference(9, "dev.turboism.kernel.RecentPreviewDiagnostics.emit"),
+                        new JavaSourceScan.QualifiedReference(10, "dev.turboism.kernel.RecentPreviewDiagnostics"),
+                        new JavaSourceScan.QualifiedReference(11, "org.objectweb.asm.ClassWriter"),
+                        new JavaSourceScan.QualifiedReference(12, "java.lang.instrument.ClassFileTransformer"),
+                        new JavaSourceScan.QualifiedReference(
+                                13, "dev.turboism.ui.mesh.MeshToolbarSelectorContract.CAPABILITY_ID")),
+                references);
+    }
+
+    @Test
+    void ignoresRuntimePackageReferencesInPackageCommentsAndStrings() {
+        List<JavaSourceScan.QualifiedReference> references =
+                JavaSourceScan.runtimePackageReferences(new JavaSourceScan.SourceFile(
+                        "runtime/src/main/java/dev/turboism/ui/toolbar/Fixture.java",
+                        List.of(
+                                "package dev.turboism.ui.toolbar;",
+                                "/** Mentions dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator */",
+                                "final class Fixture {",
+                                "    // dev.turboism.kernel.RecentPreviewDiagnostics.emit(\"x\");",
+                                "    /* org.objectweb.asm.ClassWriter and java.lang.instrument.Instrumentation */",
+                                "    String a = \"dev.turboism.adapter.host.HostSession\";",
+                                "    String b = \"org.objectweb.asm.ClassReader\";",
+                                "    String c = \"java.lang.instrument.Instrumentation\";",
+                                "    String d = \"other.dev.turboism.kernel.NotRoot\";",
+                                "    Object e = other.dev.turboism.kernel.NotRoot.value;",
+                                "}")));
+
+        assertEquals(List.of(), references);
+    }
+
+    @Test
+    void scansSharedPluginSourceFilesAcrossPluginRuleFamilies() {
+        String sharedPath =
+                "plugins/shared/declarative-mesh/src/main/java/dev/turboism/plugin/declarativemesh/Shared.java";
+        JavaSourceScan.SourceFile sharedFile = new JavaSourceScan.SourceFile(
+                sharedPath,
+                List.of(
+                        "package dev.turboism.plugin.declarativemesh;",
+                        "import com.live2d.cubism.Host;",
+                        "class Shared {",
+                        "    Object a() { return dev.turboism.core.mesh.MeshOps.apply(); }",
+                        "    Object b() { return dev.turboism.internal.core.ShellServices.instance(); }",
+                        "    Object c(javax.swing.JComponent c) { return SwingUtilities.getWindowAncestor(c); }",
+                        "}"));
+
+        assertEquals(
+                List.of("Forbidden import in " + sharedPath
+                        + ":2: SDK/plugins must not import Cubism internal packages (com.live2d)"),
+                JavaSourceScan.restrictedImports(sharedFile));
+        assertEquals(
+                List.of("Forbidden fully-qualified reference 'dev.turboism.core.mesh.MeshOps.apply' in " + sharedPath
+                        + ": SDK/plugins must not reference runtime core internals"),
+                JavaSourceScan.qualifiedReferences(sharedFile));
+        assertEquals(
+                List.of("Forbidden internal-contract reference 'dev.turboism.internal.core.ShellServices.instance' in "
+                        + sharedPath + ": " + INTERNAL_NOTE),
+                JavaSourceScan.internalContractReferences(sharedFile));
+        assertEquals(
+                List.of("Plugin-owned external Swing views must not discover or mutate host UI trees; "
+                        + "forbidden token 'SwingUtilities.getWindowAncestor(' in " + sharedPath),
+                JavaSourceScan.hostUiTraversal(sharedFile));
     }
 
     private static JavaSourceScan.SourceFile source(String... lines) {

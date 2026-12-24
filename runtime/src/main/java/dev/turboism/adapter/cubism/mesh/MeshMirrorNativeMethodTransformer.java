@@ -1,10 +1,11 @@
 package dev.turboism.adapter.cubism.mesh;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedHostContract;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
@@ -127,7 +128,7 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
         final int[] legacyAxisCalls = {0};
         final boolean[] legacyAxisInjected = {false};
         try {
-            final byte[] transformedBytes = HostClassWriters.rewriteClass(
+            final byte[] transformedBytes = AdapterBytecode.rewriteClass(
                     classfileBuffer,
                     admittedClassLoader.get(),
                     writer -> new ClassVisitor(Opcodes.ASM9, writer) {
@@ -179,11 +180,14 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
                                         visitInsn(Opcodes.RETURN);
                                         visitLabel(continueLabel);
                                     } else if (kind == Kind.DRAW) {
+                                        final int arg4Slot = BytecodeContractTable.load("mesh-mirror-native")
+                                                .method("drawAxis")
+                                                .hostSlot("arg4");
                                         visitVarInsn(Opcodes.ALOAD, 0);
                                         visitVarInsn(Opcodes.FLOAD, 1);
                                         visitVarInsn(Opcodes.ILOAD, 2);
                                         visitVarInsn(Opcodes.FLOAD, 3);
-                                        visitVarInsn(Opcodes.ALOAD, 4);
+                                        visitVarInsn(Opcodes.ALOAD, arg4Slot);
                                         visitMethodInsn(
                                                 Opcodes.INVOKESTATIC,
                                                 BRIDGE,
@@ -500,8 +504,8 @@ public final class MeshMirrorNativeMethodTransformer implements ClassFileTransfo
     }
 
     private static byte[] normalizedDefinition(final byte[] bytes) {
-        final ClassWriter writer = new ClassWriter(0);
-        new ClassReader(bytes).accept(writer, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        final ClassWriter writer = AdapterBytecode.newRawWriter();
+        AdapterBytecode.newClassReader(bytes).accept(writer, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return writer.toByteArray();
     }
 

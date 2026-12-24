@@ -2,8 +2,11 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -63,7 +66,7 @@ final class ArchiveWriterPatcher {
     private static final String ILLEGAL_STATE_INIT_DESC = "(Ljava/lang/String;)V";
     private static final String FREE_PATH_ERROR = "failed to get unused file path";
     private static final String EMPTY_TAG = "";
-    private static final int COMPRESS_OPTION_SLOT = 4;
+    private static final String CONTRACT_ID = "archive-writer";
 
     private ArchiveWriterPatcher() {}
 
@@ -75,7 +78,7 @@ final class ArchiveWriterPatcher {
         if (classBytes == null) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!TARGET.equals(reader.getClassName())) {
             return null;
         }
@@ -220,6 +223,14 @@ final class ArchiveWriterPatcher {
         }
 
         private static void emitAddEntryBytesMethod(final MethodVisitor mv) {
+            final BytecodeContractTable.MethodContract contract =
+                    BytecodeContractTable.load(CONTRACT_ID).method("addRawBytesEntry");
+            final int bytesSlot = contract.hostSlot("bytes");
+            final DynamicLocalAllocator allocator = DynamicLocalAllocator.above(bytesSlot + 1, contract.scratchSlots());
+            final int freePathSlot = allocator.allocateRef();
+            final int obfuscateSlot = allocator.allocateInt();
+            final int infoSlot = allocator.allocateRef();
+
             final Label freePathOk = new Label();
             final Label nonNullTag = new Label();
             final Label obfuscateFalse = new Label();
@@ -239,7 +250,7 @@ final class ArchiveWriterPatcher {
             mv.visitInsn(ATHROW);
 
             mv.visitLabel(freePathOk);
-            mv.visitVarInsn(ASTORE, 5);
+            mv.visitVarInsn(ASTORE, freePathSlot);
 
             mv.visitVarInsn(ALOAD, 2);
             mv.visitJumpInsn(IFNONNULL, nonNullTag);
@@ -257,22 +268,22 @@ final class ArchiveWriterPatcher {
             mv.visitLabel(obfuscateFalse);
             mv.visitInsn(ICONST_0);
             mv.visitLabel(obfuscateReady);
-            mv.visitVarInsn(ISTORE, 6);
+            mv.visitVarInsn(ISTORE, obfuscateSlot);
 
             mv.visitTypeInsn(NEW, ARCHIVE_INFO_INTERNAL);
             mv.visitInsn(DUP);
-            mv.visitVarInsn(ALOAD, 5);
+            mv.visitVarInsn(ALOAD, freePathSlot);
             mv.visitVarInsn(ALOAD, 2);
             mv.visitLdcInsn(-1L);
-            mv.visitVarInsn(ALOAD, 4);
+            mv.visitVarInsn(ALOAD, bytesSlot);
             mv.visitInsn(ARRAYLENGTH);
-            mv.visitVarInsn(ILOAD, 6);
+            mv.visitVarInsn(ILOAD, obfuscateSlot);
             mv.visitVarInsn(ALOAD, 3);
             mv.visitMethodInsn(INVOKESPECIAL, ARCHIVE_INFO_INTERNAL, INIT_NAME, ARCHIVE_INFO_INIT_DESC, false);
-            mv.visitVarInsn(ASTORE, 7);
+            mv.visitVarInsn(ASTORE, infoSlot);
 
-            mv.visitVarInsn(ALOAD, 7);
-            mv.visitVarInsn(ALOAD, 4);
+            mv.visitVarInsn(ALOAD, infoSlot);
+            mv.visitVarInsn(ALOAD, bytesSlot);
             mv.visitMethodInsn(
                     INVOKEVIRTUAL,
                     ARCHIVE_INFO_INTERNAL,
@@ -282,12 +293,12 @@ final class ArchiveWriterPatcher {
 
             mv.visitVarInsn(ALOAD, 0);
             mv.visitFieldInsn(GETFIELD, TARGET, FILE_MAP_FIELD, FILE_MAP_DESC);
-            mv.visitVarInsn(ALOAD, 5);
-            mv.visitVarInsn(ALOAD, 7);
+            mv.visitVarInsn(ALOAD, freePathSlot);
+            mv.visitVarInsn(ALOAD, infoSlot);
             mv.visitMethodInsn(INVOKEVIRTUAL, LINKED_HASH_MAP_INTERNAL, MAP_PUT_METHOD, MAP_PUT_DESC, false);
             mv.visitInsn(POP);
 
-            mv.visitVarInsn(ALOAD, 5);
+            mv.visitVarInsn(ALOAD, freePathSlot);
             mv.visitInsn(ARETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
@@ -295,11 +306,15 @@ final class ArchiveWriterPatcher {
     }
 
     private static final class AddFileEntryMethodVisitor extends MethodVisitor {
+        private final int compressOptionSlot;
         private boolean pendingNewBaos;
         private boolean pendingDup;
 
         AddFileEntryMethodVisitor(final MethodVisitor mv) {
             super(ASM9, mv);
+            this.compressOptionSlot = BytecodeContractTable.load(CONTRACT_ID)
+                    .method("addFileEntryExe")
+                    .hostSlot("compressOption");
         }
 
         @Override
@@ -333,7 +348,7 @@ final class ArchiveWriterPatcher {
                     && VOID_DESC.equals(desc)) {
                 this.pendingNewBaos = false;
                 this.pendingDup = false;
-                super.visitVarInsn(ALOAD, COMPRESS_OPTION_SLOT);
+                super.visitVarInsn(ALOAD, this.compressOptionSlot);
                 super.visitMethodInsn(
                         INVOKESTATIC, SAVE_BRIDGE_INTERNAL, NEW_ENTRY_STREAM_METHOD, NEW_ENTRY_STREAM_DESC, false);
                 return;

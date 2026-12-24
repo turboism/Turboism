@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.CodeSources;
@@ -107,14 +108,14 @@ public final class TextureAtlasTriangleSetTransformer implements ModuleClassFile
     private byte[] transformTriangleList(final byte[] bytes) {
         final ClassReader reader;
         try {
-            reader = new ClassReader(bytes);
+            reader = AdapterBytecode.newClassReader(bytes);
         } catch (RuntimeException malformed) {
             return null;
         }
         if (!OWNER.equals(reader.getClassName())) return null;
         final String bridge = useGlobalHash ? GLOBAL_BRIDGE : BRIDGE;
         final String factory = useGlobalHash ? GLOBAL_FACTORY : FACTORY;
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         final int[] counts = new int[2]; // [0] = final field b, [1] = putfield sites in <init>()V
         final boolean[] headerValid = new boolean[1];
         reader.accept(
@@ -207,7 +208,7 @@ public final class TextureAtlasTriangleSetTransformer implements ModuleClassFile
         final String[] owner = new String[1];
         final int[] count = new int[1];
         try {
-            final ClassReader reader = new ClassReader(callerBytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(callerBytes);
             if (!ANGLE_CALLER.equals(reader.getClassName())) return null;
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9) {
@@ -248,7 +249,7 @@ public final class TextureAtlasTriangleSetTransformer implements ModuleClassFile
         if (bytes == null) return false;
         final boolean[] checks = new boolean[3]; // [0]=header, [1]=singleton field, [2]=angle method
         try {
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override
@@ -306,7 +307,7 @@ public final class TextureAtlasTriangleSetTransformer implements ModuleClassFile
         if (bytes == null) return false;
         final boolean[] checks = new boolean[3]; // [0]=header, [1]=getX, [2]=getY
         try {
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override
@@ -346,7 +347,7 @@ public final class TextureAtlasTriangleSetTransformer implements ModuleClassFile
         if (bytes == null) return false;
         final boolean[] checks = new boolean[4]; // [0]=header, [1]=singleton, [2]=epsilon, [3]=threshold method
         try {
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override

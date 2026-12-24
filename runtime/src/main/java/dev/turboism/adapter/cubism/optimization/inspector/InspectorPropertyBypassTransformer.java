@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.inspector;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -31,9 +32,6 @@ import org.objectweb.asm.Opcodes;
  * thrown callback or shape mismatch leaves the native call in place.</p>
  */
 public final class InspectorPropertyBypassTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "inspector-property-bypass";
-
     private final ClassLoader loader;
     private final Path artifact;
     private final Map<String, ClassSpec> specs;
@@ -62,8 +60,8 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
         final Map<String, ClassSpec> built = new LinkedHashMap<>();
         for (final InspectorPropertyBypassTarget.Seam seam : InspectorPropertyBypassTarget.SEAMS) {
             final byte[] reference = copied.get(seam.owner());
-            final List<String> shape = ReviewedMethodShape.resolveExpected(
-                    CONTRACT_ID, "default", reference, seam.owner(), seam.method(), seam.descriptor());
+            final List<String> shape =
+                    ReviewedMethodShape.read(reference, seam.owner(), seam.method(), seam.descriptor());
             if (shape == null || updateCallCount(reference, seam) != 1) {
                 throw new IllegalArgumentException(
                         "reviewed inspector seam absent or not a single rebuild: " + seam.owner());
@@ -101,9 +99,7 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
                 return null;
             }
             final var seam = spec.seam();
-            if (!spec.shape()
-                    .equals(ReviewedMethodShape.readObserved(
-                            CONTRACT_ID, "default", bytes, name, seam.method(), seam.descriptor()))) {
+            if (!spec.shape().equals(ReviewedMethodShape.read(bytes, name, seam.method(), seam.descriptor()))) {
                 failure = "inspector seam shape mismatch: " + name + "." + seam.method();
                 return null;
             }
@@ -112,7 +108,7 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
                 return null;
             }
 
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] rewritten = {0};
             reader.accept(
@@ -223,7 +219,7 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
 
     private static int updateCallCount(final byte[] classFile, final InspectorPropertyBypassTarget.Seam seam) {
         final int[] calls = {0};
-        new ClassReader(classFile)
+        AdapterBytecode.newClassReader(classFile)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -263,7 +259,7 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
     /** @return a local slot the reviewed setter method never touches */
     private static int freeLocalSlot(final byte[] classFile, final String methodName, final String descriptor) {
         final int[] max = {0};
-        new ClassReader(classFile)
+        AdapterBytecode.newClassReader(classFile)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

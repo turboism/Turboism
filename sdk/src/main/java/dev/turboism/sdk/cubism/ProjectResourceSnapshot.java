@@ -4,10 +4,25 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 import java.util.Optional;
 
-/** A non-document asset referenced by one project content entry. */
+/**
+ * A non-document asset referenced by one project content entry.
+ *
+ * @param resourceId the resource ID
+ * @param name the name
+ * @param kind the kind
+ * @param relativePath the relative path
+ */
 @CubismEditor
 public record ProjectResourceSnapshot(
         String resourceId, String name, ResourceKind kind, Optional<String> relativePath) {
+    /**
+     * Creates a new {@code ProjectResourceSnapshot} instance.
+     *
+     * @param resourceId the resource ID
+     * @param name the name
+     * @param kind the kind
+     * @param relativePath the relative path
+     */
     public ProjectResourceSnapshot {
         resourceId = ProjectContracts.requireText(resourceId, "resourceId");
         name = ProjectContracts.requireText(name, "name");

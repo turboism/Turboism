@@ -58,6 +58,7 @@ public interface ModelHierarchyQueryService {
 
     /** Sentinel returned by {@link #unavailable()}: calls refuse work without reaching the host. */
     enum Unavailable implements ModelHierarchyQueryService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

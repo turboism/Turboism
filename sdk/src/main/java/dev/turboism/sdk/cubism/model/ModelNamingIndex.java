@@ -35,6 +35,14 @@ public record ModelNamingIndex(
         List<DeformerEntry> deformers,
         List<ArtMeshEntry> artMeshes) {
 
+    /**
+     * Creates a new {@code ModelNamingIndex} instance.
+     *
+     * @param parameters the parameters
+     * @param parts the parts
+     * @param deformers the deformers
+     * @param artMeshes the art meshes
+     */
     public ModelNamingIndex {
         parameters = List.copyOf(Objects.requireNonNull(parameters, "parameters"));
         parts = List.copyOf(Objects.requireNonNull(parts, "parts"));
@@ -42,28 +50,58 @@ public record ModelNamingIndex(
         artMeshes = List.copyOf(Objects.requireNonNull(artMeshes, "artMeshes"));
     }
 
-    /** Returns an empty index, used when no model is open. */
+    /**
+     * Returns an empty index, used when no model is open.
+     *
+     * @return the empty
+     */
     public static ModelNamingIndex empty() {
         return new ModelNamingIndex(List.of(), List.of(), List.of(), List.of());
     }
 
-    /** Returns whether the model contains no parameter, Part, Deformer or ArtMesh. */
+    /**
+     * Returns whether the model contains no parameter, Part, Deformer or ArtMesh.
+     *
+     * @return {@code true} if is empty, otherwise {@code false}
+     */
     public boolean isEmpty() {
         return parameters.isEmpty() && parts.isEmpty() && deformers.isEmpty() && artMeshes.isEmpty();
     }
 
-    /** One parameter and its display name. */
+    /**
+     * One parameter and its display name.
+     *
+     * @param id the ID
+     * @param name the name
+     */
     @CubismEditor
     public record ParameterEntry(ParameterId id, String name) {
+        /**
+         * Creates a new {@code ParameterEntry} instance.
+         *
+         * @param id the ID
+         * @param name the name
+         */
         public ParameterEntry {
             id = Objects.requireNonNull(id, "id");
             name = requireName(name, id.value());
         }
     }
 
-    /** One Part and its display name. */
+    /**
+     * One Part and its display name.
+     *
+     * @param id the ID
+     * @param name the name
+     */
     @CubismEditor
     public record PartEntry(PartId id, String name) {
+        /**
+         * Creates a new {@code PartEntry} instance.
+         *
+         * @param id the ID
+         * @param name the name
+         */
         public PartEntry {
             id = Objects.requireNonNull(id, "id");
             name = requireName(name, id.value());
@@ -86,6 +124,15 @@ public record ModelNamingIndex(
             boolean rotation,
             Optional<DeformerId> parentDeformerId,
             List<ParameterId> parameterIds) {
+        /**
+         * Creates a new {@code DeformerEntry} instance.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param rotation the rotation
+         * @param parentDeformerId the parent deformer ID
+         * @param parameterIds the parameter IDs
+         */
         public DeformerEntry {
             id = Objects.requireNonNull(id, "id");
             name = requireName(name, id.value());
@@ -105,6 +152,14 @@ public record ModelNamingIndex(
     @CubismEditor
     public record ArtMeshEntry(
             ArtMeshId id, String name, Optional<DeformerId> parentDeformerId, Optional<PartId> parentPartId) {
+        /**
+         * Creates a new {@code ArtMeshEntry} instance.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param parentDeformerId the parent deformer ID
+         * @param parentPartId the parent part ID
+         */
         public ArtMeshEntry {
             id = Objects.requireNonNull(id, "id");
             name = requireName(name, id.value());

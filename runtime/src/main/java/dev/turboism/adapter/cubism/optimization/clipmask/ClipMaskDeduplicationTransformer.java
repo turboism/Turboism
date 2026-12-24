@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -49,9 +50,6 @@ import org.objectweb.asm.Opcodes;
  * the whole hook cost the camera pan and zoom path pays per clipped drawable.</p>
  */
 public final class ClipMaskDeduplicationTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "clip-mask-deduplication";
-
     private final ClassLoader loader;
     private final Path artifact;
     private final String renderSystemOwner;
@@ -127,7 +125,7 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
                     ClipMaskDeduplicationTarget.END_CLIPPING_DESCRIPTOR);
             checkShape(reference, bytes, name, ClipMaskDeduplicationTarget.RENDER_METHOD, renderMethodDescriptor);
 
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final int maskPassMaxLocals = maxLocals(
                     reader,
                     ClipMaskDeduplicationTarget.MASK_PASS_METHOD,
@@ -212,10 +210,9 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
 
     private void checkShape(
             final byte[] ref, final byte[] target, final String owner, final String method, final String desc) {
-        final List<String> expected =
-                ReviewedMethodShape.resolveExpected(CONTRACT_ID, "default", ref, owner, method, desc);
+        final List<String> expected = ReviewedMethodShape.read(ref, owner, method, desc);
         if (expected == null) throw new IllegalArgumentException("reviewed selector absent: " + owner + "." + method);
-        if (!expected.equals(ReviewedMethodShape.readObserved(CONTRACT_ID, "default", target, owner, method, desc))) {
+        if (!expected.equals(ReviewedMethodShape.read(target, owner, method, desc))) {
             throw new IllegalArgumentException("shape changed: " + owner + "." + method);
         }
     }

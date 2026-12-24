@@ -15,6 +15,12 @@ import java.util.Objects;
 public record AsyncHostReadError(AsyncHostReadErrorCode code, String message) {
     private static final int MAX_MESSAGE_LENGTH = 256;
 
+    /**
+     * Creates a new {@code AsyncHostReadError} instance.
+     *
+     * @param code the code
+     * @param message the detail message
+     */
     public AsyncHostReadError {
         code = Objects.requireNonNull(code, "code");
         message = Objects.requireNonNull(message, "message");

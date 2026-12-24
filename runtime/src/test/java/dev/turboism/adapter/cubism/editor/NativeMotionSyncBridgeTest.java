@@ -627,6 +627,7 @@ final class NativeMotionSyncBridgeTest {
                     List.copyOf(projectedAttrs),
                     Optional.empty(),
                     Optional.empty(),
+                    Optional.empty(),
                     Map.of());
         }
 

@@ -18,6 +18,9 @@ public record TaskRunOutcome(long runNumber, TaskRunOutcomeStatus status, Option
      * @throws NullPointerException if {@code status} or {@code failure} is {@code null}
      * @throws IllegalArgumentException if {@code runNumber} is below one, or the presence of
      *     {@code failure} does not match {@code status}
+     * @param runNumber the run number
+     * @param status the status
+     * @param failure the failure
      */
     public TaskRunOutcome {
         if (runNumber < 1) {

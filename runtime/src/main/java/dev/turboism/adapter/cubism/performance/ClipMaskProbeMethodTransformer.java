@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.performance;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import java.lang.instrument.ClassFileTransformer;
@@ -39,9 +39,6 @@ import org.objectweb.asm.Opcodes;
  * bytes ({@link ReviewedMethodShape}). Any drift leaves the whole class untouched.</p>
  */
 public final class ClipMaskProbeMethodTransformer implements ClassFileTransformer {
-
-    private static final String CONTRACT_ID = "clip-mask-probe-method";
-
     /** Opt-in system property; the probe is off by default and measures nothing when unset. */
     public static final String ENABLE_PROPERTY = "turboism.validation.clipMaskProbe";
 
@@ -132,21 +129,20 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
                 return null;
             }
             for (final ClipMaskProbeTargets.Slot slot : owned) {
-                final List<String> expected = ReviewedMethodShape.resolveExpected(
-                        CONTRACT_ID, "default", reference, name, slot.method(), slot.descriptor());
+                final List<String> expected =
+                        ReviewedMethodShape.read(reference, name, slot.method(), slot.descriptor());
                 if (expected == null) {
                     failures.put(name, "reviewed selector absent: " + name + "." + slot.method());
                     return null;
                 }
-                if (!expected.equals(ReviewedMethodShape.readObserved(
-                        CONTRACT_ID, "default", bytes, name, slot.method(), slot.descriptor()))) {
+                if (!expected.equals(ReviewedMethodShape.read(bytes, name, slot.method(), slot.descriptor()))) {
                     failures.put(name, "selector shape changed: " + name + "." + slot.method());
                     return null;
                 }
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final Map<String, Integer> locals = maxLocals(reader, owned);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
+            final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
             final int[] woven = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {

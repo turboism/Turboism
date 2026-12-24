@@ -33,6 +33,14 @@ public record EditorFileCommandRequest(
         this(command, file, overwritePolicy, Optional.empty());
     }
 
+    /**
+     * Creates a new {@code EditorFileCommandRequest} instance.
+     *
+     * @param command the command
+     * @param file the file
+     * @param overwritePolicy the overwrite policy
+     * @param options the options
+     */
     public EditorFileCommandRequest {
         command = Objects.requireNonNull(command, "command");
         file = Objects.requireNonNull(file, "file");
@@ -44,11 +52,14 @@ public record EditorFileCommandRequest(
         if (file.mode() != command.mode()) {
             throw new IllegalArgumentException("file grant mode does not match command");
         }
-        if (command == EditorFileCommand.EXPORT_EMBEDDED_MODEL && !file.isBundleGrant()) {
-            throw new IllegalArgumentException("EXPORT_EMBEDDED_MODEL requires a bundle-scoped write grant");
+        final boolean requiresBundle =
+                command == EditorFileCommand.EXPORT_EMBEDDED_MODEL || command == EditorFileCommand.EXPORT_PNG_SEQUENCE;
+        if (requiresBundle && !file.isBundleGrant()) {
+            throw new IllegalArgumentException(command + " requires a bundle-scoped write grant");
         }
-        if (command != EditorFileCommand.EXPORT_EMBEDDED_MODEL && file.isBundleGrant()) {
-            throw new IllegalArgumentException("bundle-scoped write grant is only valid for EXPORT_EMBEDDED_MODEL");
+        if (!requiresBundle && file.isBundleGrant()) {
+            throw new IllegalArgumentException(
+                    "bundle-scoped write grant is only valid for EXPORT_EMBEDDED_MODEL and EXPORT_PNG_SEQUENCE");
         }
         if (options.isPresent() && !options.get().supports(command)) {
             throw new IllegalArgumentException(

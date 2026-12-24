@@ -15,25 +15,59 @@ import java.util.Set;
 @CubismEditor
 public interface PhysicsSettings {
 
-    /** Returns the horizontal gravity component of the physics settings. */
+    /**
+     * Returns the horizontal gravity component of the physics settings.
+     *
+     * @return the gravity x
+     */
     float gravityX();
 
-    /** Returns the vertical gravity component of the physics settings. */
+    /**
+     * Returns the vertical gravity component of the physics settings.
+     *
+     * @return the gravity y
+     */
     float gravityY();
 
-    /** Returns the horizontal wind component of the physics settings. */
+    /**
+     * Returns the horizontal wind component of the physics settings.
+     *
+     * @return the wind x
+     */
     float windX();
 
-    /** Returns the vertical wind component of the physics settings. */
+    /**
+     * Returns the vertical wind component of the physics settings.
+     *
+     * @return the wind y
+     */
     float windY();
 
-    /** Returns the settings FPS, or {@code null} when the host does not pin one. */
+    /**
+     * Returns the settings FPS, or {@code null} when the host does not pin one.
+     *
+     * @return the setting FPS
+     */
     Integer settingFps();
 
-    /** Returns every physics settings source in stable model order. */
+    /**
+     * Returns every physics settings source in stable model order.
+     *
+     * @return the sources
+     */
     List<PhysicsSettingsSource> sources();
 
-    /** Input parameter driver that feeds position or angle force into a physics group. */
+    /**
+     * Input parameter driver that feeds position or angle force into a physics group.
+     *
+     * @param parameterId the parameter ID
+     * @param type the type
+     * @param weight the weight
+     * @param reverse the reverse
+     * @param angleScale the angle scale
+     * @param translationScaleX the translation scale x
+     * @param translationScaleY the translation scale y
+     */
     record InputBinding(
             ParameterId parameterId,
             String type,
@@ -43,7 +77,17 @@ public interface PhysicsSettings {
             float translationScaleX,
             float translationScaleY) {
 
-        /** Validates finite numeric values and required identifiers. */
+        /**
+         * Validates finite numeric values and required identifiers.
+         *
+         * @param parameterId the parameter ID
+         * @param type the type
+         * @param weight the weight
+         * @param reverse the reverse
+         * @param angleScale the angle scale
+         * @param translationScaleX the translation scale x
+         * @param translationScaleY the translation scale y
+         */
         public InputBinding {
             Objects.requireNonNull(parameterId, "parameterId");
             Objects.requireNonNull(type, "type");
@@ -57,7 +101,18 @@ public interface PhysicsSettings {
         }
     }
 
-    /** Output parameter target driven by a simulated pendulum vertex. */
+    /**
+     * Output parameter target driven by a simulated pendulum vertex.
+     *
+     * @param parameterId the parameter ID
+     * @param vertexIndex the vertex index
+     * @param type the type
+     * @param weight the weight
+     * @param reverse the reverse
+     * @param angleScale the angle scale
+     * @param translationScaleX the translation scale x
+     * @param translationScaleY the translation scale y
+     */
     record OutputBinding(
             ParameterId parameterId,
             int vertexIndex,
@@ -68,7 +123,18 @@ public interface PhysicsSettings {
             float translationScaleX,
             float translationScaleY) {
 
-        /** Validates finite numeric values, vertex index, and required identifiers. */
+        /**
+         * Validates finite numeric values, vertex index, and required identifiers.
+         *
+         * @param parameterId the parameter ID
+         * @param vertexIndex the vertex index
+         * @param type the type
+         * @param weight the weight
+         * @param reverse the reverse
+         * @param angleScale the angle scale
+         * @param translationScaleX the translation scale x
+         * @param translationScaleY the translation scale y
+         */
         public OutputBinding {
             Objects.requireNonNull(parameterId, "parameterId");
             Objects.requireNonNull(type, "type");
@@ -82,7 +148,11 @@ public interface PhysicsSettings {
             }
         }
 
-        /** Returns the active output multiplier matching Cubism's Scale column for this output type. */
+        /**
+         * Returns the active output multiplier matching Cubism's Scale column for this output type.
+         *
+         * @return the effective scale
+         */
         public float effectiveScale() {
             final String normalized = type.strip().toUpperCase(java.util.Locale.ROOT);
             if ("X".equals(normalized) || "SRC_TO_X".equals(normalized)) {
@@ -95,10 +165,28 @@ public interface PhysicsSettings {
         }
     }
 
-    /** Single node inside a chained physics pendulum. */
+    /**
+     * Single node inside a chained physics pendulum.
+     *
+     * @param x the x
+     * @param y the y
+     * @param mobility the mobility
+     * @param delay the delay
+     * @param acceleration the acceleration
+     * @param radius the radius
+     */
     record PendulumVertex(float x, float y, float mobility, float delay, float acceleration, float radius) {
 
-        /** Validates finite coordinates and pendulum parameters. */
+        /**
+         * Validates finite coordinates and pendulum parameters.
+         *
+         * @param x the x
+         * @param y the y
+         * @param mobility the mobility
+         * @param delay the delay
+         * @param acceleration the acceleration
+         * @param radius the radius
+         */
         public PendulumVertex {
             if (!Float.isFinite(x)
                     || !Float.isFinite(y)
@@ -111,13 +199,32 @@ public interface PhysicsSettings {
             }
         }
 
-        /** Returns the pendulum segment length, which Cubism stores in {@link #radius()}. */
+        /**
+         * Returns the pendulum segment length, which Cubism stores in {@link #radius()}.
+         *
+         * @return the length
+         */
         public float length() {
             return radius;
         }
     }
 
-    /** Complete authored specification for one physics group. */
+    /**
+     * Complete authored specification for one physics group.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param enabled the enabled
+     * @param normalizationPositionMin the normalization position min
+     * @param normalizationPositionDefault the normalization position default
+     * @param normalizationPositionMax the normalization position max
+     * @param normalizationAngleMin the normalization angle min
+     * @param normalizationAngleDefault the normalization angle default
+     * @param normalizationAngleMax the normalization angle max
+     * @param inputs the inputs
+     * @param outputs the outputs
+     * @param vertices the vertices
+     */
     record GroupSpec(
             String id,
             String name,
@@ -132,7 +239,22 @@ public interface PhysicsSettings {
             List<OutputBinding> outputs,
             List<PendulumVertex> vertices) {
 
-        /** Validates group identifiers, normalization bounds, and immutable lists. */
+        /**
+         * Validates group identifiers, normalization bounds, and immutable lists.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param enabled the enabled
+         * @param normalizationPositionMin the normalization position min
+         * @param normalizationPositionDefault the normalization position default
+         * @param normalizationPositionMax the normalization position max
+         * @param normalizationAngleMin the normalization angle min
+         * @param normalizationAngleDefault the normalization angle default
+         * @param normalizationAngleMax the normalization angle max
+         * @param inputs the inputs
+         * @param outputs the outputs
+         * @param vertices the vertices
+         */
         public GroupSpec {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(name, "name");
@@ -152,11 +274,29 @@ public interface PhysicsSettings {
         }
     }
 
-    /** Complete authored physics settings document for replacement on a model. */
+    /**
+     * Complete authored physics settings document for replacement on a model.
+     *
+     * @param gravityX the gravity x
+     * @param gravityY the gravity y
+     * @param windX the wind x
+     * @param windY the wind y
+     * @param settingFps the setting FPS
+     * @param groups the groups
+     */
     record DocumentSpec(
             float gravityX, float gravityY, float windX, float windY, Integer settingFps, List<GroupSpec> groups) {
 
-        /** Validates global force vectors, optional FPS, and immutable group list. */
+        /**
+         * Validates global force vectors, optional FPS, and immutable group list.
+         *
+         * @param gravityX the gravity x
+         * @param gravityY the gravity y
+         * @param windX the wind x
+         * @param windY the wind y
+         * @param settingFps the setting FPS
+         * @param groups the groups
+         */
         public DocumentSpec {
             groups = List.copyOf(Objects.requireNonNull(groups, "groups"));
             if (!Float.isFinite(gravityX)

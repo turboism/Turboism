@@ -4,12 +4,25 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Trusted attribution for one semantic history detail. */
+/**
+ * Trusted attribution for one semantic history detail.
+ *
+ * @param kind the kind
+ * @param producerId the producer ID
+ * @param operationId the operation ID
+ */
 @CubismEditor
 public record HistoryOrigin(Kind kind, Optional<String> producerId, Optional<String> operationId) {
 
     private static final int MAX_ID_LENGTH = 128;
 
+    /**
+     * Creates a new {@code HistoryOrigin} instance.
+     *
+     * @param kind the kind
+     * @param producerId the producer ID
+     * @param operationId the operation ID
+     */
     public HistoryOrigin {
         kind = Objects.requireNonNull(kind, "kind");
         producerId = normalizedOptional(producerId, "producerId");
@@ -19,12 +32,22 @@ public record HistoryOrigin(Kind kind, Optional<String> producerId, Optional<Str
         }
     }
 
-    /** Creates an origin attributed to one Turboism producer operation. */
+    /**
+     * Creates an origin attributed to one Turboism producer operation.
+     *
+     * @param producerId the producer ID
+     * @param operationId the operation ID
+     * @return the turboism
+     */
     public static HistoryOrigin turboism(final String producerId, final String operationId) {
         return new HistoryOrigin(Kind.TURBOISM, Optional.of(producerId), Optional.of(operationId));
     }
 
-    /** Creates a conservative origin for an unattributed host operation. */
+    /**
+     * Creates a conservative origin for an unattributed host operation.
+     *
+     * @return the host unattributed
+     */
     public static HistoryOrigin hostUnattributed() {
         return new HistoryOrigin(Kind.HOST_UNATTRIBUTED, Optional.empty(), Optional.empty());
     }
@@ -50,7 +73,9 @@ public record HistoryOrigin(Kind kind, Optional<String> producerId, Optional<Str
     /** Who produced the change: a Turboism operation or an unattributed host action. */
     @CubismEditor
     public enum Kind {
+        /** Turboism option. */
         TURBOISM,
+        /** Host unattributed option. */
         HOST_UNATTRIBUTED
     }
 }

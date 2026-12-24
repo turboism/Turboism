@@ -87,6 +87,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator;
     private final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator;
     private final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle;
+    private final MeshToolbarProviderFactory meshToolbarProviderFactory;
 
     static CubismModelAccess productionEditorAccess(
             final VerifiedMemberResolver resolver, final String sessionId, final RuntimeCoreModelBackend coreBackend) {
@@ -96,418 +97,17 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 coreBackend == null || !coreBackend.completeGeometryAvailable() ? null : coreBackend.evaluatedJoin());
     }
 
-    VerifiedHostAdapterConnector() {
-        this(
-                verifiedAdapterFactory(new VerifiedRuntimeHostAdaptersFactory()),
-                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_MODEL.resolverFactory()),
-                VerifiedHostAdapterConnector::productionEditorAccess,
-                slice -> resolverForSlice(slice, SliceRegistry.MAIN_TOOLBAR.resolverFactory()),
-                slice -> resolverForSlice(slice, SliceRegistry.EMBEDDED_PANEL.resolverFactory()),
-                null,
-                null,
-                null,
-                null,
-                null,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                VerifiedHostAdapterConnector::productionAppearanceProvider,
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector::coreMaterial);
-    }
-
-    VerifiedHostAdapterConnector(final VerifiedAdapterFactory factory) {
-        this(
-                factory,
-                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_MODEL.resolverFactory()),
-                VerifiedHostAdapterConnector::productionEditorAccess,
-                slice -> resolverForSlice(slice, SliceRegistry.MAIN_TOOLBAR.resolverFactory()),
-                slice -> resolverForSlice(slice, SliceRegistry.EMBEDDED_PANEL.resolverFactory()),
-                null,
-                null,
-                null,
-                null,
-                null,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> unavailableAppearanceProvider(),
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector::coreMaterial);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> unavailableAppearanceProvider(),
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector::coreMaterial);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final CoreBackendFactory coreBackendFactory) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> unavailableAppearanceProvider(),
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                coreBackendFactory);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final AppearanceProviderFactory appearanceProviderFactory) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                null,
-                null,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                null,
-                null,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                appearanceProviderFactory,
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector::coreMaterial);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                null,
-                null,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                null,
-                null,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> unavailableAppearanceProvider(),
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector::coreMaterial);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                embeddedPanelResolverFactory,
-                null,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                embeddedPanelActivation,
-                slice -> resolverForSlice(slice, SliceRegistry.TOP_MENU.resolverFactory()),
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> unavailableAppearanceProvider(),
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector::coreMaterial);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation,
-            final TopMenuResolverFactory topMenuResolverFactory) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                embeddedPanelResolverFactory,
-                null,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                embeddedPanelActivation,
-                topMenuResolverFactory,
-                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator(),
-                ignored -> unavailableAppearanceProvider(),
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector::coreMaterial);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation,
-            final TopMenuResolverFactory topMenuResolverFactory,
-            final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                embeddedPanelResolverFactory,
-                null,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                embeddedPanelActivation,
-                topMenuResolverFactory,
-                dockMaintenance,
-                ignored -> unavailableAppearanceProvider(),
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector::coreMaterial);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
-            final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation,
-            final TopMenuResolverFactory topMenuResolverFactory,
-            final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
-            final AppearanceProviderFactory appearanceProviderFactory) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                embeddedPanelResolverFactory,
-                boundingBoxOverlayResolverFactory,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                embeddedPanelActivation,
-                topMenuResolverFactory,
-                dockMaintenance,
-                appearanceProviderFactory,
-                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory()),
-                VerifiedHostAdapterConnector::coreMaterial);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
-            final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation,
-            final TopMenuResolverFactory topMenuResolverFactory,
-            final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
-            final AppearanceProviderFactory appearanceProviderFactory,
-            final WorkspaceResolverFactory workspaceResolverFactory,
-            final CoreBackendFactory coreBackendFactory) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                embeddedPanelResolverFactory,
-                boundingBoxOverlayResolverFactory,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                embeddedPanelActivation,
-                topMenuResolverFactory,
-                dockMaintenance,
-                appearanceProviderFactory,
-                workspaceResolverFactory,
-                coreBackendFactory,
-                dev.turboism.i18n.CubismHostLocale::resolve);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
-            final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation,
-            final TopMenuResolverFactory topMenuResolverFactory,
-            final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
-            final AppearanceProviderFactory appearanceProviderFactory,
-            final WorkspaceResolverFactory workspaceResolverFactory,
-            final CoreBackendFactory coreBackendFactory,
-            final java.util.function.Supplier<Locale> effectiveLocale) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                embeddedPanelResolverFactory,
-                boundingBoxOverlayResolverFactory,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                embeddedPanelActivation,
-                topMenuResolverFactory,
-                dockMaintenance,
-                appearanceProviderFactory,
-                workspaceResolverFactory,
-                coreBackendFactory,
-                effectiveLocale,
-                new dev.turboism.adapter.cubism.mesh.MeshToolCoordinator());
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
-            final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation,
-            final TopMenuResolverFactory topMenuResolverFactory,
-            final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
-            final AppearanceProviderFactory appearanceProviderFactory,
-            final WorkspaceResolverFactory workspaceResolverFactory,
-            final CoreBackendFactory coreBackendFactory,
-            final java.util.function.Supplier<Locale> effectiveLocale,
-            final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                embeddedPanelResolverFactory,
-                boundingBoxOverlayResolverFactory,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                embeddedPanelActivation,
-                topMenuResolverFactory,
-                dockMaintenance,
-                appearanceProviderFactory,
-                workspaceResolverFactory,
-                coreBackendFactory,
-                effectiveLocale,
-                meshToolCoordinator,
-                new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator());
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
-            final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation,
-            final TopMenuResolverFactory topMenuResolverFactory,
-            final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
-            final AppearanceProviderFactory appearanceProviderFactory,
-            final WorkspaceResolverFactory workspaceResolverFactory,
-            final CoreBackendFactory coreBackendFactory,
-            final java.util.function.Supplier<Locale> effectiveLocale,
-            final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator,
-            final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator) {
-        this(
-                factory,
-                editorResolverFactory,
-                editorAccessFactory,
-                mainToolbarResolverFactory,
-                embeddedPanelResolverFactory,
-                boundingBoxOverlayResolverFactory,
-                editorUiPluginResources,
-                editorUiActionRouter,
-                embeddedPanelActivation,
-                topMenuResolverFactory,
-                dockMaintenance,
-                appearanceProviderFactory,
-                workspaceResolverFactory,
-                coreBackendFactory,
-                effectiveLocale,
-                meshToolCoordinator,
-                modelingToolCoordinator,
-                null);
-    }
-
-    VerifiedHostAdapterConnector(
-            final VerifiedAdapterFactory factory,
-            final EditorResolverFactory editorResolverFactory,
-            final EditorAccessFactory editorAccessFactory,
-            final MainToolbarResolverFactory mainToolbarResolverFactory,
-            final EmbeddedPanelResolverFactory embeddedPanelResolverFactory,
-            final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory,
-            final EditorUiPluginResourceRegistry editorUiPluginResources,
-            final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter,
-            final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation,
-            final TopMenuResolverFactory topMenuResolverFactory,
-            final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance,
-            final AppearanceProviderFactory appearanceProviderFactory,
-            final WorkspaceResolverFactory workspaceResolverFactory,
-            final CoreBackendFactory coreBackendFactory,
-            final java.util.function.Supplier<Locale> effectiveLocale,
-            final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator,
-            final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator,
-            final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle) {
-        this.factory = Objects.requireNonNull(factory, "factory");
-        this.editorResolverFactory = Objects.requireNonNull(editorResolverFactory, "editorResolverFactory");
-        this.editorAccessFactory = Objects.requireNonNull(editorAccessFactory, "editorAccessFactory");
-        this.mainToolbarResolverFactory = mainToolbarResolverFactory;
-        this.embeddedPanelResolverFactory = embeddedPanelResolverFactory;
-        this.boundingBoxOverlayResolverFactory = boundingBoxOverlayResolverFactory;
-        this.editorUiPluginResources = editorUiPluginResources;
-        this.editorUiActionRouter = editorUiActionRouter;
-        this.embeddedPanelActivation = embeddedPanelActivation;
-        this.topMenuResolverFactory = topMenuResolverFactory;
+    private VerifiedHostAdapterConnector(final Builder builder) {
+        this.factory = builder.factory;
+        this.editorResolverFactory = builder.editorResolverFactory;
+        this.editorAccessFactory = builder.editorAccessFactory;
+        this.mainToolbarResolverFactory = builder.mainToolbarResolverFactory;
+        this.embeddedPanelResolverFactory = builder.embeddedPanelResolverFactory;
+        this.boundingBoxOverlayResolverFactory = builder.boundingBoxOverlayResolverFactory;
+        this.editorUiPluginResources = builder.editorUiPluginResources;
+        this.editorUiActionRouter = builder.editorUiActionRouter;
+        this.embeddedPanelActivation = builder.embeddedPanelActivation;
+        this.topMenuResolverFactory = builder.topMenuResolverFactory;
         // Typed file commands bind their own record so a host that lacks the unrelated
         // top-menu selectors still admits save and open.
         this.editorFileCommandsResolverFactory =
@@ -521,14 +121,159 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.externalAppIntegrationResolverFactory =
                 slice -> resolverForSlice(slice, SliceRegistry.EXTERNAL_APP_INTEGRATION.resolverFactory());
         this.panelTabMenus = new dev.turboism.ui.panel.PanelTabMenuCoordinator();
-        this.dockMaintenance = Objects.requireNonNull(dockMaintenance, "dockMaintenance");
-        this.appearanceProviderFactory = Objects.requireNonNull(appearanceProviderFactory, "appearanceProviderFactory");
-        this.workspaceResolverFactory = Objects.requireNonNull(workspaceResolverFactory, "workspaceResolverFactory");
-        this.coreBackendFactory = Objects.requireNonNull(coreBackendFactory, "coreBackendFactory");
-        this.effectiveLocale = Objects.requireNonNull(effectiveLocale, "effectiveLocale");
-        this.meshToolCoordinator = Objects.requireNonNull(meshToolCoordinator, "meshToolCoordinator");
-        this.modelingToolCoordinator = Objects.requireNonNull(modelingToolCoordinator, "modelingToolCoordinator");
-        this.projectFileLifecycle = projectFileLifecycle;
+        this.dockMaintenance = builder.dockMaintenance;
+        this.appearanceProviderFactory = builder.appearanceProviderFactory;
+        this.workspaceResolverFactory = builder.workspaceResolverFactory;
+        this.coreBackendFactory = builder.coreBackendFactory;
+        this.effectiveLocale = builder.effectiveLocale;
+        this.meshToolCoordinator = builder.meshToolCoordinator;
+        this.modelingToolCoordinator = builder.modelingToolCoordinator;
+        this.projectFileLifecycle = builder.projectFileLifecycle;
+        this.meshToolbarProviderFactory = builder.meshToolbarProviderFactory;
+    }
+
+    static Builder builder() {
+        return new Builder();
+    }
+
+    static final class Builder {
+
+        private VerifiedAdapterFactory factory = verifiedAdapterFactory(new VerifiedRuntimeHostAdaptersFactory());
+        private EditorResolverFactory editorResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EDITOR_MODEL.resolverFactory());
+        private EditorAccessFactory editorAccessFactory = VerifiedHostAdapterConnector::productionEditorAccess;
+        private MainToolbarResolverFactory mainToolbarResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.MAIN_TOOLBAR.resolverFactory());
+        private EmbeddedPanelResolverFactory embeddedPanelResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.EMBEDDED_PANEL.resolverFactory());
+        private BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.BOUNDING_BOX_OVERLAY_BUTTON.resolverFactory());
+        private EditorUiPluginResourceRegistry editorUiPluginResources;
+        private dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter;
+        private RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation;
+        private TopMenuResolverFactory topMenuResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.TOP_MENU.resolverFactory());
+        private dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance =
+                new dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator();
+        private AppearanceProviderFactory appearanceProviderFactory =
+                VerifiedHostAdapterConnector::productionAppearanceProvider;
+        private WorkspaceResolverFactory workspaceResolverFactory =
+                slice -> resolverForSlice(slice, SliceRegistry.WORKSPACE_CONTROL.resolverFactory());
+        private CoreBackendFactory coreBackendFactory = VerifiedHostAdapterConnector::coreMaterial;
+        private java.util.function.Supplier<Locale> effectiveLocale = dev.turboism.i18n.CubismHostLocale::resolve;
+        private dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator =
+                new dev.turboism.adapter.cubism.mesh.MeshToolCoordinator();
+        private dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator =
+                new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
+        private dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle;
+        private MeshToolbarProviderFactory meshToolbarProviderFactory = MeshToolbarProviderFactory.empty();
+
+        private Builder() {}
+
+        Builder factory(final VerifiedAdapterFactory factory) {
+            this.factory = Objects.requireNonNull(factory, "factory");
+            return this;
+        }
+
+        Builder editorResolverFactory(final EditorResolverFactory editorResolverFactory) {
+            this.editorResolverFactory = Objects.requireNonNull(editorResolverFactory, "editorResolverFactory");
+            return this;
+        }
+
+        Builder editorAccessFactory(final EditorAccessFactory editorAccessFactory) {
+            this.editorAccessFactory = Objects.requireNonNull(editorAccessFactory, "editorAccessFactory");
+            return this;
+        }
+
+        Builder mainToolbarResolverFactory(final MainToolbarResolverFactory mainToolbarResolverFactory) {
+            this.mainToolbarResolverFactory = mainToolbarResolverFactory;
+            return this;
+        }
+
+        Builder embeddedPanelResolverFactory(final EmbeddedPanelResolverFactory embeddedPanelResolverFactory) {
+            this.embeddedPanelResolverFactory = embeddedPanelResolverFactory;
+            return this;
+        }
+
+        Builder boundingBoxOverlayResolverFactory(
+                final BoundingBoxOverlayResolverFactory boundingBoxOverlayResolverFactory) {
+            this.boundingBoxOverlayResolverFactory = boundingBoxOverlayResolverFactory;
+            return this;
+        }
+
+        Builder editorUiPluginResources(final EditorUiPluginResourceRegistry editorUiPluginResources) {
+            this.editorUiPluginResources = editorUiPluginResources;
+            return this;
+        }
+
+        Builder editorUiActionRouter(final dev.turboism.ui.action.RuntimeEditorUiActionRouter editorUiActionRouter) {
+            this.editorUiActionRouter = editorUiActionRouter;
+            return this;
+        }
+
+        Builder embeddedPanelActivation(final RuntimeEmbeddedPanelActivationCoordinator embeddedPanelActivation) {
+            this.embeddedPanelActivation = embeddedPanelActivation;
+            return this;
+        }
+
+        Builder topMenuResolverFactory(final TopMenuResolverFactory topMenuResolverFactory) {
+            this.topMenuResolverFactory = topMenuResolverFactory;
+            return this;
+        }
+
+        Builder dockMaintenance(final dev.turboism.ui.panel.RuntimeDockMaintenanceCoordinator dockMaintenance) {
+            this.dockMaintenance = Objects.requireNonNull(dockMaintenance, "dockMaintenance");
+            return this;
+        }
+
+        Builder appearanceProviderFactory(final AppearanceProviderFactory appearanceProviderFactory) {
+            this.appearanceProviderFactory =
+                    Objects.requireNonNull(appearanceProviderFactory, "appearanceProviderFactory");
+            return this;
+        }
+
+        Builder workspaceResolverFactory(final WorkspaceResolverFactory workspaceResolverFactory) {
+            this.workspaceResolverFactory =
+                    Objects.requireNonNull(workspaceResolverFactory, "workspaceResolverFactory");
+            return this;
+        }
+
+        Builder coreBackendFactory(final CoreBackendFactory coreBackendFactory) {
+            this.coreBackendFactory = Objects.requireNonNull(coreBackendFactory, "coreBackendFactory");
+            return this;
+        }
+
+        Builder effectiveLocale(final java.util.function.Supplier<Locale> effectiveLocale) {
+            this.effectiveLocale = Objects.requireNonNull(effectiveLocale, "effectiveLocale");
+            return this;
+        }
+
+        Builder meshToolCoordinator(final dev.turboism.adapter.cubism.mesh.MeshToolCoordinator meshToolCoordinator) {
+            this.meshToolCoordinator = Objects.requireNonNull(meshToolCoordinator, "meshToolCoordinator");
+            return this;
+        }
+
+        Builder modelingToolCoordinator(
+                final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator) {
+            this.modelingToolCoordinator = Objects.requireNonNull(modelingToolCoordinator, "modelingToolCoordinator");
+            return this;
+        }
+
+        Builder projectFileLifecycle(
+                final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle) {
+            this.projectFileLifecycle = projectFileLifecycle;
+            return this;
+        }
+
+        Builder meshToolbarProviderFactory(final MeshToolbarProviderFactory meshToolbarProviderFactory) {
+            this.meshToolbarProviderFactory =
+                    Objects.requireNonNull(meshToolbarProviderFactory, "meshToolbarProviderFactory");
+            return this;
+        }
+
+        VerifiedHostAdapterConnector build() {
+            return new VerifiedHostAdapterConnector(this);
+        }
     }
 
     @Override
@@ -1468,20 +1213,15 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                         toolbar.resolver(), editorUiPluginResources),
                                 editorUiActionRouter));
                     }
-                    if (toolbar != null
-                            && toolbar.resolver()
-                                    .authorizesFeature(
-                                            dev.turboism.ui.mesh.MeshToolbarSelectorContract.ADAPTER_SLICE_ID,
-                                            dev.turboism.ui.mesh.MeshToolbarSelectorContract.CAPABILITY_ID,
-                                            dev.turboism.ui.mesh.MeshToolbarSelectorContract.REQUIRED_ALIASES)) {
-                        providers.add(new dev.turboism.ui.mesh.MeshToolbarContributionProvider(
-                                EditorUiProviderAdmission.admitted(
-                                        EditorUiFamily.MESH_TOOLBAR,
+                    if (toolbar != null) {
+                        meshToolbarProviderFactory
+                                .create(
+                                        toolbar.resolver(),
                                         hostGeneration,
-                                        verificationEvidence(toolbar.admission())),
-                                new dev.turboism.ui.mesh.VerifiedMeshToolbarHostOperations(
-                                        toolbar.resolver(), editorUiPluginResources, meshToolCoordinator),
-                                meshToolCoordinator));
+                                        verificationEvidence(toolbar.admission()),
+                                        editorUiPluginResources,
+                                        meshToolCoordinator)
+                                .ifPresent(providers::add);
                     }
                     if (panel != null) {
                         providers.add(new EmbeddedPanelContributionProvider(

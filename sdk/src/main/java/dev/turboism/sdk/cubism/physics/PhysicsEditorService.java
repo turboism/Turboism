@@ -19,6 +19,9 @@ public interface PhysicsEditorService {
     /**
      * Registers a Physics Settings contribution. Closing the returned {@link Registration}
      * withdraws the contribution.
+     *
+     * @param contribution the contribution
+     * @return the contribute
      */
     Registration contribute(PhysicsEditorContribution contribution);
 
@@ -65,13 +68,18 @@ public interface PhysicsEditorService {
         return true;
     }
 
-    /** Safe-mode instance: every contribution is refused (fail closed). */
+    /**
+     * Safe-mode instance: every contribution is refused (fail closed).
+     *
+     * @return the unavailable
+     */
     static PhysicsEditorService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Sentinel returned by {@link #unavailable()}: unsupported calls throw a stable {@link UnsupportedOperationException}. */
     enum Unavailable implements PhysicsEditorService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

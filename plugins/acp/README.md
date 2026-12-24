@@ -129,6 +129,7 @@ OpenCode 1.15.13 can hide a provider authentication failure behind `end_turn` an
 | `turboism.mcp.connection.read` | `application` | Reads the current MCP connection snapshot, including the credential-free stdio launch descriptor, and subscribes to endpoint changes so attached sessions reconnect. |
 | `turboism.event.subscribe` | `application` | Subscribes to active project and document lifecycle events to keep the Agent window target project label current. |
 | `turboism.cubism.project.read` | `application` | Reads the active Cubism project and document name to display the target project at the top of the Agent window. |
+| `turboism.cubism.model.observe` | `application` | Observes confirmed model-settings operation completion events so the ACP Target SDK selector refreshes without polling. |
 | `turboism.cubism.model.read` | `application` | Reads the active Cubism model's Target SDK version and host-supported target versions so the ACP Target SDK selector stays synced with Cubism Editor. |
 | `turboism.cubism.model.write` | `application` | Updates the active Cubism model's Target SDK version and refreshes the Editor toolbar when the user changes the Target SDK selector in ACP. |
 

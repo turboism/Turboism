@@ -12,10 +12,16 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public enum EditObjectKind {
+    /** Part option. */
     PART,
+    /** Art mesh option. */
     ART_MESH,
+    /** Warp deformer option. */
     WARP_DEFORMER,
+    /** Rotation deformer option. */
     ROTATION_DEFORMER,
+    /** Art path option. */
     ART_PATH,
+    /** Glue option. */
     GLUE
 }

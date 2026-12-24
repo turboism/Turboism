@@ -12,49 +12,103 @@ import java.util.OptionalInt;
 @CubismEditor
 public interface AnimationTrack {
 
-    /** Host-assigned track guid string. */
+    /**
+     * Host-assigned track guid string.
+     *
+     * @return the guid
+     */
     String guid();
 
-    /** Track name shown on the timeline. */
+    /**
+     * Track name shown on the timeline.
+     *
+     * @return the name
+     */
     String name();
 
-    /** The track's timeline role (for example Live2D model, scene reference, or group). */
+    /**
+     * The track's timeline role (for example Live2D model, scene reference, or group).
+     *
+     * @return the kind
+     */
     AnimationTrackKind kind();
 
-    /** First frame occupied by this track, in scene frames. */
+    /**
+     * First frame occupied by this track, in scene frames.
+     *
+     * @return the start frame
+     */
     int startFrame();
 
-    /** Track length in frames. */
+    /**
+     * Track length in frames.
+     *
+     * @return the duration frames
+     */
     int durationFrames();
 
-    /** Frame positions where this track's placement has explicit keys. */
+    /**
+     * Frame positions where this track's placement has explicit keys.
+     *
+     * @return the keyframe frames
+     */
     List<Integer> keyframeFrames();
 
-    /** Whether the track contributes to the rendered output. */
+    /**
+     * Whether the track contributes to the rendered output.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean visible();
 
-    /** Whether the host allows editing this track. */
+    /**
+     * Whether the host allows editing this track.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean editable();
 
-    /** Whether the track is muted; a muted track does not contribute to scene playback. */
+    /**
+     * Whether the track is muted; a muted track does not contribute to scene playback.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean muted();
 
-    /** Whether the track's content repeats after its duration. */
+    /**
+     * Whether the track's content repeats after its duration.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean repeat();
 
     /**
      * Child tracks in display order. Non-{@link AnimationTrackKind#GROUP}
      * tracks return an empty list.
+     *
+     * @return the children
      */
     List<AnimationTrack> children();
 
-    /** Animated attributes contributed by this track's effects. */
+    /**
+     * Animated attributes contributed by this track's effects.
+     *
+     * @return the attributes
+     */
     List<AnimationAttribute> attributes();
 
-    /** Guid of the linked model source, for {@link AnimationTrackKind#LIVE2D_MODEL}. */
+    /**
+     * Guid of the linked model source, for {@link AnimationTrackKind#LIVE2D_MODEL}.
+     *
+     * @return an optional linked model guid
+     */
     Optional<String> linkedModelGuid();
 
-    /** Guid of the referenced scene, for {@link AnimationTrackKind#SCENE}. */
+    /**
+     * Guid of the referenced scene, for {@link AnimationTrackKind#SCENE}.
+     *
+     * @return an optional linked scene guid
+     */
     Optional<String> linkedSceneGuid();
 
     /**
@@ -260,6 +314,64 @@ public interface AnimationTrack {
         }
         throw new UnsupportedOperationException(
                 "Animation track hierarchy writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Form Animation projection for {@link AnimationTrackKind#LIVE2D_MODEL} tracks.
+     *
+     * @return Form Animation projection when this track is a Live2D model track and host evidence
+     *     is available, or empty for non-model tracks
+     */
+    default Optional<AnimationFormAnimation> formAnimation() {
+        return Optional.empty();
+    }
+
+    /**
+     * Current text payload for {@link AnimationTrackKind#TEXT} tracks.
+     *
+     * @return current text content when this is a text track with a text layer, or empty otherwise
+     */
+    default Optional<String> textContent() {
+        return Optional.empty();
+    }
+
+    /**
+     * Adds a new child track of {@code kind} named {@code name} under this group track and binds
+     * {@code assetBinding} to it inside a single host undo step.
+     *
+     * @param kind child track kind to create (must not be {@code null} or {@link AnimationTrackKind#OTHER})
+     * @param name non-blank child track name
+     * @param assetBinding typed asset binding matching {@code kind}
+     * @return the newly created and bound child track projection
+     * @throws IllegalArgumentException when arguments are invalid or incompatible with {@code kind}
+     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#GROUP}
+     * @throws UnsupportedOperationException when track asset binding lacks exact verified host evidence
+     */
+    default AnimationTrack addChildTrack(
+            final AnimationTrackKind kind, final String name, final AnimationTrackAssetBinding assetBinding) {
+        if (kind == null || kind == AnimationTrackKind.OTHER) {
+            throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
+        }
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("track name must be non-blank");
+        }
+        Objects.requireNonNull(assetBinding, "assetBinding");
+        throw new UnsupportedOperationException(
+                "Animation track asset binding is unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Binds or replaces the underlying asset, text payload, or linked scene on this track inside a
+     * single host undo step.
+     *
+     * @param assetBinding typed asset binding compatible with this track's {@link #kind()}
+     * @throws IllegalArgumentException when {@code assetBinding} is null or incompatible with {@link #kind()}
+     * @throws UnsupportedOperationException when track asset binding lacks exact verified host evidence
+     */
+    default void bindAsset(final AnimationTrackAssetBinding assetBinding) {
+        Objects.requireNonNull(assetBinding, "assetBinding");
+        throw new UnsupportedOperationException(
+                "Animation track asset binding is unavailable without exact verified host evidence.");
     }
 
     /**
