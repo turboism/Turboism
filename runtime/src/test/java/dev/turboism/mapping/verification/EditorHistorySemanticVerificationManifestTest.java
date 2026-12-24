@@ -1,12 +1,18 @@
 package dev.turboism.mapping.verification;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 import org.junit.jupiter.api.Test;
 
 class EditorHistorySemanticVerificationManifestTest {
@@ -39,6 +45,121 @@ class EditorHistorySemanticVerificationManifestTest {
         assertTrue(
                 runtimeScope.requiredAliases().containsAll(semanticAliases),
                 () -> "5.3.03 runtime scope missing " + missing(runtimeScope.requiredAliases(), semanticAliases));
+    }
+
+    @Test
+    void selectionProjectionAndGestureSelectorsRespectVersionPresence() {
+        final Set<String> universalAliases = new LinkedHashSet<>();
+        universalAliases.addAll(EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES);
+        universalAliases.addAll(EditorHistorySemanticSelectorContract.GESTURE_BASE_REQUIRED_ALIASES);
+
+        assertTrue(
+                EditorHistorySemanticSelectorContract.REQUIRED_ALIASES.containsAll(universalAliases),
+                () -> "REQUIRED_ALIASES missing "
+                        + missing(EditorHistorySemanticSelectorContract.REQUIRED_ALIASES, universalAliases));
+        assertTrue(
+                EditorModelVerificationManifest.cubism52Aliases().containsAll(universalAliases),
+                () -> "5.2.03 missing " + missing(EditorModelVerificationManifest.cubism52Aliases(), universalAliases));
+        assertTrue(
+                EditorModelVerificationManifest.cubism5302Aliases().containsAll(universalAliases),
+                () -> "5.3.02 missing "
+                        + missing(EditorModelVerificationManifest.cubism5302Aliases(), universalAliases));
+        assertTrue(
+                EditorModelVerificationManifest.cubism5303Aliases().containsAll(universalAliases),
+                () -> "5.3.03 missing "
+                        + missing(EditorModelVerificationManifest.cubism5303Aliases(), universalAliases));
+
+        final Set<String> gestureActions = EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES;
+        assertFalse(gestureActions.isEmpty());
+        for (final String alias : gestureActions) {
+            assertFalse(
+                    EditorModelVerificationManifest.cubism52Aliases().contains(alias),
+                    () -> "5.2.03 must not pin 5.3+ gesture action alias " + alias);
+        }
+        assertTrue(
+                EditorModelVerificationManifest.cubism5302Aliases().containsAll(gestureActions),
+                () -> "5.3.02 missing " + missing(EditorModelVerificationManifest.cubism5302Aliases(), gestureActions));
+        assertTrue(
+                EditorModelVerificationManifest.cubism5303Aliases().containsAll(gestureActions),
+                () -> "5.3.03 missing " + missing(EditorModelVerificationManifest.cubism5303Aliases(), gestureActions));
+        assertTrue(
+                EditorModelVerificationManifest.cubism5303RuntimeScope()
+                        .requiredAliases()
+                        .containsAll(gestureActions),
+                () -> "5.3.03 runtime scope missing "
+                        + missing(
+                                EditorModelVerificationManifest.cubism5303RuntimeScope()
+                                        .requiredAliases(),
+                                gestureActions));
+    }
+
+    @Test
+    void syntheticMutationOfHistoryClassMemberNameDescriptorOrVersionPresenceFailsVerification() throws Exception {
+        final Path jar = jarContaining(FakeSnapshot.class, FakeBoxAction.class, FakeActionKind.class);
+        final HostArtifactFingerprint fingerprint = HostArtifactFingerprint.from("5.3.05", jar);
+        final String snapshotClass = internalName(FakeSnapshot.class);
+        final String boxActionClass = internalName(FakeBoxAction.class);
+        final String kindClass = internalName(FakeActionKind.class);
+
+        final List<StaticSelector> valid = List.of(
+                StaticSelector.classSelector("cubism.editor-history.semantic.selection-snapshot.class", snapshotClass),
+                StaticSelector.field(
+                        "cubism.editor-history.semantic.selection-snapshot.copy",
+                        snapshotClass,
+                        "c",
+                        "Ljava/util/List;",
+                        0),
+                StaticSelector.classSelector("cubism.editor-history.gesture.box-action.class", boxActionClass),
+                StaticSelector.field(
+                        "cubism.editor-history.gesture.box-action.kind", boxActionClass, "b", "L" + kindClass + ";", 0),
+                StaticSelector.method("cubism.editor-history.gesture.box-action-kind.code", kindClass, "a", "()I"));
+        final StaticVerificationReport ok = new StaticSelectorVerifier().verify(jar, fingerprint, valid);
+        assertTrue(ok.artifactMatched());
+        assertTrue(ok.results().stream().allMatch(r -> r.status() == StaticVerificationStatus.VERIFIED_STATIC));
+
+        // Mutated class name fails with CLASS_MISSING.
+        final StaticVerificationReport badClass = new StaticSelectorVerifier()
+                .verify(
+                        jar,
+                        fingerprint,
+                        List.of(StaticSelector.classSelector(
+                                "cubism.editor-history.gesture.box-action.class", boxActionClass + "$Missing")));
+        assertEquals(
+                StaticVerificationStatus.CLASS_MISSING,
+                badClass.results().get(0).status());
+
+        // Mutated member name fails with MEMBER_MISSING.
+        final StaticVerificationReport badMember = new StaticSelectorVerifier()
+                .verify(
+                        jar,
+                        fingerprint,
+                        List.of(StaticSelector.field(
+                                "cubism.editor-history.semantic.selection-snapshot.copy",
+                                snapshotClass,
+                                "z",
+                                "Ljava/util/List;",
+                                0)));
+        assertEquals(
+                StaticVerificationStatus.MEMBER_MISSING,
+                badMember.results().get(0).status());
+
+        // Mutated descriptor fails with DESCRIPTOR_MISMATCH.
+        final StaticVerificationReport badDescriptor = new StaticSelectorVerifier()
+                .verify(
+                        jar,
+                        fingerprint,
+                        List.of(StaticSelector.method(
+                                "cubism.editor-history.gesture.box-action-kind.code",
+                                kindClass,
+                                "a",
+                                "()Ljava/lang/String;")));
+        assertEquals(
+                StaticVerificationStatus.DESCRIPTOR_MISMATCH,
+                badDescriptor.results().get(0).status());
+
+        // Mutated version presence: 5.2.03 must reject 5.3+ gesture action aliases.
+        assertFalse(EditorModelVerificationManifest.cubism52Aliases()
+                .containsAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES));
     }
 
     @Test
@@ -82,6 +203,8 @@ class EditorHistorySemanticVerificationManifestTest {
         aliases.addAll(EditorHistorySemanticSelectorContract.ART_MESH_FORM_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.WARP_FORM_REQUIRED_ALIASES);
         aliases.addAll(EditorHistorySemanticSelectorContract.ROTATION_FORM_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.SELECTION_PROJECTION_REQUIRED_ALIASES);
+        aliases.addAll(EditorHistorySemanticSelectorContract.GESTURE_BASE_REQUIRED_ALIASES);
         return Set.copyOf(aliases);
     }
 
@@ -89,5 +212,39 @@ class EditorHistorySemanticVerificationManifestTest {
         final LinkedHashSet<String> result = new LinkedHashSet<>(expected);
         result.removeAll(actual);
         return Set.copyOf(result);
+    }
+
+    private static String internalName(final Class<?> type) {
+        return type.getName().replace('.', '/');
+    }
+
+    private static Path jarContaining(final Class<?>... types) throws Exception {
+        final Path jar = Files.createTempFile("history-selector-mutation-", ".jar");
+        jar.toFile().deleteOnExit();
+        try (JarOutputStream out = new JarOutputStream(Files.newOutputStream(jar))) {
+            for (final Class<?> type : types) {
+                final String resource = internalName(type) + ".class";
+                out.putNextEntry(new JarEntry(resource));
+                try (InputStream in = type.getClassLoader().getResourceAsStream(resource)) {
+                    in.transferTo(out);
+                }
+                out.closeEntry();
+            }
+        }
+        return jar;
+    }
+
+    static final class FakeSnapshot {
+        private List<?> c;
+    }
+
+    static final class FakeActionKind {
+        int a() {
+            return 100;
+        }
+    }
+
+    static final class FakeBoxAction {
+        private FakeActionKind b;
     }
 }
