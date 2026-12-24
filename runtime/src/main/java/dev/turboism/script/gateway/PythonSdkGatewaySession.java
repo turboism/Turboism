@@ -32,8 +32,6 @@ import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -1305,7 +1303,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
         }
         if (targetType.isArray()) {
-            return (T) decodeArray(wireValue, targetType.getComponentType());
+            return (T) decodeArray(wireValue, targetType);
         }
         if (wireValue instanceof Map<?, ?> map) {
             if (map.get("$h") instanceof Number hid) {
@@ -1444,71 +1442,34 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
     }
 
-    private Object decodeArray(final Object wireValue, final Class<?> componentType) throws Exception {
-        if (componentType == byte.class) {
-            if (wireValue instanceof byte[] b) {
-                return b;
-            }
-            if (wireValue instanceof Map<?, ?> m && m.get("$shm") != null && sharedMemory != null) {
-                return sharedMemory.readBytes(((Number) m.get("off")).intValue(), ((Number) m.get("len")).intValue());
-            }
-            if (wireValue instanceof Map<?, ?> m && m.get("$arr") instanceof byte[] b) {
-                return b;
-            }
+    private Object decodeArray(final Object wireValue, final Class<?> arrayType) throws Exception {
+        final Class<?> componentType = arrayType.getComponentType();
+        if (componentType == byte.class && wireValue instanceof byte[] b) {
+            return b;
         }
-        if (componentType == double.class) {
-            if (wireValue instanceof Map<?, ?> m && m.get("$shm") != null && sharedMemory != null) {
-                return sharedMemory.readDoubles(((Number) m.get("off")).intValue(), ((Number) m.get("len")).intValue());
-            }
-            if (wireValue instanceof Map<?, ?> m && m.get("$arr") instanceof byte[] raw) {
-                final ByteBuffer buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-                final double[] out = new double[raw.length / Double.BYTES];
-                buf.asDoubleBuffer().get(out);
-                return out;
-            }
-            if (wireValue instanceof List<?> list) {
-                final double[] out = new double[list.size()];
-                for (int i = 0; i < list.size(); i++) {
-                    out[i] = ((Number) list.get(i)).doubleValue();
-                }
-                return out;
-            }
+        if (WireArrayCodec.isBinaryArrayWireMap(wireValue)) {
+            return WireArrayCodec.decode((Map<?, ?>) wireValue, arrayType, sharedMemory);
         }
-        if (componentType == float.class) {
-            if (wireValue instanceof Map<?, ?> m && m.get("$shm") != null && sharedMemory != null) {
-                return sharedMemory.readFloats(((Number) m.get("off")).intValue(), ((Number) m.get("len")).intValue());
+        if (componentType == double.class && wireValue instanceof List<?> list) {
+            final double[] out = new double[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                out[i] = ((Number) list.get(i)).doubleValue();
             }
-            if (wireValue instanceof Map<?, ?> m && m.get("$arr") instanceof byte[] raw) {
-                final ByteBuffer buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-                final float[] out = new float[raw.length / Float.BYTES];
-                buf.asFloatBuffer().get(out);
-                return out;
-            }
-            if (wireValue instanceof List<?> list) {
-                final float[] out = new float[list.size()];
-                for (int i = 0; i < list.size(); i++) {
-                    out[i] = ((Number) list.get(i)).floatValue();
-                }
-                return out;
-            }
+            return out;
         }
-        if (componentType == int.class) {
-            if (wireValue instanceof Map<?, ?> m && m.get("$shm") != null && sharedMemory != null) {
-                return sharedMemory.readInts(((Number) m.get("off")).intValue(), ((Number) m.get("len")).intValue());
+        if (componentType == float.class && wireValue instanceof List<?> list) {
+            final float[] out = new float[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                out[i] = ((Number) list.get(i)).floatValue();
             }
-            if (wireValue instanceof Map<?, ?> m && m.get("$arr") instanceof byte[] raw) {
-                final ByteBuffer buf = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
-                final int[] out = new int[raw.length / Integer.BYTES];
-                buf.asIntBuffer().get(out);
-                return out;
+            return out;
+        }
+        if (componentType == int.class && wireValue instanceof List<?> list) {
+            final int[] out = new int[list.size()];
+            for (int i = 0; i < list.size(); i++) {
+                out[i] = ((Number) list.get(i)).intValue();
             }
-            if (wireValue instanceof List<?> list) {
-                final int[] out = new int[list.size()];
-                for (int i = 0; i < list.size(); i++) {
-                    out[i] = ((Number) list.get(i)).intValue();
-                }
-                return out;
-            }
+            return out;
         }
         if (wireValue instanceof List<?> list) {
             final Object arr = Array.newInstance(componentType, list.size());
@@ -1737,18 +1698,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 && wireValue instanceof Number) {
             return 9;
         }
-        if (targetType == byte[].class) {
-            if (wireValue instanceof byte[]) {
-                return 10;
-            }
-            if (wireValue instanceof Map<?, ?> m && (m.containsKey("$shm") || m.get("$arr") instanceof byte[])) {
-                return 9;
-            }
+        if (targetType == byte[].class && wireValue instanceof byte[]) {
+            return 10;
         }
-        if ((targetType == double[].class || targetType == float[].class || targetType == int[].class)
-                && wireValue instanceof Map<?, ?> m
-                && (m.containsKey("$shm") || m.get("$arr") instanceof byte[])) {
-            return 9;
+        if (targetType.isArray() && WireArrayCodec.isBinaryArrayWireMap(wireValue)) {
+            return WireArrayCodec.compatibilityScore((Map<?, ?>) wireValue, targetType);
         }
         if (InputStream.class.isAssignableFrom(targetType)) {
             if (wireValue instanceof byte[]) {
