@@ -21,6 +21,7 @@
       "owner": "com/live2d/graphics3d/rendering/b",
       "method": "a",
       "descriptor": "(Lcom/live2d/graphics3d/a;IILcom/live2d/graphics3d/texture/GRenderTexture$PresetColorType;Z)Lcom/live2d/graphics3d/rendering/a;",
+      "supportedSince": "5.3.00",
       "hostSlots": {
         "this": 0,
         "renderContext": 1,
