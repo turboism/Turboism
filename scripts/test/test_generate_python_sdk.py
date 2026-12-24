@@ -2053,6 +2053,38 @@ class GeneratePythonSdkTest(unittest.TestCase):
                         sys.modules.pop(k, None)
                 sys.modules.update(saved_mods)
 
+    def test_cubism_facade_edit_read_only_and_input_stream_return_hint(self) -> None:
+        self.assertIn(("dev/turboism/sdk/cubism/CubismFacade", "edit"), gen._READ_ONLY_OVERRIDES)
+        edit_service_type, _ = gen.parse_type("Ldev/turboism/sdk/cubism/edit/EditSessionService;")
+        self.assertTrue(
+            gen.method_is_read_only(
+                "dev/turboism/sdk/cubism/CubismFacade",
+                "edit",
+                is_static=False,
+                is_ctor=False,
+                return_type=edit_service_type,
+                owner_is_value_type=False,
+            )
+        )
+
+        stream_type, _ = gen.parse_type("Ljava/io/InputStream;")
+        self.assertEqual(gen.python_type_hint(stream_type, is_return=False), "bytes | bytearray | memoryview")
+        self.assertEqual(gen.python_type_hint(stream_type, is_return=True), "SdkInputStream")
+
+        compiled = _find_compiled_sdk_dir()
+        if compiled is not None:
+            admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(compiled)
+            with tempfile.TemporaryDirectory() as tmp:
+                pkg_out = Path(tmp) / "pkg"
+                gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
+                cubism_py = (pkg_out / "turboism" / "cubism" / "__init__.py").read_text(encoding="utf-8")
+                self.assertRegex(
+                    cubism_py,
+                    r"(?s)def edit\(self\) -> Any:.*?read_only=True",
+                )
+                backup_pyi = (pkg_out / "turboism" / "cubism" / "backup" / "__init__.pyi").read_text(encoding="utf-8")
+                self.assertIn("def open_stream(self) -> SdkInputStream:", backup_pyi)
+
     def test_enum_interface_bases_mro_and_runtime_wire_precedence(self) -> None:
         outer_iface = _make_class(
             "dev/turboism/sdk/demo/DemoOutcome",

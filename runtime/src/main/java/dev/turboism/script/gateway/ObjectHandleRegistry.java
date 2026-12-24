@@ -81,6 +81,27 @@ public final class ObjectHandleRegistry {
             final Object target,
             final String sdkTypeName,
             final HandleCapabilityScope capabilityScope) {
+        return register(ownerId, target, sdkTypeName, capabilityScope, null);
+    }
+
+    /**
+     * Registers {@code target} inside {@code ownerId}'s bucket with optional capability provenance
+     * metadata and an optional deterministic release callback invoked at most once when the handle
+     * is released or its owner bucket closes.
+     *
+     * @param ownerId owner bucket identifier
+     * @param target non-null SDK object
+     * @param sdkTypeName canonical public SDK binary name exposed on the wire
+     * @param capabilityScope optional capability scope propagated from an authorized parent call
+     * @param onRelease optional cleanup callback invoked once when the handle is removed
+     * @return allocated positive handle ID
+     */
+    long register(
+            final String ownerId,
+            final Object target,
+            final String sdkTypeName,
+            final HandleCapabilityScope capabilityScope,
+            final Runnable onRelease) {
         Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(sdkTypeName, "sdkTypeName");
@@ -90,13 +111,15 @@ public final class ObjectHandleRegistry {
         }
         reserveHandleSlot(bucket, ownerId);
         final long id = nextId.getAndIncrement();
-        final Entry entry = new Entry(id, ownerId, target, sdkTypeName, capabilityScope);
+        final Entry entry = new Entry(id, ownerId, target, sdkTypeName, capabilityScope, onRelease);
         entries.put(id, entry);
         bucket.handleIds.add(id);
         if (bucket.closed.get()) {
-            entries.remove(id, entry);
-            if (bucket.handleIds.remove(id)) {
-                bucket.liveCount.decrementAndGet();
+            if (entries.remove(id, entry)) {
+                if (bucket.handleIds.remove(id)) {
+                    bucket.liveCount.decrementAndGet();
+                }
+                runOnReleaseQuietly(entry);
             }
             throw new IllegalStateException("Handle owner bucket closed concurrently: " + ownerId);
         }
@@ -161,6 +184,30 @@ public final class ObjectHandleRegistry {
     }
 
     /**
+     * Releases a single handle belonging to {@code ownerId} and runs its release callback if present.
+     *
+     * @param ownerId caller owner identifier
+     * @param handleId remote handle ID
+     * @return {@code true} if the handle was owned by {@code ownerId} and removed
+     */
+    boolean release(final String ownerId, final long handleId) {
+        Objects.requireNonNull(ownerId, "ownerId");
+        final Entry existing = entries.get(handleId);
+        if (existing == null || !existing.ownerId.equals(ownerId)) {
+            return false;
+        }
+        if (!entries.remove(handleId, existing)) {
+            return false;
+        }
+        final OwnerBucket bucket = owners.get(ownerId);
+        if (bucket != null && bucket.handleIds.remove(handleId)) {
+            bucket.liveCount.decrementAndGet();
+        }
+        runOnReleaseQuietly(existing);
+        return true;
+    }
+
+    /**
      * Releases a batch of piggybacked finalized handle IDs belonging to {@code ownerId}.
      *
      * @param ownerId caller owner identifier
@@ -177,11 +224,11 @@ public final class ObjectHandleRegistry {
                 continue;
             }
             final Entry existing = entries.get(id);
-            if (existing != null && existing.ownerId.equals(ownerId)) {
-                entries.remove(id, existing);
+            if (existing != null && existing.ownerId.equals(ownerId) && entries.remove(id, existing)) {
                 if (bucket != null && bucket.handleIds.remove(id)) {
                     bucket.liveCount.decrementAndGet();
                 }
+                runOnReleaseQuietly(existing);
             }
         }
     }
@@ -201,8 +248,10 @@ public final class ObjectHandleRegistry {
         bucket.closed.set(true);
         int count = 0;
         for (Long id : bucket.handleIds) {
-            if (entries.remove(id) != null) {
+            final Entry removed = entries.remove(id);
+            if (removed != null) {
                 count++;
+                runOnReleaseQuietly(removed);
             }
         }
         bucket.handleIds.clear();
@@ -217,6 +266,18 @@ public final class ObjectHandleRegistry {
             }
         }
         return count;
+    }
+
+    private static void runOnReleaseQuietly(final Entry entry) {
+        if (entry.onRelease == null) {
+            return;
+        }
+        try {
+            entry.onRelease.run();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            // Best-effort deterministic cleanup on handle release
+        }
     }
 
     /**
@@ -251,7 +312,12 @@ public final class ObjectHandleRegistry {
     }
 
     private record Entry(
-            long id, String ownerId, Object target, String sdkTypeName, HandleCapabilityScope capabilityScope) {}
+            long id,
+            String ownerId,
+            Object target,
+            String sdkTypeName,
+            HandleCapabilityScope capabilityScope,
+            Runnable onRelease) {}
 
     /** Scoped handle bucket tied to a single plugin or script-execution lifecycle. */
     public static final class OwnerBucket {

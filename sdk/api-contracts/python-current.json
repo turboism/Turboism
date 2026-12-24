@@ -9,6 +9,7 @@
         "SdkEnum",
         "SdkException",
         "SdkFuture",
+        "SdkInputStream",
         "SdkObject",
         "SdkRecord",
         "SharedArrayView",
@@ -322,6 +323,42 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "stream_close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handle_id"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "stream_read": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handle_id"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_bytes"
+                  }
+                ],
+                "return_annotation": "Any"
               }
             ],
             "to_wire": [
@@ -715,6 +752,114 @@
             ]
           }
         },
+        "SdkInputStream": {
+          "bases": [],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__enter__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "SdkInputStream"
+              }
+            ],
+            "__exit__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "object",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "exc_type"
+                  },
+                  {
+                    "annotation": "object",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "exc"
+                  },
+                  {
+                    "annotation": "object",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "tb"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "handle_id"
+                  },
+                  {
+                    "annotation": "BridgeConnection",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "connection"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": true,
+                    "kind": "kwonly",
+                    "name": "default_chunk_size"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "closed": [
+              {
+                "is_async": false,
+                "kind": "property",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "read": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int | None",
+                    "has_default": true,
+                    "kind": "pos_or_kw",
+                    "name": "size"
+                  }
+                ],
+                "return_annotation": "bytes"
+              }
+            ],
+            "read_all_bytes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bytes"
+              }
+            ]
+          }
+        },
         "SdkObject": {
           "bases": [],
           "fields": {},
@@ -894,6 +1039,9 @@
         }
       },
       "constants": {
+        "DEFAULT_STREAM_CHUNK_BYTES": {
+          "annotation": null
+        },
         "ENV_ALLOWED_WRITE_ROOTS": {
           "annotation": null
         },
@@ -921,6 +1069,9 @@
         "MAX_PROTOCOL_VERSION": {
           "annotation": null
         },
+        "MAX_STREAM_CHUNK_BYTES": {
+          "annotation": null
+        },
         "MIN_PROTOCOL_VERSION": {
           "annotation": null
         },
@@ -930,6 +1081,7 @@
       },
       "exports": [
         "BridgeConnection",
+        "DEFAULT_STREAM_CHUNK_BYTES",
         "DeferredAuthoringTransaction",
         "ENV_ALLOWED_WRITE_ROOTS",
         "ENV_AUTH_TOKEN",
@@ -940,6 +1092,7 @@
         "ENV_WORKERS_ROOT",
         "MAX_FRAME_BYTES",
         "MAX_PROTOCOL_VERSION",
+        "MAX_STREAM_CHUNK_BYTES",
         "MIN_PROTOCOL_VERSION",
         "PROTOCOL_VERSION",
         "ScriptCancelledError",
@@ -947,6 +1100,7 @@
         "SdkEnumValue",
         "SdkException",
         "SdkFuture",
+        "SdkInputStream",
         "SdkObject",
         "SdkRecord",
         "SharedArrayView",
@@ -5495,7 +5649,7 @@
                 "is_async": false,
                 "kind": "method",
                 "params": [],
-                "return_annotation": "bytes | bytearray | memoryview"
+                "return_annotation": "SdkInputStream"
               }
             ],
             "size_bytes": [
