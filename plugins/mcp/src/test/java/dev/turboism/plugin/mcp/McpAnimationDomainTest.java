@@ -116,9 +116,10 @@ class McpAnimationDomainTest {
                         McpAnimationDomain.SCENE_WRITE,
                         Map.of("operationId", "op-scene-bogus", "action", "bogusAction")));
 
-        // Verify split version admission and aligned playback capability ID:
-        // READ and PLAYBACK admit 5.0.00..5.3.05; SCENE_WRITE, KEYFRAME_WRITE, and BAKE remain 5.2.00..5.3.05.
-        for (String toolName : List.of(McpAnimationDomain.READ, McpAnimationDomain.PLAYBACK)) {
+        // Verify split version admission and aligned playback/bake capability IDs:
+        // READ, PLAYBACK, and BAKE (via physics mode) admit 5.0.00..5.3.05; SCENE_WRITE and KEYFRAME_WRITE remain
+        // 5.2.00..5.3.05.
+        for (String toolName : List.of(McpAnimationDomain.READ, McpAnimationDomain.PLAYBACK, McpAnimationDomain.BAKE)) {
             final var support = fixture.catalog.registration(toolName).versionSupport();
             assertTrue(support.supportedVersions().contains("5.0.00"), toolName + " must admit 5.0.00");
             assertTrue(support.supportedVersions().contains("5.1.03"), toolName + " must admit 5.1.03");
@@ -131,14 +132,69 @@ class McpAnimationDomainTest {
                         .registration(McpAnimationDomain.PLAYBACK)
                         .versionSupport()
                         .providerCapabilityId());
-        for (String toolName :
-                List.of(McpAnimationDomain.SCENE_WRITE, McpAnimationDomain.KEYFRAME_WRITE, McpAnimationDomain.BAKE)) {
+        assertEquals(
+                "cubism.editor-model.physics.bake",
+                fixture.catalog
+                        .registration(McpAnimationDomain.BAKE)
+                        .versionSupport()
+                        .providerCapabilityId());
+        for (String toolName : List.of(McpAnimationDomain.SCENE_WRITE, McpAnimationDomain.KEYFRAME_WRITE)) {
             final var support = fixture.catalog.registration(toolName).versionSupport();
             assertFalse(support.supportedVersions().contains("5.0.00"), toolName + " must reject 5.0.00");
             assertFalse(support.supportedVersions().contains("5.1.03"), toolName + " must reject 5.1.03");
             assertTrue(support.supportedVersions().contains("5.2.00"), toolName + " must admit 5.2.00");
             assertTrue(support.supportedVersions().contains("5.3.05"), toolName + " must admit 5.3.05");
         }
+
+        // Physics bake mode on turboism.animation.bake
+        final var physicsBake = fixture.call(
+                McpAnimationDomain.BAKE,
+                Map.ofEntries(
+                        Map.entry("operationId", "op-bake-physics-1"),
+                        Map.entry("mode", "physics"),
+                        Map.entry("sceneGuid", "scene-1"),
+                        Map.entry("trackGuid", "track-1"),
+                        Map.entry("fromFrame", 0),
+                        Map.entry("toFrame", 60),
+                        Map.entry("physicsGroupIds", List.of("GroupHair")),
+                        Map.entry("outputParameterIds", List.of("ParamHairFront")),
+                        Map.entry("physicsFps", 60.0),
+                        Map.entry("excludeBreathParameter", true),
+                        Map.entry("curveMode", "OPTIMAL_CURVE"),
+                        Map.entry("duplicateSceneBackup", true)));
+        assertEquals(true, physicsBake.get("ok"));
+        assertEquals("bakePhysics", physicsBake.get("action"));
+        assertEquals("physics", physicsBake.get("mode"));
+        assertEquals(12, physicsBake.get("affectedCount"));
+        assertEquals("scene-copy-1", physicsBake.get("createdGuid"));
+        assertEquals("scene-copy-1", physicsBake.get("backupSceneGuid"));
+        assertEquals("Scene1_COPY", physicsBake.get("backupSceneName"));
+        assertEquals(List.of("ParamHairFront"), physicsBake.get("bakedParameterIds"));
+        assertEquals(Map.of("ParamHairFront", 12), physicsBake.get("keyframesByParameter"));
+        assertEquals("OPTIMAL_CURVE", physicsBake.get("curveMode"));
+        assertEquals(60.0, physicsBake.get("physicsFps"));
+        assertEquals(1, fixture.physicsBakeRequests.size());
+        assertFalse(fixture.physicsBakeRequests.get(0).includeBreath());
+        assertTrue(fixture.physicsBakeRequests.get(0).duplicateSceneBackup());
+
+        // Idempotent replay of physics bake returns cached result without re-invoking bakePhysics
+        final var physicsBakeReplay = fixture.call(
+                McpAnimationDomain.BAKE,
+                Map.ofEntries(
+                        Map.entry("operationId", "op-bake-physics-1"),
+                        Map.entry("mode", "physics"),
+                        Map.entry("sceneGuid", "scene-1"),
+                        Map.entry("trackGuid", "track-1"),
+                        Map.entry("fromFrame", 0),
+                        Map.entry("toFrame", 60),
+                        Map.entry("physicsGroupIds", List.of("GroupHair")),
+                        Map.entry("outputParameterIds", List.of("ParamHairFront")),
+                        Map.entry("physicsFps", 60.0),
+                        Map.entry("excludeBreathParameter", true),
+                        Map.entry("curveMode", "OPTIMAL_CURVE"),
+                        Map.entry("duplicateSceneBackup", true)));
+        assertEquals(physicsBake, physicsBakeReplay);
+        assertEquals(1, fixture.physicsBakeRequests.size());
 
         // Scene lifecycle & properties
         final var created = fixture.call(
@@ -432,6 +488,7 @@ class McpAnimationDomainTest {
 
     private static final class Fixture {
         final List<String> calls = new ArrayList<>();
+        final List<PhysicsSettings.PhysicsBakeRequest> physicsBakeRequests = new ArrayList<>();
         int playhead = 0;
         AnimationBezierHandle lastInHandle;
         AnimationBezierHandle lastOutHandle;
@@ -901,6 +958,21 @@ class McpAnimationDomainTest {
                     CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
                         if ("animationDocuments".equals(method.getName())) {
                             return List.of(doc);
+                        }
+                        if ("bakePhysics".equals(method.getName())) {
+                            final PhysicsSettings.PhysicsBakeRequest req = (PhysicsSettings.PhysicsBakeRequest) args[0];
+                            physicsBakeRequests.add(req);
+                            return new PhysicsSettings.PhysicsBakeResult(
+                                    req.target().animationName(),
+                                    req.target().sceneGuid(),
+                                    req.target().trackGuid(),
+                                    req.fromFrame().orElse(0),
+                                    req.toFrame().orElse(60),
+                                    req.framesPerSecond().orElse(30.0),
+                                    req.curveMode(),
+                                    req.duplicateSceneBackup() ? Optional.of("scene-copy-1") : Optional.empty(),
+                                    12,
+                                    Map.of(new ParameterId("ParamHairFront"), 12));
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });

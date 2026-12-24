@@ -269,7 +269,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.animation.scene.write` | Mutates animation scenes and tracks, including `addTrack`, `addChildTrack`, `setTrackUserDataEvent`, and `removeTrackUserDataEvent`. |
 | `turboism.animation.keyframe.write` | Edits animation keyframes, curve types, Bezier handles, and `setAttributeProperties` (`active`/`editable`). |
 | `turboism.animation.playback` | Controls animation timeline playhead, playback state, and preview range across Cubism 5.0.00–5.3.05. |
-| `turboism.animation.bake` | Runs native animation bake workflows (physics and curve baking). |
+| `turboism.animation.bake` | Runs native animation bake workflows: `mode: "evaluated"` (default, 5.2.00–5.3.05) for single-attribute evaluated curve baking, or `mode: "physics"` (5.0.00–5.3.05) for non-dialog native multi-output physics-to-animation baking with two-loop settle pass, `OPTIMAL_CURVE`/`EVERY_FRAME` fitting, `ParamBreath` exclusion, optional `_COPY` scene backup, and single native Undo step. |
 | `turboism.animation.form.read` | Reads Form Animation object tracks and keyframes on a Live2D model animation track (`GLOBAL` / `LOCAL` scopes). |
 | `turboism.animation.form.write` | Creates, updates, or removes Form Animation keyframes on a Live2D model animation track with native Undo. |
 | `turboism.effect_parameter_groups.read` | Reads Eye Blink and Lip Sync effect parameter groups across Cubism 5.0.00–5.3.05. |
