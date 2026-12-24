@@ -75,13 +75,57 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
 
     /**
      * Signals that the host's FlatLaf custom defaults (or {@link UIManager} look-and-feel)
-     * were updated, waking any bootstrap wait in {@link #captureNativeOffCanvasBackground()}.
+     * were updated, waking any bootstrap wait in {@link #captureNativeOffCanvasBackground()}
+     * or {@link EarlyThemeAppearanceBootstrap#waitForFlatLaf()}.
      */
     public static void notifyHostDefaultsReady() {
         DEFAULTS_LOCK.lock();
         try {
             defaultsSignalCount++;
             DEFAULTS_CHANGED.signalAll();
+        } finally {
+            DEFAULTS_LOCK.unlock();
+        }
+    }
+
+    /**
+     * Returns the current monotonic host defaults-ready signal count for event-driven waits in this
+     * package.
+     */
+    static long hostDefaultsSignalCount() {
+        DEFAULTS_LOCK.lock();
+        try {
+            return defaultsSignalCount;
+        } finally {
+            DEFAULTS_LOCK.unlock();
+        }
+    }
+
+    /**
+     * Awaits until {@link #notifyHostDefaultsReady()} advances the signal count past {@code seen},
+     * {@code deadlineNanos} elapses, or the calling thread is interrupted.
+     *
+     * @param seen signal count captured before the caller's latest readiness check
+     * @param deadlineNanos {@link System#nanoTime()} deadline
+     * @return {@code true} when a new signal arrived before the deadline; {@code false} on timeout
+     *     or interruption
+     */
+    static boolean awaitHostDefaultsSignal(final long seen, final long deadlineNanos) {
+        DEFAULTS_LOCK.lock();
+        try {
+            while (defaultsSignalCount == seen) {
+                final long remainingNanos = deadlineNanos - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    return false;
+                }
+                try {
+                    DEFAULTS_CHANGED.awaitNanos(remainingNanos);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return true;
         } finally {
             DEFAULTS_LOCK.unlock();
         }
@@ -160,32 +204,12 @@ public final class SwingFlatLafHostOperations implements FlatLafAppearanceHostPr
         final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(Math.max(0L, timeoutMillis));
         try {
             for (; ; ) {
-                final long seen;
-                DEFAULTS_LOCK.lock();
-                try {
-                    seen = defaultsSignalCount;
-                } finally {
-                    DEFAULTS_LOCK.unlock();
-                }
+                final long seen = hostDefaultsSignalCount();
                 if (readOnce.get()) {
                     return;
                 }
-                DEFAULTS_LOCK.lock();
-                try {
-                    while (defaultsSignalCount == seen) {
-                        final long remainingNanos = deadlineNanos - System.nanoTime();
-                        if (remainingNanos <= 0L) {
-                            return;
-                        }
-                        try {
-                            DEFAULTS_CHANGED.awaitNanos(remainingNanos);
-                        } catch (InterruptedException interrupted) {
-                            Thread.currentThread().interrupt();
-                            return;
-                        }
-                    }
-                } finally {
-                    DEFAULTS_LOCK.unlock();
+                if (!awaitHostDefaultsSignal(seen, deadlineNanos)) {
+                    return;
                 }
             }
         } finally {
