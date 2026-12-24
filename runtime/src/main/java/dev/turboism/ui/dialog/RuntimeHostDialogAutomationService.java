@@ -7,11 +7,15 @@ import dev.turboism.sdk.ui.dialog.HostDialogAutomationService;
 import dev.turboism.sdk.ui.dialog.HostDialogMatcher;
 import dev.turboism.sdk.ui.dialog.HostDialogOutcome;
 import dev.turboism.sdk.ui.dialog.HostDialogSnapshot;
+import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
 import java.awt.KeyboardFocusManager;
+import java.awt.Toolkit;
 import java.awt.Window;
+import java.awt.event.AWTEventListener;
+import java.awt.event.ComponentEvent;
 import java.awt.event.WindowEvent;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -23,6 +27,8 @@ import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 import javax.swing.JButton;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
@@ -33,15 +39,15 @@ import javax.swing.SwingUtilities;
  * <p>Port of the dialog-handling logic verified on Cubism 5.2.03 / 5.3.02 by the
  * Windows parameter validation probe (visible dialog enumeration, JOptionPane
  * discovery, visible-button collection, multilingual semantic button matching,
- * two-phase deadline polling). Operates exclusively on the host JVM's AWT window
- * tree on the EDT: no Robot, no coordinates, no cross-process windows, no OCR.
- * Ambiguity and unrecognizable dialogs fail closed.</p>
+ * two-phase event-driven bounded waits). Operates exclusively on the host JVM's
+ * AWT window tree on the EDT: no Robot, no coordinates, no cross-process windows,
+ * no OCR. Ambiguity and unrecognizable dialogs fail closed.</p>
  */
 public final class RuntimeHostDialogAutomationService implements HostDialogAutomationService {
 
     public static final String UI_DIALOG_AUTOMATE = PermissionIds.TURBOISM_UI_DIALOG_AUTOMATE;
 
-    private static final long POLL_MILLIS = 100L;
+    private static final long AWT_DIALOG_EVENT_MASK = AWTEvent.WINDOW_EVENT_MASK | AWTEvent.COMPONENT_EVENT_MASK;
     private static final long EDT_ACCEPT_MILLIS = 5_000L;
 
     /** Exact normalized button values per semantic action (probe word lists, generalized). */
@@ -128,15 +134,8 @@ public final class RuntimeHostDialogAutomationService implements HostDialogAutom
     private HostDialogOutcome actInternal(
             final HostDialogMatcher matcher, final HostDialogAction action, final Duration timeout) {
         final long deadlineNanos = System.nanoTime() + timeout.toNanos();
-        // Poll for the target dialog; an already visible dialog answers on the first pass.
-        DialogState observed = null;
-        while (System.nanoTime() < deadlineNanos) {
-            observed = frontmostDialog(matcher);
-            if (observed != null) {
-                break;
-            }
-            sleepQuietly(POLL_MILLIS);
-        }
+        // Subscribe to AWT window events before the initial EDT check so fast dialogs are never missed.
+        final DialogState observed = awaitFrontmostDialog(matcher, deadlineNanos);
         if (observed == null) {
             return HostDialogOutcome.NOT_FOUND;
         }
@@ -150,19 +149,120 @@ public final class RuntimeHostDialogAutomationService implements HostDialogAutom
         if (observed.optionPane() == null && observed.buttons().isEmpty() && matcherAllEmpty) {
             return HostDialogOutcome.UNSUPPORTED;
         }
-        // Host dialog interaction must run on the EDT: AWT delivers input there.
-        final HostDialogOutcome triggered = trigger(observed, action);
-        if (triggered != HostDialogOutcome.ACTED) {
-            return triggered;
-        }
-        // A closed dialog stops reporting itself as visible or showing.
-        while (System.nanoTime() < deadlineNanos) {
-            if (dialogClosed(observed.dialog())) {
-                return HostDialogOutcome.ACTED;
+        return triggerAndAwaitClosed(observed, action, deadlineNanos);
+    }
+
+    private static DialogState awaitFrontmostDialog(final HostDialogMatcher matcher, final long deadlineNanos) {
+        final ReentrantLock lock = new ReentrantLock();
+        final Condition changed = lock.newCondition();
+        final long[] signal = {0L};
+        final AWTEventListener listener = event -> {
+            if (event instanceof WindowEvent
+                    || (event instanceof ComponentEvent && event.getSource() instanceof Dialog)) {
+                lock.lock();
+                try {
+                    signal[0]++;
+                    changed.signalAll();
+                } finally {
+                    lock.unlock();
+                }
             }
-            sleepQuietly(POLL_MILLIS);
+        };
+        final Toolkit toolkit = Toolkit.getDefaultToolkit();
+        toolkit.addAWTEventListener(listener, AWT_DIALOG_EVENT_MASK);
+        try {
+            for (; ; ) {
+                final long seen;
+                lock.lock();
+                try {
+                    seen = signal[0];
+                } finally {
+                    lock.unlock();
+                }
+                final DialogState observed = frontmostDialog(matcher);
+                if (observed != null) {
+                    return observed;
+                }
+                if (!awaitNextSignal(lock, changed, signal, seen, deadlineNanos)) {
+                    return frontmostDialog(matcher);
+                }
+            }
+        } finally {
+            toolkit.removeAWTEventListener(listener);
         }
-        return HostDialogOutcome.TIMEOUT;
+    }
+
+    private static HostDialogOutcome triggerAndAwaitClosed(
+            final DialogState observed, final HostDialogAction action, final long deadlineNanos) {
+        final Dialog dialog = observed.dialog();
+        final ReentrantLock lock = new ReentrantLock();
+        final Condition changed = lock.newCondition();
+        final long[] signal = {0L};
+        final AWTEventListener listener = event -> {
+            if (event.getSource() == dialog && (event instanceof WindowEvent || event instanceof ComponentEvent)) {
+                lock.lock();
+                try {
+                    signal[0]++;
+                    changed.signalAll();
+                } finally {
+                    lock.unlock();
+                }
+            }
+        };
+        final Toolkit toolkit = Toolkit.getDefaultToolkit();
+        // Subscribe BEFORE triggering the button/close so synchronous closes are never missed.
+        toolkit.addAWTEventListener(listener, AWT_DIALOG_EVENT_MASK);
+        try {
+            // Host dialog interaction must run on the EDT: AWT delivers input there.
+            final HostDialogOutcome triggered = trigger(observed, action);
+            if (triggered != HostDialogOutcome.ACTED) {
+                return triggered;
+            }
+            for (; ; ) {
+                final long seen;
+                lock.lock();
+                try {
+                    seen = signal[0];
+                } finally {
+                    lock.unlock();
+                }
+                // A closed dialog stops reporting itself as visible or showing.
+                if (dialogClosed(dialog)) {
+                    return HostDialogOutcome.ACTED;
+                }
+                if (!awaitNextSignal(lock, changed, signal, seen, deadlineNanos)) {
+                    return dialogClosed(dialog) ? HostDialogOutcome.ACTED : HostDialogOutcome.TIMEOUT;
+                }
+            }
+        } finally {
+            toolkit.removeAWTEventListener(listener);
+        }
+    }
+
+    private static boolean awaitNextSignal(
+            final ReentrantLock lock,
+            final Condition changed,
+            final long[] signal,
+            final long seen,
+            final long deadlineNanos) {
+        lock.lock();
+        try {
+            while (signal[0] == seen) {
+                final long remainingNanos = deadlineNanos - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    return false;
+                }
+                try {
+                    changed.awaitNanos(remainingNanos);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+            return true;
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -366,14 +466,6 @@ public final class RuntimeHostDialogAutomationService implements HostDialogAutom
             throw new DialogAutomationFailure(failure.get().getMessage(), failure.get());
         }
         return result.get();
-    }
-
-    private static void sleepQuietly(final long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     /** Internal flow failure that act converts to a fail-closed outcome. */

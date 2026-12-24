@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cubism 5 ArtPath adapter for the generic exact-host runner.
 #
-# Exercises CubismModel.artPaths() inspection on Cubism 5.1.00+ hosts without
+# Exercises CubismModel.artPaths() inspection on Cubism 5.0.00+ hosts without
 # mutating the input fixture.
 set -euo pipefail
 

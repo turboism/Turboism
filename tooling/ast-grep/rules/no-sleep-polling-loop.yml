@@ -1,0 +1,30 @@
+id: no-sleep-polling-loop
+language: Java
+severity: error
+message: >-
+  Thread.sleep/TimeUnit.sleep inside a loop is disallowed in production code.
+  Use event listeners, Condition/CountDownLatch waits, or WatchService notifications.
+files:
+  - bootstrap/src/main/java/**/*.java
+  - runtime/src/main/java/**/*.java
+  - plugins/**/src/main/java/**/*.java
+  - sdk/src/main/java/**/*.java
+# Pre-existing bootstrap/update/subprocess retry loops outside the event-driven migration scope.
+ignores:
+  - bootstrap/src/main/java/dev/turboism/bootstrap/HostClassLocator.java
+  - runtime/src/main/java/dev/turboism/adapter/cubism/backup/VerifiedAutoBackupHostOperations.java
+  - runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeCli.java
+  - runtime/src/main/java/dev/turboism/script/host/PythonHostManager.java
+  - runtime/src/main/java/dev/turboism/update/FrameworkUpdateHealth.java
+  - runtime/src/main/java/dev/turboism/update/FrameworkUpdateHelper.java
+rule:
+  any:
+    - pattern: Thread.sleep($$$)
+    - pattern: java.lang.Thread.sleep($$$)
+    - pattern: TimeUnit.$UNIT.sleep($$$)
+  inside:
+    any:
+      - kind: while_statement
+      - kind: for_statement
+      - kind: do_statement
+    stopBy: end

@@ -30,6 +30,7 @@ import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
@@ -182,7 +183,8 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType.isAssignableFrom(SelectionChangedEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_SELECTION_OBSERVE);
         }
-        if (subscriptionType.isAssignableFrom(CubismActivityChangedEvent.class)) {
+        if (subscriptionType.isAssignableFrom(CubismActivityChangedEvent.class)
+                || subscriptionType.isAssignableFrom(ProjectWorkTimeChangedEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_PROJECT_READ);
         }
         if (subscriptionType.isAssignableFrom(SceneTableHeaderClickEvent.class)

@@ -13,7 +13,7 @@ import java.util.Optional;
  * @param brushGuid optional brush GUID to assign
  * @param curveType optional curve algorithm name
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public record ArtPathGeometry(
         List<ArtPathPoint> controlPoints, boolean closed, Optional<String> brushGuid, Optional<String> curveType) {
 

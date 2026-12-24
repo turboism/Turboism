@@ -41,8 +41,14 @@ import re
 import sys
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parent)
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+from compat_matrix.extract import parse_sdk_annotations
 from turboism_dev.json_io import read_json, write_json
 from turboism_dev.paths import repo_root
+from turboism_dev.versions import cubism_version_key
 
 ROOT = repo_root()
 
@@ -50,6 +56,77 @@ SDK_MAIN = Path("sdk/src/main/java")
 SCOPE = "dev.turboism.sdk.cubism"
 BASELINE = Path("sdk/api-contracts/cubism-annotation-baseline.json")
 BASELINE_FORMAT = "turboism.sdk-cubism-annotation-baseline/v1"
+REVIEWED_RELEASES = Path("compatibility/cubism/reviewed-releases.json")
+VERSION_BOUNDARIES = Path("compatibility/cubism/version-boundaries.json")
+MONOTONICITY_EXCEPTIONS = Path("scripts/version-monotonicity-exceptions.json")
+VERIFICATION_SRC_DIR = Path("compatibility/cubism/verification-src")
+
+# Pure name mappings (never version data) linking restrictive SDK type/method
+# families to their backing boundary or verification capability ids.
+SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("dev.turboism.sdk.cubism.edit.", ("cubism.integration.edit-api-bridge.dispatch",)),
+    ("dev.turboism.sdk.cubism.CubismFacade#edit", ("cubism.integration.edit-api-bridge.dispatch",)),
+    (
+        "dev.turboism.sdk.cubism.export.",
+        (
+            "cubism.protected-export.orchestration",
+            "dev.turboism.sdk.cubism.export.ExportSettingsContributionService",
+        ),
+    ),
+    (
+        "dev.turboism.sdk.cubism.textureatlas.",
+        (
+            "dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession",
+            "dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService",
+        ),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.ParameterController",
+        (
+            "cubism.editor-model.parameter-controller.read",
+            "cubism.editor-model.parameter-controller.write",
+        ),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.CubismModel#parameterControllers",
+        ("cubism.editor-model.parameter-controller.read",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.Rotate3D",
+        (
+            "cubism.editor-model.rotate-3d.read",
+            "cubism.editor-model.rotate-3d.write",
+        ),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.CubismModel#rotate3d",
+        ("cubism.editor-model.rotate-3d.read",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.Part#",
+        ("cubism.editor-model.part-inspector.write",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.ArtPath",
+        ("cubism.editor-model.art-path-inspector.write",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.id.ArtPathId",
+        ("cubism.editor-model.art-path-inspector.write",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.CubismModel#artPaths",
+        ("cubism.editor-model.art-path-inspector.write",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.BlendShapeOperations#artPath",
+        ("cubism.editor-model.art-path-inspector.write",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.model.ModelObjectCreateRequest#ArtPath",
+        ("cubism.editor-model.art-path-inspector.write",),
+    ),
+)
 
 ANNOTATION = re.compile(r"@(?:dev\.turboism\.sdk\.)?CubismEditor\b")
 TYPE_DECL = re.compile(r"\b(class|interface|enum|@interface|record)\s+(\w+)")
@@ -290,6 +367,167 @@ def write_baseline(root: Path, unannotated: list[str]) -> None:
     write_json(path, document, ensure_ascii=False, indent=2)
 
 
+def _load_reviewed_versions(root: Path) -> list[str]:
+    path = root / REVIEWED_RELEASES
+    if not path.is_file():
+        raise AnnotationCheckError(f"{REVIEWED_RELEASES}: file missing")
+    document = read_json(path)
+    releases = document.get("releases")
+    if not isinstance(releases, list) or not releases:
+        raise AnnotationCheckError(f"{REVIEWED_RELEASES}: 'releases' must be a non-empty list")
+    versions = [
+        entry["version"]
+        for entry in releases
+        if isinstance(entry, dict) and isinstance(entry.get("version"), str)
+    ]
+    if not versions:
+        raise AnnotationCheckError(f"{REVIEWED_RELEASES}: no release versions found")
+    return sorted(versions, key=cubism_version_key)
+
+
+def _load_version_boundaries(root: Path) -> dict[str, set[str]]:
+    path = root / VERSION_BOUNDARIES
+    if not path.is_file():
+        raise AnnotationCheckError(f"{VERSION_BOUNDARIES}: file missing")
+    document = read_json(path)
+    entries = document.get("boundaries")
+    if not isinstance(entries, list):
+        raise AnnotationCheckError(f"{VERSION_BOUNDARIES}: 'boundaries' must be a list")
+    boundaries: dict[str, set[str]] = {}
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        entry_id = entry.get("id")
+        absent_on = entry.get("absentOn")
+        if isinstance(entry_id, str) and isinstance(absent_on, list):
+            boundaries[entry_id] = {v for v in absent_on if isinstance(v, str)}
+    return boundaries
+
+
+def _load_annotation_exceptions(root: Path) -> list[dict]:
+    path = root / MONOTONICITY_EXCEPTIONS
+    if not path.is_file():
+        return []
+    document = read_json(path)
+    entries = document.get("exceptions")
+    if not isinstance(entries, list):
+        raise AnnotationCheckError(f"{MONOTONICITY_EXCEPTIONS}: 'exceptions' must be a list")
+    return [
+        entry
+        for entry in entries
+        if isinstance(entry, dict) and entry.get("kind") == "java-annotation"
+    ]
+
+
+def _expand_version_spec(spec: str, reviewed: list[str]) -> set[str]:
+    if "-" not in spec:
+        return {spec} if spec in reviewed else set()
+    low_str, high_str = spec.split("-", 1)
+    low = cubism_version_key(low_str) if low_str else None
+    high = cubism_version_key(high_str) if high_str else None
+    matched: set[str] = set()
+    for version in reviewed:
+        key = cubism_version_key(version)
+        if (low is None or key >= low) and (high is None or key <= high):
+            matched.add(version)
+    return matched
+
+
+def _load_verified_capabilities(root: Path, reviewed: list[str]) -> dict[str, set[str]]:
+    src_dir = root / VERIFICATION_SRC_DIR
+    if not src_dir.is_dir():
+        return {}
+    verified: dict[str, set[str]] = {}
+    for path in sorted(src_dir.glob("*.json")):
+        document = read_json(path)
+        releases = document.get("releases")
+        if not isinstance(releases, dict):
+            continue
+        base_caps = document.get("base", {}).get("capabilityIds", [])
+        per_version: dict[str, set[str]] = {
+            version: set(base_caps) for version in releases if isinstance(version, str)
+        }
+        for field_range in document.get("fieldRanges", []):
+            if field_range.get("field") != "capabilityIds":
+                continue
+            spec = field_range.get("versions")
+            value = field_range.get("value")
+            if not isinstance(spec, str) or not isinstance(value, list):
+                continue
+            for version in _expand_version_spec(spec, reviewed):
+                if version in per_version:
+                    per_version[version] = {c for c in value if isinstance(c, str)}
+        for version, caps in per_version.items():
+            for cap in caps:
+                verified.setdefault(cap, set()).add(version)
+    return verified
+
+
+def check_restrictive_annotations(root: Path) -> list[str]:
+    """Fail when any restrictive @CubismEditor lacks matching boundary or exception backing."""
+    reviewed = _load_reviewed_versions(root)
+    reviewed_set = set(reviewed)
+    boundaries = _load_version_boundaries(root)
+    exceptions = _load_annotation_exceptions(root)
+    verified_caps = _load_verified_capabilities(root, reviewed)
+    sdk_entries, accessor_map = parse_sdk_annotations(root, reviewed)
+
+    accessor_returns: dict[str, set[str]] = {}
+    for return_fqn, accessors in accessor_map.items():
+        for accessor in accessors:
+            accessor_returns.setdefault(accessor["api"], set()).add(return_fqn)
+
+    failures: list[str] = []
+    for entry in sdk_entries:
+        versions = set(entry["versions"])
+        missing = reviewed_set - versions
+        if not missing:
+            continue
+        api = entry["api"]
+        file_rel = entry["file"]
+        backed: set[str] = set()
+
+        # 1. Direct id match (with or without trailing '()').
+        backed |= boundaries.get(api, set())
+        backed |= boundaries.get(api.rstrip("()"), set())
+
+        # 2. Enclosing type match (nested types and methods on a bounded owner type).
+        owner = api.split("#", 1)[0]
+        parts = owner.split(".")
+        for i in range(len(parts), 0, -1):
+            candidate = ".".join(parts[:i])
+            if candidate in boundaries:
+                backed |= boundaries[candidate]
+
+        # 3. Accessor return type match.
+        for return_fqn in accessor_returns.get(api, set()):
+            backed |= boundaries.get(return_fqn, set())
+
+        # 4. Family boundary or verification-source coverage match.
+        for prefix, boundary_ids in SDK_FAMILY_BOUNDARIES:
+            if not api.startswith(prefix):
+                continue
+            for boundary_id in boundary_ids:
+                backed |= boundaries.get(boundary_id, set())
+                if boundary_id in verified_caps:
+                    backed |= reviewed_set - verified_caps[boundary_id]
+
+        # 5. Sanctioned java-annotation exception match.
+        for exc in exceptions:
+            if exc.get("path") == file_rel:
+                backed |= {v for v in exc.get("missing", []) if isinstance(v, str)}
+
+        unbacked = missing - backed
+        if unbacked:
+            ordered = ", ".join(sorted(unbacked, key=cubism_version_key))
+            failures.append(
+                f"unbacked restrictive @CubismEditor on {api} ({file_rel}): "
+                f"excludes {ordered} without a matching entry in {VERSION_BOUNDARIES} "
+                f"or {MONOTONICITY_EXCEPTIONS}"
+            )
+    return failures
+
+
 def run(root: Path, update: bool) -> int:
     index = SdkTypeIndex()
     index.load(root)
@@ -316,6 +554,7 @@ def run(root: Path, update: bool) -> int:
             failures.append(
                 f"stale baseline entry: {fqn} is now annotated; remove it from {BASELINE}"
             )
+    failures.extend(check_restrictive_annotations(root))
     for failure in failures:
         print(f"FAIL: {failure}")
     if failures:
@@ -323,7 +562,8 @@ def run(root: Path, update: bool) -> int:
         return 1
     print(
         f"PASS: every public {SCOPE} type is @CubismEditor-annotated or baselined "
-        f"({len(baseline)} legacy entrant(s) frozen)"
+        f"({len(baseline)} legacy entrant(s) frozen) and every restrictive @CubismEditor "
+        f"annotation is backed by verified boundaries"
     )
     return 0
 

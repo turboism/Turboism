@@ -14,7 +14,7 @@ Legend: ✓ every capability in the group admitted · ◐ partially admitted · 
 | ArtMesh | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Auto facial motion | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Auto sway (yure) | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Auto backup | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Auto backup | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Clip mask | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Cubism Core | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Deformer editing | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -23,7 +23,7 @@ Legend: ✓ every capability in the group admitted · ◐ partially admitted · 
 | Editor UI surfaces | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Geometry read | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Editor history | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Integration bridges | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Integration bridges | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Mesh tool session | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Mesh toolbar contribution | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Other model surfaces | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -40,7 +40,7 @@ Legend: ✓ every capability in the group admitted · ◐ partially admitted · 
 | Physics | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Plugin UI surfaces | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Project read | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| Protected export | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| Protected export | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | PSD raw image | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 3D rotation | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | Selection editing | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -54,16 +54,10 @@ Legend: ✓ every capability in the group admitted · ◐ partially admitted · 
 - `cubism.editor-model.animation-eval`: no verified record 5.0.00–5.1.03
 - `cubism.editor-model.auto-yure.read` (Auto sway (yure) read): no verified record 5.0.00–5.0.06
 - `cubism.editor-model.auto-yure.write` (Auto sway (yure) write): no verified record 5.0.00–5.0.06
-- `cubism.autobackup.backup` (Auto-backup creation): no verified record 5.0.00–5.0.06
-- `cubism.autobackup.settings`: no verified record 5.0.00–5.0.06
 - `cubism.geometry.read` (Core deformer and glue geometry read): no verified record 5.0.00–5.1.03
-- `cubism.integration.edit-api-bridge.dispatch`: no verified record 5.0.00–5.1.01
+- `cubism.integration.edit-api-bridge.dispatch`: no verified record 5.0.00–5.0.06
 - `cubism.integration.external-app-settings.edit-toggle` (External-app editing toggle): no verified record 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: no verified record 5.0.00–5.0.06
-- `cubism.editor-model.art-path-inspector.write`: no verified record 5.0.00–5.0.06
-- `cubism.editor-model.art-path.authoring.write`: no verified record 5.0.00–5.0.06
-- `cubism.editor-model.art-path.parameter-bindings.write`: no verified record 5.0.00–5.0.06
-- `cubism.editor-model.art-path.parameter-interpolation.write`: no verified record 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.bake`: no verified record 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.read`: no verified record 5.0.00–5.0.06
 - `cubism.editor-model.motion-sync.write`: no verified record 5.0.00–5.0.06
@@ -71,7 +65,6 @@ Legend: ✓ every capability in the group admitted · ◐ partially admitted · 
 - `cubism.editor-model.parameter-controller.write` (Parameter controller write): no verified record 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (Part inspector writes): no verified record 5.0.00–5.2.03
 - `cubism.editor-model.part-opacity.write` (Part opacity writes): no verified record 5.0.00–5.2.03
-- `cubism.protected-export.orchestration` (Protected-export orchestration): no verified record 5.0.00–5.0.06
 - `cubism.editor-model.rotate-3d.read` (3D rotation read): no verified record 5.0.00–5.0.06
 - `cubism.editor-model.rotate-3d.write` (3D rotation write): no verified record 5.0.00–5.0.06
 
@@ -81,79 +74,46 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 
 | API | Kind | Versions |
 |---|---|---|
-| `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.CubismFacade#textureAtlasEditorSession()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.CubismFacade#textureAtlasPolygonLayouts()` | method | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#artifacts()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#backupAfterSave()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#backupNow()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#registerSyncTarget()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#settings()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#statuses()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#updateSettings()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditArtMeshData#EditArtMeshData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditArtPathData#EditArtPathData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditCancelledException` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditColorBlend` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditDeformerAttachMode` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditGlueData#EditGlueData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditLabelColor#EditLabelColor()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditLabelColorType` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectData` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectKind` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectNode#EditObjectNode()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectSnapshot#EditObjectSnapshot()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterGroupNode#EditParameterGroupNode()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterKeyCondition#EditParameterKeyCondition()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterNode#EditParameterNode()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterStructureEntry` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditPartData#EditPartData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditRectangle#EditRectangle()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditRotationDeformerData#EditRotationDeformerData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSession` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionCloseOutcome` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionCloseResult#EditSessionCloseResult()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionException` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionOpenResult#EditSessionOpenResult()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionOptions#EditSessionOptions()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionService` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionState` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditUnavailableException` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditWarpDeformerData#EditWarpDeformerData()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.ParameterKeyOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.ParameterStructureOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.PartObjectOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.SelectionOps` | type | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ExportSettingsContribution#ExportSettingsContribution()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ExportSettingsContributionService` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ExportSettingsContributionService.Unavailable` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ExportSettingsDecision#ExportSettingsDecision()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.Outcome` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportCensus#ProtectedExportCensus()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportContribution#ProtectedExportContribution()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlan#ProtectedExportPlan()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlan#Target()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Admitted()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.export.ProtectedExportPlanResult#Rejected()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.id.ArtPathId#ArtPathId()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditArtMeshData#EditArtMeshData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditArtPathData#EditArtPathData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditCancelledException` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditColorBlend` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditDeformerAttachMode` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditGlueData#EditGlueData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditLabelColor#EditLabelColor()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditLabelColorType` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditObjectData` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditObjectKind` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditObjectNode#EditObjectNode()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditObjectSnapshot#EditObjectSnapshot()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditParameterGroupNode#EditParameterGroupNode()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditParameterKeyCondition#EditParameterKeyCondition()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditParameterNode#EditParameterNode()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditParameterStructureEntry` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditPartData#EditPartData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditRectangle#EditRectangle()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditRotationDeformerData#EditRotationDeformerData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSession` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionCloseOutcome` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionCloseResult#EditSessionCloseResult()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionException` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionOpenResult#EditSessionOpenResult()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionOptions#EditSessionOptions()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionService` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditSessionState` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditUnavailableException` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.EditWarpDeformerData#EditWarpDeformerData()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.ParameterKeyOps` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.ParameterStructureOps` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.PartObjectOps` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.edit.SelectionOps` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | type | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPath` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPath#authoringSnapshot()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPath#ordinaryKeyform()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPath#setOrdinaryKeyformValues()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot#ArtPathAuthoringSnapshot()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathBrushPreset#ArtPathBrushPreset()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathGeometry#ArtPathGeometry()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathKeyform` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathKeyformValues#ArtPathKeyformValues()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPathPoint#ArtPathPoint()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPaths` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ArtPaths#brushes()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#BindingSpec()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYure#applyBinding()` | method | 5.1.00–5.3.05 |
@@ -161,8 +121,6 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig#Spec()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.BlendShapeOperations#artPath()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.CubismModel#artPaths()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#autoYure()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync()` | method | 5.1.00–5.3.05 |
@@ -171,7 +129,6 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.model.CubismModel#replaceMotionSyncSettings()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.CubismModel#rotate3d()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition()` | method | 5.3.00–5.3.05 |
-| `dev.turboism.sdk.cubism.model.ModelObjectCreateRequest#ArtPath()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings#AudioParameter()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.MotionSyncSettings#BakeOptions()` | method | 5.1.00–5.3.05 |
@@ -237,17 +194,12 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 | `dev.turboism.sdk.cubism.model.Rotate3DTargetKind` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig#Spec()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.modeling.ModelingBrush` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.modeling.ModelingToolContext` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.cubism.modeling.ModelingToolRegistry` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasAutoLayoutOptions#TextureAtlasAutoLayoutOptions()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorItem#TextureAtlasEditorItem()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPage#TextureAtlasEditorPage()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform#TextureAtlasItemTransform()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.ui.HostViewPanel` | type | 5.2.00–5.3.05 |
-| `dev.turboism.sdk.ui.HostViewPanelHandle` | type | 5.2.00–5.3.05 |
 
 ## Editor commands available on a subset of versions
 
@@ -330,17 +282,11 @@ Proven host boundaries where Cubism Editor itself lacks the feature, verified ag
 | `command:SHOW_LABEL_COPY_DIALOG` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | 5.3 rename of the 5.2 SHOW_SHOW_LABEL_COPY_DIALOG command. |
 | `command:MESH_EDIT_RESET` | 5.0.00–5.3.01 | [5.3.02](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Command added in Cubism 5.3.02. |
 | `command:OPEN_FAQ_PAGE` | 5.3.00–5.3.05 | — | Command was dropped in Cubism 5.3 (present through 5.2.03). |
-| `cubism.autobackup.settings` | 5.0.00–5.0.06 | — | com/live2d/cubism/doc/modeling/CModelingDocument::getDocumentUID()Ljava/lang/String; is absent on every 5.0.x jar (MEMBER_MISSING); the document-UID identity chain the autobackup session depends on was introduced in 5.1 — 5.0.x exposes only getFileContentInstanceGuid(). |
-| `cubism.autobackup.backup` | 5.0.00–5.0.06 | — | com/live2d/cubism/doc/modeling/CModelingDocument::getDocumentUID()Ljava/lang/String; is absent on every 5.0.x jar (MEMBER_MISSING); the document-UID identity chain the autobackup session depends on was introduced in 5.1 — 5.0.x exposes only getFileContentInstanceGuid(). |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService` | 5.0.00–5.0.06 | — | Auto-backup service requires the document-UID identity chain introduced in Cubism 5.1.00. |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#artifacts()` | 5.0.00–5.0.06 | — | Auto-backup artifact listing requires the document-UID identity chain introduced in Cubism 5.1.00. |
-| `dev.turboism.sdk.cubism.backup.EditorAutoBackupService#backupAfterSave()` | 5.0.00–5.0.06 | — | Auto-backup after save requires the document-UID identity chain introduced in Cubism 5.1.00. |
-| `cubism.protected-export.orchestration` | 5.0.00–5.0.06 | — | Three incompatible members on every 5.0.x jar: export driver com/live2d/cubism/appCtrlImpl/al::a(CModelSource;CFrame;Function1)V takes Function1 (5.1+ uses Function2 — the staged output-file + absolute-path-list callback contract does not exist), CModelSource::containMotionSyncSettingNeedCorrection()Z missing, CMotionSyncSettingSource::getMotionSyncVersion() missing. The reviewed transformation premise fails closed. |
-| `dev.turboism.sdk.cubism.export.ExportSettingsContributionService` | 5.0.00–5.0.06 | — | Export settings contribution requires the 5.1+ export driver (al.a taking Function2) and motion sync settings source. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasPolygonLayoutService` | 5.0.00–5.1.03 | — | Texture atlas polygon packing service requires layout algorithm and shape infrastructure introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorPanel` | 5.0.00–5.1.03 | — | Texture atlas editor panel integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession` | 5.0.00–5.1.03 | — | Texture atlas editor session integration requires editor UI selectors introduced in Cubism 5.2.00. |
 | `dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorUi` | 5.0.00–5.1.03 | — | Texture atlas editor UI integration requires editor UI selectors introduced in Cubism 5.2.00. |
+| `cubism.view.texture-atlas-editor` | 5.0.00–5.1.03 | — | HostViewAnchors.TEXTURE_ATLAS_EDITOR attaches panels to the native texture-atlas editor dialog, whose editor UI selectors were introduced in Cubism 5.2.00. |
 | `cubism.editor-ui.main-toolbar` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `ui.mesh-toolbar.contribute` | 5.0.00–5.0.06 | — | Field com/live2d/cubism/view/CEMainFrameCtrl$CEMainFrameViewCtrl::toolBtn_openHomeDialog and its accessor (q()Lcom/live2d/ui/control/CIconButton;) are absent on every 5.0.x jar (DESCRIPTOR_MISMATCH — q() returns CButton); the home-dialog toolbar button was introduced in 5.1.00. |
 | `cubism.editor-model.auto-yure.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/autoYure contains zero classes in every 5.0.x jar (59 classes in 5.1.00); the auto-sway document model was introduced in 5.1. |
@@ -349,7 +295,7 @@ Proven host boundaries where Cubism Editor itself lacks the feature, verified ag
 | `cubism.editor-model.rotate-3d.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/model/extension/rotate3d and CRotate3DExtension contain zero classes in every 5.0.x jar; 3D rotation expression was introduced in 5.1.00. |
 | `cubism.editor-model.parameter-controller.read` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Package com/live2d/cubism/doc/animation/paramCtrl contains zero classes in every 5.0.x and 5.1.x jar; Animation Parameter Controllers were introduced in 5.2.00. |
 | `cubism.editor-model.parameter-controller.write` | 5.0.00–5.1.03 | [5.2.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-2/) | Package com/live2d/cubism/doc/animation/paramCtrl contains zero classes in every 5.0.x and 5.1.x jar; Animation Parameter Controllers were introduced in 5.2.00. |
-| `cubism.integration.edit-api-bridge.dispatch` | 5.0.00–5.1.01 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | On 5.0.x the com/live2d/cubism/doc/webSocket package is absent entirely (CLASS_MISSING on all 10 dispatch selectors). On 5.1.00/5.1.01 the session-lookup com/live2d/cubism/doc/webSocket/l::b(Lorg/java_websocket/WebSocket;) is private (contract requires public+final) and the only public bridge is static (forbidden by the selector); the session class is webSocket/aa with a different auth manager call shape (CExternalAppAuthManager.getAuth(String) vs getAuth(String,String) on 5.1.02+). |
+| `cubism.integration.edit-api-bridge.dispatch` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | On 5.0.x the com/live2d/cubism/doc/webSocket package is absent entirely (CLASS_MISSING on all WebSocket dispatch selectors); the external-app WebSocket Edit API was introduced in Cubism 5.1.00. |
 | `cubism.integration.external-app-settings.edit-toggle` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Package com/live2d/cubism/doc/webSocket contains zero classes in every 5.0.x jar; the external-app settings dialog selectors are CLASS_MISSING on all 5.0.x. |
 | `cubism.editor-model.animation-eval` | 5.0.00–5.1.03 | — | com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Instance::getParameterSet() is absent on every 5.0.x/5.1.x jar — evaluated-parameter recording cannot complete. |
 | `cubism.editor-model.part-opacity.write` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | com/live2d/cubism/doc/model/parts/CPartForm::getOpacity()F / setOpacity(F)V are absent on every 5.0.x/5.1.x/5.2.x jar — part-form opacity accessors were introduced in 5.3. |
@@ -476,7 +422,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/renderpass/RenderPassTraversalTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpdraw/WarpNormalPointElisionTarget.java` | `SUPPORTED_VERSIONS` | 5.0.06–5.3.05 |
 | `runtime/src/main/java/dev/turboism/adapter/cubism/optimization/warpgrid/WarpGridInterpolationTarget.java` | `SUPPORTED_VERSIONS` | 5.0.00–5.3.05 |
-| `runtime/src/main/java/dev/turboism/exportsettings/ExportSettingsHostProfile.java` | `SUPPORTED_HOST_VERSIONS` | 5.1.00–5.3.05 |
+| `runtime/src/main/java/dev/turboism/exportsettings/ExportSettingsHostProfile.java` | `SUPPORTED_HOST_VERSIONS` | 5.0.00–5.3.05 |
 
 ## Version monotonicity
 

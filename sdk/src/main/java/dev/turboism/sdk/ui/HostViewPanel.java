@@ -1,7 +1,5 @@
 package dev.turboism.sdk.ui;
 
-import dev.turboism.sdk.CubismEditor;
-
 /**
  * Framework capability: contributes plugin-owned {@link PanelView} content into a named
  * host view.
@@ -12,7 +10,6 @@ import dev.turboism.sdk.CubismEditor;
  * the content is rendered when the view is constructed and again after every host rebuild,
  * so a plugin never tracks the host's UI lifecycle.</p>
  */
-@CubismEditor(from = "5.2.00")
 public interface HostViewPanel {
 
     /**

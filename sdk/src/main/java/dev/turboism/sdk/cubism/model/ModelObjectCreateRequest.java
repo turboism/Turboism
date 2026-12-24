@@ -95,7 +95,7 @@ public sealed interface ModelObjectCreateRequest
      * @param parent destination Part or Deformer parent, or empty for the model root
      * @param geometry initial ArtPath geometry
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record ArtPath(String name, Optional<ModelObjectReference> parent, ArtPathGeometry geometry)
             implements ModelObjectCreateRequest {
         /**

@@ -12,7 +12,7 @@ import dev.turboism.sdk.CubismEditor;
  * plan against the census and refuses the export when any entry disagrees, so a planner
  * can never widen its own authority.</p>
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 @FunctionalInterface
 public interface ProtectedExportPlanner {
 

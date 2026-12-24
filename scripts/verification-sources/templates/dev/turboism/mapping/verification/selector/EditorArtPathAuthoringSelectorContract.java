@@ -3,7 +3,7 @@ package dev.turboism.mapping.verification.selector;
 import java.util.Set;
 
 /**
- * Exact additive selector contract for Cubism 5.1–5.3 native ArtPath authoring:
+ * Exact additive selector contract for Cubism 5.0–5.3 native ArtPath authoring:
  * control-point geometry projection/replacement, brush and curve-type settings,
  * closed-loop state, clipping masks, and ArtPath creation.
  */

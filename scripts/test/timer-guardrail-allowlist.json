@@ -56,26 +56,6 @@
       "max_matches": 2,
       "rationale": "Existing plugin connection window refresh timer; tracked separately."
     },
-    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpFileGrantDomain.java": {
-      "category": "plugin-legacy",
-      "max_matches": 2,
-      "rationale": "Existing plugin grant expiration scheduler; tracked separately."
-    },
-    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/TurboismMcpBridge.java": {
-      "category": "plugin-legacy",
-      "max_matches": 1,
-      "rationale": "Existing plugin bridge retry backoff; tracked separately."
-    },
-    "plugins/perf-stats/src/main/java/dev/turboism/plugin/perfstats/PerfStatsWindow.java": {
-      "category": "plugin-legacy",
-      "max_matches": 2,
-      "rationale": "Existing live FPS/stats HUD repaint timer; tracked separately."
-    },
-    "plugins/project-work-time/src/main/java/dev/turboism/plugin/projectworktime/ProjectWorkTimePlugin.java": {
-      "category": "plugin-legacy",
-      "max_matches": 1,
-      "rationale": "Existing plugin work-time accumulation scheduler; tracked separately."
-    },
     "plugins/psd-clip-mask-import/src/main/java/dev/turboism/plugin/psdclipmaskimport/PsdThumbnails.java": {
       "category": "ui-debounce",
       "max_matches": 4,
@@ -88,8 +68,8 @@
     },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/BackupPlugin.java": {
       "category": "plugin-legacy",
-      "max_matches": 3,
-      "rationale": "Existing plugin scheduled backup scanner; tracked separately."
+      "max_matches": 2,
+      "rationale": "Backup plugin single-shot upload/reconciliation executor references; auto-backup discovery is event- and WatchService-driven."
     },
     "plugins/webdav-backup/src/main/java/dev/turboism/plugin/webdavbackup/webdav/WebDavSyncTarget.java": {
       "category": "host-boundary",
@@ -145,11 +125,6 @@
       "category": "runtime-infrastructure",
       "max_matches": 1,
       "rationale": "Shared per-plugin deadline timer owned by the runtime work executor."
-    },
-    "runtime/src/main/java/dev/turboism/exportsettings/ProtectedExportOrchestrator.java": {
-      "category": "host-boundary",
-      "max_matches": 3,
-      "rationale": "Bounded wait around Cubism's native modal export dialog and output file materialization."
     },
     "runtime/src/main/java/dev/turboism/graal/ManagedGraalRuntimeCli.java": {
       "category": "host-boundary",
@@ -215,16 +190,6 @@
       "category": "runtime-infrastructure",
       "max_matches": 2,
       "rationale": "Runtime implementation of SDK UI deferred-execution scheduler."
-    },
-    "runtime/src/main/java/dev/turboism/ui/appearance/SwingFlatLafHostOperations.java": {
-      "category": "host-boundary",
-      "max_matches": 1,
-      "rationale": "Bounded wait for host FlatLaf transition across Swing/native peer teardown."
-    },
-    "runtime/src/main/java/dev/turboism/ui/dialog/RuntimeHostDialogAutomationService.java": {
-      "category": "host-boundary",
-      "max_matches": 1,
-      "rationale": "Bounded wait between UI automation steps against native Cubism dialogs."
     },
     "runtime/src/main/java/dev/turboism/ui/filter/PaletteLogFilter.java": {
       "category": "ui-debounce",

@@ -1,0 +1,7 @@
+id: no-fixed-delay-polling
+valid:
+  - 'class Safe { void run() { executor.schedule(task, 5, TimeUnit.SECONDS); } }'
+invalid:
+  - 'class Bad { void run() { executor.scheduleWithFixedDelay(task, 0, 1, TimeUnit.SECONDS); } }'
+  - 'class Bad { void run() { tasks.scheduleWithFixedDelay(request); } }'
+  - 'class Bad { void run() { executor.scheduleAtFixedRate(task, 0, 1, TimeUnit.SECONDS); } }'

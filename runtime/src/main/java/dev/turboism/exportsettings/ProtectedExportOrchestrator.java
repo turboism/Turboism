@@ -35,6 +35,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
@@ -107,6 +109,21 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         void record(ProtectedExportWatermarkLedger.Entry entry);
     }
 
+    /**
+     * Subscription seam for host project/document lifecycle transitions used to wake
+     * document-bind and copy-close waits without polling.
+     */
+    @FunctionalInterface
+    public interface DocumentLifecycleSubscription {
+        /**
+         * Subscribes {@code onLifecycleEvent} until the returned handle is closed.
+         *
+         * @param onLifecycleEvent callback invoked whenever a document lifecycle event occurs
+         * @return handle that unsubscribes when closed
+         */
+        AutoCloseable subscribe(Runnable onLifecycleEvent);
+    }
+
     /** Session-phase trace for diagnostics and the fault-injection matrix. */
     public enum Phase {
         ARMED,
@@ -168,6 +185,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     private final WatermarkPrompt watermarkPrompt;
     private final WatermarkLedgerSink watermarkLedgerSink;
     private final Locale locale;
+    private final DocumentLifecycleSubscription lifecycleSubscription;
     /**
      * User-visible sink for pre-arm refusals. A refused {@link #requestExport} names the
      * bounded gate it stopped at; the default sink is a no-op so the orchestrator stays
@@ -275,6 +293,67 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             final WatermarkPrompt watermarkPrompt,
             final WatermarkLedgerSink watermarkLedgerSink,
             final Locale locale) {
+        this(
+                host,
+                staging,
+                stagingRoot,
+                orchestrationOwner,
+                orchestratedOptionId,
+                redirectSeamInstalled,
+                optionBindingLive,
+                hostGeneration,
+                edt,
+                reporter,
+                bindTimeoutMillis,
+                exportCallbackTimeoutMillis,
+                hardeningPolicySupplier,
+                watermarkPrompt,
+                watermarkLedgerSink,
+                locale,
+                listener -> () -> {});
+    }
+
+    /**
+     * Constructs an orchestrator with full hardening policy, opt-in per-export watermark prompt,
+     * local watermark ledger persistence, and a document lifecycle subscription for event-driven
+     * bind/close waits.
+     *
+     * @param host Cubism host operations facade
+     * @param staging staging area manager for temporary export artifacts
+     * @param stagingRoot root directory for staged export files
+     * @param orchestrationOwner supplier returning the active orchestration owner id
+     * @param orchestratedOptionId export option id handled by this orchestrator
+     * @param redirectSeamInstalled supplier reporting whether the redirect seam is active
+     * @param optionBindingLive supplier reporting whether the export option binding is live
+     * @param hostGeneration supplier returning the current host generation counter
+     * @param edt EDT dispatcher used to serialize host UI operations
+     * @param reporter terminal report consumer invoked at session completion
+     * @param bindTimeoutMillis maximum time in milliseconds to wait for copy binding
+     * @param exportCallbackTimeoutMillis maximum time in milliseconds to wait for export callback
+     * @param hardeningPolicySupplier supplier providing the active hardening policy
+     * @param watermarkPrompt prompt used to collect optional watermark metadata
+     * @param watermarkLedgerSink sink recording watermark ledger entries
+     * @param locale UI locale for user-facing diagnostics and prompts
+     * @param lifecycleSubscription subscription delivering document lifecycle events
+     */
+    public ProtectedExportOrchestrator(
+            final ProtectedExportHostOperations host,
+            final ProtectedExportStaging staging,
+            final Path stagingRoot,
+            final Supplier<Optional<String>> orchestrationOwner,
+            final String orchestratedOptionId,
+            final BooleanSupplier redirectSeamInstalled,
+            final BooleanSupplier optionBindingLive,
+            final LongSupplier hostGeneration,
+            final EdtDispatcher edt,
+            final Consumer<Report> reporter,
+            final long bindTimeoutMillis,
+            final long exportCallbackTimeoutMillis,
+            final Supplier<ProtectedExportHardeningPolicy> hardeningPolicySupplier,
+            final WatermarkPrompt watermarkPrompt,
+            final WatermarkLedgerSink watermarkLedgerSink,
+            final Locale locale,
+            final DocumentLifecycleSubscription lifecycleSubscription) {
         this.host = Objects.requireNonNull(host, "host");
         this.modelCensus = new ProtectedExportModelCensus(this.host);
         this.staging = Objects.requireNonNull(staging, "staging");
@@ -290,6 +369,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         this.watermarkPrompt = Objects.requireNonNull(watermarkPrompt, "watermarkPrompt");
         this.watermarkLedgerSink = Objects.requireNonNull(watermarkLedgerSink, "watermarkLedgerSink");
         this.locale = locale == null ? Locale.ENGLISH : locale;
+        this.lifecycleSubscription = Objects.requireNonNull(lifecycleSubscription, "lifecycleSubscription");
         this.bindTimeoutMillis = bindTimeoutMillis;
         this.exportCallbackTimeoutMillis = exportCallbackTimeoutMillis;
         this.worker = RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-protected-export"));
@@ -423,6 +503,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         final Object inner = session.innerDialogOwner.get();
         if (inner != null && inner == dialogOwner) {
             session.aborted.set(true);
+            session.signalLifecycleWait();
         }
     }
 
@@ -1507,10 +1588,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     }
 
     /**
-     * Polls until the active document is a modeling document backed by {@code file}.
-     * Native open dispatches asynchronously, so this waits on the worker thread.
-     * {@code cleanupContext} waits ignore the abort flag and keep sleeping through
-     * interrupts — session teardown must still finish restoring the original.
+     * Waits until the active document is a modeling document backed by {@code file}.
+     * Subscribes to document lifecycle events before the initial EDT check so wakeups
+     * cannot be missed. {@code cleanupContext} waits ignore the abort flag and remain
+     * interrupt-tolerant — session teardown must still finish restoring the original.
      */
     private Object awaitBound(final Session session, final File file) throws Exception {
         return awaitBound(session, file, false);
@@ -1518,51 +1599,37 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     private Object awaitBound(final Session session, final File file, final boolean cleanupContext) throws Exception {
         final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(bindTimeoutMillis);
-        while (System.nanoTime() < deadline) {
-            if (!cleanupContext && session.aborted.get()) {
-                return null;
-            }
-            final Object document = onEdt(() -> {
-                final Object current = host.currentDocument();
-                return current != null && host.isModelingDocument(current) && file.equals(host.documentFile(current))
-                        ? current
-                        : null;
-            });
-            if (document != null) {
-                return document;
-            }
-            if (cleanupContext) {
-                sleepDuringCleanup(50L);
-            } else {
-                Thread.sleep(50L);
+        try (AutoCloseable subscription = lifecycleSubscription.subscribe(session::signalLifecycleWait)) {
+            for (; ; ) {
+                if (!cleanupContext && session.aborted.get()) {
+                    return null;
+                }
+                final long observed = session.lifecycleSignalSequence();
+                final Object document = readBoundDocument(file);
+                if (document != null) {
+                    return document;
+                }
+                if (!cleanupContext && session.aborted.get()) {
+                    return null;
+                }
+                final long remainingNanos = deadline - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    return null;
+                }
+                if (!session.awaitLifecycleSignal(observed, remainingNanos, cleanupContext)) {
+                    return readBoundDocument(file);
+                }
             }
         }
-        return null;
     }
 
-    /**
-     * Interrupt-tolerant sleep for teardown paths: an interrupted worker must still
-     * finish cleanup, so the interrupt is remembered and restored afterwards
-     * instead of abandoning the wait.
-     */
-    private static void sleepDuringCleanup(final long millis) {
-        final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(millis);
-        boolean interrupted = false;
-        for (; ; ) {
-            final long remaining = deadline - System.nanoTime();
-            if (remaining <= 0L) {
-                break;
-            }
-            try {
-                Thread.sleep(TimeUnit.NANOSECONDS.toMillis(remaining) + 1L);
-                break;
-            } catch (InterruptedException wake) {
-                interrupted = true;
-            }
-        }
-        if (interrupted) {
-            Thread.currentThread().interrupt();
-        }
+    private Object readBoundDocument(final File file) throws Exception {
+        return onEdt(() -> {
+            final Object current = host.currentDocument();
+            return current != null && host.isModelingDocument(current) && file.equals(host.documentFile(current))
+                    ? current
+                    : null;
+        });
     }
 
     /**
@@ -1594,27 +1661,32 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             return;
         }
         final Object target = copy;
-        onEdt(() -> {
-            if (!host.projectContains(target)) {
+        try (AutoCloseable subscription = lifecycleSubscription.subscribe(session::signalLifecycleWait)) {
+            onEdt(() -> {
+                if (!host.projectContains(target)) {
+                    return null;
+                }
+                host.markDocumentSaved(target);
+                final Object content = host.documentFileContent(target);
+                if (content != null) {
+                    host.closeFileContent(content);
+                }
                 return null;
-            }
-            host.markDocumentSaved(target);
-            final Object content = host.documentFileContent(target);
-            if (content != null) {
-                host.closeFileContent(content);
-            }
-            return null;
-        });
-        final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(bindTimeoutMillis);
-        while (System.nanoTime() < deadline) {
-            final boolean detached = onEdt(() -> !host.projectContains(target));
-            if (detached) {
-                break;
-            }
-            if (cleanupContext) {
-                sleepDuringCleanup(50L);
-            } else {
-                Thread.sleep(50L);
+            });
+            final long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(bindTimeoutMillis);
+            for (; ; ) {
+                final long observed = session.lifecycleSignalSequence();
+                final boolean detached = onEdt(() -> !host.projectContains(target));
+                if (detached) {
+                    break;
+                }
+                final long remainingNanos = deadline - System.nanoTime();
+                if (remainingNanos <= 0L) {
+                    break;
+                }
+                if (!session.awaitLifecycleSignal(observed, remainingNanos, cleanupContext)) {
+                    break;
+                }
             }
         }
         if (onEdt(() -> host.projectContains(target))) {
@@ -1812,6 +1884,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             return;
         }
         session.aborted.set(true);
+        session.signalLifecycleWait();
         try {
             // The worker owns teardown in its finally; give it a bounded drain so
             // callers do not race task-owned files still being deleted.
@@ -1926,6 +1999,10 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
          */
         final StringBuilder flattenDiag = new StringBuilder(4096);
 
+        final ReentrantLock lifecycleWaitLock = new ReentrantLock();
+        final Condition lifecycleWaitChanged = lifecycleWaitLock.newCondition();
+        long lifecycleSignalSequence;
+
         volatile Report pendingReport;
 
         Session(
@@ -1997,6 +2074,55 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                     false,
                     failureKey,
                     failureDetail);
+        }
+
+        long lifecycleSignalSequence() {
+            lifecycleWaitLock.lock();
+            try {
+                return lifecycleSignalSequence;
+            } finally {
+                lifecycleWaitLock.unlock();
+            }
+        }
+
+        void signalLifecycleWait() {
+            lifecycleWaitLock.lock();
+            try {
+                lifecycleSignalSequence++;
+                lifecycleWaitChanged.signalAll();
+            } finally {
+                lifecycleWaitLock.unlock();
+            }
+        }
+
+        boolean awaitLifecycleSignal(
+                final long observedSequence, final long remainingNanos, final boolean cleanupContext)
+                throws InterruptedException {
+            final long deadline = System.nanoTime() + remainingNanos;
+            boolean interrupted = false;
+            lifecycleWaitLock.lock();
+            try {
+                while (lifecycleSignalSequence == observedSequence && (cleanupContext || !aborted.get())) {
+                    final long remaining = deadline - System.nanoTime();
+                    if (remaining <= 0L) {
+                        return false;
+                    }
+                    try {
+                        lifecycleWaitChanged.awaitNanos(remaining);
+                    } catch (InterruptedException wake) {
+                        if (!cleanupContext) {
+                            throw wake;
+                        }
+                        interrupted = true;
+                    }
+                }
+                return true;
+            } finally {
+                lifecycleWaitLock.unlock();
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            }
         }
     }
 

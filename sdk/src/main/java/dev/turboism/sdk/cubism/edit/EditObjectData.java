@@ -9,7 +9,7 @@ import dev.turboism.sdk.CubismEditor;
  * typed {@link EditSession} callers (official External API 1.1.0 routes continue to reject ArtPath
  * payloads at the wire boundary).
  */
-@CubismEditor(from = "5.1.02", to = "5.3.99")
+@CubismEditor(from = "5.1.00", to = "5.3.99")
 public sealed interface EditObjectData
         permits EditArtMeshData,
                 EditArtPathData,
