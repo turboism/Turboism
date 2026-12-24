@@ -11,6 +11,8 @@ command.calibrate.art.path.ctrl.point
 command.change.artmesh.input
 command.change.default.keyform.locked
 command.change.snap.to.guide
+command.change.sync.parameter.to.same.model
+command.change.visible.guide.image
 command.copy
 command.copy.param.set
 command.copy.parameter.bookmark.label
@@ -53,6 +55,7 @@ command.half.column.warp.handler
 command.half.row.warp.handler
 command.hide.object.selection
 command.hide.or.restore.palette
+command.hide.palette
 command.hide.parameter.bookmark.label
 command.high.light.deformer.child
 command.highlight.vertices.outside.of.parent.deformer
@@ -184,6 +187,7 @@ command.switch.loop.editing.support
 command.sync.parameters.across.tabs
 command.toggle.display.boundingbox
 command.tool.mode.mesh.edit.arrow
+command.tool.mode.mesh.edit.deform.brush
 command.tool.mode.mesh.edit.eraser
 command.tool.mode.mesh.edit.lasso
 command.tool.mode.mesh.edit.point.add
