@@ -1198,7 +1198,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -1215,7 +1215,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -1234,7 +1234,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -1253,7 +1253,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -1272,7 +1272,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -1291,7 +1291,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -1310,7 +1310,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -1329,7 +1329,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -1348,7 +1348,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -1367,7 +1367,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -1386,7 +1386,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -1405,7 +1405,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -1424,7 +1424,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -1443,7 +1443,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -1462,7 +1462,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -1481,7 +1481,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -2696,7 +2696,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -2713,7 +2713,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -2732,7 +2732,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -2751,7 +2751,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -2770,7 +2770,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -2789,7 +2789,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -2808,7 +2808,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -2827,7 +2827,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -2846,7 +2846,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -2865,7 +2865,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -2884,7 +2884,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -2903,7 +2903,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -2922,7 +2922,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -2941,7 +2941,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -2960,7 +2960,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -2979,7 +2979,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -4232,7 +4232,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -4249,7 +4249,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -4268,7 +4268,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -4287,7 +4287,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -4306,7 +4306,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -4325,7 +4325,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -4344,7 +4344,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -4363,7 +4363,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -4382,7 +4382,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -4401,7 +4401,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -4420,7 +4420,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -4439,7 +4439,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -4458,7 +4458,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -4477,7 +4477,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -4496,7 +4496,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -4515,7 +4515,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -5768,7 +5768,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -5785,7 +5785,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -5804,7 +5804,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -5823,7 +5823,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -5842,7 +5842,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -5861,7 +5861,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -5880,7 +5880,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -5899,7 +5899,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -5918,7 +5918,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -5937,7 +5937,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -5956,7 +5956,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -5975,7 +5975,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -5994,7 +5994,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -6013,7 +6013,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -6032,7 +6032,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -6051,7 +6051,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -7304,7 +7304,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -7321,7 +7321,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -7340,7 +7340,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -7359,7 +7359,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -7378,7 +7378,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -7397,7 +7397,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -7416,7 +7416,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -7435,7 +7435,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -7454,7 +7454,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -7473,7 +7473,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -7492,7 +7492,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -7511,7 +7511,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -7530,7 +7530,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -7549,7 +7549,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -7568,7 +7568,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -7587,7 +7587,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -8840,7 +8840,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -8857,7 +8857,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -8876,7 +8876,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -8895,7 +8895,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -8914,7 +8914,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -8933,7 +8933,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -8952,7 +8952,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -8971,7 +8971,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -8990,7 +8990,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -9009,7 +9009,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -9028,7 +9028,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -9047,7 +9047,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -9066,7 +9066,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -9085,7 +9085,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -9104,7 +9104,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -9123,7 +9123,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -10433,7 +10433,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -10450,7 +10450,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -10469,7 +10469,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -10488,7 +10488,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -10507,7 +10507,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -10526,7 +10526,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -10545,7 +10545,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -10564,7 +10564,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -10583,7 +10583,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -10602,7 +10602,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -10621,7 +10621,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -10640,7 +10640,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -10659,7 +10659,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -10678,7 +10678,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -10697,7 +10697,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -10716,7 +10716,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -12026,7 +12026,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -12043,7 +12043,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -12062,7 +12062,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -12081,7 +12081,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -12100,7 +12100,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -12119,7 +12119,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -12138,7 +12138,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -12157,7 +12157,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -12176,7 +12176,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -12195,7 +12195,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -12214,7 +12214,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -12233,7 +12233,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -12252,7 +12252,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -12271,7 +12271,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -12290,7 +12290,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -12309,7 +12309,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -13619,7 +13619,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -13636,7 +13636,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -13655,7 +13655,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -13674,7 +13674,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -13693,7 +13693,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -13712,7 +13712,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -13731,7 +13731,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -13750,7 +13750,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -13769,7 +13769,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -13788,7 +13788,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -13807,7 +13807,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -13826,7 +13826,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -13845,7 +13845,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -13864,7 +13864,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -13883,7 +13883,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -13902,7 +13902,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -15212,7 +15212,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -15229,7 +15229,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -15248,7 +15248,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -15267,7 +15267,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -15286,7 +15286,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -15305,7 +15305,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -15324,7 +15324,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -15343,7 +15343,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -15362,7 +15362,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -15381,7 +15381,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -15400,7 +15400,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -15419,7 +15419,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -15438,7 +15438,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -15457,7 +15457,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -15476,7 +15476,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -15495,7 +15495,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -16805,7 +16805,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -16822,7 +16822,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -16841,7 +16841,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -16860,7 +16860,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -16879,7 +16879,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -16898,7 +16898,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -16917,7 +16917,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -16936,7 +16936,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -16955,7 +16955,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -16974,7 +16974,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -16993,7 +16993,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -17012,7 +17012,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -17031,7 +17031,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -17050,7 +17050,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -17069,7 +17069,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -17088,7 +17088,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -18398,7 +18398,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -18415,7 +18415,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -18434,7 +18434,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -18453,7 +18453,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -18472,7 +18472,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -18491,7 +18491,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -18510,7 +18510,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -18529,7 +18529,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -18548,7 +18548,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -18567,7 +18567,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -18586,7 +18586,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -18605,7 +18605,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -18624,7 +18624,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -18643,7 +18643,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -18662,7 +18662,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -18681,7 +18681,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -19991,7 +19991,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -20008,7 +20008,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -20027,7 +20027,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -20046,7 +20046,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -20065,7 +20065,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -20084,7 +20084,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -20103,7 +20103,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -20122,7 +20122,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -20141,7 +20141,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -20160,7 +20160,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -20179,7 +20179,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -20198,7 +20198,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -20217,7 +20217,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -20236,7 +20236,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -20255,7 +20255,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -20274,7 +20274,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -21584,7 +21584,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -21601,7 +21601,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -21620,7 +21620,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -21639,7 +21639,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -21658,7 +21658,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -21677,7 +21677,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -21696,7 +21696,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -21715,7 +21715,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -21734,7 +21734,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -21753,7 +21753,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -21772,7 +21772,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -21791,7 +21791,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -21810,7 +21810,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -21829,7 +21829,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -21848,7 +21848,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -21867,7 +21867,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -23214,7 +23214,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -23231,7 +23231,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -23250,7 +23250,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -23269,7 +23269,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -23288,7 +23288,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -23307,7 +23307,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -23326,7 +23326,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -23345,7 +23345,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -23364,7 +23364,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -23383,7 +23383,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -23402,7 +23402,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -23421,7 +23421,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -23440,7 +23440,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -23459,7 +23459,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -23478,7 +23478,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -23497,7 +23497,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -24844,7 +24844,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -24861,7 +24861,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -24880,7 +24880,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -24899,7 +24899,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -24918,7 +24918,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -24937,7 +24937,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -24956,7 +24956,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -24975,7 +24975,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -24994,7 +24994,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -25013,7 +25013,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -25032,7 +25032,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -25051,7 +25051,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -25070,7 +25070,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -25089,7 +25089,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -25108,7 +25108,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -25127,7 +25127,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -26474,7 +26474,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -26491,7 +26491,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -26510,7 +26510,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -26529,7 +26529,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -26548,7 +26548,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -26567,7 +26567,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -26586,7 +26586,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -26605,7 +26605,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -26624,7 +26624,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -26643,7 +26643,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -26662,7 +26662,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -26681,7 +26681,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -26700,7 +26700,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -26719,7 +26719,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -26738,7 +26738,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -26757,7 +26757,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -28104,7 +28104,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -28121,7 +28121,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -28140,7 +28140,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -28159,7 +28159,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -28178,7 +28178,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -28197,7 +28197,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -28216,7 +28216,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -28235,7 +28235,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -28254,7 +28254,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -28273,7 +28273,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -28292,7 +28292,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -28311,7 +28311,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -28330,7 +28330,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -28349,7 +28349,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -28368,7 +28368,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -28387,7 +28387,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -29734,7 +29734,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -29751,7 +29751,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -29770,7 +29770,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -29789,7 +29789,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -29808,7 +29808,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -29827,7 +29827,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -29846,7 +29846,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -29865,7 +29865,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -29884,7 +29884,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -29903,7 +29903,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -29922,7 +29922,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -29941,7 +29941,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -29960,7 +29960,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -29979,7 +29979,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -29998,7 +29998,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -30017,7 +30017,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
@@ -31364,7 +31364,7 @@
             "descriptor": "(Lcom/live2d/cubism/appCtrlImpl/a;Lcom/live2d/cubism/doc/animation/CSceneDocument;IILcom/live2d/graphics/CImageCanvas;IIILjava/io/File;IZIZZZZDLcom/live2d/util/a/a;Lcom/live2d/type/CArrayList;Lcom/live2d/type/CArrayList;)Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.75",
+            "semanticName": "cubism.mapping.editor_file_commands.76",
             "kind": "class",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track",
@@ -31381,7 +31381,7 @@
             }
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.76",
+            "semanticName": "cubism.mapping.editor_file_commands.77",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.default-volume",
@@ -31400,7 +31400,7 @@
             "descriptor": "()F"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.77",
+            "semanticName": "cubism.mapping.editor_file_commands.78",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-track.start-frame",
@@ -31419,7 +31419,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.78",
+            "semanticName": "cubism.mapping.editor_file_commands.79",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-sound-track",
@@ -31438,7 +31438,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.79",
+            "semanticName": "cubism.mapping.editor_file_commands.80",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.mute",
@@ -31457,7 +31457,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.80",
+            "semanticName": "cubism.mapping.editor_file_commands.81",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.visible-in-hierarchy",
@@ -31476,7 +31476,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.81",
+            "semanticName": "cubism.mapping.editor_file_commands.82",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.solo-or-visible",
@@ -31495,7 +31495,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.82",
+            "semanticName": "cubism.mapping.editor_file_commands.83",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.start",
@@ -31514,7 +31514,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.83",
+            "semanticName": "cubism.mapping.editor_file_commands.84",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.internal-offset",
@@ -31533,7 +31533,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.84",
+            "semanticName": "cubism.mapping.editor_file_commands.85",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.duration",
@@ -31552,7 +31552,7 @@
             "descriptor": "()I"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.85",
+            "semanticName": "cubism.mapping.editor_file_commands.86",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.is-repeat",
@@ -31571,7 +31571,7 @@
             "descriptor": "()Z"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.86",
+            "semanticName": "cubism.mapping.editor_file_commands.87",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.track.sound-effect",
@@ -31590,7 +31590,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_SoundDefault;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.87",
+            "semanticName": "cubism.mapping.editor_file_commands.88",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.linked-track.resource-ref",
@@ -31609,7 +31609,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/track/resource/ICResourceRef;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.88",
+            "semanticName": "cubism.mapping.editor_file_commands.89",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.resource-ref.src-file",
@@ -31628,7 +31628,7 @@
             "descriptor": "()Ljava/io/File;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.89",
+            "semanticName": "cubism.mapping.editor_file_commands.90",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.sound-effect.attr-volume",
@@ -31647,7 +31647,7 @@
             "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
           },
           {
-            "semanticName": "cubism.mapping.editor_file_commands.90",
+            "semanticName": "cubism.mapping.editor_file_commands.91",
             "kind": "method",
             "owner": "editor-file-commands-5.3",
             "name": "cubism.editor-command.file.media.attr-volume.double-value",
