@@ -306,26 +306,28 @@ public final class ParameterBatchTransferPlugin implements CubismPlugin {
                         : null;
                 try {
                     final CubismModel model = context.cubism().model().active();
-                    logger.info("PBT_PREPARE items=" + selection.items().size()
-                            + " drawables=" + model.drawables().all().size()
-                            + " deformers=" + model.deformers().all().size());
-                    final List<ParameterBindingTarget> owners = resolveOwners(selection.items());
-                    if (owners.isEmpty()) {
-                        notify(
-                                "parameter.batchTransfer.status.noSelection",
-                                "INFO",
-                                localization.text("status.noSelection"));
-                        return;
+                    try (CubismModel.ReadScope ignored = model.openReadScope()) {
+                        logger.info("PBT_PREPARE items=" + selection.items().size()
+                                + " drawables=" + model.drawables().all().size()
+                                + " deformers=" + model.deformers().all().size());
+                        final List<ParameterBindingTarget> owners = resolveOwners(selection.items());
+                        if (owners.isEmpty()) {
+                            notify(
+                                    "parameter.batchTransfer.status.noSelection",
+                                    "INFO",
+                                    localization.text("status.noSelection"));
+                            return;
+                        }
+                        final ParameterBatchTransferService.Session session = service.sessionFor(model, owners);
+                        if (session.bound().isEmpty()) {
+                            notify(
+                                    "parameter.batchTransfer.status.noBoundParameters",
+                                    "INFO",
+                                    localization.text("status.noBoundParameters"));
+                            return;
+                        }
+                        prepared.set(new Prepared(model, owners, session));
                     }
-                    final ParameterBatchTransferService.Session session = service.sessionFor(model, owners);
-                    if (session.bound().isEmpty()) {
-                        notify(
-                                "parameter.batchTransfer.status.noBoundParameters",
-                                "INFO",
-                                localization.text("status.noBoundParameters"));
-                        return;
-                    }
-                    prepared.set(new Prepared(model, owners, session));
                 } finally {
                     BatchTransferProgressDialog.closeQuietly(progress);
                 }
