@@ -20,15 +20,18 @@ public final class BufferedRandomAccessWriter {
     private final byte[] buffer = new byte[WRITE_BUFFER_BYTES];
     private long bufferStartOffset;
     private int bufferPos;
+    private boolean rafOffsetDesynced;
     private boolean closed;
 
     /**
      * Wraps {@code raf} with an in-memory sequential write buffer.
      *
      * @param raf underlying host {@link RandomAccessFile}
+     * @throws IOException if querying the initial file pointer fails
      */
-    public BufferedRandomAccessWriter(final RandomAccessFile raf) {
+    public BufferedRandomAccessWriter(final RandomAccessFile raf) throws IOException {
         this.raf = Objects.requireNonNull(raf, "raf");
+        this.bufferStartOffset = this.raf.getFilePointer();
     }
 
     /**
@@ -39,6 +42,7 @@ public final class BufferedRandomAccessWriter {
      */
     public RandomAccessFile flushAndGetFile() throws IOException {
         flush();
+        this.rafOffsetDesynced = true;
         return this.raf;
     }
 
@@ -55,6 +59,7 @@ public final class BufferedRandomAccessWriter {
             flush();
         } finally {
             this.closed = true;
+            this.rafOffsetDesynced = false;
             this.raf.close();
         }
     }
@@ -66,20 +71,25 @@ public final class BufferedRandomAccessWriter {
      * @throws IOException if seeking fails
      */
     public void seek(final long pos) throws IOException {
-        if (pos == getFilePointer()) {
+        if (!this.rafOffsetDesynced && pos == getFilePointer()) {
             return;
         }
         flush();
         this.raf.seek(pos);
         this.bufferStartOffset = pos;
+        this.rafOffsetDesynced = false;
     }
 
     /**
      * Returns the logical write offset matching {@link RandomAccessFile#getFilePointer()}.
      *
      * @return logical file offset in bytes
+     * @throws IOException if querying the underlying handle fails
      */
-    public long getFilePointer() {
+    public long getFilePointer() throws IOException {
+        if (this.rafOffsetDesynced) {
+            return this.raf.getFilePointer();
+        }
         return this.bufferStartOffset + this.bufferPos;
     }
 
@@ -90,6 +100,10 @@ public final class BufferedRandomAccessWriter {
      * @throws IOException if writing fails
      */
     public void writeZeros(final int zeroCount) throws IOException {
+        if (zeroCount <= 0) {
+            return;
+        }
+        syncExternalOffsetIfNeeded();
         int remaining = zeroCount;
         while (remaining > 0) {
             if (this.bufferPos == WRITE_BUFFER_BYTES) {
@@ -163,6 +177,7 @@ public final class BufferedRandomAccessWriter {
         if (len == 0) {
             return;
         }
+        syncExternalOffsetIfNeeded();
         if (key == 0) {
             writeUnmaskedBytes(data, off, len);
             return;
@@ -210,7 +225,15 @@ public final class BufferedRandomAccessWriter {
         }
     }
 
+    private void syncExternalOffsetIfNeeded() throws IOException {
+        if (this.rafOffsetDesynced) {
+            this.bufferStartOffset = this.raf.getFilePointer();
+            this.rafOffsetDesynced = false;
+        }
+    }
+
     private void ensureSpace(final int required) throws IOException {
+        syncExternalOffsetIfNeeded();
         if (WRITE_BUFFER_BYTES - this.bufferPos < required) {
             flush();
         }

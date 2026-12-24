@@ -24,6 +24,14 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private static final String ROTATION_FORM_REFLECT_X = "cubism.editor-model.rotation-form.reflect-x";
     private static final String ROTATION_FORM_REFLECT_Y = "cubism.editor-model.rotation-form.reflect-y";
     private static final String ART_MESH_FORM_POSITIONS = "cubism.editor-model.art-mesh-form.positions";
+    private static final String ART_PATH_FORM_POSITIONS = "cubism.editor-model.art-path-form.positions";
+    private static final String ART_PATH_SOURCE_KEYFORMS = "cubism.editor-model.art-path-source.keyforms";
+    private static final String ART_PATH_POINT_CURVE_POS = "cubism.editor-model.art-path-point.curve-position";
+    private static final String SPLINE_CURVE_POINT_POINT = "cubism.editor-model.spline-curve-point.point";
+    private static final String SPLINE_CURVE_POINT_SET_POINT = "cubism.editor-model.spline-curve-point.set-point";
+    private static final String VECTOR_X = "cubism.editor-model.vector.x";
+    private static final String VECTOR_Y = "cubism.editor-model.vector.y";
+    private static final String VECTOR_CREATE = "cubism.editor-model.vector.create";
     private static final String WARP_FORM_POSITIONS = "cubism.editor-model.warp-form.positions";
     private static final String ROTATION_FORM_SET_ANGLE = "cubism.editor-model.rotation-form.set-angle";
     private static final String ROTATION_FORM_SET_ORIGIN_X = "cubism.editor-model.rotation-form.set-origin-x";
@@ -165,17 +173,19 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         EditorArtMeshMorphState.requireAuthorized(resolver);
         Object set = call(TARGET_SET, source);
         var forms = new LinkedHashMap<String, Form>();
-        var nativeByGuid = new LinkedHashMap<String, Object>();
+        var nativeGuidObjects = new LinkedHashMap<String, Object>();
         var nativeForms = list(call(formsAlias(), source));
         if (nativeForms.size() > MAX_POINTS) throw unavailable("Keyform count exceeds budget");
         int samples = FIRST_INDEX;
         for (Object form : nativeForms) {
-            Form value = form(form);
+            Object guidObj = call(SEMANTIC_FORM_GUID, form);
+            String guid = text(call(FORM_GUID, guidObj));
+            Form value = new Form(guid, readGeometry(form));
             samples = Math.addExact(
                     samples, Math.max(SINGLE_ENTRY, value.geometry().positions().size()));
             if (samples > MAX_POINTS) throw unavailable("Total keyform sample budget exceeded");
-            if (forms.put(value.formGuid(), value) != null) throw unavailable("Duplicate keyform guid");
-            nativeByGuid.put(value.formGuid(), form);
+            if (forms.put(guid, value) != null) throw unavailable("Duplicate keyform guid");
+            nativeGuidObjects.put(guid, guidObj);
         }
         var morphGuids = new HashSet<String>();
         var keys = new ArrayList<Key>();
@@ -186,27 +196,86 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             morphGuids.add(formGuid);
             keys.add(new Key(text(call(GUID, call(KEY_GUID, key))), number(call(KEY_VALUE, key)), value));
         }
-        Form base = resolveBaseForm(forms, nativeByGuid, morphGuids);
+        Form base = forms.get(resolveBaseFormGuid(List.copyOf(forms.keySet()), nativeGuidObjects, morphGuids));
+        var limits = readWeightLimits(set, new ParameterIndex());
+        return new Snapshot(sourceGuid(), base, keys, limits);
+    }
+
+    private MetadataRead readMetadata() {
+        return readMetadata(new ParameterIndex(), true);
+    }
+
+    private MetadataRead readMetadataWithoutLimits() {
+        return readMetadata(null, false);
+    }
+
+    /** Reads structural blend-shape metadata without decoding keyform vertex arrays. */
+    private MetadataRead readMetadata(ParameterIndex parameterIndex, boolean includeWeightLimits) {
+        current.run();
+        EditorArtMeshMorphState.requireAuthorized(resolver);
+        Object set = call(TARGET_SET, source);
+        Object rawForms = call(formsAlias(), source);
+        var nativeForms = list(rawForms);
+        if (nativeForms.size() > MAX_POINTS) throw unavailable("Keyform count exceeds budget");
+        var formGuids = new ArrayList<String>(nativeForms.size());
+        var nativeByGuid = new LinkedHashMap<String, Object>(nativeForms.size());
+        var nativeGuidObjects = includeWeightLimits ? new LinkedHashMap<String, Object>(nativeForms.size()) : null;
+        for (Object form : nativeForms) {
+            Object guidObj = call(SEMANTIC_FORM_GUID, form);
+            String guid = text(call(FORM_GUID, guidObj));
+            if (nativeByGuid.put(guid, form) != null) throw unavailable("Duplicate keyform guid");
+            formGuids.add(guid);
+            if (nativeGuidObjects != null) {
+                nativeGuidObjects.put(guid, guidObj);
+            }
+        }
+        var morphGuids = new HashSet<String>();
+        var keys = new ArrayList<KeyMeta>();
+        for (Object key : list(call(TARGETS, set))) {
+            String formGuid = text(call(FORM_GUID, call(KEY_FORM, key)));
+            if (!nativeByGuid.containsKey(formGuid)) {
+                throw unavailable("Morph target references missing keyform " + formGuid);
+            }
+            morphGuids.add(formGuid);
+            keys.add(new KeyMeta(text(call(GUID, call(KEY_GUID, key))), number(call(KEY_VALUE, key)), formGuid));
+        }
+        String baseFormGuid;
+        if (includeWeightLimits) {
+            baseFormGuid = resolveBaseFormGuid(formGuids, nativeGuidObjects, morphGuids);
+        } else {
+            if (formGuids.size() <= morphGuids.size()) {
+                throw unavailable("Source has no ordinary base keyform");
+            }
+            baseFormGuid = "";
+        }
+        var limits = includeWeightLimits ? readWeightLimits(set, parameterIndex) : List.<WeightLimit>of();
+        var snapshot = new MetadataSnapshot(
+                sourceGuid(), baseFormGuid, List.copyOf(formGuids), List.copyOf(keys), List.copyOf(limits));
+        return new MetadataRead(snapshot, nativeByGuid, rawForms, set);
+    }
+
+    private List<WeightLimit> readWeightLimits(Object set, ParameterIndex parameterIndex) {
         var limits = new ArrayList<WeightLimit>();
         Object nativeGuid = call(PARAMETER_GUID, parameter);
         for (Object constraint : list(call(ENTRIES, call(CONSTRAINTS, set)))) {
             if (nativeGuid.equals(invoke(constraint, MORPH_GUID_GETTER))) {
                 Object guid = invoke(constraint, CONSTRAINT_GUID_GETTER);
                 limits.add(new WeightLimit(
-                        parameterId(guid),
+                        parameterIndex.id(guid),
                         number(invoke(constraint, CONSTRAINT_KEY_GETTER)),
                         number(invoke(constraint, WEIGHT_GETTER))));
             }
         }
-        return new Snapshot(text(call(GUID, call(sourceGuidAlias(), source))), base, keys, limits);
+        return limits;
     }
 
     /** Resolves the invariant base keyform excluding morph targets so appending morph keys never shifts base. */
-    private Form resolveBaseForm(Map<String, Form> forms, Map<String, Object> nativeByGuid, Set<String> morphGuids) {
-        var ordinary = new ArrayList<Form>();
-        for (Form f : forms.values()) {
-            if (!morphGuids.contains(f.formGuid())) {
-                ordinary.add(f);
+    private String resolveBaseFormGuid(
+            List<String> formGuids, Map<String, Object> nativeGuidObjects, Set<String> morphGuids) {
+        var ordinary = new ArrayList<String>();
+        for (String formGuid : formGuids) {
+            if (!morphGuids.contains(formGuid)) {
+                ordinary.add(formGuid);
             }
         }
         if (ordinary.isEmpty()) {
@@ -215,7 +284,7 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         if (ordinary.size() == SINGLE_ENTRY) {
             return ordinary.get(FIRST_INDEX);
         }
-        Form gridBase = resolveDefaultGridForm(ordinary, nativeByGuid);
+        String gridBase = resolveDefaultGridFormGuid(ordinary, nativeGuidObjects);
         if (gridBase != null) {
             return gridBase;
         }
@@ -223,14 +292,13 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     }
 
     /** Finds the ordinary keyform matching the default-coordinate grid cell when semantic grid selectors exist. */
-    private Form resolveDefaultGridForm(List<Form> ordinary, Map<String, Object> nativeByGuid) {
+    private String resolveDefaultGridFormGuid(List<String> ordinary, Map<String, Object> nativeGuidObjects) {
         try {
             Object grid = call(GRID, source);
             var defaultByBinding = EditorMorphGridSupport.defaultByBinding(
                     resolver, list(call(BINDINGS, grid)), NativeBlendShapeBridge::unavailable);
-            for (Form candidate : ordinary) {
-                Object nativeForm = nativeByGuid.get(candidate.formGuid());
-                Object formGuidObj = call(SEMANTIC_FORM_GUID, nativeForm);
+            for (String candidate : ordinary) {
+                Object formGuidObj = nativeGuidObjects.get(candidate);
                 for (Object row : list(call(GRID_FORMS_FOR_GUID, grid, formGuidObj))) {
                     if (EditorMorphGridSupport.isDefaultGridRow(
                             resolver, row, defaultByBinding, NativeBlendShapeBridge::unavailable)) {
@@ -255,12 +323,13 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             if (input.size() < COMPONENTS || input.size() > MAX_KEYS || defaultCount != SINGLE_ENTRY) {
                 throw invalid("bind requires 2..64 keys including exactly one default key (" + defaultValue + ")");
             }
-            var before = read();
+            MetadataRead beforeRead = readMetadata();
+            MetadataSnapshot before = beforeRead.snapshot();
             String guid = parameterGuid();
             float snapEpsilon = number(call(EPSILON, parameter));
             var existingForGuid = before.keys().stream()
                     .filter(k -> k.parameterGuid().equals(guid))
-                    .map(Key::value)
+                    .map(KeyMeta::value)
                     .toList();
             var seen = new ArrayList<Float>();
             for (float key : input) {
@@ -280,7 +349,7 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             expectedValuesForGuid.addAll(added);
             expectedValuesForGuid.sort(Float::compare);
             write(
-                    before,
+                    beforeRead,
                     () -> {
                         for (float key : added) {
                             Object set = call(TARGET_SET, source);
@@ -303,11 +372,11 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                         }
                     },
                     () -> {
-                        var after = read();
+                        var after = readMetadata().snapshot();
                         var afterForGuid = after.keys().stream()
                                 .filter(key -> key.parameterGuid().equals(guid))
                                 .toList();
-                        return after.base().equals(before.base())
+                        return after.baseFormGuid().equals(before.baseFormGuid())
                                 && after.sourceGuid().equals(before.sourceGuid())
                                 && after.weightLimits().equals(before.weightLimits())
                                 && after.keys().stream()
@@ -318,16 +387,17 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                                                         !key.parameterGuid().equals(guid))
                                                 .toList())
                                 && afterForGuid.stream()
-                                        .map(Key::value)
+                                        .map(KeyMeta::value)
                                         .sorted()
                                         .toList()
                                         .equals(expectedValuesForGuid)
                                 && afterForGuid.stream()
-                                                .map(k -> k.form().formGuid())
+                                                .map(KeyMeta::formGuid)
                                                 .distinct()
                                                 .count()
                                         == expectedValuesForGuid.size();
-                    });
+                    },
+                    () -> readMetadata().snapshot().equals(before));
             return null;
         });
     }
@@ -337,13 +407,14 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
             validateNonDefaultKey(key);
-            Snapshot before = read();
+            MetadataRead beforeRead = readMetadata();
+            MetadataSnapshot before = beforeRead.snapshot();
             String guid = parameterGuid();
-            Key selected = before.keys().stream()
+            KeyMeta selected = before.keys().stream()
                     .filter(k -> k.parameterGuid().equals(guid) && k.value() == key)
                     .findFirst()
                     .orElseThrow(NoSuchElementException::new);
-            String targetFormGuid = selected.form().formGuid();
+            String targetFormGuid = selected.formGuid();
             boolean lastKeyForParameter = before.keys().stream()
                             .filter(k -> k.parameterGuid().equals(guid))
                             .count()
@@ -352,9 +423,14 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             expectedKeys.remove(selected);
             var expectedLimits = lastKeyForParameter ? List.<WeightLimit>of() : before.weightLimits();
             boolean formBecomesOrphan =
-                    expectedKeys.stream().noneMatch(k -> k.form().formGuid().equals(targetFormGuid));
+                    expectedKeys.stream().noneMatch(k -> k.formGuid().equals(targetFormGuid));
+            var expectedFormGuids = formBecomesOrphan
+                    ? before.formGuids().stream()
+                            .filter(g -> !g.equals(targetFormGuid))
+                            .toList()
+                    : before.formGuids();
             write(
-                    before,
+                    beforeRead,
                     () -> {
                         Object set = call(TARGET_SET, source);
                         Object nativeTarget = nativeMorphTarget(set, guid, targetFormGuid, key);
@@ -364,8 +440,15 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                             invoke(call(CONSTRAINTS, set), REMOVE, call(PARAMETER_GUID, parameter));
                         }
                     },
-                    () -> read().equals(new Snapshot(before.sourceGuid(), before.base(), expectedKeys, expectedLimits))
-                            && (!formBecomesOrphan || !hasNativeForm(targetFormGuid)));
+                    () -> readMetadata()
+                            .snapshot()
+                            .equals(new MetadataSnapshot(
+                                    before.sourceGuid(),
+                                    before.baseFormGuid(),
+                                    expectedFormGuids,
+                                    expectedKeys,
+                                    expectedLimits)),
+                    () -> readMetadata().snapshot().equals(before));
             return null;
         });
     }
@@ -374,25 +457,29 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     public void unbind() {
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
-            Snapshot before = read();
+            MetadataRead beforeRead = readMetadata();
+            MetadataSnapshot before = beforeRead.snapshot();
             String guid = parameterGuid();
             var toRemove = before.keys().stream()
                     .filter(k -> k.parameterGuid().equals(guid))
                     .toList();
             if (toRemove.isEmpty() && before.weightLimits().isEmpty()) return null;
             var removedFormGuids = new HashSet<String>();
-            for (Key k : toRemove) {
-                removedFormGuids.add(k.form().formGuid());
+            for (KeyMeta k : toRemove) {
+                removedFormGuids.add(k.formGuid());
             }
             var expectedKeys = before.keys().stream()
                     .filter(k -> !k.parameterGuid().equals(guid))
                     .toList();
             var orphanFormGuids = new HashSet<>(removedFormGuids);
-            for (Key k : expectedKeys) {
-                orphanFormGuids.remove(k.form().formGuid());
+            for (KeyMeta k : expectedKeys) {
+                orphanFormGuids.remove(k.formGuid());
             }
+            var expectedFormGuids = before.formGuids().stream()
+                    .filter(g -> !orphanFormGuids.contains(g))
+                    .toList();
             write(
-                    before,
+                    beforeRead,
                     () -> {
                         Object set = call(TARGET_SET, source);
                         var matchingTargets = new ArrayList<Object>();
@@ -409,8 +496,15 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                             invoke(call(CONSTRAINTS, set), REMOVE, call(PARAMETER_GUID, parameter));
                         }
                     },
-                    () -> read().equals(new Snapshot(before.sourceGuid(), before.base(), expectedKeys, List.of()))
-                            && orphanFormGuids.stream().noneMatch(this::hasNativeForm));
+                    () -> readMetadata()
+                            .snapshot()
+                            .equals(new MetadataSnapshot(
+                                    before.sourceGuid(),
+                                    before.baseFormGuid(),
+                                    expectedFormGuids,
+                                    expectedKeys,
+                                    List.of())),
+                    () -> readMetadata().snapshot().equals(before));
             return null;
         });
     }
@@ -421,27 +515,28 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             admitDomain();
             validateNonDefaultKey(fromKey);
             validateNonDefaultKey(toKey);
-            Snapshot before = read();
+            MetadataRead beforeRead = readMetadata();
+            MetadataSnapshot before = beforeRead.snapshot();
             String guid = parameterGuid();
-            Key selected = before.keys().stream()
+            KeyMeta selected = before.keys().stream()
                     .filter(k -> k.parameterGuid().equals(guid) && k.value() == fromKey)
                     .findFirst()
                     .orElseThrow(NoSuchElementException::new);
             if (Float.compare(fromKey, toKey) == 0) return null;
             float snapEpsilon = number(call(EPSILON, parameter));
-            for (Key other : before.keys()) {
+            for (KeyMeta other : before.keys()) {
                 if (!other.equals(selected)
                         && other.parameterGuid().equals(guid)
                         && Math.abs(other.value() - toKey) <= snapEpsilon) {
                     throw invalid("BlendShape target key " + toKey + " collides with existing key " + other.value());
                 }
             }
-            String targetFormGuid = selected.form().formGuid();
-            var expected = new Key(selected.parameterGuid(), toKey, selected.form());
+            String targetFormGuid = selected.formGuid();
+            var expected = new KeyMeta(selected.parameterGuid(), toKey, selected.formGuid());
             var desired = new ArrayList<>(before.keys());
             desired.set(desired.indexOf(selected), expected);
             write(
-                    before,
+                    beforeRead,
                     () -> {
                         Object set = call(TARGET_SET, source);
                         Object nativeTarget = nativeMorphTarget(set, guid, targetFormGuid, fromKey);
@@ -453,8 +548,15 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                                 call(PARAMETER_GUID, parameter),
                                 Float.valueOf(toKey));
                     },
-                    () -> read().equals(
-                                    new Snapshot(before.sourceGuid(), before.base(), desired, before.weightLimits())));
+                    () -> readMetadata()
+                            .snapshot()
+                            .equals(new MetadataSnapshot(
+                                    before.sourceGuid(),
+                                    before.baseFormGuid(),
+                                    before.formGuids(),
+                                    desired,
+                                    before.weightLimits())),
+                    () -> readMetadata().snapshot().equals(before));
             return null;
         });
     }
@@ -465,22 +567,27 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
             validateNonDefaultKey(key);
-            Snapshot before = read();
-            Key selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(parameterGuid()) && k.value() == key)
+            MetadataRead beforeRead = readMetadataWithoutLimits();
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
                     .findFirst()
                     .orElseThrow(NoSuchElementException::new);
-            Geometry old = selected.form().geometry();
+            String targetGuid = selected.formGuid();
+            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
+            if (targetForm == null) throw new NoSuchElementException();
+            Geometry old = readGeometry(targetForm);
             if ((old.rotation() == null) != (geometry.rotation() == null)
                     || old.positions().size() != geometry.positions().size()) throw invalid();
             if (old.equals(geometry)) return null;
-            write(before, () -> setGeometry(nativeForm(selected.form().formGuid()), geometry), () -> {
-                var expected = new Key(
-                        selected.parameterGuid(), key, new Form(selected.form().formGuid(), geometry));
-                var desired = new ArrayList<>(before.keys());
-                desired.set(desired.indexOf(selected), expected);
-                return read().equals(new Snapshot(before.sourceGuid(), before.base(), desired, before.weightLimits()));
-            });
+            write(
+                    beforeRead,
+                    () -> setGeometry(targetForm, geometry),
+                    () -> hasExpectedStructure(before, targetForm, targetGuid)
+                            && readGeometry(targetForm).equals(geometry),
+                    () -> readMetadataWithoutLimits().snapshot().equals(before)
+                            && readGeometry(nativeForm(targetGuid)).equals(old));
             return null;
         });
     }
@@ -491,20 +598,30 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
             validateNonDefaultKey(key);
-            Snapshot before = read();
-            Key selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(parameterGuid()) && k.value() == key)
+            MetadataRead beforeRead = readMetadataWithoutLimits();
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
                     .findFirst()
                     .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.form().formGuid();
+            String targetGuid = selected.formGuid();
+            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
+            if (targetForm == null) throw new NoSuchElementException();
             String opacityGetter = opacityReadAlias();
             String opacitySetter = opacityWriteAlias();
-            float currentOpacity = number(call(opacityGetter, nativeForm(targetGuid)));
+            float currentOpacity = number(call(opacityGetter, targetForm));
             if (Float.compare(currentOpacity, opacity) == 0) return null;
-            write(before, () -> call(opacitySetter, nativeForm(targetGuid), opacity), () -> {
-                float updated = number(call(opacityGetter, nativeForm(targetGuid)));
-                return Math.abs(updated - opacity) <= OPACITY_TOLERANCE && read().equals(before);
-            });
+            write(
+                    beforeRead,
+                    () -> call(opacitySetter, targetForm, opacity),
+                    () -> {
+                        float updated = number(call(opacityGetter, targetForm));
+                        return Math.abs(updated - opacity) <= OPACITY_TOLERANCE
+                                && hasExpectedStructure(before, targetForm, targetGuid);
+                    },
+                    () -> Float.compare(number(call(opacityGetter, nativeForm(targetGuid))), currentOpacity) == 0
+                            && readMetadataWithoutLimits().snapshot().equals(before));
             return null;
         });
     }
@@ -538,18 +655,27 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
             validateNonDefaultKey(key);
-            Snapshot before = read();
-            Key selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(parameterGuid()) && k.value() == key)
+            MetadataRead beforeRead = readMetadataWithoutLimits();
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
                     .findFirst()
                     .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.form().formGuid();
-            int currentOrder = intValue(call(DRAWABLE_FORM_DRAW_ORDER, nativeForm(targetGuid)));
+            String targetGuid = selected.formGuid();
+            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
+            if (targetForm == null) throw new NoSuchElementException();
+            int currentOrder = intValue(call(DRAWABLE_FORM_DRAW_ORDER, targetForm));
             if (currentOrder == drawOrder) return null;
-            write(before, () -> call(DRAWABLE_FORM_SET_DRAW_ORDER, nativeForm(targetGuid), drawOrder), () -> {
-                int updated = intValue(call(DRAWABLE_FORM_DRAW_ORDER, nativeForm(targetGuid)));
-                return updated == drawOrder && read().equals(before);
-            });
+            write(
+                    beforeRead,
+                    () -> call(DRAWABLE_FORM_SET_DRAW_ORDER, targetForm, drawOrder),
+                    () -> {
+                        int updated = intValue(call(DRAWABLE_FORM_DRAW_ORDER, targetForm));
+                        return updated == drawOrder && hasExpectedStructure(before, targetForm, targetGuid);
+                    },
+                    () -> intValue(call(DRAWABLE_FORM_DRAW_ORDER, nativeForm(targetGuid))) == currentOrder
+                            && readMetadataWithoutLimits().snapshot().equals(before));
             return null;
         });
     }
@@ -598,28 +724,38 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
             validateNonDefaultKey(key);
-            Snapshot before = read();
-            Key selected = before.keys().stream()
-                    .filter(k -> k.parameterGuid().equals(parameterGuid()) && k.value() == key)
+            MetadataRead beforeRead = readMetadataWithoutLimits();
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
+            KeyMeta selected = before.keys().stream()
+                    .filter(k -> k.parameterGuid().equals(paramGuid) && k.value() == key)
                     .findFirst()
                     .orElseThrow(NoSuchElementException::new);
-            String targetGuid = selected.form().formGuid();
-            Object hostColor = call(colorAlias, nativeForm(targetGuid));
+            String targetGuid = selected.formGuid();
+            Object targetForm = beforeRead.nativeFormsByGuid().get(targetGuid);
+            if (targetForm == null) throw new NoSuchElementException();
+            Object hostColor = call(colorAlias, targetForm);
             if (hostColor == null) throw unavailable("Form color is unavailable");
             Color currentColor = readColor(hostColor);
             if (colorsEqual(currentColor, color)) return null;
             write(
-                    before,
+                    beforeRead,
                     () -> {
-                        Object targetColor = call(colorAlias, nativeForm(targetGuid));
+                        Object targetColor = call(colorAlias, targetForm);
                         if (targetColor == null) throw unavailable("Form color is unavailable");
                         setHostColor(targetColor, color);
                     },
                     () -> {
-                        Object updatedColor = call(colorAlias, nativeForm(targetGuid));
+                        Object updatedColor = call(colorAlias, targetForm);
                         return updatedColor != null
                                 && colorsClose(readColor(updatedColor), color)
-                                && read().equals(before);
+                                && hasExpectedStructure(before, targetForm, targetGuid);
+                    },
+                    () -> {
+                        Object restoredColor = call(colorAlias, nativeForm(targetGuid));
+                        return restoredColor != null
+                                && colorsEqual(readColor(restoredColor), currentColor)
+                                && readMetadataWithoutLimits().snapshot().equals(before);
                     });
             return null;
         });
@@ -646,24 +782,26 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         List<WeightLimit> input = List.copyOf(limits);
         EditorHostThread.dispatch(LABEL, () -> {
             admitDomain();
-            Snapshot before = read();
+            var parameterIndex = new ParameterIndex();
+            MetadataRead beforeRead = readMetadata(parameterIndex, true);
+            MetadataSnapshot before = beforeRead.snapshot();
+            String paramGuid = parameterGuid();
             if (input.size() > MAX_KEYS
-                    || before.keys().stream().noneMatch(k -> k.parameterGuid().equals(parameterGuid())))
-                throw invalid();
+                    || before.keys().stream().noneMatch(k -> k.parameterGuid().equals(paramGuid))) throw invalid();
             var seen = new HashSet<WeightLimit>();
-            var nativeParameters = new ArrayList<Object>();
+            var nativeParameters = new ArrayList<Object>(input.size());
             for (WeightLimit limit : input) {
                 if (!seen.add(limit) || limit.parameterId().equals(parameterId)) throw invalid();
-                Object constraint = parameterSource(limit.parameterId());
+                Object constraint = parameterIndex.source(limit.parameterId());
                 if (limit.key() < number(call(MINIMUM, constraint)) || limit.key() > number(call(MAXIMUM, constraint)))
                     throw invalid();
                 nativeParameters.add(call(PARAMETER_GUID, constraint));
             }
             if (before.weightLimits().equals(input)) return null;
-            Object constraints = call(CONSTRAINTS, call(TARGET_SET, source));
+            Object constraints = call(CONSTRAINTS, beforeRead.nativeTargetSet());
             Object guid = call(PARAMETER_GUID, parameter);
             write(
-                    before,
+                    beforeRead,
                     () -> {
                         invoke(constraints, REMOVE, guid);
                         for (int index = FIRST_INDEX; index < input.size(); index++) {
@@ -677,30 +815,39 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                                     limit.weight()))) throw invalid();
                         }
                     },
-                    () -> read().equals(new Snapshot(before.sourceGuid(), before.base(), before.keys(), input)));
+                    () -> readMetadata(parameterIndex, true)
+                            .snapshot()
+                            .equals(new MetadataSnapshot(
+                                    before.sourceGuid(),
+                                    before.baseFormGuid(),
+                                    before.formGuids(),
+                                    before.keys(),
+                                    input)),
+                    () -> readMetadata(parameterIndex, true).snapshot().equals(before));
             return null;
         });
     }
 
-    private void write(Snapshot before, Runnable mutation, BooleanSupplier applied) {
+    private void write(MetadataRead before, Runnable mutation, BooleanSupplier applied, BooleanSupplier restored) {
+        String expectedSourceGuid = before.snapshot().sourceGuid();
         var undo = new EditorArtMeshMorphUndo(
-                resolver, source, call(formsAlias(), source), call(TARGET_SET, source), current, this::refresh);
+                resolver, source, before.nativeFormList(), before.nativeTargetSet(), current, this::refresh);
         writer.apply(EditorAuthoringWrite.of(OPERATION, LABEL)
                 .subject(target.id())
                 .admit((edit, label) -> {
-                    if (!read().equals(before)) throw new IllegalStateException(STALE);
+                    verifySourceIdentity(expectedSourceGuid);
                     undo.admit(edit, label);
                 })
                 .mutate(() -> {
                     admitDomain();
-                    if (!read().equals(before)) throw new IllegalStateException(STALE);
+                    verifySourceIdentity(expectedSourceGuid);
                     mutation.run();
                     ExtendedInterpolationSync.rebuild(resolver, source);
                     coordinator.evaluateStoredSource(binding.get(), modelSource, () -> call(UPDATE, modelSource));
                 })
                 .verifyApplied(applied)
                 .compensate(undo::restore)
-                .restored(() -> read().equals(before))
+                .restored(restored)
                 .refresh(Set.of(
                         EditorRefreshRequirement.PARAMETER_PALETTE,
                         EditorRefreshRequirement.PART_PALETTE,
@@ -708,6 +855,27 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                         EditorRefreshRequirement.CANVAS,
                         EditorRefreshRequirement.MARK_DIRTY))
                 .build());
+    }
+
+    private void verifySourceIdentity(String expectedSourceGuid) {
+        current.run();
+        if (!expectedSourceGuid.equals(sourceGuid())) throw new IllegalStateException(STALE);
+    }
+
+    private boolean hasExpectedStructure(MetadataSnapshot before, Object targetForm, String targetGuid) {
+        return sourceGuid().equals(before.sourceGuid())
+                && targetGuid.equals(formGuid(targetForm))
+                && list(call(formsAlias(), source)).size() == before.formGuids().size()
+                && list(call(TARGETS, call(TARGET_SET, source))).size()
+                        == before.keys().size();
+    }
+
+    private String sourceGuid() {
+        return text(call(GUID, call(sourceGuidAlias(), source)));
+    }
+
+    private String formGuid(Object nativeForm) {
+        return text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, nativeForm)));
     }
 
     private void admitDomain() {
@@ -750,34 +918,9 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         return text(call(GUID, call(PARAMETER_GUID, parameter)));
     }
 
-    private ParameterId parameterId(Object guid) {
-        for (Object p : list(call(PARAMETER_LIST, call(PARAMETERS, model)))) {
-            Object definition = call(PARAMETER_SOURCE, p);
-            if (guid.equals(call(PARAMETER_GUID, definition)))
-                return new ParameterId(text(call(ID, call(PARAMETER_ID, definition))));
-        }
-        throw new NoSuchElementException();
-    }
-
-    private Object parameterSource(ParameterId id) {
-        for (Object p : list(call(PARAMETER_LIST, call(PARAMETERS, model)))) {
-            Object definition = call(PARAMETER_SOURCE, p);
-            if (id.value().equals(text(call(ID, call(PARAMETER_ID, definition))))) return definition;
-        }
-        throw new NoSuchElementException();
-    }
-
     private Object nativeForm(String guid) {
-        for (Object form : list(call(formsAlias(), source)))
-            if (guid.equals(text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form))))) return form;
+        for (Object form : list(call(formsAlias(), source))) if (guid.equals(formGuid(form))) return form;
         throw new NoSuchElementException();
-    }
-
-    private boolean hasNativeForm(String guid) {
-        for (Object form : list(call(formsAlias(), source))) {
-            if (guid.equals(text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, form))))) return true;
-        }
-        return false;
     }
 
     private Object nativeMorphTarget(Object set, String paramGuid, String formGuid, float key) {
@@ -833,11 +976,9 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                 && Math.abs(a.alpha() - b.alpha()) <= COLOR_TOLERANCE;
     }
 
-    private Form form(Object nativeForm) {
-        String guid = text(call(FORM_GUID, call(SEMANTIC_FORM_GUID, nativeForm)));
-        Geometry geometry;
+    private Geometry readGeometry(Object nativeForm) {
         if (target.type() == ParameterBindingTargetType.ROTATION_DEFORMER) {
-            geometry = new Geometry(
+            return new Geometry(
                     List.of(),
                     new RotationDeformerForm(
                             number(call(ROTATION_FORM_ANGLE, nativeForm)),
@@ -846,21 +987,27 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
                             number(call(ROTATION_FORM_SCALE, nativeForm)),
                             Boolean.TRUE.equals(call(ROTATION_FORM_REFLECT_X, nativeForm)),
                             Boolean.TRUE.equals(call(ROTATION_FORM_REFLECT_Y, nativeForm))));
-        } else {
-            Object raw = call(
-                    target.type() == ParameterBindingTargetType.ART_MESH
-                            ? ART_MESH_FORM_POSITIONS
-                            : WARP_FORM_POSITIONS,
-                    nativeForm);
-            if (!(raw instanceof float[] values)
-                    || values.length > MAX_POINTS * COMPONENTS
-                    || values.length % COMPONENTS != FIRST_INDEX) throw unavailable();
-            var points = new ArrayList<Point2>();
-            for (int index = FIRST_INDEX; index < values.length; index += COMPONENTS)
-                points.add(new Point2(values[index], values[index + SINGLE_ENTRY]));
-            geometry = new Geometry(points, null);
+        } else if (target.type() == ParameterBindingTargetType.ART_PATH) {
+            List<?> rawPoints = list(call(ART_PATH_FORM_POSITIONS, nativeForm));
+            if (rawPoints.size() > MAX_POINTS) throw unavailable();
+            var points = new ArrayList<Point2>(rawPoints.size());
+            for (Object point : rawPoints) {
+                Object curvePos = call(ART_PATH_POINT_CURVE_POS, point);
+                Object vec = call(SPLINE_CURVE_POINT_POINT, curvePos);
+                points.add(new Point2(number(call(VECTOR_X, vec)), number(call(VECTOR_Y, vec))));
+            }
+            return new Geometry(points, null);
         }
-        return new Form(guid, geometry);
+        Object raw = call(
+                target.type() == ParameterBindingTargetType.ART_MESH ? ART_MESH_FORM_POSITIONS : WARP_FORM_POSITIONS,
+                nativeForm);
+        if (!(raw instanceof float[] values)
+                || values.length > MAX_POINTS * COMPONENTS
+                || values.length % COMPONENTS != FIRST_INDEX) throw unavailable();
+        var points = new ArrayList<Point2>(values.length / COMPONENTS);
+        for (int index = FIRST_INDEX; index < values.length; index += COMPONENTS)
+            points.add(new Point2(values[index], values[index + SINGLE_ENTRY]));
+        return new Geometry(points, null);
     }
 
     private void setGeometry(Object form, Geometry geometry) {
@@ -872,6 +1019,15 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
             call(ROTATION_FORM_SET_SCALE, form, r.scale());
             call(ROTATION_FORM_SET_REFLECT_X, form, r.reflectedX());
             call(ROTATION_FORM_SET_REFLECT_Y, form, r.reflectedY());
+        } else if (target.type() == ParameterBindingTargetType.ART_PATH) {
+            List<?> rawPoints = list(call(ART_PATH_FORM_POSITIONS, form));
+            if (rawPoints.size() != geometry.positions().size()) throw unavailable();
+            for (int index = FIRST_INDEX; index < rawPoints.size(); index++) {
+                Point2 pos = geometry.positions().get(index);
+                Object curvePos = call(ART_PATH_POINT_CURVE_POS, rawPoints.get(index));
+                Object vec = resolver.construct(VECTOR_CREATE, Float.valueOf(pos.x()), Float.valueOf(pos.y()));
+                call(SPLINE_CURVE_POINT_SET_POINT, curvePos, vec);
+            }
         } else {
             float[] positions = new float[geometry.positions().size() * COMPONENTS];
             for (int index = FIRST_INDEX; index < geometry.positions().size(); index++) {
@@ -891,24 +1047,30 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
     private String formsAlias() {
         return switch (target.type()) {
             case ART_MESH -> ART_MESH_SOURCE_KEYFORMS;
+            case ART_PATH -> ART_PATH_SOURCE_KEYFORMS;
             case WARP_DEFORMER -> WARP_SOURCE_KEYFORMS;
             case ROTATION_DEFORMER -> ROTATION_SOURCE_KEYFORMS;
-            default -> throw unavailable();
+            case GLUE ->
+                throw new UnsupportedOperationException(
+                        "BlendShape operations do not support target type: " + target.type());
         };
     }
 
+    private boolean isDrawableTarget() {
+        return target.type() == ParameterBindingTargetType.ART_MESH
+                || target.type() == ParameterBindingTargetType.ART_PATH;
+    }
+
     private String sourceGuidAlias() {
-        return target.type() == ParameterBindingTargetType.ART_MESH ? ART_MESH_SOURCE_GUID : DEFORMER_SOURCE_GUID;
+        return isDrawableTarget() ? ART_MESH_SOURCE_GUID : DEFORMER_SOURCE_GUID;
     }
 
     private String opacityReadAlias() {
-        return target.type() == ParameterBindingTargetType.ART_MESH ? DRAWABLE_FORM_OPACITY : DEFORMER_FORM_OPACITY;
+        return isDrawableTarget() ? DRAWABLE_FORM_OPACITY : DEFORMER_FORM_OPACITY;
     }
 
     private String opacityWriteAlias() {
-        return target.type() == ParameterBindingTargetType.ART_MESH
-                ? DRAWABLE_FORM_SET_OPACITY
-                : DEFORMER_FORM_SET_OPACITY;
+        return isDrawableTarget() ? DRAWABLE_FORM_SET_OPACITY : DEFORMER_FORM_SET_OPACITY;
     }
 
     private String multiplyColorAlias() {
@@ -982,6 +1144,56 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         } catch (InvocationTargetException failure) {
             if (failure.getCause() instanceof RuntimeException runtime) throw runtime;
             throw new IllegalStateException(NATIVE_FAILURE, failure.getCause());
+        }
+    }
+
+    private record KeyMeta(String parameterGuid, float value, String formGuid) {}
+
+    private record MetadataSnapshot(
+            String sourceGuid,
+            String baseFormGuid,
+            List<String> formGuids,
+            List<KeyMeta> keys,
+            List<WeightLimit> weightLimits) {}
+
+    private record MetadataRead(
+            MetadataSnapshot snapshot,
+            Map<String, Object> nativeFormsByGuid,
+            Object nativeFormList,
+            Object nativeTargetSet) {}
+
+    /** Per-call parameter lookup index; never retained across EDT writes. */
+    private final class ParameterIndex {
+        private Map<Object, ParameterId> idByGuid;
+        private Map<ParameterId, Object> sourceById;
+
+        private void ensureLoaded() {
+            if (idByGuid != null) return;
+            var ids = new HashMap<Object, ParameterId>();
+            var sources = new HashMap<ParameterId, Object>();
+            for (Object p : list(call(PARAMETER_LIST, call(PARAMETERS, model)))) {
+                Object definition = call(PARAMETER_SOURCE, p);
+                Object guid = call(PARAMETER_GUID, definition);
+                ParameterId id = new ParameterId(text(call(ID, call(PARAMETER_ID, definition))));
+                ids.putIfAbsent(guid, id);
+                sources.putIfAbsent(id, definition);
+            }
+            this.idByGuid = ids;
+            this.sourceById = sources;
+        }
+
+        ParameterId id(Object guid) {
+            ensureLoaded();
+            ParameterId id = idByGuid.get(guid);
+            if (id == null) throw new NoSuchElementException();
+            return id;
+        }
+
+        Object source(ParameterId id) {
+            ensureLoaded();
+            Object definition = sourceById.get(id);
+            if (definition == null) throw new NoSuchElementException();
+            return definition;
         }
     }
 }

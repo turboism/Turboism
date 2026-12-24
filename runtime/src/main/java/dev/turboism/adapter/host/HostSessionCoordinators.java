@@ -10,11 +10,13 @@ import dev.turboism.adapter.cubism.physics.PhysicsEditorCoordinator;
 import dev.turboism.adapter.cubism.textureatlas.TextureAtlasLayoutCoordinator;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.action.RuntimeEditorUiActionRouter;
 import dev.turboism.ui.appearance.AppearanceCoordinator;
 import dev.turboism.ui.appearance.DynamicAppearanceHostProvider;
 import dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator;
 import dev.turboism.ui.contribution.EditorUiContributionAuthority;
+import dev.turboism.ui.host.EditorUiHostSnapshot;
 import dev.turboism.ui.host.RuntimeEditorUiHostLifecycle;
 import dev.turboism.ui.panel.RuntimeEmbeddedPanelActivationCoordinator;
 import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;
@@ -60,7 +62,7 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorUi(hostViewPanels);
     private final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession textureAtlasEditorSession =
             new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession(
-                    textureAtlasEditorUi::binding);
+                    textureAtlasEditorUi::binding, textureAtlasEditorUi::registerBindListener);
     private final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
             textureAtlasAlgorithms =
                     new dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry();
@@ -126,6 +128,8 @@ final class HostSessionCoordinators {
             new dev.turboism.ui.workspace.WorkspaceCoordinator();
     private final dev.turboism.adapter.cubism.editor.NativeViewChangeSelectionBridge viewChangeSelectionBridge =
             new dev.turboism.adapter.cubism.editor.NativeViewChangeSelectionBridge(this::notifySelectionInvalidation);
+    private final Registration editorStartupIngressRetry;
+    private final Registration editorUiReadyIngressRetry;
 
     /**
      * @param textureAtlasSelectionPersistence persistent store for the runtime-owned texture-atlas
@@ -144,6 +148,13 @@ final class HostSessionCoordinators {
                 new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher(
                         textureAtlasAlgorithms, textureAtlasSelection, runtimeTextureAtlasLayouts());
         this.nativeEditIngress.setOnDrainListener(this::notifySelectionInvalidation);
+        this.editorStartupIngressRetry =
+                editorLifecycleEvents.registerStartupListener(ignored -> nativeEditIngress.retryBinding());
+        this.editorUiReadyIngressRetry = editorUiLifecycle.subscribe(snapshot -> {
+            if (snapshot.state() == EditorUiHostSnapshot.State.READY) {
+                nativeEditIngress.retryBinding();
+            }
+        });
         registerProjectContentCleanup();
     }
 
@@ -350,6 +361,7 @@ final class HostSessionCoordinators {
         dev.turboism.adapter.cubism.mesh.NativeMeshMirrorBridge.clearHostContext();
         recordDetachStep(timeline, mark, "meshMirror");
         mirrorRelations.disconnectNative();
+        mirrorRelations.disconnectAuthoringWriter();
         recordDetachStep(timeline, mark, "mirrorRelations");
         textureAtlasEditorUi.deactivate();
         recordDetachStep(timeline, mark, "textureAtlasUi");
@@ -440,6 +452,8 @@ final class HostSessionCoordinators {
         }
         outcome = outcome.combine(Outcome.attempt(workspaceCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(physicsEditorCoordinator::close));
+        outcome = outcome.combine(Outcome.attempt(editorStartupIngressRetry::close));
+        outcome = outcome.combine(Outcome.attempt(editorUiReadyIngressRetry::close));
         outcome = outcome.combine(Outcome.attempt(editorLifecycleEvents::close));
         outcome = outcome.combine(Outcome.attempt(projectFileLifecycle::close));
         outcome = outcome.combine(Outcome.attempt(editorObjectLifecycle::close));

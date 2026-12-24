@@ -1,11 +1,16 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -106,50 +111,188 @@ final class PermissionCheckedArtPath implements ArtPath {
     }
 
     @Override
+    public List<ArtPathPoint> controlPoints() {
+        facade.requireModelRead("artPath.controlPoints");
+        return delegate.controlPoints();
+    }
+
+    @Override
+    public boolean closed() {
+        facade.requireModelRead("artPath.closed");
+        return delegate.closed();
+    }
+
+    @Override
+    public List<ArtMeshId> clippingMaskIds() {
+        facade.requireModelRead("artPath.clippingMaskIds");
+        return delegate.clippingMaskIds();
+    }
+
+    @Override
+    public boolean invertClippingMask() {
+        facade.requireModelRead("artPath.invertClippingMask");
+        return delegate.invertClippingMask();
+    }
+
+    @Override
+    public List<ParameterBinding> getParameterBindings() {
+        facade.requireModelRead("artPath.getParameterBindings");
+        return delegate.getParameterBindings();
+    }
+
+    @Override
+    public List<ParameterBinding> getMorphParameterBindings() {
+        facade.requireModelRead("artPath.getMorphParameterBindings");
+        return delegate.getMorphParameterBindings();
+    }
+
+    @Override
+    public List<ParameterBinding> getNormalParameterBindings() {
+        facade.requireModelRead("artPath.getNormalParameterBindings");
+        return delegate.getNormalParameterBindings();
+    }
+
+    @Override
+    public List<ParameterBinding> getCombinedParameterBindings() {
+        facade.requireModelRead("artPath.getCombinedParameterBindings");
+        return delegate.getCombinedParameterBindings();
+    }
+
+    @Override
     public void setName(final String name) {
         facade.requireModelWrite("artPath.setName");
-        delegate.setName(name);
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_NAME, delegate.id().value(), delegate::name, () -> delegate.setName(name));
     }
 
     @Override
     public void setId(final ArtPathId id) {
         facade.requireModelWrite("artPath.setId");
-        delegate.setId(id);
+        final ArtPathId targetId = Objects.requireNonNull(id, "id");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_ID, delegate.id().value(), delegate::id, () -> delegate.setId(targetId));
     }
 
     @Override
     public void setVisible(final boolean visible) {
         facade.requireModelWrite("artPath.setVisible");
-        delegate.setVisible(visible);
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_VISIBLE,
+                delegate.id().value(),
+                delegate::visible,
+                () -> delegate.setVisible(visible));
     }
 
     @Override
     public void setLocked(final boolean locked) {
         facade.requireModelWrite("artPath.setLocked");
-        delegate.setLocked(locked);
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_LOCKED,
+                delegate.id().value(),
+                delegate::locked,
+                () -> delegate.setLocked(locked));
     }
 
     @Override
     public void setOpacity(final float opacity) {
         facade.requireModelWrite("artPath.setOpacity");
-        delegate.setOpacity(opacity);
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_OPACITY,
+                delegate.id().value(),
+                delegate::getOpacity,
+                () -> delegate.setOpacity(opacity));
     }
 
     @Override
     public void setDrawOrder(final int drawOrder) {
         facade.requireModelWrite("artPath.setDrawOrder");
-        delegate.setDrawOrder(drawOrder);
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_DRAW_ORDER,
+                delegate.id().value(),
+                delegate::drawOrder,
+                () -> delegate.setDrawOrder(drawOrder));
+    }
+
+    @Override
+    public void setControlPoints(final List<ArtPathPoint> controlPoints) {
+        facade.requireModelWrite("artPath.setControlPoints");
+        final List<ArtPathPoint> copy = List.copyOf(Objects.requireNonNull(controlPoints, "controlPoints"));
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_CONTROL_POINTS,
+                delegate.id().value(),
+                delegate::controlPoints,
+                () -> delegate.setControlPoints(copy));
+    }
+
+    @Override
+    public void setBrushGuid(final Optional<String> brushGuid) {
+        facade.requireModelWrite("artPath.setBrushGuid");
+        final Optional<String> target = Objects.requireNonNull(brushGuid, "brushGuid");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_BRUSH_GUID,
+                delegate.id().value(),
+                delegate::brushGuid,
+                () -> delegate.setBrushGuid(target));
+    }
+
+    @Override
+    public void setCurveType(final String curveType) {
+        facade.requireModelWrite("artPath.setCurveType");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_CURVE_TYPE,
+                delegate.id().value(),
+                delegate::curveType,
+                () -> delegate.setCurveType(curveType));
+    }
+
+    @Override
+    public void setClosed(final boolean closed) {
+        facade.requireModelWrite("artPath.setClosed");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_CLOSED,
+                delegate.id().value(),
+                delegate::closed,
+                () -> delegate.setClosed(closed));
+    }
+
+    @Override
+    public void setClippingMaskIds(final List<ArtMeshId> maskIds) {
+        facade.requireModelWrite("artPath.setClippingMaskIds");
+        final List<ArtMeshId> copy = List.copyOf(Objects.requireNonNull(maskIds, "maskIds"));
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_CLIPPING_MASKS,
+                delegate.id().value(),
+                delegate::clippingMaskIds,
+                () -> delegate.setClippingMaskIds(copy));
+    }
+
+    @Override
+    public void setInvertClippingMask(final boolean inverted) {
+        facade.requireModelWrite("artPath.setInvertClippingMask");
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_INVERT_CLIPPING_MASK,
+                delegate.id().value(),
+                delegate::invertClippingMask,
+                () -> delegate.setInvertClippingMask(inverted));
     }
 
     @Override
     public void setParent(final Part parent, final int index) {
         facade.requireModelWrite("artPath.setParentPart");
-        delegate.setParent(facade.unwrapPart(wrapperOwner, parent), index);
+        final Part unwrapped = facade.unwrapPart(wrapperOwner, parent);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setParent(unwrapped, index));
     }
 
     @Override
     public void setParent(final Deformer parent, final int index) {
         facade.requireModelWrite("artPath.setParentDeformer");
-        delegate.setParent(facade.unwrapDeformer(wrapperOwner, parent), index);
+        final Deformer unwrapped = facade.unwrapDeformer(wrapperOwner, parent);
+        facade.runSemanticConfirmed(
+                CubismOperation.SET_HIERARCHY_PARENT,
+                delegate.id().value(),
+                () -> delegate.setParent(unwrapped, index));
     }
 }

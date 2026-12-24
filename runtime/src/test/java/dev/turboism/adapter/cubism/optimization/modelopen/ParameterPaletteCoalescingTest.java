@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -41,9 +42,10 @@ final class ParameterPaletteCoalescingTest {
     private static final int MODE_CAUGHT_INTERNAL_ATHROW = 3;
 
     @AfterEach
-    void resetBridge() {
+    void resetBridge() throws Exception {
         SyntheticDocLoadHooks.clear();
         ParameterPaletteCoalesceBridge.resetForTest(null);
+        SwingUtilities.invokeAndWait(() -> {});
     }
 
     @Test
@@ -51,6 +53,7 @@ final class ParameterPaletteCoalescingTest {
         final List<Boolean> executed = new ArrayList<>();
         final CountDownLatch settled = new CountDownLatch(1);
         ParameterPaletteCoalesceBridge.resetForTest(force -> {
+            assertTrue(SwingUtilities.isEventDispatchThread(), "Scheduled flush must execute on EDT");
             synchronized (executed) {
                 executed.add(force);
             }
@@ -59,22 +62,33 @@ final class ParameterPaletteCoalescingTest {
 
         final Object fakeManager = new Object();
         ParameterPaletteCoalesceBridge.beginDocumentLoad();
-        // Mix of value syncs and forced structure rebuilds during load must queue cleanly.
+        // Mix of value syncs and forced structure rebuilds during load must queue without posting to EDT.
         for (int i = 0; i < 12; i++) {
             assertTrue(ParameterPaletteCoalesceBridge.tryInterceptUpdateParameter(fakeManager, i == 5));
         }
-        ParameterPaletteCoalesceBridge.endDocumentLoad();
-
-        // Simulate the 38x Update Parameter Structure storm right after load document end.
-        for (int i = 0; i < 38; i++) {
-            assertTrue(ParameterPaletteCoalesceBridge.tryInterceptUpdateParameter(fakeManager, true));
+        // Drain any EDT events while still inside load; nothing may flush before endDocumentLoad().
+        SwingUtilities.invokeAndWait(() -> {});
+        synchronized (executed) {
+            assertEquals(0, executed.size(), "Rebuilds must not flush while document load is active");
         }
 
-        assertEquals(0, executed.size(), "Rebuilds must coalesce until settle window completes");
-        assertTrue(settled.await(2L, TimeUnit.SECONDS), "Coalesced settle flush did not run");
-        // Allow a short beat to prove no extra spurious rebuilds arrive.
-        Thread.sleep(100L);
-        assertEquals(List.of(Boolean.TRUE), executed);
+        // End load and fire the 38x post-load burst on the same EDT turn so they coalesce into one flush.
+        SwingUtilities.invokeAndWait(() -> {
+            ParameterPaletteCoalesceBridge.endDocumentLoad();
+            for (int i = 0; i < 38; i++) {
+                assertTrue(ParameterPaletteCoalesceBridge.tryInterceptUpdateParameter(fakeManager, true));
+            }
+            synchronized (executed) {
+                assertEquals(0, executed.size(), "Rebuilds must coalesce until the queued EDT flush runs");
+            }
+        });
+
+        assertTrue(settled.await(2L, TimeUnit.SECONDS), "Coalesced EDT flush did not run");
+        // Barrier on EDT proves no extra spurious rebuilds were queued behind the single flush.
+        SwingUtilities.invokeAndWait(() -> {});
+        synchronized (executed) {
+            assertEquals(List.of(Boolean.TRUE), executed);
+        }
     }
 
     @Test
@@ -82,7 +96,9 @@ final class ParameterPaletteCoalescingTest {
         final List<Boolean> executed = new ArrayList<>();
         final CountDownLatch settled = new CountDownLatch(1);
         ParameterPaletteCoalesceBridge.resetForTest(force -> {
-            executed.add(force);
+            synchronized (executed) {
+                executed.add(force);
+            }
             settled.countDown();
         });
 
@@ -94,17 +110,112 @@ final class ParameterPaletteCoalescingTest {
         assertTrue(ParameterPaletteCoalesceBridge.tryInterceptUpdateParameter(fakeManager, true));
         ParameterPaletteCoalesceBridge.endDocumentLoad();
 
-        assertTrue(settled.await(2L, TimeUnit.SECONDS));
+        assertTrue(settled.await(2L, TimeUnit.SECONDS), "Post-load EDT flush did not run");
+        SwingUtilities.invokeAndWait(() -> {});
         // Interactive selection updates (force=false) outside load window must never be deferred.
-        Thread.sleep(180L);
         assertFalse(ParameterPaletteCoalesceBridge.isCoalescingWindowActive());
         assertFalse(ParameterPaletteCoalesceBridge.tryInterceptUpdateParameter(fakeManager, false));
         assertFalse(ParameterPaletteCoalesceBridge.tryDeferControllerUpdate(fakeController, false));
-        assertTrue(executed.contains(Boolean.TRUE));
+        synchronized (executed) {
+            assertEquals(List.of(Boolean.TRUE), executed);
+        }
     }
 
     @Test
-    void coalescesBurstControllerCallsOnRealTargetInstance() {
+    void coalescesSameTurnInteractiveForceBurstAtDepthZero() throws Exception {
+        final List<Boolean> executed = new ArrayList<>();
+        final CountDownLatch settled = new CountDownLatch(1);
+        ParameterPaletteCoalesceBridge.resetForTest(force -> {
+            synchronized (executed) {
+                executed.add(force);
+            }
+            settled.countDown();
+        });
+
+        final Object fakeManager = new Object();
+        assertFalse(ParameterPaletteCoalesceBridge.isCoalescingWindowActive());
+        SwingUtilities.invokeAndWait(() -> {
+            for (int i = 0; i < 10; i++) {
+                assertTrue(ParameterPaletteCoalesceBridge.tryInterceptUpdateParameter(fakeManager, true));
+            }
+            synchronized (executed) {
+                assertEquals(0, executed.size(), "Same-turn interactive force burst must coalesce on EDT");
+            }
+        });
+
+        assertTrue(settled.await(2L, TimeUnit.SECONDS), "Interactive force EDT flush did not run");
+        SwingUtilities.invokeAndWait(() -> {});
+        synchronized (executed) {
+            assertEquals(List.of(Boolean.TRUE), executed);
+        }
+    }
+
+    @Test
+    void defersQueuedEdtFlushWhenReentrantDocumentLoadStartsBeforeExecution() throws Exception {
+        final List<Boolean> executed = new ArrayList<>();
+        final CountDownLatch settled = new CountDownLatch(1);
+        ParameterPaletteCoalesceBridge.resetForTest(force -> {
+            synchronized (executed) {
+                executed.add(force);
+            }
+            settled.countDown();
+        });
+
+        final Object fakeManager = new Object();
+        SwingUtilities.invokeAndWait(() -> {
+            ParameterPaletteCoalesceBridge.beginDocumentLoad();
+            assertTrue(ParameterPaletteCoalesceBridge.tryInterceptUpdateParameter(fakeManager, false));
+            ParameterPaletteCoalesceBridge.endDocumentLoad();
+            // Re-entrant load starts before the queued EDT flush runnable gets a turn.
+            ParameterPaletteCoalesceBridge.beginDocumentLoad();
+            assertTrue(ParameterPaletteCoalesceBridge.tryInterceptUpdateParameter(fakeManager, true));
+        });
+
+        // Let the first queued EDT runnable execute while the re-entrant load is still active.
+        SwingUtilities.invokeAndWait(() -> {});
+        synchronized (executed) {
+            assertEquals(0, executed.size(), "Queued EDT flush must not drain targets during re-entrant load");
+        }
+
+        // Ending the re-entrant load owns scheduling and draining the combined targets.
+        ParameterPaletteCoalesceBridge.endDocumentLoad();
+        assertTrue(settled.await(2L, TimeUnit.SECONDS), "Re-entrant load endDocumentLoad flush did not run");
+        SwingUtilities.invokeAndWait(() -> {});
+        synchronized (executed) {
+            assertEquals(List.of(Boolean.TRUE), executed);
+        }
+    }
+
+    @Test
+    void trailingEdtRunnableIsNoOpAfterDirectFlushNow() throws Exception {
+        final List<Boolean> executed = new ArrayList<>();
+        ParameterPaletteCoalesceBridge.resetForTest(force -> {
+            synchronized (executed) {
+                executed.add(force);
+            }
+        });
+
+        final Object fakeManager = new Object();
+        SwingUtilities.invokeAndWait(() -> {
+            ParameterPaletteCoalesceBridge.beginDocumentLoad();
+            assertTrue(ParameterPaletteCoalesceBridge.tryInterceptUpdateParameter(fakeManager, true));
+            ParameterPaletteCoalesceBridge.endDocumentLoad();
+            ParameterPaletteCoalesceBridge.flushNow();
+            synchronized (executed) {
+                assertEquals(List.of(Boolean.TRUE), executed);
+            }
+        });
+
+        // Let the already-queued EDT runnable execute; it must observe an empty queue and do nothing.
+        SwingUtilities.invokeAndWait(() -> {});
+        assertFalse(ParameterPaletteCoalesceBridge.isCoalescingWindowActive());
+        synchronized (executed) {
+            assertEquals(List.of(Boolean.TRUE), executed);
+        }
+    }
+
+    @Test
+    void coalescesBurstControllerCallsOnRealTargetInstance() throws Exception {
         final AtomicInteger rebuildCalls = new AtomicInteger();
         final AtomicInteger selectionCalls = new AtomicInteger();
         final FakeController controller = new FakeController(rebuildCalls, selectionCalls);
@@ -116,6 +227,7 @@ final class ParameterPaletteCoalescingTest {
         }
         ParameterPaletteCoalesceBridge.endDocumentLoad();
         ParameterPaletteCoalesceBridge.flushNow();
+        SwingUtilities.invokeAndWait(() -> {});
 
         assertEquals(1, rebuildCalls.get());
         assertEquals(0, selectionCalls.get());

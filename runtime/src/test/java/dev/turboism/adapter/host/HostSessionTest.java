@@ -399,6 +399,48 @@ class HostSessionTest {
     }
 
     @Test
+    void editorStartupReadinessTriggersNativeIngressBindingWithoutPolling() throws Exception {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final VerifiedMemberResolver resolver = NativeEditIngressSessionTest.resolverForTest(manager);
+        NativeEditIngressSessionTest.App.clearForTest();
+        final HostSession session = nativeHistorySession(resolver);
+        try {
+            assertEquals(HostSession.State.ACTIVE, session.refresh());
+            assertEquals(0, manager.listenerCount(), "no listener attaches before the document is ready");
+
+            new NativeEditIngressSessionTest.App(manager);
+            session.editorLifecycleEvents().publishStartup("5.3.02");
+            flushEdt();
+
+            assertEquals(1, manager.listenerCount(), "startup readiness must trigger native ingress binding");
+        } finally {
+            session.close();
+        }
+    }
+
+    @Test
+    void editorUiHostReadinessTriggersNativeIngressBindingWithoutPolling() throws Exception {
+        final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+        final VerifiedMemberResolver resolver = NativeEditIngressSessionTest.resolverForTest(manager);
+        NativeEditIngressSessionTest.App.clearForTest();
+        final HostSession session = nativeHistorySession(resolver);
+        try {
+            assertEquals(HostSession.State.ACTIVE, session.refresh());
+            assertEquals(0, manager.listenerCount(), "no listener attaches before the document is ready");
+
+            final long generation = session.editorUiLifecycle().snapshot().generation();
+            new NativeEditIngressSessionTest.App(manager);
+            ((dev.turboism.ui.host.RuntimeEditorUiHostLifecycle) session.editorUiLifecycle())
+                    .ready(generation, java.util.Set.of(dev.turboism.ui.host.EditorUiFamily.MAIN_TOOLBAR));
+            flushEdt();
+
+            assertEquals(1, manager.listenerCount(), "host UI READY transition must trigger native ingress binding");
+        } finally {
+            session.close();
+        }
+    }
+
+    @Test
     void dynamicAdaptersFollowConnectDisconnectAndCloseWithoutLeakingOldDelegate() {
         AtomicReference<HostInstanceDescriptor> current = new AtomicReference<>();
         HostInstanceSource source = () -> Optional.ofNullable(current.get());

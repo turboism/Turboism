@@ -85,7 +85,7 @@ final class McpAutoYureDomain {
                         applyDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.auto-yure.write",
                                 versions,
@@ -93,19 +93,19 @@ final class McpAutoYureDomain {
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_APPLY_BINDING,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
                                                 "Applies or updates one Auto Sway binding on a warp deformer and "
-                                                        + "3-key parameter in a standalone native Undo envelope."),
+                                                        + "3-key parameter, joining active authoring transactions."),
                                         McpVersionSupport.OperationSupport.available(
                                                 OP_REMOVE_BINDING,
                                                 McpOperationEffect.UNDOABLE_WRITE,
-                                                false,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Removes one Auto Sway binding from a warp deformer in a standalone "
-                                                        + "native Undo envelope."))),
+                                                "Removes one Auto Sway binding from a warp deformer, joining "
+                                                        + "active authoring transactions."))),
                         execution,
                         this::apply)));
     }

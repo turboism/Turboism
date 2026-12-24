@@ -242,6 +242,13 @@ public final class RuntimeModelObjectService implements ModelObjectService {
                     new ModelObjectReference(
                             ModelObjectKind.ART_MESH, created.id().value()));
         }
+        if (request instanceof ModelObjectCreateRequest.ArtPath artPathRequest) {
+            final ArtPath created =
+                    model.artPaths().create(artPathRequest.name(), artPathRequest.parent(), artPathRequest.geometry());
+            final ModelObjectReference reference = new ModelObjectReference(
+                    ModelObjectKind.ART_PATH, created.id().value());
+            return describeCommitted(reference, () -> describe(model, reference));
+        }
         if (request instanceof ModelObjectCreateRequest.WarpDeformer warpRequest) {
             final WarpDeformer created = model.deformers()
                     .createWarp(

@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.core.*;
+import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.ui.*;
 import java.io.IOException;
@@ -123,9 +124,17 @@ final class McpMocExportDomain implements AutoCloseable {
             if (session.isBlank()) return error("SESSION_REQUIRED");
             String operation = McpDomainSupport.text(args.get("operationId"), 128),
                     grant = McpDomainSupport.text(args.get("grantId"), 128);
-            var settings = McpMocPackage.settings(args.get("settings"));
             boolean includePhysics = Boolean.TRUE.equals(args.get("includePhysics"));
+            boolean usePhysicsSimulator = includePhysics && args.containsKey("includePhysicsFps");
             boolean includePhysicsFps = !Boolean.FALSE.equals(args.get("includePhysicsFps"));
+            boolean includeUserData = Boolean.TRUE.equals(args.get("includeUserData"));
+            boolean includeHitAreas = Boolean.TRUE.equals(args.get("includeHitAreas"));
+            boolean includePose = Boolean.TRUE.equals(args.get("includePose"));
+            double poseFadeInTime = parseFadeTime(args.get("poseFadeInTime"), 0.5);
+            var poseGroups = parsePoseGroups(args.get("poseGroups"));
+            var expressions = parseExpressions(args.get("expressions"));
+            var settings = McpMocPackage.settings(
+                    args.get("settings"), includePhysics && !usePhysicsSimulator, includeUserData, includeHitAreas);
             var raw = (Map<?, ?>) args.get("budgets");
             var budget = new McpMocPackage.Budgets(
                     ((Number) raw.get("maxMocBytes")).intValue(),
@@ -134,7 +143,7 @@ final class McpMocExportDomain implements AutoCloseable {
             var source = source(current, budget);
             var core = cubism.coreRuntime();
             if (!core.isAvailable() || !core.capabilities().mocInspection()) throw new UnsupportedOperationException();
-            if (includePhysics) {
+            if (usePhysicsSimulator) {
                 var simulator = cubism.physicsSimulator();
                 if (simulator == null
                         || simulator == dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable()) {
@@ -158,7 +167,12 @@ final class McpMocExportDomain implements AutoCloseable {
                     source,
                     settings,
                     includePhysics,
+                    usePhysicsSimulator,
                     includePhysicsFps,
+                    includePose,
+                    poseFadeInTime,
+                    poseGroups,
+                    expressions,
                     budget,
                     request,
                     clock.getAsLong());
@@ -233,7 +247,8 @@ final class McpMocExportDomain implements AutoCloseable {
                             job.exportAdmitted = true;
                             job.phase = "EXPORTING";
                         }
-                        var export = context.get().model().exportMoc(plan.settings);
+                        var model = context.get().model();
+                        var export = model.exportMoc(plan.settings);
                         if (!export.settings().equals(plan.settings)) throw new IllegalArgumentException();
                         var moc = export.moc3();
                         if (moc.length > plan.budget.mocBytes()) throw new McpDomainSupport.Budget();
@@ -241,7 +256,7 @@ final class McpMocExportDomain implements AutoCloseable {
                         var info = core.mocInspector().inspect(MocData.copyOf(moc));
                         validateMocInfo(info, plan.settings.targetFormat());
                         String physicsJson = null;
-                        if (plan.includePhysics) {
+                        if (plan.usePhysicsSimulator) {
                             var simulator = cubism.physicsSimulator();
                             if (simulator == null
                                     || simulator
@@ -252,13 +267,35 @@ final class McpMocExportDomain implements AutoCloseable {
                             if (exportedPhysics == null || !exportedPhysics.available())
                                 throw new UnsupportedOperationException();
                             physicsJson = exportedPhysics.jsonContent();
+                        } else if (plan.includePhysics) {
+                            physicsJson = export.physicsJson().orElse(null);
+                        }
+                        var expressionJsons = new LinkedHashMap<String, String>();
+                        for (var spec : plan.expressions) {
+                            String expJson =
+                                    model.exportExpressionJson(spec.fadeInTime, spec.fadeOutTime, spec.parameters);
+                            if (expJson == null || expJson.isBlank()) {
+                                throw new IllegalArgumentException("Expression JSON must not be blank");
+                            }
+                            expressionJsons.put(spec.name, expJson);
+                        }
+                        String poseJson = null;
+                        if (plan.includePose) {
+                            poseJson = model.exportPoseJson(plan.poseFadeInTime, plan.poseGroups);
+                            if (poseJson == null || poseJson.isBlank()) {
+                                throw new IllegalArgumentException("Pose JSON must not be blank");
+                            }
                         }
                         verify(plan.binding, plan.source, plan.budget);
                         synchronized (this) {
                             job.sourceVerified = true;
                             job.phase = "ENCODING";
                         }
-                        return new Exported(plan, export, info.version(), physicsJson);
+                        return new Exported(
+                                plan,
+                                export,
+                                info.version(),
+                                new McpMocPackage.BundledAssets(physicsJson, expressionJsons, poseJson));
                     }));
             check(job);
             var archive = McpMocPackage.build(
@@ -267,7 +304,9 @@ final class McpMocExportDomain implements AutoCloseable {
                     exported.plan.binding,
                     McpWriteResults.digest(exported.plan.source),
                     exported.mocVersion,
-                    exported.physicsJson);
+                    exported.assets.physicsJson(),
+                    exported.assets.expressions(),
+                    exported.assets.poseJson());
             check(job);
             McpRequestRegistry.inSession(
                     job.key.session,
@@ -508,18 +547,100 @@ final class McpMocExportDomain implements AutoCloseable {
         return McpDomainSupport.errorCode(failure, "EXPORT_ADMISSION_OR_EXECUTION_FAILED");
     }
 
+    private static double parseFadeTime(Object raw, double defaultValue) {
+        if (raw == null) return defaultValue;
+        if (!(raw instanceof Number n)) throw new IllegalArgumentException();
+        double v = n.doubleValue();
+        if (!Double.isFinite(v) || v < 0.0 || v > 3600.0) throw new IllegalArgumentException();
+        return v;
+    }
+
+    private static List<List<RuntimeAnimationExportSettings.PosePart>> parsePoseGroups(Object raw) {
+        if (raw == null) return List.of();
+        if (!(raw instanceof List<?> groups) || groups.size() > 64) throw new IllegalArgumentException();
+        var parsed = new ArrayList<List<RuntimeAnimationExportSettings.PosePart>>(groups.size());
+        for (Object groupObj : groups) {
+            if (!(groupObj instanceof List<?> group) || group.isEmpty() || group.size() > 64) {
+                throw new IllegalArgumentException();
+            }
+            var parts = new ArrayList<RuntimeAnimationExportSettings.PosePart>(group.size());
+            for (Object partObj : group) {
+                if (!(partObj instanceof Map<?, ?> partMap)) throw new IllegalArgumentException();
+                String id = McpDomainSupport.text(partMap.get("id"), 128);
+                var links = new ArrayList<String>();
+                Object rawLinks = partMap.get("link");
+                if (rawLinks != null) {
+                    if (!(rawLinks instanceof List<?> linkList) || linkList.size() > 64) {
+                        throw new IllegalArgumentException();
+                    }
+                    for (Object linkObj : linkList) {
+                        links.add(McpDomainSupport.text(linkObj, 128));
+                    }
+                }
+                parts.add(new RuntimeAnimationExportSettings.PosePart(id, links));
+            }
+            parsed.add(List.copyOf(parts));
+        }
+        return List.copyOf(parsed);
+    }
+
+    private static List<ExpressionSpec> parseExpressions(Object raw) {
+        if (raw == null) return List.of();
+        if (!(raw instanceof List<?> list) || list.size() > 64) throw new IllegalArgumentException();
+        var seen = new HashSet<String>();
+        var parsed = new ArrayList<ExpressionSpec>(list.size());
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> map)) throw new IllegalArgumentException();
+            if (!(map.get("name") instanceof String rawName)) throw new IllegalArgumentException();
+            String name = McpMocPackage.validateExpressionName(rawName);
+            if (!seen.add(name)) throw new IllegalArgumentException("Duplicate expression name: " + name);
+            double fadeIn = parseFadeTime(map.get("fadeInTime"), 0.5);
+            double fadeOut = parseFadeTime(map.get("fadeOutTime"), 0.5);
+            var params = new ArrayList<RuntimeAnimationExportSettings.ExpressionParameter>();
+            Object rawParams = map.get("parameters");
+            if (rawParams != null) {
+                if (!(rawParams instanceof List<?> paramList) || paramList.size() > 256) {
+                    throw new IllegalArgumentException();
+                }
+                for (Object paramObj : paramList) {
+                    if (!(paramObj instanceof Map<?, ?> paramMap)) throw new IllegalArgumentException();
+                    String id = McpDomainSupport.text(paramMap.get("id"), 128);
+                    if (!(paramMap.get("value") instanceof Number n) || !Double.isFinite(n.doubleValue())) {
+                        throw new IllegalArgumentException();
+                    }
+                    if (!(paramMap.get("blend") instanceof String blend)) throw new IllegalArgumentException();
+                    params.add(new RuntimeAnimationExportSettings.ExpressionParameter(id, n.doubleValue(), blend));
+                }
+            }
+            parsed.add(new ExpressionSpec(name, fadeIn, fadeOut, List.copyOf(params)));
+        }
+        return List.copyOf(parsed);
+    }
+
+    private record ExpressionSpec(
+            String name,
+            double fadeInTime,
+            double fadeOutTime,
+            List<RuntimeAnimationExportSettings.ExpressionParameter> parameters) {}
+
     private record Plan(
             String session,
             Map<String, Object> binding,
             Map<String, Object> source,
             CubismMocExportSettings settings,
             boolean includePhysics,
+            boolean usePhysicsSimulator,
             boolean includePhysicsFps,
+            boolean includePose,
+            double poseFadeInTime,
+            List<List<RuntimeAnimationExportSettings.PosePart>> poseGroups,
+            List<ExpressionSpec> expressions,
             McpMocPackage.Budgets budget,
             Map<String, Object> request,
             long created) {}
 
-    private record Exported(Plan plan, CubismMocExport export, MocVersion mocVersion, String physicsJson) {}
+    private record Exported(
+            Plan plan, CubismMocExport export, MocVersion mocVersion, McpMocPackage.BundledAssets assets) {}
 
     private record Key(String session, String id) {}
 

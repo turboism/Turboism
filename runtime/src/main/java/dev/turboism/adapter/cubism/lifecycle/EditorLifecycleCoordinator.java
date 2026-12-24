@@ -10,11 +10,14 @@ import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.hook.EditorLifecycleHooks;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.Registration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 /** Runtime-owned coordinator for editor startup and pre-shutdown lifecycle callbacks. */
 public final class EditorLifecycleCoordinator implements AutoCloseable {
@@ -22,6 +25,8 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
     public static final String OPERATION_ID = "cubism.editor.lifecycle";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
+    private final CopyOnWriteArrayList<Consumer<EditorLifecycleSnapshot>> startupListeners =
+            new CopyOnWriteArrayList<>();
     private final AtomicBoolean startupPublished = new AtomicBoolean(false);
     private volatile EditorLifecycleSnapshot current;
 
@@ -77,12 +82,31 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
         registrations.unregister(pluginId, token);
     }
 
+    /**
+     * Registers a runtime-internal listener notified when editor startup is published.
+     *
+     * @param listener consumer invoked with the published startup snapshot
+     * @return registration handle that unregisters the listener when closed
+     */
+    public Registration registerStartupListener(final Consumer<EditorLifecycleSnapshot> listener) {
+        Objects.requireNonNull(listener, "listener");
+        startupListeners.add(listener);
+        final EditorLifecycleSnapshot started = current;
+        if (startupPublished.get() && started != null) {
+            notifyStartupListener(listener, started);
+        }
+        return () -> startupListeners.remove(listener);
+    }
+
     /** Publishes startup exactly once after plugins are loaded and the verified host is ready. */
     public void publishStartup(final String hostVersion) {
         final EditorLifecycleSnapshot editor =
                 new EditorLifecycleSnapshot(Objects.requireNonNull(hostVersion, "hostVersion"), Instant.now());
         current = editor;
         if (!startupPublished.compareAndSet(false, true)) return;
+        for (final Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
+            notifyStartupListener(listener, editor);
+        }
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             broker.publishRuntime(new EditorStartupEvent.Before(editor));
@@ -172,7 +196,17 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
 
     @Override
     public void close() {
+        startupListeners.clear();
         registrations.close();
+    }
+
+    private static void notifyStartupListener(
+            final Consumer<EditorLifecycleSnapshot> listener, final EditorLifecycleSnapshot editor) {
+        try {
+            listener.accept(editor);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
     }
 
     private void replayStartupIfPublished(final LifecycleRegistrationSupport.Registration<PluginHooks> registration) {

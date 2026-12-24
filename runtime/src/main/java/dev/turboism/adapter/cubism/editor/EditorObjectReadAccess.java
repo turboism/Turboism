@@ -159,7 +159,8 @@ final class EditorObjectReadAccess {
                 hierarchyEditAccess,
                 authoringCoordinator,
                 authoringBinding);
-        this.artPathViews = new EditorArtPathReadViews(resolver, currentGuard, core, inspector, hierarchyEditAccess);
+        this.artPathViews =
+                new EditorArtPathReadViews(resolver, currentGuard, core, bindingReads, inspector, hierarchyEditAccess);
     }
 
     EditorObjectReadCore.ReadSnapshotScope openReadSnapshotScope() {

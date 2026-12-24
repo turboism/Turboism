@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorDeformerInspectorSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorGlueInspectorSelectorContract;
@@ -21,6 +22,7 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.GlueVertexBinding;
@@ -808,6 +810,194 @@ final class EditorObjectInspectorAccess {
                         "cubism.editor-model.drawable-form.set-draw-order", form, Integer.valueOf(drawOrder)));
     }
 
+    void setArtPathControlPoints(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final List<ArtPathPoint> controlPoints) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathControlPoints(identity, modelSource, model, ref, controlPoints);
+                return null;
+            });
+            return;
+        }
+        requireArtPathAuthoringAuthorization();
+        final List<ArtPathPoint> requested = List.copyOf(Objects.requireNonNull(controlPoints, "controlPoints"));
+        if (requested.isEmpty()) {
+            throw new IllegalArgumentException("controlPoints must not be empty");
+        }
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        final Object form = core.artPathForm(model, value.source());
+        final Object drawableGuid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", value.source());
+        final Object nativePoints = resolver.construct("cubism.editor-model.c-array-list.create");
+        for (ArtPathPoint point : requested) {
+            resolver.invoke(
+                    "cubism.editor-model.c-array-list.add",
+                    nativePoints,
+                    core.buildNativeArtPathPoint(drawableGuid, point));
+        }
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Control Points",
+                false,
+                () -> resolver.invoke("cubism.editor-model.art-path-form.set-positions", form, nativePoints));
+    }
+
+    void setArtPathBrushGuid(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final Optional<String> brushGuid) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathBrushGuid(identity, modelSource, model, ref, brushGuid);
+                return null;
+            });
+            return;
+        }
+        requireArtPathAuthoringAuthorization();
+        final Optional<String> raw = Objects.requireNonNull(brushGuid, "brushGuid");
+        final Optional<String> normalized = raw.map(String::trim).filter(text -> !text.isEmpty());
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        if (normalized.equals(core.artPathBrushGuid(value.source()))) return;
+        final Object nativeGuid = normalized
+                .map(text -> resolver.construct("cubism.editor-model.art-path-brush-guid.create", text))
+                .orElse(null);
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Brush",
+                true,
+                () -> resolver.invoke(
+                        "cubism.editor-model.art-path-source.set-brush-guid", value.source(), nativeGuid));
+    }
+
+    void setArtPathCurveType(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final String curveType) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathCurveType(identity, modelSource, model, ref, curveType);
+                return null;
+            });
+            return;
+        }
+        requireArtPathAuthoringAuthorization();
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        final Object algorithm = core.resolveNativeLineAlgorithm(curveType);
+        final String resolvedName = algorithm instanceof Enum<?> e ? e.name() : algorithm.toString();
+        if (Optional.ofNullable(resolvedName).equals(core.artPathCurveType(value.source()))) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Curve Type",
+                true,
+                () -> resolver.invoke(
+                        "cubism.editor-model.art-path-source.set-line-algorithm", value.source(), algorithm));
+    }
+
+    void setArtPathClosed(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final boolean closed) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathClosed(identity, modelSource, model, ref, closed);
+                return null;
+            });
+            return;
+        }
+        requireArtPathAuthoringAuthorization();
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        if (core.artPathClosed(model, value.source()) == closed) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Closed",
+                false,
+                () -> resolver.invoke(
+                        "cubism.editor-model.art-path-source.set-closed", value.source(), Boolean.valueOf(closed)));
+    }
+
+    void setArtPathClippingMaskIds(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final List<ArtMeshId> maskIds) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathClippingMaskIds(identity, modelSource, model, ref, maskIds);
+                return null;
+            });
+            return;
+        }
+        requireArtPathAuthoringAuthorization();
+        final List<ArtMeshId> requested = List.copyOf(Objects.requireNonNull(maskIds, "maskIds"));
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        if (requested.equals(core.artPathClippingMaskIds(identity, modelSource, model, value.source()))) return;
+        final java.util.HashMap<String, Object> drawablesById = new java.util.HashMap<>();
+        for (ObjectRef drawable : core.artMeshes(identity, modelSource, model)) {
+            drawablesById.put(drawable.id(), drawable.source());
+        }
+        final Object nativeList = resolver.construct("cubism.editor-model.c-array-list.create");
+        for (ArtMeshId maskId : requested) {
+            final Object maskSource =
+                    drawablesById.get(Objects.requireNonNull(maskId, "maskId").value());
+            if (maskSource == null) {
+                throw new IllegalArgumentException(
+                        "Cubism ArtMesh clipping mask is absent from the active model: " + maskId.value());
+            }
+            resolver.invoke(
+                    "cubism.editor-model.c-array-list.add",
+                    nativeList,
+                    resolver.invoke("cubism.editor-model.art-mesh-source.guid", maskSource));
+        }
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Clipping Masks",
+                true,
+                () -> resolver.invoke(
+                        "cubism.editor-model.art-mesh-source.set-clip-guid-list", value.source(), nativeList));
+    }
+
+    void setArtPathInvertClippingMask(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final boolean inverted) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("Cubism inspector write", () -> {
+                setArtPathInvertClippingMask(identity, modelSource, model, ref, inverted);
+                return null;
+            });
+            return;
+        }
+        requireArtPathAuthoringAuthorization();
+        final ArtPathRef value = core.currentArtPath(identity, modelSource, model, ref);
+        if (core.artPathInvertClippingMask(value.source()) == inverted) return;
+        writeInspector(
+                modelSource,
+                value.source(),
+                "Turboism: Set ArtPath Invert Clipping Mask",
+                true,
+                () -> resolver.invoke(
+                        "cubism.editor-model.art-mesh-source.set-inverted-mask",
+                        value.source(),
+                        Boolean.valueOf(inverted)));
+    }
+
     private void writeInspector(
             final Object modelSource, final Object objectSource, final String action, final Runnable mutation) {
         writeInspector(modelSource, objectSource, action, false, mutation);
@@ -1039,6 +1229,17 @@ final class EditorObjectInspectorAccess {
                 EditorArtPathSelectorContract.REQUIRED_ALIASES)) {
             throw new UnsupportedOperationException(
                     "Editor ArtPath Inspector writes require exact verified Cubism 5.1+ host evidence.");
+        }
+    }
+
+    private void requireArtPathAuthoringAuthorization() {
+        requireArtPathInspectorAuthorization();
+        if (!resolver.authorizesFeature(
+                EditorArtPathAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                EditorArtPathAuthoringSelectorContract.CAPABILITY_ID,
+                EditorArtPathAuthoringSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "Editor ArtPath authoring writes require exact verified Cubism 5.1+ host evidence.");
         }
     }
 }

@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.export.FastPngExporter;
@@ -14,8 +15,11 @@ import java.awt.image.WritableRaster;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.Random;
+import java.util.zip.Deflater;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
@@ -145,6 +149,137 @@ final class FastPngEncoderParityTest {
         assertNull(
                 renderAndEncodePage.invoke(null, parent.getSubimage(0, 0, 8, 6), 1, true),
                 "top-left strided subimage must fall back to host");
+    }
+
+    @Test
+    void sequentialEncodesShrinkOversizedIdatAndRowBuffersWhileKeepingOutputBitIdentical() throws IOException {
+        // 1600x655 = 1,048,000 pixels stays on the sequential path while random RGBA data exceeds 1 MiB IDAT.
+        final int noisyWidth = 1600;
+        final int noisyHeight = 655;
+        final BufferedImage noisyImage = new BufferedImage(noisyWidth, noisyHeight, BufferedImage.TYPE_INT_ARGB);
+        final int[] noisyPixels = ((DataBufferInt) noisyImage.getRaster().getDataBuffer()).getData();
+        final Random rng = new Random(0x51A7E22L);
+        for (int i = 0; i < noisyPixels.length; i++) {
+            noisyPixels[i] = rng.nextInt();
+        }
+
+        final byte[] encodedBytes = FastPngEncoder.encodeArgbToBytes(noisyPixels, noisyWidth, noisyHeight);
+        assertTrue(
+                encodedBytes.length > FastPngEncoder.MAX_RETAINED_IDAT_BYTES,
+                "Test image must force idatStream past the retention cap");
+        assertEquals(
+                FastPngEncoder.INITIAL_IDAT_BYTES,
+                FastPngEncoder.retainedIdatCapacityOnCurrentThread(),
+                "Oversized idatStream must shrink back to initial capacity after encodeArgbToBytes");
+
+        final ByteArrayOutputStream streamOut = new ByteArrayOutputStream();
+        assertTrue(FastPngEncoder.writeIfSupported(noisyImage, streamOut));
+        assertEquals(
+                FastPngEncoder.INITIAL_IDAT_BYTES,
+                FastPngEncoder.retainedIdatCapacityOnCurrentThread(),
+                "Oversized idatStream must shrink back to initial capacity after writeIfSupported");
+        assertArrayEquals(encodedBytes, streamOut.toByteArray(), "Sequential byte and stream outputs must match");
+
+        final BufferedImage decodedNoisy = ImageIO.read(new ByteArrayInputStream(encodedBytes));
+        assertNotNull(decodedNoisy);
+        assertArrayEquals(noisyPixels, decodedNoisy.getRGB(0, 0, noisyWidth, noisyHeight, null, 0, noisyWidth));
+
+        // 20,000x1 RGBA scanline is 80,001 bytes, exceeding the 64 KiB row buffer cap.
+        final int wideWidth = 20_000;
+        final BufferedImage wideImage = new BufferedImage(wideWidth, 1, BufferedImage.TYPE_INT_ARGB);
+        final int[] widePixels = ((DataBufferInt) wideImage.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < widePixels.length; i++) {
+            widePixels[i] = rng.nextInt();
+        }
+
+        final byte[] wideBytes = FastPngEncoder.encodeArgbToBytes(widePixels, wideWidth, 1);
+        assertEquals(
+                0,
+                FastPngEncoder.retainedEncoderRowBufferLengthOnCurrentThread(),
+                "Oversized sequential rowBuffer must shrink after encodeArgbToBytes");
+
+        final ByteArrayOutputStream wideStreamOut = new ByteArrayOutputStream();
+        assertTrue(FastPngEncoder.writeIfSupported(wideImage, wideStreamOut));
+        assertEquals(
+                0,
+                FastPngEncoder.retainedEncoderRowBufferLengthOnCurrentThread(),
+                "Oversized sequential rowBuffer must shrink after writeIfSupported");
+        assertArrayEquals(wideBytes, wideStreamOut.toByteArray(), "Wide sequential outputs must stay bit-identical");
+
+        final BufferedImage decodedWide = ImageIO.read(new ByteArrayInputStream(wideBytes));
+        assertNotNull(decodedWide);
+        assertArrayEquals(widePixels, decodedWide.getRGB(0, 0, wideWidth, 1, null, 0, wideWidth));
+    }
+
+    @Test
+    void sequentialStreamIoExceptionStillTrimsOversizedBuffers() throws IOException {
+        final Random rng = new Random(0xE880801L);
+
+        final int noisyWidth = 1600;
+        final int noisyHeight = 655;
+        final BufferedImage noisyImage = new BufferedImage(noisyWidth, noisyHeight, BufferedImage.TYPE_INT_ARGB);
+        final int[] noisyPixels = ((DataBufferInt) noisyImage.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < noisyPixels.length; i++) {
+            noisyPixels[i] = rng.nextInt();
+        }
+
+        final OutputStream failingStream = new OutputStream() {
+            private int written;
+
+            @Override
+            public void write(final int b) throws IOException {
+                written++;
+                if (written > 16) {
+                    throw new IOException("simulated stream failure");
+                }
+            }
+
+            @Override
+            public void write(final byte[] b, final int off, final int len) throws IOException {
+                written += len;
+                if (written > 16) {
+                    throw new IOException("simulated stream failure");
+                }
+            }
+        };
+
+        assertThrows(IOException.class, () -> FastPngEncoder.writeIfSupported(noisyImage, failingStream));
+        assertEquals(
+                FastPngEncoder.INITIAL_IDAT_BYTES,
+                FastPngEncoder.retainedIdatCapacityOnCurrentThread(),
+                "IOException during writeSequentialPng must still trim oversized idatStream");
+
+        final int wideWidth = 20_000;
+        final BufferedImage wideImage = new BufferedImage(wideWidth, 1, BufferedImage.TYPE_INT_ARGB);
+        final int[] widePixels = ((DataBufferInt) wideImage.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < widePixels.length; i++) {
+            widePixels[i] = rng.nextInt();
+        }
+        assertThrows(IOException.class, () -> FastPngEncoder.writeIfSupported(wideImage, failingStream));
+        assertEquals(
+                0,
+                FastPngEncoder.retainedEncoderRowBufferLengthOnCurrentThread(),
+                "IOException during writeSequentialPng must still trim oversized rowBuffer");
+
+        // Follow-up encode on the same thread remains bit-identical after exception cleanup.
+        final byte[] expected = FastPngEncoder.encodeArgbToBytes(widePixels, wideWidth, 1);
+        final ByteArrayOutputStream followUp = new ByteArrayOutputStream();
+        assertTrue(FastPngEncoder.writeIfSupported(wideImage, followUp));
+        assertArrayEquals(expected, followUp.toByteArray());
+    }
+
+    @Test
+    void scratchHoldersDoNotRetainDeflaterInstances() {
+        for (final Class<?> nested : FastPngEncoder.class.getDeclaredClasses()) {
+            if ("EncoderScratch".equals(nested.getSimpleName())
+                    || "RawDeflaterScratch".equals(nested.getSimpleName())) {
+                for (final Field field : nested.getDeclaredFields()) {
+                    assertFalse(
+                            Deflater.class.isAssignableFrom(field.getType()),
+                            nested.getSimpleName() + " must not retain a Deflater field: " + field.getName());
+                }
+            }
+        }
     }
 
     private static void assertSubimageRejected(final BufferedImage image, final String label) throws IOException {
