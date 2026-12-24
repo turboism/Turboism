@@ -76,7 +76,8 @@ final class PythonPluginAutoUpdateParityTest {
 
         final byte[] pyV2Bytes = PythonPluginMarketAndStagingParityTest.pythonPluginZip(pyPluginId, "2.0.0", "py-v2");
         final Path pyV2File = Files.write(home.resolve("py-v2.zip"), pyV2Bytes);
-        final PreparedPluginJar preparedPyV2 = PythonPluginZipInstaller.prepareZip(pyV2File, home.resolve("prep-py"))
+        final PreparedPluginJar preparedPyV2 = PythonPluginZipInstaller.prepareZip(
+                        pyV2File, home.resolve("prep-py"), home)
                 .prepared();
 
         final String jarUrl = "https://github.com/turboism/jarone/releases/download/v2.0.0/jarone-2.0.0.jar";
@@ -191,7 +192,8 @@ final class PythonPluginAutoUpdateParityTest {
         final byte[] pyV2Bytes =
                 PythonPluginMarketAndStagingParityTest.pythonPluginZip(pyPluginId, "2.0.0", "coord-v2");
         final Path pyV2File = Files.write(home.resolve("coord-py-v2.zip"), pyV2Bytes);
-        final PreparedPluginJar preparedPyV2 = PythonPluginZipInstaller.prepareZip(pyV2File, home.resolve("prep-cpy"))
+        final PreparedPluginJar preparedPyV2 = PythonPluginZipInstaller.prepareZip(
+                        pyV2File, home.resolve("prep-cpy"), home)
                 .prepared();
 
         final String jarUrl = "https://github.com/turboism/coordjar/releases/download/v2.0.0/coordjar-2.0.0.jar";
@@ -273,6 +275,221 @@ final class PythonPluginAutoUpdateParityTest {
         final var applyResult = pending.apply();
         assertTrue(applyResult.applied(), applyResult.toString());
         assertEquals("coord-v2", Files.readString(pyDir.resolve("payload.txt")));
+    }
+
+    @Test
+    void coordinatedUpdateServiceDownloadAndPrepareRejectsIncompatiblePythonAndLeavesInstalledUntouched()
+            throws Exception {
+        final String pyPluginId = "dev.turboism.plugin.coordpy-future";
+
+        final Path pluginsDir = home.resolve("plugins");
+        Files.createDirectories(pluginsDir);
+        final Path pyDir = pluginsDir.resolve(PythonPluginZipInstaller.sanitizeDirName(pyPluginId));
+        final Path pyV1Zip = Files.write(
+                home.resolve("coord-future-v1.zip"),
+                PythonPluginMarketAndStagingParityTest.pythonPluginZip(pyPluginId, "1.0.0", "coord-v1"));
+        PythonPluginZipInstaller.extractToDirectory(pyV1Zip, pyDir);
+
+        final byte[] pyV2FutureBytes = pythonPluginZipWithRequiresPython(pyPluginId, "2.0.0", ">=99.0", "coord-v2");
+        final Path pyV2FutureFile = Files.write(home.resolve("coord-future-v2.zip"), pyV2FutureBytes);
+        final var inspected = PythonPluginZipInstaller.inspectZip(pyV2FutureFile);
+        assertTrue(inspected.valid(), inspected.code() + ": " + inspected.message());
+        final var validated = inspected.value();
+
+        final String pyUrl = "https://github.com/turboism/coordpy-future/releases/download/v2.0.0/coordpy-2.0.0.zip";
+        final KeyPair kp = generateEd25519KeyPair();
+        // Omit requiresPython in catalog JSON to exercise post-download preflight inside downloadAndPrepare
+        final byte[] catalogBytes = singlePythonCatalogJson(
+                pyPluginId,
+                "2.0.0",
+                pyUrl,
+                validated.zipSha256(),
+                validated.descriptorSha256(),
+                pyV2FutureBytes.length,
+                null);
+        final byte[] sigBytes = signEnvelope(catalogBytes, kp.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog catalog = testVerifier(kp).verify(catalogBytes, sigBytes);
+
+        final Map<URI, byte[]> responses = new LinkedHashMap<>();
+        responses.put(URI.create(pyUrl), pyV2FutureBytes);
+
+        final PendingPluginOperations pending = new PendingPluginOperations(home);
+        final CoordinatedPluginUpdateService service = new CoordinatedPluginUpdateService(
+                home,
+                mapClient(responses),
+                pending,
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginVersion.parse("0.67.0"));
+
+        final List<CorePluginManagement.PluginInfo> installed = List.of(new CorePluginManagement.PluginInfo(
+                pyPluginId, "Py Future", "1.0.0", "STARTED", "OFFICIAL", "", false, Optional.empty(), "", List.of()));
+        final PluginVersion targetApi = PluginVersion.parse("0.68.0");
+        final List<CoordinatedPluginUpdateService.PluginUpdateRow> rows =
+                service.planCoordinatedUpdates(catalog, installed, Optional.of(targetApi));
+        assertEquals(1, rows.size(), rows.toString());
+
+        final var downloadResult = service.downloadAndPrepare(
+                rows, Optional.of(targetApi), new PluginCatalogClient.DownloadControl(), ignored -> {});
+        assertTrue(!downloadResult.succeeded(), "Expected downloadAndPrepare to reject incompatible requiresPython");
+        assertTrue(downloadResult.prepared().isEmpty(), downloadResult.toString());
+        assertTrue(pending.operations().isEmpty(), "Pending operations must remain empty on rejection");
+        assertEquals("coord-v1", Files.readString(pyDir.resolve("payload.txt")));
+    }
+
+    @Test
+    void coordinatedUpdateServiceSkipsIncompatibleCatalogRequiresPythonBeforeDownload() throws Exception {
+        final String pyPluginId = "dev.turboism.plugin.coordpy-catalog-gate";
+
+        final byte[] pyV2FutureBytes = pythonPluginZipWithRequiresPython(pyPluginId, "2.0.0", ">=99.0", "coord-v2");
+        final Path pyV2FutureFile = Files.write(home.resolve("coord-gate-v2.zip"), pyV2FutureBytes);
+        final var inspected = PythonPluginZipInstaller.inspectZip(pyV2FutureFile);
+        assertTrue(inspected.valid(), inspected.code() + ": " + inspected.message());
+        final var validated = inspected.value();
+
+        final String pyUrl = "https://github.com/turboism/coordpy-gate/releases/download/v2.0.0/coordpy-2.0.0.zip";
+        final KeyPair kp = generateEd25519KeyPair();
+        final byte[] catalogBytes = singlePythonCatalogJson(
+                pyPluginId,
+                "2.0.0",
+                pyUrl,
+                validated.zipSha256(),
+                validated.descriptorSha256(),
+                pyV2FutureBytes.length,
+                ">=99.0");
+        final byte[] sigBytes = signEnvelope(catalogBytes, kp.getPrivate(), TEST_KEY_ID);
+        final PluginCatalog catalog = testVerifier(kp).verify(catalogBytes, sigBytes);
+
+        // No HTTP responses registered: planning must reject before any download
+        final PendingPluginOperations pending = new PendingPluginOperations(home);
+        final CoordinatedPluginUpdateService service = new CoordinatedPluginUpdateService(
+                home,
+                mapClient(Map.of()),
+                pending,
+                FrameworkBuildInfo.Channel.STABLE,
+                Optional::empty,
+                PluginVersion.parse("0.67.0"));
+
+        final List<CorePluginManagement.PluginInfo> installed = List.of(new CorePluginManagement.PluginInfo(
+                pyPluginId, "Py Gate", "1.0.0", "STARTED", "OFFICIAL", "", false, Optional.empty(), "", List.of()));
+        final PluginVersion targetApi = PluginVersion.parse("0.68.0");
+        final List<CoordinatedPluginUpdateService.PluginUpdateRow> rows =
+                service.planCoordinatedUpdates(catalog, installed, Optional.of(targetApi));
+        assertEquals(1, rows.size(), rows.toString());
+        assertTrue(
+                rows.get(0).plannedUpdate().isEmpty(),
+                "Expected incompatible catalog requiresPython to have no planned update: " + rows);
+        assertTrue(!rows.get(0).selected(), "Expected incompatible catalog requiresPython not to be selected: " + rows);
+    }
+
+    private static byte[] pythonPluginZipWithRequiresPython(
+            final String pluginId, final String version, final String requiresPython, final String payload)
+            throws IOException {
+        final String manifest = """
+                {
+                  "schemaVersion": 3,
+                  "id": "%s",
+                  "name": "Python Future Test",
+                  "version": "%s",
+                  "category": "integration",
+                  "tags": ["official"],
+                  "language": "python",
+                  "entry": "main.py",
+                  "turboismApi": "[0.67.0,2.0.0)",
+                  "lifecycle": {"hotReload": true},
+                  "permissions": [],
+                  "environment": {"requiresCubism": false, "ui": "none"},
+                  "python": {"requiresPython": "%s"}
+                }
+                """.formatted(pluginId, version, requiresPython);
+        final String mainPy = """
+                def init(ctx):
+                    pass
+
+                def enable():
+                    pass
+
+                def disable():
+                    pass
+
+                def shutdown():
+                    pass
+                """;
+        final java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(out, StandardCharsets.UTF_8)) {
+            zos.putNextEntry(new java.util.zip.ZipEntry("plugin.json"));
+            zos.write(manifest.getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+            zos.putNextEntry(new java.util.zip.ZipEntry("main.py"));
+            zos.write(mainPy.getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+            zos.putNextEntry(new java.util.zip.ZipEntry("payload.txt"));
+            zos.write(payload.getBytes(StandardCharsets.UTF_8));
+            zos.closeEntry();
+        }
+        return out.toByteArray();
+    }
+
+    private static byte[] singlePythonCatalogJson(
+            final String pyId,
+            final String pyVersion,
+            final String pyUrl,
+            final String pySha,
+            final String pyDescSha,
+            final int pySize,
+            final String requiresPython) {
+        final String pyFileName = pyUrl.substring(pyUrl.lastIndexOf('/') + 1);
+        final String requiresPythonField =
+                requiresPython == null ? "" : "\n          \"requiresPython\": \"%s\",".formatted(requiresPython);
+        final String json = """
+                {
+                  "format": "turboism.plugin.catalog",
+                  "schemaVersion": 2,
+                  "catalogVersion": 2,
+                  "publishedAt": "2026-10-01T00:00:00Z",
+                  "plugins": [
+                    {
+                      "id": "%s",
+                      "slug": "pyone",
+                      "name": "Py One",
+                      "summary": "Official python plugin",
+                      "trust": "official",
+                      "author": "Turboism",
+                      "license": "MIT",
+                      "repository": "https://github.com/turboism/pyone",
+                      "support": "https://github.com/turboism/pyone/issues",
+                      "localizations": {},
+                      "releases": [
+                        {
+                          "version": "%s",
+                          "channel": "stable",
+                          "status": "active",
+                          "publishedAt": "2026-10-01T00:00:00Z",
+                          "category": "integration",
+                          "tags": ["official"],
+                          "turboismApi": "[0.67.0,2.0.0)",%s
+                          "requiresCubism": false,
+                          "cubismVersions": [],
+                          "platforms": ["windows-x64"],
+                          "dependencies": [],
+                          "permissions": [],
+                          "releaseUrl": "https://github.com/turboism/pyone/releases/tag/v%s",
+                          "artifact": {
+                            "mediaType": "application/zip",
+                            "fileName": "%s",
+                            "url": "%s",
+                            "sha256": "%s",
+                            "descriptorSha256": "%s",
+                            "size": %d
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+                """.formatted(
+                        pyId, pyVersion, requiresPythonField, pyVersion, pyFileName, pyUrl, pySha, pyDescSha, pySize);
+        return json.getBytes(StandardCharsets.UTF_8);
     }
 
     private static byte[] dualCatalogJson(
