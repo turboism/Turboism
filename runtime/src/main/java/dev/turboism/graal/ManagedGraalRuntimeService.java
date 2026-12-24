@@ -2,6 +2,10 @@ package dev.turboism.graal;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.core.archive.ArchivePathPolicy;
+import dev.turboism.core.archive.ArchivePaths;
+import dev.turboism.core.archive.ArchiveStructureException;
+import dev.turboism.core.archive.StrictZipArchive;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -43,8 +47,6 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipInputStream;
 
 /**
  * Installs one pinned GraalVM Community runtime below Turboism home.
@@ -76,6 +78,33 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
     private static final long MAX_ARCHIVE_BYTES = 400L * 1024L * 1024L;
     private static final long MAX_EXTRACTED_BYTES = 2L * 1024L * 1024L * 1024L;
     private static final int MAX_ARCHIVE_ENTRIES = 32_000;
+    private static final double MAX_ARCHIVE_RATIO = 200.0;
+    private static final StrictZipArchive.Limits GRAAL_ARCHIVE_LIMITS = new StrictZipArchive.Limits(
+            MAX_ARCHIVE_BYTES, MAX_EXTRACTED_BYTES, MAX_EXTRACTED_BYTES, MAX_ARCHIVE_ENTRIES, MAX_ARCHIVE_RATIO);
+    private static final ArchivePathPolicy GRAAL_ARCHIVE_POLICY = new ArchivePathPolicy() {
+        @Override
+        public void validateEntry(final String name, final boolean directory) throws ArchiveStructureException {
+            try {
+                normalizeEntry(name);
+            } catch (InstallFailure invalid) {
+                throw new ArchiveStructureException("ARCHIVE_PATH_UNSAFE", invalid.getMessage(), name);
+            }
+        }
+
+        @Override
+        public void validateCollisions(final List<String> names) throws ArchiveStructureException {
+            final String collision = ArchivePaths.pathCollision(names);
+            if (collision != null) {
+                throw new ArchiveStructureException(
+                        "ARCHIVE_PATH_COLLISION", "GraalVM archive contained a colliding path.", collision);
+            }
+        }
+
+        @Override
+        public boolean permitsDefaultDirectoryMetadata() {
+            return true;
+        }
+    };
     private static final int MAX_REDIRECTS = 5;
     private static final int BUFFER_SIZE = 64 * 1024;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(20);
@@ -639,18 +668,15 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
             throws IOException, InstallFailure {
         Files.createDirectory(staging);
         requireDirectoryChain(turboismHome, staging);
+        operation.checkCancelled();
         String root = null;
         long extractedBytes = 0L;
-        int entries = 0;
         final Set<Path> seen = new HashSet<>();
-        try (ZipInputStream zip =
-                new ZipInputStream(new BufferedInputStream(Files.newInputStream(archive)), StandardCharsets.UTF_8)) {
-            for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
+        try (StrictZipArchive strictArchive =
+                StrictZipArchive.open(archive, GRAAL_ARCHIVE_LIMITS, GRAAL_ARCHIVE_POLICY)) {
+            for (final StrictZipArchive.Entry entry : strictArchive.entries()) {
                 operation.checkCancelled();
-                if (++entries > MAX_ARCHIVE_ENTRIES) {
-                    throw failure("GRAAL_RUNTIME_ARCHIVE_REJECTED", "GraalVM archive contained too many entries.");
-                }
-                final String normalizedName = normalizeEntry(entry.getName());
+                final String normalizedName = normalizeEntry(entry.name());
                 final int slash = normalizedName.indexOf('/');
                 final String entryRoot = slash < 0 ? normalizedName : normalizedName.substring(0, slash);
                 if (root == null) root = entryRoot;
@@ -662,35 +688,23 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
                     throw failure(
                             "GRAAL_RUNTIME_ARCHIVE_REJECTED", "GraalVM archive contained an unsafe or duplicate path.");
                 }
-                if (entry.isDirectory()) {
+                if (entry.directory()) {
                     createDirectoryChain(staging, target);
                     continue;
                 }
-                final long declared = entry.getSize();
-                if (declared > MAX_EXTRACTED_BYTES) {
-                    throw failure(
-                            "GRAAL_RUNTIME_ARCHIVE_REJECTED", "GraalVM archive entry exceeded the extraction limit.");
-                }
                 createDirectoryChain(staging, target.getParent());
                 final BasicFileAttributes parent = requireOrdinaryDirectory(target.getParent());
-                long entryBytes = 0L;
+                final StrictZipArchive.Observation observation;
                 try (OutputStream output = new BufferedOutputStream(Files.newOutputStream(
                         target,
                         java.nio.file.StandardOpenOption.CREATE_NEW,
                         java.nio.file.StandardOpenOption.WRITE,
                         LinkOption.NOFOLLOW_LINKS))) {
-                    final byte[] buffer = new byte[BUFFER_SIZE];
-                    for (int read; (read = zip.read(buffer)) >= 0; ) {
-                        if (read == 0) continue;
-                        operation.checkCancelled();
-                        entryBytes += read;
-                        extractedBytes += read;
-                        if (entryBytes > MAX_EXTRACTED_BYTES || extractedBytes > MAX_EXTRACTED_BYTES) {
-                            throw failure(
-                                    "GRAAL_RUNTIME_ARCHIVE_REJECTED", "GraalVM archive exceeded the extraction limit.");
-                        }
-                        output.write(buffer, 0, read);
-                    }
+                    observation = strictArchive.consume(entry, output, operation::checkCancelled);
+                }
+                extractedBytes += observation.size();
+                if (extractedBytes > MAX_EXTRACTED_BYTES) {
+                    throw failure("GRAAL_RUNTIME_ARCHIVE_REJECTED", "GraalVM archive exceeded the extraction limit.");
                 }
                 requireDirectoryIdentity(target.getParent(), parent);
                 final BasicFileAttributes extractedFile =
@@ -702,13 +716,18 @@ public final class ManagedGraalRuntimeService implements AutoCloseable {
                         || isWindowsReparsePoint(target)) {
                     throw failure("GRAAL_RUNTIME_ARCHIVE_REJECTED", "GraalVM archive extracted an unsafe file.");
                 }
-                if (declared >= 0L && declared != entryBytes) {
-                    throw failure(
-                            "GRAAL_RUNTIME_ARCHIVE_REJECTED", "GraalVM archive entry size did not match its metadata.");
-                }
             }
         } catch (Cancelled cancelled) {
             throw cancelled;
+        } catch (InstallFailure | IOException failure) {
+            throw failure;
+        } catch (ArchiveStructureException rejected) {
+            throw failure(
+                    "GRAAL_RUNTIME_ARCHIVE_REJECTED",
+                    "GraalVM archive failed strict validation (" + rejected.code() + ").",
+                    rejected);
+        } catch (Exception failure) {
+            throw failure("GRAAL_RUNTIME_ARCHIVE_REJECTED", "GraalVM archive extraction failed.", failure);
         }
         if (root == null) {
             throw failure("GRAAL_RUNTIME_ARCHIVE_REJECTED", "GraalVM archive was empty.");

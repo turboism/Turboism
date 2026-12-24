@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelinstances;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -108,7 +109,7 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
 
     private static ClassSpec spec(final byte[] reference, final Injection... injections) {
         Objects.requireNonNull(reference, "reference");
-        final ClassReader reader = new ClassReader(reference);
+        final ClassReader reader = AdapterBytecode.newClassReader(reference);
         final String owner = reader.getClassName();
         final Map<String, List<String>> shapes = new LinkedHashMap<>();
         final Map<String, Injection> byMethod = new LinkedHashMap<>();
@@ -173,7 +174,7 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
                     return null;
                 }
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             final int[] transformed = {0};
             reader.accept(

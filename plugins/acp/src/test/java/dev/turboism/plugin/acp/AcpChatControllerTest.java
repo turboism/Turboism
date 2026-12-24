@@ -562,7 +562,10 @@ final class AcpChatControllerTest {
         final var editorVersion = new java.util.concurrent.atomic.AtomicReference<>(
                 dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_4_2);
         final var activePresent = new java.util.concurrent.atomic.AtomicBoolean(true);
+        final var modelAccessAvailable = new java.util.concurrent.atomic.AtomicBoolean(true);
         final var rejectWrite = new java.util.concurrent.atomic.AtomicBoolean(false);
+        final var supportedVersionReads = new java.util.concurrent.atomic.AtomicInteger();
+        final var scheduledTasks = new java.util.concurrent.atomic.AtomicInteger();
         final var supported = List.of(
                 dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_3_3,
                 dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_4_2,
@@ -574,7 +577,10 @@ final class AcpChatControllerTest {
                         new Class<?>[] {dev.turboism.sdk.cubism.model.CubismModel.class},
                         (proxy, method, args) -> switch (method.getName()) {
                             case "targetVersion" -> Optional.ofNullable(editorVersion.get());
-                            case "supportedTargetVersions" -> supported;
+                            case "supportedTargetVersions" -> {
+                                supportedVersionReads.incrementAndGet();
+                                yield supported;
+                            }
                             case "setTargetVersion" -> {
                                 if (rejectWrite.get()) {
                                     throw new IllegalArgumentException("unsupported in test");
@@ -586,49 +592,41 @@ final class AcpChatControllerTest {
                         });
         fixture.modelAccess = new dev.turboism.sdk.cubism.model.CubismModelAccess() {
             @Override
+            public boolean isAvailable() {
+                return modelAccessAvailable.get();
+            }
+
+            @Override
             public dev.turboism.sdk.cubism.model.CubismModel active() {
                 if (!activePresent.get()) throw new IllegalStateException("no Cubism model is active");
                 return fakeModel;
             }
         };
-        final var scheduledRequest =
-                new java.util.concurrent.atomic.AtomicReference<dev.turboism.sdk.task.FixedDelayTaskRequest>();
-        final var syncCanceled = new java.util.concurrent.atomic.AtomicBoolean(false);
         fixture.taskScheduler = (dev.turboism.sdk.task.PluginTaskScheduler) java.lang.reflect.Proxy.newProxyInstance(
                 dev.turboism.sdk.task.PluginTaskScheduler.class.getClassLoader(),
                 new Class<?>[] {dev.turboism.sdk.task.PluginTaskScheduler.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isAvailable" -> true;
                     case "scheduleWithFixedDelay" -> {
-                        final var req = (dev.turboism.sdk.task.FixedDelayTaskRequest) args[0];
-                        scheduledRequest.set(req);
-                        final dev.turboism.sdk.task.TaskHandle handle =
-                                (dev.turboism.sdk.task.TaskHandle) java.lang.reflect.Proxy.newProxyInstance(
-                                        dev.turboism.sdk.task.TaskHandle.class.getClassLoader(),
-                                        new Class<?>[] {dev.turboism.sdk.task.TaskHandle.class},
-                                        (hp, hm, ha) -> switch (hm.getName()) {
-                                            case "cancel" -> {
-                                                syncCanceled.set(true);
-                                                yield true;
-                                            }
-                                            case "id" -> req.id();
-                                            default -> null;
-                                        });
-                        yield new dev.turboism.sdk.task.TaskSubmission(
-                                dev.turboism.sdk.task.TaskSubmissionStatus.ACCEPTED, handle, Optional.empty());
+                        scheduledTasks.incrementAndGet();
+                        throw new AssertionError("target SDK sync must not schedule periodic tasks");
                     }
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
 
         final CapturingTransport transport = new CapturingTransport();
+        final AcpChatController closedController;
         try (AcpChatController controller = fixture.controller();
                 AcpClient source = new AcpClient(transport, controller)) {
+            closedController = controller;
             set(controller, "client", source);
             set(controller, "session", configuredSession("sess-sdk"));
 
-            controller.startTargetSdkSync();
+            controller.syncTargetSdkFromEditor();
             flushUi();
 
+            assertEquals(0, scheduledTasks.get());
+            assertEquals(1, supportedVersionReads.get());
             assertEquals(AcpTargetSdk.SDK_4_2, controller.targetSdk());
             assertEquals(AcpTargetSdk.SDK_4_2, fixture.view.lastTargetSdk.get());
             assertEquals(
@@ -647,24 +645,16 @@ final class AcpChatControllerTest {
             flushUi();
             assertEquals(dev.turboism.sdk.cubism.model.ModelTargetVersion.CUBISM_5_0, editorVersion.get());
             assertEquals(AcpTargetSdk.SDK_5_0, fixture.view.lastTargetSdk.get());
+            assertEquals(1, supportedVersionReads.get(), "supportedTargetVersions must stay cached across writes");
 
             editorVersion.set(dev.turboism.sdk.cubism.model.ModelTargetVersion.LATEST_NO_SDK);
-            scheduledRequest.get().action().run(new dev.turboism.sdk.plugin.CancellationToken() {
-                @Override
-                public boolean isCancellationRequested() {
-                    return false;
-                }
-
-                @Override
-                public void checkCanceled() {}
-            });
-            flushUi();
-            assertEquals(AcpTargetSdk.LATEST_NO_SDK, controller.targetSdk());
-            assertEquals(AcpTargetSdk.LATEST_NO_SDK, fixture.view.lastTargetSdk.get());
-
             controller.sendPrompt("Inspect art paths");
             final Map<String, Object> promptReq = transport.requestAt(0);
+            flushUi();
             assertTrue(promptText(promptReq).contains("Target Cubism SDK constraint (Latest (No SDK))"));
+            assertEquals(AcpTargetSdk.LATEST_NO_SDK, controller.targetSdk());
+            assertEquals(AcpTargetSdk.LATEST_NO_SDK, fixture.view.lastTargetSdk.get());
+            assertEquals(1, supportedVersionReads.get(), "prompt refresh must reuse cached supportedTargetVersions");
 
             rejectWrite.set(true);
             controller.setTargetSdk(AcpTargetSdk.SDK_3_3);
@@ -673,6 +663,7 @@ final class AcpChatControllerTest {
                     AcpTargetSdk.LATEST_NO_SDK,
                     fixture.view.lastTargetSdk.get(),
                     "rejected Editor write must revert the ACP UI back to the real Editor SDK");
+            assertEquals(1, supportedVersionReads.get());
 
             activePresent.set(false);
             controller.syncTargetSdkFromEditor();
@@ -685,8 +676,26 @@ final class AcpChatControllerTest {
             flushUi();
             assertEquals(AcpTargetSdk.SDK_3_3, controller.targetSdk());
             assertEquals(AcpTargetSdk.SDK_3_3, fixture.view.lastTargetSdk.get());
+            assertEquals(1, supportedVersionReads.get(), "supportedTargetVersions must stay cached while available");
+
+            modelAccessAvailable.set(false);
+            controller.syncTargetSdkFromEditor();
+            flushUi();
+            assertEquals(List.of(AcpTargetSdk.values()), fixture.view.lastTargetSdkChoices.get());
+
+            modelAccessAvailable.set(true);
+            controller.syncTargetSdkFromEditor();
+            flushUi();
+            assertEquals(AcpTargetSdk.SDK_3_3, controller.targetSdk());
+            assertEquals(
+                    2,
+                    supportedVersionReads.get(),
+                    "cache must reload after CubismModelAccess becomes unavailable and available again");
         }
-        assertTrue(syncCanceled.get(), "controller close must cancel the repeating target SDK sync task");
+        assertEquals(0, scheduledTasks.get());
+        final var cachedChoicesField = AcpChatController.class.getDeclaredField("cachedSupportedTargetSdkChoices");
+        cachedChoicesField.setAccessible(true);
+        assertEquals(null, cachedChoicesField.get(closedController), "controller close must clear cached host choices");
     }
 
     @Test

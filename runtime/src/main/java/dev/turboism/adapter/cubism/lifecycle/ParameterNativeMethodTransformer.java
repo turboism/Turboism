@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -88,12 +88,12 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesOptionalLoaderTarget(
+        if (!AdapterBytecode.matchesOptionalLoaderTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
         final boolean[] transformed = {false};
-        return HostClassWriters.rewriteMethod(
+        return AdapterBytecode.rewriteMethod(
                 classfileBuffer,
                 loader,
                 methodName,

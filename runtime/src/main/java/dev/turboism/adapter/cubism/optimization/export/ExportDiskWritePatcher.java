@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.util.IdentityHashMap;
 import java.util.Map;
@@ -76,7 +77,7 @@ public final class ExportDiskWritePatcher {
         if (!isSupportedTarget(internalName) || classBytes == null) {
             return null;
         }
-        final ClassReader reader = new ClassReader(classBytes);
+        final ClassReader reader = AdapterBytecode.newClassReader(classBytes);
         if (!internalName.equals(reader.getClassName())) {
             return null;
         }
@@ -85,7 +86,7 @@ public final class ExportDiskWritePatcher {
         if (!scan.matches()) {
             return null;
         }
-        final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        final ClassWriter writer = AdapterBytecode.newMaxsWriter(reader);
         final WriteLoopVisitor visitor = new WriteLoopVisitor(writer);
         reader.accept(visitor, ClassReader.EXPAND_FRAMES);
         if (!visitor.flushed()) {

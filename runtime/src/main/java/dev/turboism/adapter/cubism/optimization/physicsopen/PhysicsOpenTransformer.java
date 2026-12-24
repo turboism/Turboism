@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.physicsopen;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -171,7 +172,7 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
         if (!isUnreachable(reference, holderOwner, wrapperOwner, wrapperField, holderConstructorDescriptor)) {
             return null;
         }
-        final ClassReader reader = new ClassReader(reference);
+        final ClassReader reader = AdapterBytecode.newClassReader(reference);
         // A load-time transformer runs before the class it rewrites is defined, so supertypes are
         // resolved from classfile resources instead of loaded classes.
         final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
@@ -224,7 +225,7 @@ public final class PhysicsOpenTransformer implements ClassFileTransformer {
         final int[] constructions = {0};
         final int[] reads = {0};
         final int[] constructionsOutsideConstructor = {0};
-        final ClassReader reader = new ClassReader(reference);
+        final ClassReader reader = AdapterBytecode.newClassReader(reference);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
                     @Override

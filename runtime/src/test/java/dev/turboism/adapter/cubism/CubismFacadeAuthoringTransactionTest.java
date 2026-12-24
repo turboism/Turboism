@@ -95,12 +95,13 @@ final class CubismFacadeAuthoringTransactionTest {
             final List<PluginPermission> permissions,
             final BooleanSupplier active,
             final AuthoringTransactionService service) {
-        return new CubismFacadeImpl(
-                RecordingHostSnapshotSource.empty(),
-                new CubismPermissionGate("plugin.test", permissions, ignored -> {}, Clock.systemUTC()),
-                unavailableModelAccess(),
-                active,
-                service);
+        return CubismFacadeImpl.builder(
+                        RecordingHostSnapshotSource.empty(),
+                        new CubismPermissionGate("plugin.test", permissions, ignored -> {}, Clock.systemUTC()))
+                .modelAccess(unavailableModelAccess())
+                .activeScope(active)
+                .authoringTransactions(service)
+                .build();
     }
 
     private static AuthoringTransactionService delegate(final AtomicInteger calls) {

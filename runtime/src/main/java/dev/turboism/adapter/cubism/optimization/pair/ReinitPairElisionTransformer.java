@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.pair;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
@@ -131,7 +132,7 @@ public final class ReinitPairElisionTransformer implements ClassFileTransformer 
                 failure = "reinit method changed";
                 return null;
             }
-            final ClassReader reader = new ClassReader(bytes);
+            final ClassReader reader = AdapterBytecode.newClassReader(bytes);
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
@@ -169,7 +170,7 @@ public final class ReinitPairElisionTransformer implements ClassFileTransformer 
         final int[] locals = {-1};
         final int[] state = {IDLE};
         final int[] getters = {0};
-        new ClassReader(reference)
+        AdapterBytecode.newClassReader(reference)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -340,7 +341,7 @@ public final class ReinitPairElisionTransformer implements ClassFileTransformer 
 
     private static boolean referencesPair(final byte[] bytes) {
         final boolean[] found = {false};
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override

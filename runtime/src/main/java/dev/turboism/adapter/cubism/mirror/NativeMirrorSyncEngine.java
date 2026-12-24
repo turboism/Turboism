@@ -77,14 +77,22 @@ final class NativeMirrorSyncEngine {
                 return;
             }
             final Map<String, Object> objects = indexObjects(modelSource);
+            final NativeMirrorOperations.SessionSyncCache syncCache =
+                    new NativeMirrorOperations.SessionSyncCache(objects);
             final Map<String, ObjectSnapshot> preEditSnapshots = captureSnapshotsForRelations(
                     objects, relations, latestBaselinesByModel.getOrDefault(modelGuid, Map.of()));
             final Map<String, NativeMirrorOperations.RelationBasis> frozenBases =
-                    captureFrozenBases(modelSource, relations, objects);
+                    captureFrozenBases(modelSource, relations, objects, syncCache);
             latestBaselinesByModel.put(modelGuid, preEditSnapshots);
             editSessionsByModel.put(
                     modelGuid,
-                    new EditSessionState(groupUndo, preEditSnapshots, frozenBases, isAllowedSimultaneousCommand()));
+                    new EditSessionState(
+                            groupUndo,
+                            objects,
+                            preEditSnapshots,
+                            frozenBases,
+                            isAllowedSimultaneousCommand(),
+                            syncCache));
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.error(DIAG_COMPONENT, "onAfterBeginEdit failed.", failure);
@@ -118,8 +126,8 @@ final class NativeMirrorSyncEngine {
                 return;
             }
 
-            final Map<String, Object> objects = indexObjects(modelSource);
-            final EditSessionState session = ensureEditSession(modelGuid, modelSource, relations, groupUndo, objects);
+            final EditSessionState session = ensureEditSession(modelGuid, modelSource, relations, groupUndo);
+            final Map<String, Object> objects = session.objectsByGuid;
             final Set<String> selectedGuids = readSelectionGuidSet();
 
             enterSync();
@@ -129,6 +137,17 @@ final class NativeMirrorSyncEngine {
                     final Object objA = objects.get(relation.leftGuid());
                     final Object objB = objects.get(relation.rightGuid());
                     if (objA == null || objB == null) {
+                        continue;
+                    }
+                    final boolean leftSelected = selectedGuids.contains(relation.leftGuid());
+                    final boolean rightSelected = selectedGuids.contains(relation.rightGuid());
+                    final boolean leftHasSelectedAncestor = hasSelectedAncestorDeformer(objects, objA, selectedGuids);
+                    final boolean rightHasSelectedAncestor = hasSelectedAncestorDeformer(objects, objB, selectedGuids);
+                    if (!leftSelected
+                            && !rightSelected
+                            && !leftHasSelectedAncestor
+                            && !rightHasSelectedAncestor
+                            && !session.allowSimultaneousBulkCommand) {
                         continue;
                     }
                     final ObjectSnapshot preA = session.preEditSnapshots.get(relation.leftGuid());
@@ -142,14 +161,12 @@ final class NativeMirrorSyncEngine {
                             MirrorEditClassifier.classifyDelta(preA, lastA, curA, relation.channels());
                     final EndpointDiff diffB =
                             MirrorEditClassifier.classifyDelta(preB, lastB, curB, relation.channels());
-                    final boolean leftSelected = selectedGuids.contains(relation.leftGuid());
-                    final boolean rightSelected = selectedGuids.contains(relation.rightGuid());
+                    if (diffA.structureChanged() || diffB.structureChanged()) {
+                        session.syncCache.invalidateRelation(relation.relationId());
+                    }
                     final boolean bothSelected = leftSelected && rightSelected;
                     final boolean ancestorCompensation = MirrorEditClassifier.isAncestorDeformerCompensation(
-                            leftSelected,
-                            rightSelected,
-                            hasSelectedAncestorDeformer(modelSource, objA, selectedGuids),
-                            hasSelectedAncestorDeformer(modelSource, objB, selectedGuids));
+                            leftSelected, rightSelected, leftHasSelectedAncestor, rightHasSelectedAncestor);
                     if (ancestorCompensation) {
                         session.ancestorCompensatedRelations.add(relation.relationId());
                         session.lastSyncedSnapshots.put(relation.leftGuid(), curA);
@@ -193,14 +210,17 @@ final class NativeMirrorSyncEngine {
                             resolveSessionBasis(session, modelSource, relation, objA, objB);
                     for (final Object srcForm : dirtyForms) {
                         if (operations.syncEditedFormFast(
-                                modelSource, relation, srcObj, dstObj, srcForm, direction, basis)) {
+                                modelSource, relation, srcObj, dstObj, srcForm, direction, basis, session.syncCache)) {
                             mutatedAny = true;
                         } else {
                             session.structuralDirtyRelations.add(relation.relationId());
+                            session.syncCache.invalidateRelation(relation.relationId());
                         }
                     }
-                    session.lastSyncedSnapshots.put(relation.leftGuid(), captureObjectSnapshot(objA, relation.kind()));
-                    session.lastSyncedSnapshots.put(relation.rightGuid(), captureObjectSnapshot(objB, relation.kind()));
+                    session.lastSyncedSnapshots.put(
+                            relation.leftGuid(), captureObjectSnapshot(objA, relation.kind(), curA));
+                    session.lastSyncedSnapshots.put(
+                            relation.rightGuid(), captureObjectSnapshot(objB, relation.kind(), curB));
                 }
                 if (mutatedAny) {
                     ModelInstanceCoalesceBridge.invalidateCurrentThread();
@@ -243,9 +263,8 @@ final class NativeMirrorSyncEngine {
                 return false;
             }
 
-            final Map<String, Object> objects = indexObjects(modelSource);
-            final EditSessionState activeSession =
-                    ensureEditSession(modelGuid, modelSource, relations, groupUndo, objects);
+            final EditSessionState activeSession = ensureEditSession(modelGuid, modelSource, relations, groupUndo);
+            final Map<String, Object> objects = activeSession.objectsByGuid;
             final Set<String> selectedGuids = readSelectionGuidSet();
 
             enterSync();
@@ -285,8 +304,8 @@ final class NativeMirrorSyncEngine {
                                     || MirrorEditClassifier.isAncestorDeformerCompensation(
                                             leftSelected,
                                             rightSelected,
-                                            hasSelectedAncestorDeformer(modelSource, objA, selectedGuids),
-                                            hasSelectedAncestorDeformer(modelSource, objB, selectedGuids));
+                                            hasSelectedAncestorDeformer(objects, objA, selectedGuids),
+                                            hasSelectedAncestorDeformer(objects, objB, selectedGuids));
                     if (ancestorCompensation) {
                         continue;
                     }
@@ -353,6 +372,7 @@ final class NativeMirrorSyncEngine {
                     if (structuralChangeA
                             || structuralChangeB
                             || activeSession.structuralDirtyRelations.contains(relation.relationId())) {
+                        activeSession.syncCache.invalidateRelation(relation.relationId());
                         operations.admitAllEditUndo(dstObj, groupUndo);
                     } else if (activeSession.admittedDestinationGuids.add(dstGuid(relation, direction))) {
                         operations.admitKeyformUndo(dstObj, groupUndo);
@@ -362,7 +382,15 @@ final class NativeMirrorSyncEngine {
                             resolveSessionBasis(activeSession, modelSource, relation, objA, objB);
                     final List<MirrorParameterRule> autoAdded = new ArrayList<>();
                     final NativeMirrorOperations.SyncCounts counts = operations.reconcileGridAndForms(
-                            modelSource, relation, srcObj, dstObj, direction, basis, groupUndo, autoAdded);
+                            modelSource,
+                            relation,
+                            srcObj,
+                            dstObj,
+                            direction,
+                            basis,
+                            groupUndo,
+                            autoAdded,
+                            activeSession.syncCache);
                     if (!autoAdded.isEmpty()) {
                         coordinator.appendAutoMappedRules(relation.modelGuid(), relation.relationId(), autoAdded);
                     }
@@ -418,6 +446,7 @@ final class NativeMirrorSyncEngine {
 
     /** Suppresses re-entrant mirroring during undo/redo and revalidates relation health upon completion. */
     void onUndoRedoScope(final Object undoManager, final boolean entering) {
+        editSessionsByModel.clear();
         if (entering) {
             undoRedoDepth.set(undoRedoDepth.get() + 1);
             return;
@@ -523,10 +552,12 @@ final class NativeMirrorSyncEngine {
             final boolean bothMutated)
             throws Throwable {
         session.blocked = true;
-        restoreObjectSnapshot(objA, relation.kind(), session.preEditSnapshots.get(relation.leftGuid()));
-        restoreObjectSnapshot(objB, relation.kind(), session.preEditSnapshots.get(relation.rightGuid()));
-        session.lastSyncedSnapshots.put(relation.leftGuid(), captureObjectSnapshot(objA, relation.kind()));
-        session.lastSyncedSnapshots.put(relation.rightGuid(), captureObjectSnapshot(objB, relation.kind()));
+        final ObjectSnapshot preA = session.preEditSnapshots.get(relation.leftGuid());
+        final ObjectSnapshot preB = session.preEditSnapshots.get(relation.rightGuid());
+        restoreObjectSnapshot(objA, relation.kind(), preA);
+        restoreObjectSnapshot(objB, relation.kind(), preB);
+        session.lastSyncedSnapshots.put(relation.leftGuid(), captureObjectSnapshot(objA, relation.kind(), preA));
+        session.lastSyncedSnapshots.put(relation.rightGuid(), captureObjectSnapshot(objB, relation.kind(), preB));
         if (session.notifiedConflictRelations.add(relation.relationId())) {
             final String leftName = objectDisplayName(objA, relation.leftId());
             final String rightName = objectDisplayName(objB, relation.rightId());
@@ -571,25 +602,26 @@ final class NativeMirrorSyncEngine {
             final String modelGuid,
             final Object modelSource,
             final List<MirrorRelationDefinition> relations,
-            final Object groupUndo,
-            final Map<String, Object> objects)
+            final Object groupUndo)
             throws Throwable {
         final EditSessionState existing = editSessionsByModel.get(modelGuid);
         if (existing != null && existing.groupUndo == groupUndo) {
             return existing;
         }
+        final Map<String, Object> objects = indexObjects(modelSource);
+        final NativeMirrorOperations.SessionSyncCache syncCache = new NativeMirrorOperations.SessionSyncCache(objects);
         final Map<String, ObjectSnapshot> baseline = latestBaselinesByModel.get(modelGuid);
         final Map<String, ObjectSnapshot> preEdit =
                 baseline != null ? new HashMap<>(baseline) : captureSnapshotsForRelations(objects, relations, Map.of());
         final Map<String, NativeMirrorOperations.RelationBasis> frozenBases =
-                captureFrozenBases(modelSource, relations, objects);
-        final EditSessionState created =
-                new EditSessionState(groupUndo, preEdit, frozenBases, isAllowedSimultaneousCommand());
+                captureFrozenBases(modelSource, relations, objects, syncCache);
+        final EditSessionState created = new EditSessionState(
+                groupUndo, objects, preEdit, frozenBases, isAllowedSimultaneousCommand(), syncCache);
         editSessionsByModel.put(modelGuid, created);
         return created;
     }
 
-    /** Limits host references to one callback because undo can replace objects under the same GUID. */
+    /** Limits host references to one edit session because undo can replace objects under the same GUID. */
     private Map<String, Object> indexObjects(final Object modelSource) throws Throwable {
         final List<?> all = (List<?>) handles.modelSourceGetAllObjects.invokeExact(modelSource);
         final Map<String, Object> objects = new HashMap<>();
@@ -604,11 +636,14 @@ final class NativeMirrorSyncEngine {
     }
 
     private Map<String, NativeMirrorOperations.RelationBasis> captureFrozenBases(
-            final Object modelSource, final List<MirrorRelationDefinition> relations, final Map<String, Object> objects)
+            final Object modelSource,
+            final List<MirrorRelationDefinition> relations,
+            final Map<String, Object> objects,
+            final NativeMirrorOperations.SessionSyncCache syncCache)
             throws Throwable {
         enterSync();
         try {
-            return operations.freezeRelationBases(modelSource, relations, objects);
+            return operations.freezeRelationBases(modelSource, relations, objects, syncCache);
         } finally {
             exitSync();
         }
@@ -658,10 +693,6 @@ final class NativeMirrorSyncEngine {
             }
         }
         return map;
-    }
-
-    private ObjectSnapshot captureObjectSnapshot(final Object obj, final MirrorObjectKind kind) throws Throwable {
-        return captureObjectSnapshot(obj, kind, null);
     }
 
     private ObjectSnapshot captureObjectSnapshot(
@@ -887,7 +918,8 @@ final class NativeMirrorSyncEngine {
     }
 
     private boolean hasSelectedAncestorDeformer(
-            final Object modelSource, final Object controllableObj, final Set<String> selectedGuids) throws Throwable {
+            final Map<String, Object> objects, final Object controllableObj, final Set<String> selectedGuids)
+            throws Throwable {
         if (selectedGuids.isEmpty()) {
             return false;
         }
@@ -901,9 +933,20 @@ final class NativeMirrorSyncEngine {
             if (selectedGuids.contains(parentGuid)) {
                 return true;
             }
-            current = handles.findObjectByGuid(modelSource, parentGuid);
+            current = objects.get(parentGuid);
         }
         return false;
+    }
+
+    /** Returns the active edit session's last synced snapshot for {@code objectGuid} (for unit tests). */
+    ObjectSnapshot lastSyncedSnapshotForTest(final String modelGuid, final String objectGuid) {
+        final EditSessionState session = editSessionsByModel.get(modelGuid);
+        return session == null ? null : session.lastSyncedSnapshots.get(objectGuid);
+    }
+
+    /** Returns true when an active edit session exists for {@code modelGuid} (for unit tests). */
+    boolean hasActiveSessionForTest(final String modelGuid) {
+        return editSessionsByModel.containsKey(modelGuid);
     }
 
     private static boolean isAllowedSimultaneousCommand() {
@@ -913,10 +956,12 @@ final class NativeMirrorSyncEngine {
 
     private static final class EditSessionState {
         final Object groupUndo;
+        final Map<String, Object> objectsByGuid;
         final Map<String, ObjectSnapshot> preEditSnapshots;
         final Map<String, ObjectSnapshot> lastSyncedSnapshots;
         final Map<String, NativeMirrorOperations.RelationBasis> frozenBases;
         final boolean allowSimultaneousBulkCommand;
+        final NativeMirrorOperations.SessionSyncCache syncCache;
         final Set<String> admittedDestinationGuids = new HashSet<>();
         final Map<String, MirrorDirection> touchedDirections = new HashMap<>();
         final Set<String> structuralDirtyRelations = new HashSet<>();
@@ -926,14 +971,18 @@ final class NativeMirrorSyncEngine {
 
         EditSessionState(
                 final Object groupUndo,
+                final Map<String, Object> objectsByGuid,
                 final Map<String, ObjectSnapshot> preEditSnapshots,
                 final Map<String, NativeMirrorOperations.RelationBasis> frozenBases,
-                final boolean allowSimultaneousBulkCommand) {
+                final boolean allowSimultaneousBulkCommand,
+                final NativeMirrorOperations.SessionSyncCache syncCache) {
             this.groupUndo = groupUndo;
+            this.objectsByGuid = objectsByGuid;
             this.preEditSnapshots = preEditSnapshots;
             this.lastSyncedSnapshots = new HashMap<>(preEditSnapshots);
             this.frozenBases = new HashMap<>(frozenBases);
             this.allowSimultaneousBulkCommand = allowSimultaneousBulkCommand;
+            this.syncCache = syncCache;
         }
     }
 }

@@ -10,6 +10,7 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Resolves and caches reflective handles for Cubism host classes used by Mirror Relation
@@ -799,6 +800,211 @@ final class CubismMirrorHostHandles {
                 MirrorHostNames.COPY_PARAM_DO_COPY_METHOD,
                 "(Lkotlin/jvm/functions/Function0;)Ljava/lang/Object;",
                 REF_2);
+    }
+
+    /** Creates a handle table backed by explicit class and method-handle resolvers (for unit tests). */
+    CubismMirrorHostHandles(final Function<String, Class<?>> classes, final Function<String, MethodHandle> handles) {
+        this.hostLoader = CubismMirrorHostHandles.class.getClassLoader();
+        this.modelingDocumentClass = classes.apply("modelingDocumentClass");
+        this.artMeshSourceClass = classes.apply("artMeshSourceClass");
+        this.warpSourceClass = classes.apply("warpSourceClass");
+        this.rotationSourceClass = classes.apply("rotationSourceClass");
+        this.function0Class = classes.apply("function0Class");
+
+        this.appCtrlInstance = handles.apply("appCtrlInstance");
+        this.appCtrlGetAllModelDocs = handles.apply("appCtrlGetAllModelDocs");
+        this.appCtrlGetCurrentDoc = handles.apply("appCtrlGetCurrentDoc");
+        this.appCtrlGetCompletePack = handles.apply("appCtrlGetCompletePack");
+        this.appCtrlGetUpdateManager = handles.apply("appCtrlGetUpdateManager");
+
+        this.updateManagerGetSelectionGuids = handles.apply("updateManagerGetSelectionGuids");
+        this.updateManagerSetSelection = handles.apply("updateManagerSetSelection");
+        this.packUpdatePartPalette = handles.apply("packUpdatePartPalette");
+        this.packUpdateDeformerPalette = handles.apply("packUpdateDeformerPalette");
+        this.packUpdateParameter = handles.apply("packUpdateParameter");
+        this.packRepaintCanvas = handles.apply("packRepaintCanvas");
+
+        this.docGetModelSource = handles.apply("docGetModelSource");
+        this.docGetCurrentEditMode = handles.apply("docGetCurrentEditMode");
+
+        this.editModeGetDoc = handles.apply("editModeGetDoc");
+        this.editModeIsEditing = handles.apply("editModeIsEditing");
+        this.editModeGetCurrentUndo = handles.apply("editModeGetCurrentUndo");
+        this.editModeBeginEdit = handles.apply("editModeBeginEdit");
+        this.editModeEndEdit = handles.apply("editModeEndEdit");
+
+        this.groupUndoPlusAssign = handles.apply("groupUndoPlusAssign");
+        this.groupUndoGetEditCount = handles.apply("groupUndoGetEditCount");
+        this.groupUndoUndo = handles.apply("groupUndoUndo");
+
+        this.modelSourceGetGuid = handles.apply("modelSourceGetGuid");
+        this.modelSourceGetCanvas = handles.apply("modelSourceGetCanvas");
+        this.modelSourceGetDocument = handles.apply("modelSourceGetDocument");
+        this.modelSourceGetCurrentInstance = handles.apply("modelSourceGetCurrentInstance");
+        this.modelSourceGetAllObjects = handles.apply("modelSourceGetAllObjects");
+        this.modelSourceGetAllParts = handles.apply("modelSourceGetAllParts");
+        this.modelSourceGetRootPart = handles.apply("modelSourceGetRootPart");
+        this.modelSourceGetRootParameterGroup = handles.apply("modelSourceGetRootParameterGroup");
+        this.modelSourceGetParameterSourceSet = handles.apply("modelSourceGetParameterSourceSet");
+        this.modelSourceGetHandler = handles.apply("modelSourceGetHandler");
+        this.modelSourceUpdateModelInstances = handles.apply("modelSourceUpdateModelInstances");
+        this.modelSourceUpdateParamInstanceKeepValue = handles.apply("modelSourceUpdateParamInstanceKeepValue");
+
+        this.modelHandlerAddControllable = handles.apply("modelHandlerAddControllable");
+        this.modelHandlerAddParameter = handles.apply("modelHandlerAddParameter");
+
+        this.modelGetObjectByGuid = handles.apply("modelGetObjectByGuid");
+        this.modelGetDeformerTransform = handles.apply("modelGetDeformerTransform");
+        this.modelGetParameterSet = handles.apply("modelGetParameterSet");
+
+        this.controllableGetGuid = handles.apply("controllableGetGuid");
+        this.controllableGetId = handles.apply("controllableGetId");
+        this.controllableGetLocalName = handles.apply("controllableGetLocalName");
+        this.controllableSetLocalName = handles.apply("controllableSetLocalName");
+        this.controllableGetParent = handles.apply("controllableGetParent");
+        this.controllableGetTargetDeformerGuid = handles.apply("controllableGetTargetDeformerGuid");
+        this.controllableGetKeyforms = handles.apply("controllableGetKeyforms");
+        this.controllableGetDefaultKeyForm = handles.apply("controllableGetDefaultKeyForm");
+        this.controllableGetKeyFormByGuid = handles.apply("controllableGetKeyFormByGuid");
+        this.controllableGetKeyformGridSource = handles.apply("controllableGetKeyformGridSource");
+        this.controllableGetKeyformMorphTargetSet = handles.apply("controllableGetKeyformMorphTargetSet");
+        this.controllableGetHandler = handles.apply("controllableGetHandler");
+        this.controllableDeepCopy = handles.apply("controllableDeepCopy");
+        this.formDeepCopy = handles.apply("formDeepCopy");
+        this.morphTargetSetup = handles.apply("morphTargetSetup");
+        this.controllableSetChildrensDirtyFlags = handles.apply("controllableSetChildrensDirtyFlags");
+
+        this.drawableSetId = handles.apply("drawableSetId");
+        this.deformerSetId = handles.apply("deformerSetId");
+        this.deformerSetUpdatedFlag = handles.apply("deformerSetUpdatedFlag");
+
+        this.instanceGetCurrentKeyform = handles.apply("instanceGetCurrentKeyform");
+        this.instanceGetCurrentGridKeyform = handles.apply("instanceGetCurrentGridKeyform");
+
+        this.handlerCreateUndoAll = handles.apply("handlerCreateUndoAll");
+        this.handlerCreateUndoKeyform = handles.apply("handlerCreateUndoKeyform");
+        this.handlerCreateUndoGrid = handles.apply("handlerCreateUndoGrid");
+        this.handlerCreateUndoMorph = handles.apply("handlerCreateUndoMorph");
+
+        this.artMeshGetPositions = handles.apply("artMeshGetPositions");
+        this.artMeshGetIndices = handles.apply("artMeshGetIndices");
+        this.artMeshSetIndices = handles.apply("artMeshSetIndices");
+        this.artMeshFormGetPositions = handles.apply("artMeshFormGetPositions");
+        this.artMeshFormSetPositions = handles.apply("artMeshFormSetPositions");
+
+        this.warpGetRow = handles.apply("warpGetRow");
+        this.warpGetCol = handles.apply("warpGetCol");
+        this.warpIsQuadTransform = handles.apply("warpIsQuadTransform");
+        this.warpFormGetPositions = handles.apply("warpFormGetPositions");
+        this.warpFormSetPositions = handles.apply("warpFormSetPositions");
+
+        this.rotationGetBaseAngle = handles.apply("rotationGetBaseAngle");
+        this.rotationSetBaseAngle = handles.apply("rotationSetBaseAngle");
+        this.rotationFormGetOriginX = handles.apply("rotationFormGetOriginX");
+        this.rotationFormSetOriginX = handles.apply("rotationFormSetOriginX");
+        this.rotationFormGetOriginY = handles.apply("rotationFormGetOriginY");
+        this.rotationFormSetOriginY = handles.apply("rotationFormSetOriginY");
+        this.rotationFormGetAngle = handles.apply("rotationFormGetAngle");
+        this.rotationFormSetAngle = handles.apply("rotationFormSetAngle");
+        this.rotationFormGetScale = handles.apply("rotationFormGetScale");
+        this.rotationFormSetScale = handles.apply("rotationFormSetScale");
+        this.rotationFormIsReflectX = handles.apply("rotationFormIsReflectX");
+        this.rotationFormSetReflectX = handles.apply("rotationFormSetReflectX");
+        this.rotationFormIsReflectY = handles.apply("rotationFormIsReflectY");
+        this.rotationFormSetReflectY = handles.apply("rotationFormSetReflectY");
+
+        this.formGetGuid = handles.apply("formGetGuid");
+        this.formGetEditVersion = handles.apply("formGetEditVersion");
+        this.formSetUpdated = handles.apply("formSetUpdated");
+        this.drawableFormGetOpacity = handles.apply("drawableFormGetOpacity");
+        this.drawableFormSetOpacity = handles.apply("drawableFormSetOpacity");
+        this.drawableFormGetDrawOrder = handles.apply("drawableFormGetDrawOrder");
+        this.drawableFormSetDrawOrder = handles.apply("drawableFormSetDrawOrder");
+        this.deformerFormGetOpacity = handles.apply("deformerFormGetOpacity");
+        this.deformerFormSetOpacity = handles.apply("deformerFormSetOpacity");
+
+        this.partGetId = handles.apply("partGetId");
+        this.partGetGuid = handles.apply("partGetGuid");
+        this.partGetHandler = handles.apply("partGetHandler");
+        this.partHandlerAddChild = handles.apply("partHandlerAddChild");
+
+        this.paramSetGetSources = handles.apply("paramSetGetSources");
+        this.paramSetGetByGuid = handles.apply("paramSetGetByGuid");
+        this.paramSourceGetId = handles.apply("paramSourceGetId");
+        this.paramSourceSetId = handles.apply("paramSourceSetId");
+        this.paramSourceGetGuid = handles.apply("paramSourceGetGuid");
+        this.paramSourceSetGuid = handles.apply("paramSourceSetGuid");
+        this.paramSourceGetName = handles.apply("paramSourceGetName");
+        this.paramSourceSetName = handles.apply("paramSourceSetName");
+        this.paramSourceGetMin = handles.apply("paramSourceGetMin");
+        this.paramSourceSetMin = handles.apply("paramSourceSetMin");
+        this.paramSourceGetMax = handles.apply("paramSourceGetMax");
+        this.paramSourceSetMax = handles.apply("paramSourceSetMax");
+        this.paramSourceGetDefault = handles.apply("paramSourceGetDefault");
+        this.paramSourceSetDefault = handles.apply("paramSourceSetDefault");
+        this.paramSourceIsRepeat = handles.apply("paramSourceIsRepeat");
+        this.paramSourceSetRepeat = handles.apply("paramSourceSetRepeat");
+        this.paramSourceIsMorphTarget = handles.apply("paramSourceIsMorphTarget");
+        this.paramSourceGetParamType = handles.apply("paramSourceGetParamType");
+        this.paramSourceSetParamType = handles.apply("paramSourceSetParamType");
+        this.paramSourceGetParentGroup = handles.apply("paramSourceGetParentGroup");
+
+        this.runtimeParamSetGetByGuid = handles.apply("runtimeParamSetGetByGuid");
+        this.runtimeParamSetGetUpdateVersion = handles.apply("runtimeParamSetGetUpdateVersion");
+        this.runtimeParamSetSetUpdateVersion = handles.apply("runtimeParamSetSetUpdateVersion");
+        this.runtimeParamGetValue = handles.apply("runtimeParamGetValue");
+        this.runtimeParamSetValue = handles.apply("runtimeParamSetValue");
+
+        this.gridGetBindings = handles.apply("gridGetBindings");
+        this.gridGetKeyformsOnGrid = handles.apply("gridGetKeyformsOnGrid");
+        this.gridFindBinding = handles.apply("gridFindBinding");
+        this.gridFindKeyformByAccessKey = handles.apply("gridFindKeyformByAccessKey");
+        this.gridAddKey = handles.apply("gridAddKey");
+        this.gridRemoveKey = handles.apply("gridRemoveKey");
+        this.gridRemoveAllKey = handles.apply("gridRemoveAllKey");
+        this.gridChangeParameter = handles.apply("gridChangeParameter");
+        this.gridRearrangeKeys = handles.apply("gridRearrangeKeys");
+        this.gridReverseKeys = handles.apply("gridReverseKeys");
+        this.gridSetDirtyFlag = handles.apply("gridSetDirtyFlag");
+
+        this.keyformOnGridGetAccessKey = handles.apply("keyformOnGridGetAccessKey");
+        this.keyformOnGridGetFormGuid = handles.apply("keyformOnGridGetFormGuid");
+        this.accessKeyGetList = handles.apply("accessKeyGetList");
+        this.keyOnParamGetParamGuid = handles.apply("keyOnParamGetParamGuid");
+        this.keyOnParamGetValue = handles.apply("keyOnParamGetValue");
+        this.bindingGetParamGuid = handles.apply("bindingGetParamGuid");
+        this.bindingGetKeys = handles.apply("bindingGetKeys");
+
+        this.morphSetGetTargets = handles.apply("morphSetGetTargets");
+        this.morphSetReplaceParameter = handles.apply("morphSetReplaceParameter");
+        this.morphSetFindKeyform = handles.apply("morphSetFindKeyform");
+        this.morphSetAdd = handles.apply("morphSetAdd");
+        this.morphSetRemove = handles.apply("morphSetRemove");
+        this.morphTargetGetParamGuid = handles.apply("morphTargetGetParamGuid");
+        this.morphTargetGetKeyValue = handles.apply("morphTargetGetKeyValue");
+        this.morphTargetGetKeyform = handles.apply("morphTargetGetKeyform");
+        this.morphTargetSetParamAndKey = handles.apply("morphTargetSetParamAndKey");
+
+        this.canvasGetPixelWidth = handles.apply("canvasGetPixelWidth");
+        this.canvasGetPixelHeight = handles.apply("canvasGetPixelHeight");
+
+        this.transformLocalToCanvas = handles.apply("transformLocalToCanvas");
+        this.transformCanvasToLocal = handles.apply("transformCanvasToLocal");
+        this.vectorGetX = handles.apply("vectorGetX");
+        this.vectorGetY = handles.apply("vectorGetY");
+        this.vectorCtor = null;
+
+        this.guidGetUuidString = handles.apply("guidGetUuidString");
+        this.idGetIdString = handles.apply("idGetIdString");
+        this.drawableIdCtor = null;
+        this.deformerIdCtor = null;
+        this.paramIdCtor = null;
+        this.paramGuidCtor = null;
+        this.paramSourceCtor = null;
+        this.morphTargetCtor = null;
+        this.copyParamCtor = null;
+        this.duplicateCopyMode = null;
+        this.copyParamDoCopy = handles.apply("copyParamDoCopy");
     }
 
     /** Executes native {@code CopyParam.doCopy { source.deepCopy(copyParam) }} to preserve full native fidelity. */

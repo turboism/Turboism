@@ -186,16 +186,17 @@ class PsdModelTexturesForwardingTest {
             @Override
             public void update() {}
         };
-        return new CubismFacadeImpl(
-                RecordingHostSnapshotSource.empty(),
-                new CubismPermissionGate(
-                        "plugin.demo",
-                        permissions.stream()
-                                .map(PsdModelTexturesForwardingTest::permission)
-                                .toList(),
-                        ignored -> {},
-                        FIXED_CLOCK),
-                (CubismModelAccess) () -> model);
+        return CubismFacadeImpl.builder(
+                        RecordingHostSnapshotSource.empty(),
+                        new CubismPermissionGate(
+                                "plugin.demo",
+                                permissions.stream()
+                                        .map(PsdModelTexturesForwardingTest::permission)
+                                        .toList(),
+                                ignored -> {},
+                                FIXED_CLOCK))
+                .modelAccess((CubismModelAccess) () -> model)
+                .build();
     }
 
     private static PluginPermission permission(final String id) {

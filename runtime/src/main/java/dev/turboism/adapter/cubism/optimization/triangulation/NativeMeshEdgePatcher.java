@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,7 +21,7 @@ final class NativeMeshEdgePatcher implements Opcodes {
 
     static byte[] patch(byte[] raw) {
         require(raw != null, "native class bytes absent");
-        ClassReader reader = new ClassReader(raw);
+        ClassReader reader = AdapterBytecode.newClassReader(raw);
         require(reader.getClassName().equals(MESH), "native owner");
         Map<String, Integer> locals = new HashMap<>();
         reader.accept(

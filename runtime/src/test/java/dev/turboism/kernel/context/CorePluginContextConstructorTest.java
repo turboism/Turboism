@@ -44,17 +44,16 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * Covers the public {@link RuntimeHostAdapterAccess} constructor overloads of
- * {@link CorePluginContext} from the real entry points: the 3–6 argument convenience overloads
- * must assemble through the same private default path as the legal two-argument entry instead of
- * padding {@code null} into the strict chain, while the complete 7–9 argument overloads keep
- * their required non-null checks and established wrapping semantics.
+ * Covers {@link CorePluginContext} composition through {@link PluginContextEnvironment} and
+ * {@link CorePluginContext.Dependencies.Builder}: omitted optional services default to their
+ * unavailable sentinels, explicitly supplied services are forwarded with established wrapping
+ * semantics, and required constructor/builder arguments fail closed on {@code null}.
  */
 class CorePluginContextConstructorTest {
 
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-09-14T00:00:00Z"), ZoneOffset.UTC);
 
-    /** The optional service slots a constructor argument can install; nothing else may appear. */
+    /** The optional service slots an environment builder can install; nothing else may appear. */
     private static final Set<PluginService> OPTIONAL_SLOTS = Set.of(
             PluginService.LOCALIZATION,
             PluginService.TASKS,
@@ -65,9 +64,11 @@ class CorePluginContextConstructorTest {
             PluginService.FILE_CHOOSER_HISTORY);
 
     @Test
-    void twoArgHostAccessEntryRemainsTheLegalBaseline() throws Exception {
+    void hostAccessEnvironmentBaselineDefaultsAllOptionalServices() throws Exception {
         try (Fixture fixture = new Fixture(TEMP)) {
-            final CorePluginContext context = new CorePluginContext(fixture.dependencies, fixture.session);
+            final CorePluginContext context = new CorePluginContext(
+                    fixture.dependencies,
+                    PluginContextEnvironment.builder(fixture.session).build());
 
             assertCoreInvariants(context, fixture.dependencies);
             assertOmittedServiceDefaults(context);
@@ -76,11 +77,14 @@ class CorePluginContextConstructorTest {
     }
 
     @Test
-    void threeArgConvenienceForwardsLocalizationAndDefaultsTheRest() throws Exception {
+    void environmentWithLocalizationForwardsItAndDefaultsTheRest() throws Exception {
         try (Fixture fixture = new Fixture(TEMP)) {
             final PluginLocalization localization = localization();
-            final CorePluginContext context =
-                    new CorePluginContext(fixture.dependencies, fixture.session, localization);
+            final CorePluginContext context = new CorePluginContext(
+                    fixture.dependencies,
+                    PluginContextEnvironment.builder(fixture.session)
+                            .localization(localization)
+                            .build());
 
             assertCoreInvariants(context, fixture.dependencies);
             assertSame(localization, context.localization());
@@ -109,12 +113,16 @@ class CorePluginContextConstructorTest {
     }
 
     @Test
-    void fourArgConvenienceForwardsExplicitServicesAndDefaultsTheRest() throws Exception {
+    void environmentWithLocalizationAndTasksForwardsExplicitServicesAndDefaultsTheRest() throws Exception {
         try (Fixture fixture = new Fixture(TEMP)) {
             final PluginLocalization localization = localization();
             final PluginTaskScheduler tasks = taskScheduler();
-            final CorePluginContext context =
-                    new CorePluginContext(fixture.dependencies, fixture.session, localization, tasks);
+            final CorePluginContext context = new CorePluginContext(
+                    fixture.dependencies,
+                    PluginContextEnvironment.builder(fixture.session)
+                            .localization(localization)
+                            .taskScheduler(tasks)
+                            .build());
 
             assertCoreInvariants(context, fixture.dependencies);
             assertSame(localization, context.localization());
@@ -142,13 +150,18 @@ class CorePluginContextConstructorTest {
     }
 
     @Test
-    void fiveArgConvenienceForwardsExplicitServicesAndDefaultsTheRest() throws Exception {
+    void environmentWithStorageForwardsExplicitServicesAndDefaultsTheRest() throws Exception {
         try (Fixture fixture = new Fixture(TEMP)) {
             final PluginLocalization localization = localization();
             final PluginTaskScheduler tasks = taskScheduler();
             final PluginStorage storage = pluginStorage();
-            final CorePluginContext context =
-                    new CorePluginContext(fixture.dependencies, fixture.session, localization, tasks, storage);
+            final CorePluginContext context = new CorePluginContext(
+                    fixture.dependencies,
+                    PluginContextEnvironment.builder(fixture.session)
+                            .localization(localization)
+                            .taskScheduler(tasks)
+                            .pluginStorage(storage)
+                            .build());
 
             assertCoreInvariants(context, fixture.dependencies);
             assertSame(localization, context.localization());
@@ -176,14 +189,20 @@ class CorePluginContextConstructorTest {
     }
 
     @Test
-    void sixArgConvenienceForwardsExplicitServicesAndDefaultsTheRest() throws Exception {
+    void environmentWithUserFilesForwardsExplicitServicesAndDefaultsTheRest() throws Exception {
         try (Fixture fixture = new Fixture(TEMP)) {
             final PluginLocalization localization = localization();
             final PluginTaskScheduler tasks = taskScheduler();
             final PluginStorage storage = pluginStorage();
             final UserFileAccessService userFiles = userFiles();
             final CorePluginContext context = new CorePluginContext(
-                    fixture.dependencies, fixture.session, localization, tasks, storage, userFiles);
+                    fixture.dependencies,
+                    PluginContextEnvironment.builder(fixture.session)
+                            .localization(localization)
+                            .taskScheduler(tasks)
+                            .pluginStorage(storage)
+                            .userFiles(userFiles)
+                            .build());
 
             assertCoreInvariants(context, fixture.dependencies);
             assertSame(localization, context.localization());
@@ -215,12 +234,23 @@ class CorePluginContextConstructorTest {
     }
 
     @Test
-    void convenienceOverloadWithAllNullOptionalsMatchesTheTwoArgBaseline() throws Exception {
+    void environmentWithAllNullOptionalsMatchesTheBaseline() throws Exception {
         try (Fixture control = new Fixture(TEMP);
                 Fixture underTest = new Fixture(TEMP)) {
-            final CorePluginContext baseline = new CorePluginContext(control.dependencies, control.session);
-            final CorePluginContext context =
-                    new CorePluginContext(underTest.dependencies, underTest.session, null, null, null, null);
+            final CorePluginContext baseline = new CorePluginContext(
+                    control.dependencies,
+                    PluginContextEnvironment.builder(control.session).build());
+            final CorePluginContext context = new CorePluginContext(
+                    underTest.dependencies,
+                    PluginContextEnvironment.builder(underTest.session)
+                            .localization(null)
+                            .taskScheduler(null)
+                            .pluginStorage(null)
+                            .userFiles(null)
+                            .hostReads(null)
+                            .runtimeSettings(null)
+                            .fileChooserHistory(null)
+                            .build());
 
             assertCoreInvariants(context, underTest.dependencies);
             assertOmittedServiceDefaults(context);
@@ -231,36 +261,45 @@ class CorePluginContextConstructorTest {
     }
 
     @Test
-    void strictOverloadsAssembleWithAllExplicitServices() throws Exception {
-        try (Fixture seven = new Fixture(TEMP);
-                Fixture eight = new Fixture(TEMP);
-                Fixture nine = new Fixture(TEMP)) {
+    void environmentAssemblesWithAllExplicitServices() throws Exception {
+        try (Fixture five = new Fixture(TEMP);
+                Fixture six = new Fixture(TEMP);
+                Fixture seven = new Fixture(TEMP)) {
             final PluginLocalization localization = localization();
             final PluginTaskScheduler tasks = taskScheduler();
             final PluginStorage storage = pluginStorage();
             final UserFileAccessService userFiles = userFiles();
             final AsyncHostReadService hostReads = hostReads();
 
-            final CorePluginContext sevenArg = new CorePluginContext(
-                    seven.dependencies, seven.session, localization, tasks, storage, userFiles, hostReads);
-            assertCoreInvariants(sevenArg, seven.dependencies);
-            assertSame(localization, sevenArg.localization());
-            assertSame(tasks, sevenArg.tasks());
-            assertSame(storage, sevenArg.storage());
-            assertSame(userFiles, sevenArg.userFiles());
-            assertSame(hostReads, sevenArg.hostReads());
+            final CorePluginContext baseServices = new CorePluginContext(
+                    five.dependencies,
+                    PluginContextEnvironment.builder(five.session)
+                            .localization(localization)
+                            .taskScheduler(tasks)
+                            .pluginStorage(storage)
+                            .userFiles(userFiles)
+                            .hostReads(hostReads)
+                            .build());
+            assertCoreInvariants(baseServices, five.dependencies);
+            assertSame(localization, baseServices.localization());
+            assertSame(tasks, baseServices.tasks());
+            assertSame(storage, baseServices.storage());
+            assertSame(userFiles, baseServices.userFiles());
+            assertSame(hostReads, baseServices.hostReads());
             assertSame(
                     RuntimeSettingsService.unavailable(),
-                    sevenArg.services()
+                    baseServices
+                            .services()
                             .find(RuntimeSettingsService.class)
                             .orElse(RuntimeSettingsService.unavailable()));
             assertSame(
                     FileChooserHistoryService.unavailable(),
-                    sevenArg.services()
+                    baseServices
+                            .services()
                             .find(FileChooserHistoryService.class)
                             .orElse(FileChooserHistoryService.unavailable()));
             assertOptionalAvailability(
-                    sevenArg,
+                    baseServices,
                     Set.of(
                             PluginService.LOCALIZATION,
                             PluginService.TASKS,
@@ -269,15 +308,24 @@ class CorePluginContextConstructorTest {
                             PluginService.HOST_READS));
 
             final dev.turboism.sdk.runtime.RuntimeSettingsService settings = runtimeSettings();
-            final CorePluginContext eightArg = new CorePluginContext(
-                    eight.dependencies, eight.session, localization, tasks, storage, userFiles, hostReads, settings);
+            final CorePluginContext withSettings = new CorePluginContext(
+                    six.dependencies,
+                    PluginContextEnvironment.builder(six.session)
+                            .localization(localization)
+                            .taskScheduler(tasks)
+                            .pluginStorage(storage)
+                            .userFiles(userFiles)
+                            .hostReads(hostReads)
+                            .runtimeSettings(settings)
+                            .build());
             assertSame(
                     settings,
-                    eightArg.services()
+                    withSettings
+                            .services()
                             .find(RuntimeSettingsService.class)
                             .orElse(RuntimeSettingsService.unavailable()));
             assertOptionalAvailability(
-                    eightArg,
+                    withSettings,
                     Set.of(
                             PluginService.LOCALIZATION,
                             PluginService.TASKS,
@@ -287,21 +335,31 @@ class CorePluginContextConstructorTest {
                             PluginService.RUNTIME_SETTINGS));
 
             final FileChooserHistoryService history = fileChooserHistory();
-            final CorePluginContext nineArg = new CorePluginContext(
-                    nine.dependencies, nine.session, localization, tasks, storage, userFiles, hostReads, null, history);
+            final CorePluginContext withHistory = new CorePluginContext(
+                    seven.dependencies,
+                    PluginContextEnvironment.builder(seven.session)
+                            .localization(localization)
+                            .taskScheduler(tasks)
+                            .pluginStorage(storage)
+                            .userFiles(userFiles)
+                            .hostReads(hostReads)
+                            .fileChooserHistory(history)
+                            .build());
             assertNotSame(
                     history,
-                    nineArg.services()
+                    withHistory
+                            .services()
                             .find(FileChooserHistoryService.class)
                             .orElse(FileChooserHistoryService.unavailable()));
             assertThrows(
                     CubismEditorApiUnavailableException.class,
-                    () -> nineArg.services()
+                    () -> withHistory
+                            .services()
                             .find(FileChooserHistoryService.class)
                             .orElse(FileChooserHistoryService.unavailable())
                             .projectRecentDirectory());
             assertOptionalAvailability(
-                    nineArg,
+                    withHistory,
                     Set.of(
                             PluginService.LOCALIZATION,
                             PluginService.TASKS,
@@ -313,177 +371,31 @@ class CorePluginContextConstructorTest {
     }
 
     @Test
-    void strictOverloadsAcceptNullOptionalTail() throws Exception {
-        try (Fixture eight = new Fixture(TEMP);
-                Fixture nine = new Fixture(TEMP)) {
-            final CorePluginContext eightArg = new CorePluginContext(
-                    eight.dependencies,
-                    eight.session,
-                    localization(),
-                    taskScheduler(),
-                    pluginStorage(),
-                    userFiles(),
-                    hostReads(),
-                    null);
-            assertSame(
-                    RuntimeSettingsService.unavailable(),
-                    eightArg.services()
-                            .find(RuntimeSettingsService.class)
-                            .orElse(RuntimeSettingsService.unavailable()));
-
-            final CorePluginContext nineArg = new CorePluginContext(
-                    nine.dependencies,
-                    nine.session,
-                    localization(),
-                    taskScheduler(),
-                    pluginStorage(),
-                    userFiles(),
-                    hostReads(),
-                    null,
-                    null);
-            assertSame(
-                    RuntimeSettingsService.unavailable(),
-                    nineArg.services().find(RuntimeSettingsService.class).orElse(RuntimeSettingsService.unavailable()));
-            assertSame(
-                    FileChooserHistoryService.unavailable(),
-                    nineArg.services()
-                            .find(FileChooserHistoryService.class)
-                            .orElse(FileChooserHistoryService.unavailable()));
-        }
-    }
-
-    @Test
-    void allPublicHostAccessOverloadsRejectNullHostAccess() throws Exception {
+    void buildersAndConstructorsRejectNullRequiredArguments() throws Exception {
         try (Fixture fixture = new Fixture(TEMP)) {
             final CorePluginContext.Dependencies dependencies = fixture.dependencies;
-            final PluginLocalization localization = localization();
-            final PluginTaskScheduler tasks = taskScheduler();
-            final PluginStorage storage = pluginStorage();
-            final UserFileAccessService userFiles = userFiles();
-            final AsyncHostReadService hostReads = hostReads();
-            final dev.turboism.sdk.runtime.RuntimeSettingsService settings = runtimeSettings();
-            final FileChooserHistoryService history = fileChooserHistory();
+            final PluginContextEnvironment environment =
+                    PluginContextEnvironment.builder(fixture.session).build();
 
             assertThrows(
                     NullPointerException.class,
-                    () -> new CorePluginContext(dependencies, (RuntimeHostAdapterAccess) null));
+                    () -> PluginContextEnvironment.builder((RuntimeHostAdapterAccess) null));
             assertThrows(
                     NullPointerException.class,
-                    () -> new CorePluginContext(dependencies, (RuntimeHostAdapterAccess) null, localization));
+                    () -> PluginContextEnvironment.builder((dev.turboism.adapter.RuntimeHostAdapters) null));
+            assertThrows(NullPointerException.class, () -> new CorePluginContext(null));
+            assertThrows(NullPointerException.class, () -> new CorePluginContext(null, environment));
+            assertThrows(NullPointerException.class, () -> new CorePluginContext(dependencies, null));
             assertThrows(
                     NullPointerException.class,
-                    () -> new CorePluginContext(dependencies, (RuntimeHostAdapterAccess) null, localization, tasks));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            dependencies, (RuntimeHostAdapterAccess) null, localization, tasks, storage));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            dependencies, (RuntimeHostAdapterAccess) null, localization, tasks, storage, userFiles));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            dependencies,
-                            (RuntimeHostAdapterAccess) null,
-                            localization,
-                            tasks,
-                            storage,
-                            userFiles,
-                            hostReads));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            dependencies,
-                            (RuntimeHostAdapterAccess) null,
-                            localization,
-                            tasks,
-                            storage,
-                            userFiles,
-                            hostReads,
-                            settings));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            dependencies,
-                            (RuntimeHostAdapterAccess) null,
-                            localization,
-                            tasks,
-                            storage,
-                            userFiles,
-                            hostReads,
-                            settings,
-                            history));
-        }
-    }
-
-    @Test
-    void allPublicHostAccessOverloadsRejectNullDependencies() throws Exception {
-        try (Fixture fixture = new Fixture(TEMP)) {
-            final HostSession session = fixture.session;
-            final CorePluginContext.Dependencies missing = (CorePluginContext.Dependencies) null;
-
-            assertThrows(NullPointerException.class, () -> new CorePluginContext(missing, session));
-            assertThrows(NullPointerException.class, () -> new CorePluginContext(missing, session, localization()));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            missing,
-                            session,
-                            localization(),
-                            taskScheduler(),
-                            pluginStorage(),
-                            userFiles(),
-                            hostReads(),
-                            runtimeSettings(),
-                            fileChooserHistory()));
-        }
-    }
-
-    @Test
-    void strictOverloadsKeepRequiredServiceNullChecks() throws Exception {
-        try (Fixture fixture = new Fixture(TEMP)) {
-            final CorePluginContext.Dependencies dependencies = fixture.dependencies;
-            final HostSession session = fixture.session;
-            final PluginLocalization localization = localization();
-            final PluginTaskScheduler tasks = taskScheduler();
-            final PluginStorage storage = pluginStorage();
-            final UserFileAccessService userFiles = userFiles();
-            final AsyncHostReadService hostReads = hostReads();
-
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(dependencies, session, null, tasks, storage, userFiles, hostReads));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            dependencies, session, localization, null, storage, userFiles, hostReads));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            dependencies, session, localization, tasks, null, userFiles, hostReads));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(dependencies, session, localization, tasks, storage, null, hostReads));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(dependencies, session, localization, tasks, storage, userFiles, null));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            dependencies,
-                            session,
-                            localization,
-                            tasks,
-                            storage,
-                            userFiles,
+                    () -> CorePluginContext.Dependencies.builder(
                             null,
-                            runtimeSettings(),
-                            fileChooserHistory()));
-            assertThrows(
-                    NullPointerException.class,
-                    () -> new CorePluginContext(
-                            dependencies, session, null, tasks, storage, userFiles, hostReads, null, null));
+                            logger(),
+                            paths(TEMP),
+                            uiScheduler(),
+                            fixture.scheduler,
+                            diagnostics(),
+                            new DisposableScope()));
         }
     }
 
@@ -638,17 +550,18 @@ class CorePluginContextConstructorTest {
     }
 
     private static CorePluginContext.Dependencies dependencies(final Path dataDir, final RuntimeScheduler scheduler) {
-        return new CorePluginContext.Dependencies(
-                descriptor(),
-                logger(),
-                paths(dataDir),
-                uiScheduler(),
-                scheduler,
-                diagnostics(),
-                new DisposableScope(),
-                emptyHostSnapshotSource(),
-                ignored -> {},
-                CLOCK);
+        return CorePluginContext.Dependencies.builder(
+                        descriptor(),
+                        logger(),
+                        paths(dataDir),
+                        uiScheduler(),
+                        scheduler,
+                        diagnostics(),
+                        new DisposableScope())
+                .hostSnapshotSource(emptyHostSnapshotSource())
+                .cubismAuditSink(ignored -> {})
+                .clock(CLOCK)
+                .build();
     }
 
     private static PluginDescriptor descriptor() {

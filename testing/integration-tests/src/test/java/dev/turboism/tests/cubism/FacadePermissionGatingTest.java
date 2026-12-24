@@ -92,15 +92,16 @@ class FacadePermissionGatingTest {
 
     private static CubismFacade facadeWith(
             final FakeCubismHost host, final List<CubismFacadeAuditEvent> auditEvents, final String... permissionIds) {
-        return new CubismFacadeImpl(
-                new FakeHostSnapshotSource(host),
-                new CubismPermissionGate(
-                        PLUGIN_ID,
-                        List.of(permissionIds).stream()
-                                .map(FacadePermissionGatingTest::permission)
-                                .toList(),
-                        auditEvents::add,
-                        FIXED_CLOCK));
+        return CubismFacadeImpl.builder(
+                        new FakeHostSnapshotSource(host),
+                        new CubismPermissionGate(
+                                PLUGIN_ID,
+                                List.of(permissionIds).stream()
+                                        .map(FacadePermissionGatingTest::permission)
+                                        .toList(),
+                                auditEvents::add,
+                                FIXED_CLOCK))
+                .build();
     }
 
     private static void assertAuditEvent(

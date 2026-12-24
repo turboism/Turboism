@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.temporarydeform;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
@@ -107,7 +107,7 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
             final boolean isManager = profile.managerInternalName().equals(className);
             final int expectedCount = isManager ? EXPECTED_MANAGER_METHODS : EXPECTED_TOOL_DETAIL_METHODS;
             final int[] matched = {0};
-            final byte[] transformed = HostClassWriters.rewriteClass(
+            final byte[] transformed = AdapterBytecode.rewriteClass(
                     classfileBuffer,
                     loader,
                     writer -> new ClassVisitor(Opcodes.ASM9, writer) {

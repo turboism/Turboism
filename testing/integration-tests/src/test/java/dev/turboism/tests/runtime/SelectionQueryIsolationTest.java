@@ -126,7 +126,7 @@ class SelectionQueryIsolationTest {
         final RuntimeEventBroker.Owner observer = broker.admit("plugin.selection-observer");
         return new SelectionFixture(
                 new SelectionQueryServiceImpl(
-                        new CubismFacadeImpl(source, permissionGate),
+                        CubismFacadeImpl.builder(source, permissionGate).build(),
                         permissionGate,
                         broker,
                         new AtomicReference<SelectionObservation>(),
