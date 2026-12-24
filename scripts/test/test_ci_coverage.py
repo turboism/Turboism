@@ -749,7 +749,7 @@ def check_windows_release_gate(workflow: dict) -> None:
 
 
 def check_host_table_jar_verification_gate(ci_workflow: dict, release_workflow: dict) -> None:
-    """Ensure the 21-JAR host table verification job is wired into CI and release gates."""
+    """Ensure the 21-JAR host table verification job is wired into CI while release.yml stays secretless."""
     name = 'host-table-jar-verification'
     ci_job = ci_workflow['jobs'].get(name)
     assert ci_job is not None, f'ci.yml is missing {name}'
@@ -766,27 +766,8 @@ def check_host_table_jar_verification_gate(ci_workflow: dict, release_workflow: 
         and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
         for step in ci_job.get('steps', [])
     ), f'ci.yml {name} must check out turboism/cubism-host-artifacts'
-
-    release_jobs = release_workflow['jobs']
-    assert name in release_jobs, f'release.yml is missing {name}'
-    assert name not in release_jobs['build']['needs'], \
-        'host-table-jar-verification must run beside the candidate build, not serialize it'
-    for gated in ('sign-framework-update', 'verify-release-candidate', 'publish-nightly'):
-        assert name in release_jobs[gated]['needs'], f'{gated} must wait for {name}'
-        condition = release_jobs[gated].get('if', '')
-        assert '!failure()' in condition or f'needs.{name}.result' in condition, \
-            f'{gated} must fail closed when {name} fails'
-    rel_job = release_jobs[name]
-    assert rel_job['needs'] == 'preflight' and rel_job['if'] == release_jobs['build']['if'], \
-        f'release.yml {name} must test every channel that produces a candidate'
-    rel_runs = job_runs(rel_job)
-    for marker in (':runtime:hostTableArtifactTest', 'checkCubismVersionCoverage', '-PturboismRequireCubismJars=true'):
-        assert marker in rel_runs, f'release.yml {name} lost {marker}'
-    assert any(
-        step.get('uses', '').startswith('actions/checkout@')
-        and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
-        for step in rel_job.get('steps', [])
-    ), f'release.yml {name} must check out turboism/cubism-host-artifacts'
+    assert name not in release_workflow['jobs'], \
+        'release.yml must remain secretless and must not embed CUBISM_HOST_ARTIFACTS_TOKEN'
 
 
 def check_channel_topology(document: dict) -> None:
