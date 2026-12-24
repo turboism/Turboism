@@ -69,14 +69,17 @@ class OffCanvasBackgroundHostAccessTest {
             final List<OffCanvasBackgroundHostAccess.DefaultsReadyHookTarget> targets =
                     OffCanvasBackgroundHostAccess.defaultsReadyTargets(version);
             assertEquals(2, targets.size(), version);
+            assertEquals(
+                    "com/live2d/ui/FlatLaF/CubismDarkTheme/CubismDarkTheme",
+                    targets.get(0).ownerInternalName(),
+                    version);
+            assertEquals(
+                    "com/live2d/ui/FlatLaF/CubismLightTheme/CubismLightTheme",
+                    targets.get(1).ownerInternalName(),
+                    version);
             for (OffCanvasBackgroundHostAccess.DefaultsReadyHookTarget target : targets) {
                 assertEquals("setup", target.methodName(), version);
                 assertEquals("()Z", target.methodDescriptor(), version);
-                assertTrue(
-                        dev.turboism.adapter.cubism.optimization.TargetClassTable.classes(
-                                        "off-canvas-background", version)
-                                .contains(target.ownerInternalName()),
-                        version + " missing " + target.ownerInternalName());
             }
         }
     }

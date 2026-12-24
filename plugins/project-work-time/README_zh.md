@@ -6,7 +6,7 @@
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.3` |
+| 版本 | `0.68.4` |
 | 插件 ID | `dev.turboism.plugin.project-work-time` |
 | 分类 | `workflow` |
 | 标签 | time, project, status-bar |
@@ -30,6 +30,7 @@
 ## 权限与数据
 
 - `turboism.cubism.project.read`：读取运行时工程用时统计。
+- `turboism.event.subscribe`：订阅 `ProjectWorkTimeChangedEvent` 以更新状态栏的工程用时指标。
 - `turboism.ui.status.notify`：在状态栏显示指标。
 - 不联网；累计用时和工程名称保存在 Turboism 运行时状态目录。
 

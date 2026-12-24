@@ -1303,8 +1303,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             if (display.isEmpty() || display.get().isBlank()) {
                 return null;
             }
-            final Path path = Path.of(display.get());
-            return java.nio.file.Files.isDirectory(path) ? path : null;
+            return Path.of(display.get());
         } catch (RuntimeException unavailable) {
             return null;
         }
