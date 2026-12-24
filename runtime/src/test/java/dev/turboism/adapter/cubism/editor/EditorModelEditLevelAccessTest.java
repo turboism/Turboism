@@ -82,6 +82,19 @@ class EditorModelEditLevelAccessTest {
         assertThrows(IllegalStateException.class, model::editLevel);
     }
 
+    @Test
+    void silentlyIgnoredEditLevelWriteFailsReadbackVerification() {
+        final Host host = Host.install(new Fixture("model-a"));
+        host.ignoreSetEditLevel = true;
+        final var model = new EditorBackedCubismModelAccess(resolver(true), "session-a").active();
+
+        final IllegalStateException error =
+                assertThrows(IllegalStateException.class, () -> model.setEditLevel(ModelEditLevel.LEVEL_3));
+        assertEquals(1, host.commandCalls);
+        assertTrue(error.getMessage().contains(ModelEditLevel.LEVEL_3.name()));
+        assertTrue(error.getMessage().contains(ModelEditLevel.LEVEL_1.name()));
+    }
+
     private static VerifiedMemberResolver resolver(final boolean writeAuthorized) {
         final Set<String> capabilities = writeAuthorized
                 ? Set.of(

@@ -196,7 +196,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
      * Resolves a setter to its drawable through stable public inspector getters and the synthetic
      * outer-instance field used by the alpha-composition inner classes.
      */
-    private static final class ReflectiveHost implements Host {
+    static final class ReflectiveHost implements Host {
         private static final List<String> DRAWABLE_GETTERS = List.of("getObj", "getArtMesh", "getPart");
 
         /** Exact descriptor of the reviewed shader entry, {@code setupShader(Map)}. */
@@ -230,7 +230,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
 
         @Override
         public void setupShader(final Object drawable) throws Throwable {
-            shader(drawable.getClass()).invokeWithArguments(new Object[] {drawable, null});
+            shader(drawable.getClass()).invokeExact(drawable, (Object) null);
         }
 
         private Target target(final Class<?> setterType) throws ReflectiveOperationException {
@@ -295,7 +295,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
         Object drawable(final Object setter) throws Throwable {
             Object current = setter;
             for (final MethodHandle step : steps) {
-                current = step.invoke(current);
+                current = (Object) step.invokeExact(current);
             }
             return current;
         }

@@ -504,11 +504,15 @@ public final class EditorBackedCubismModelAccess
     }
 
     /**
-     * Drops borrowed Core state after a project close. Editor CModel identity cannot prove
-     * ownership of a Core CubismModel; a future verified acquisition path must rebind it.
+     * Drops borrowed Core state and cached Editor selection mappings after a project close or
+     * model rebind. Editor CModel identity cannot prove ownership of a Core CubismModel; a future
+     * verified acquisition path must rebind it.
      */
     @Override
     public void releaseUnboundBorrowedModel() {
+        if (selectionReadAccess != null) {
+            selectionReadAccess.clearCache();
+        }
         try {
             if (evaluatedJoin != null) {
                 evaluatedJoin.releaseBorrowedModelWhenIdle();

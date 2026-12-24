@@ -199,6 +199,89 @@ final class AtlasPageRebuildCoordinatorTest {
         }
     }
 
+    @Test
+    void multiPageSharedSourceEdgeFillScansOncePreAndPostBakeAndHitsOnPassTwo() throws Exception {
+        final SyntheticHostEnv env = SyntheticHostEnv.create(true);
+        AtlasCacheReuseDelegate.releaseRetainedOutputs();
+        final String prefix = "shared-" + System.nanoTime() + "-";
+        final AtomicInteger delegateDigestScans = new AtomicInteger();
+        try {
+            final BufferedImage sharedSrc = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB) {
+                @Override
+                public java.awt.image.WritableRaster getRaster() {
+                    for (final StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+                        if (frame.getClassName().endsWith("AtlasCacheReuseDelegate")) {
+                            delegateDigestScans.incrementAndGet();
+                            break;
+                        }
+                    }
+                    return super.getRaster();
+                }
+            };
+            for (int y = 0; y < 32; y++) {
+                for (int x = 0; x < 16; x++) {
+                    sharedSrc.setRGB(x, y, 0xFF306090);
+                }
+            }
+
+            final int pageCount = 4;
+            final List<Object> pages = new ArrayList<>(pageCount);
+            for (int i = 0; i < pageCount; i++) {
+                pages.add(env.newAtlas(prefix + i, 64, 64, sharedSrc));
+            }
+
+            final List<String> events = Collections.synchronizedList(new ArrayList<>());
+            final Set<Thread> workers = Collections.synchronizedSet(new java.util.HashSet<>());
+            final AtomicBoolean cancel = new AtomicBoolean(false);
+            env.configure(Thread.currentThread(), events, workers, cancel);
+
+            // Pass 1 (dirty bake, edgeFill=true): sharedSrc scanned at most once pre-bake and once post-bake.
+            env.runTextureUpdateLoop(env.newTextureUpdateLoop(pages), env.newProgress(false));
+            assertEquals(pageCount, env.cacheRegistrations());
+            assertEquals(
+                    2,
+                    delegateDigestScans.get(),
+                    "Shared source BufferedImage must be scanned at most once pre-bake and once post-bake");
+
+            final List<Object> firstResources = new ArrayList<>(pageCount);
+            final List<BufferedImage> firstImages = new ArrayList<>(pageCount);
+            for (final Object page : pages) {
+                firstResources.add(env.getCachedAtlasResource(page));
+                firstImages.add(env.getAtlasCommittedImage(page));
+            }
+
+            // Pass 2 (Kind.HIT): 100% cache hit, zero worker bakes, at most 1 pre-bake scan for sharedSrc.
+            env.resetCounters();
+            workers.clear();
+            delegateDigestScans.set(0);
+            env.runTextureUpdateLoop(env.newTextureUpdateLoop(pages), env.newProgress(false));
+            assertEquals(pageCount, env.cacheRegistrations());
+            assertTrue(workers.isEmpty(), "Pass 2 must achieve 100% cache hit without worker baking");
+            assertEquals(1, delegateDigestScans.get(), "Pass 2 batch cache must scan sharedSrc once");
+            for (int i = 0; i < pageCount; i++) {
+                assertTrue(firstResources.get(i) == env.getCachedAtlasResource(pages.get(i)));
+            }
+
+            // Pass 3 (Kind.SUPPLIED): fresh empty-cache copies match pixel-for-pixel.
+            final List<Object> copies = new ArrayList<>(pageCount);
+            for (int i = 0; i < pageCount; i++) {
+                copies.add(env.newAtlas(prefix + i, 64, 64, sharedSrc));
+            }
+            env.resetCounters();
+            workers.clear();
+            delegateDigestScans.set(0);
+            env.runTextureUpdateLoop(env.newTextureUpdateLoop(copies), env.newProgress(false));
+            assertEquals(pageCount, env.cacheRegistrations());
+            assertTrue(workers.isEmpty(), "Kind.SUPPLIED pass must skip worker tile baking");
+            assertEquals(1, delegateDigestScans.get(), "Kind.SUPPLIED batch cache must scan sharedSrc once");
+            for (int i = 0; i < pageCount; i++) {
+                assertPixelsEqual(firstImages.get(i), env.getAtlasCommittedImage(copies.get(i)));
+            }
+        } finally {
+            AtlasCacheReuseDelegate.releaseRetainedOutputs();
+        }
+    }
+
     private static void assertPixelsEqual(final BufferedImage expected, final BufferedImage actual) {
         assertNotNull(expected);
         assertNotNull(actual);

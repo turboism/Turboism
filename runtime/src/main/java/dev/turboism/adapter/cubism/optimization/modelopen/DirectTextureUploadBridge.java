@@ -1166,6 +1166,7 @@ public final class DirectTextureUploadBridge {
                 final long waitMillis = remainingNanos / NANOS_PER_MILLI;
                 final int waitNanos = (int) (remainingNanos % NANOS_PER_MILLI);
                 try {
+                    // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded GL upload idle wait)
                     GL_UPLOAD_IDLE_LOCK.wait(waitMillis, waitNanos);
                 } catch (final InterruptedException interrupted) {
                     Thread.currentThread().interrupt();

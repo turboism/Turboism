@@ -861,6 +861,28 @@ class WorkflowContractTest(unittest.TestCase):
             workflow.index("promote-github-release.py candidate-tag"),
         )
 
+    def test_candidate_workflow_never_publishes_to_pypi(self):
+        workflow = self.text("release.yml")
+        document = __import__("yaml").safe_load(workflow)
+        jobs = document["jobs"]
+        self.assertNotIn("publish-pypi", jobs)
+        self.assertNotIn("pypa/gh-action-pypi-publish", workflow)
+        self.assertNotIn("PYPI_PUBLISH_ENABLED", workflow)
+        for job_name, job in jobs.items():
+            environment = job.get("environment")
+            env_name = (
+                environment.get("name")
+                if isinstance(environment, dict)
+                else environment
+            )
+            self.assertNotEqual(env_name, "pypi", job_name)
+            for step in job.get("steps", []):
+                self.assertNotIn(
+                    "pypa/gh-action-pypi-publish",
+                    str(step.get("uses", "")),
+                    job_name,
+                )
+
     def test_signing_workflow_is_bound_to_this_run_and_keeps_the_key_in_one_step(self):
         workflow = self.text("framework-release-signing.yml")
         document = __import__("yaml").safe_load(workflow)

@@ -7,6 +7,7 @@ import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.math.RoundingMode;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.Collections;
 import java.util.Objects;
 import java.util.Properties;
@@ -65,10 +66,18 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
     private static final int FPS_THREE_DIGIT_MAX = 1000;
     private static final int SECONDS_PER_MINUTE = 60;
     private static final int TIMECODE_CACHE_SECONDS = 3600;
+    private static final int TIMECODE_TWO_DIGIT_MAX_SECONDS = 6000;
     private static final int SUBFRAME_RAW_MIN = -256;
     private static final int SUBFRAME_RAW_MAX = 4096;
     private static final int FRAME_STATIC_MIN = -256;
     private static final int FRAME_STATIC_MAX = 4096;
+    private static final int DECIMAL_RADIX = 10;
+    private static final int PAD2_WIDTH = 2;
+    private static final int PAD3_WIDTH = 3;
+    private static final int PAD5_WIDTH = 5;
+    private static final int PAD6_WIDTH = 6;
+    private static final int TIMECODE_POS_LENGTH = 6;
+    private static final int TIMECODE_NEG_LENGTH = 7;
 
     private static final String FMT_PAD2 = "%02d";
     private static final String FMT_PAD3 = "%03d";
@@ -79,14 +88,6 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
     private static final String RULER_NEG_ZERO_PREFIX = "-0:";
     private static final String COLON = ":";
 
-    private static final String[] PAD2_TABLE = buildFormatTable(FMT_PAD2, 0, FPS_THREE_DIGIT_MIN);
-    private static final String[] PAD3_TABLE = buildFormatTable(FMT_PAD3, 0, FPS_THREE_DIGIT_MAX);
-    private static final String[] SUBFRAME_RAW_TABLE = buildRawTable(SUBFRAME_RAW_MIN, SUBFRAME_RAW_MAX);
-    private static final String[] TIMECODE_POS_TABLE = buildTimecodeTable(false, TIMECODE_CACHE_SECONDS);
-    private static final String[] TIMECODE_NEG_TABLE = buildTimecodeTable(true, TIMECODE_CACHE_SECONDS);
-    private static final String[] PAD5_TABLE = buildFormatTable(FMT_PAD5, FRAME_STATIC_MIN, FRAME_STATIC_MAX);
-    private static final String[] PAD6_TABLE = buildFormatTable(FMT_PAD6, FRAME_STATIC_MIN, FRAME_STATIC_MAX);
-
     private static final Set<AnimationAccelerationBridge> LIVE_BRIDGES =
             Collections.synchronizedSet(Collections.newSetFromMap(new WeakHashMap<>()));
     private static volatile boolean configuredDefault = true;
@@ -95,7 +96,7 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
     private final AtomicBoolean active = new AtomicBoolean();
     private volatile boolean operational;
     private final Predicate<Object> activeGate = ignored -> operational;
-    private final ThreadLocal<ThreadState> threadState = ThreadLocal.withInitial(ThreadState::new);
+    private volatile ThreadLocal<ThreadState> threadState = ThreadLocal.withInitial(ThreadState::new);
 
     private final MethodHandle decimalFormatHandle;
     private final MethodHandle subframeFormatHandle;
@@ -233,29 +234,35 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
         operational = false;
         LIVE_BRIDGES.remove(this);
         final Properties properties = installedProperties;
-        if (properties == null) {
-            return;
+        if (properties != null) {
+            installedProperties = null;
+            try {
+                restoreSlot(properties, ACTIVE_PROPERTY, activeGate, previousActiveSlot);
+                restoreSlot(properties, DECIMAL_FORMAT_PROPERTY, decimalFormatHandle, previousDecimalSlot);
+                restoreSlot(properties, SUBFRAME_FORMAT_PROPERTY, subframeFormatHandle, previousSubframeSlot);
+                restoreSlot(properties, TIMECODE_PREFIX_PROPERTY, timecodePrefixHandle, previousTimecodePrefixSlot);
+                restoreSlot(properties, FRAME_PAD_PROPERTY, framePadHandle, previousFramePadSlot);
+                restoreSlot(properties, RULER_TIMECODE_PROPERTY, rulerTimecodeHandle, previousRulerTimecodeSlot);
+                restoreSlot(properties, RULER_FRAME_PROPERTY, rulerFrameHandle, previousRulerFrameSlot);
+            } catch (final Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            } finally {
+                previousActiveSlot = null;
+                previousDecimalSlot = null;
+                previousSubframeSlot = null;
+                previousTimecodePrefixSlot = null;
+                previousFramePadSlot = null;
+                previousRulerTimecodeSlot = null;
+                previousRulerFrameSlot = null;
+            }
         }
-        installedProperties = null;
-        try {
-            restoreSlot(properties, ACTIVE_PROPERTY, activeGate, previousActiveSlot);
-            restoreSlot(properties, DECIMAL_FORMAT_PROPERTY, decimalFormatHandle, previousDecimalSlot);
-            restoreSlot(properties, SUBFRAME_FORMAT_PROPERTY, subframeFormatHandle, previousSubframeSlot);
-            restoreSlot(properties, TIMECODE_PREFIX_PROPERTY, timecodePrefixHandle, previousTimecodePrefixSlot);
-            restoreSlot(properties, FRAME_PAD_PROPERTY, framePadHandle, previousFramePadSlot);
-            restoreSlot(properties, RULER_TIMECODE_PROPERTY, rulerTimecodeHandle, previousRulerTimecodeSlot);
-            restoreSlot(properties, RULER_FRAME_PROPERTY, rulerFrameHandle, previousRulerFrameSlot);
-        } catch (final Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-        } finally {
-            previousActiveSlot = null;
-            previousDecimalSlot = null;
-            previousSubframeSlot = null;
-            previousTimecodePrefixSlot = null;
-            previousFramePadSlot = null;
-            previousRulerTimecodeSlot = null;
-            previousRulerFrameSlot = null;
-        }
+        clearThreadState();
+    }
+
+    private void clearThreadState() {
+        final ThreadLocal<ThreadState> current = threadState;
+        threadState = ThreadLocal.withInitial(ThreadState::new);
+        current.remove();
     }
 
     private void updateOperational() {
@@ -318,20 +325,22 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
     static String formatSubFrameCached(final int subFrame, final int fpsInt, final boolean negateNegative) {
         if (fpsInt >= FPS_TWO_DIGIT_MIN && fpsInt < FPS_THREE_DIGIT_MIN) {
             final int val = (negateNegative && subFrame < 0) ? -subFrame : subFrame;
-            if (val >= 0 && val < PAD2_TABLE.length) {
-                return PAD2_TABLE[val];
+            final String[] pad2Table = Pad2TableHolder.TABLE;
+            if (val >= 0 && val < pad2Table.length) {
+                return pad2Table[val];
             }
             return String.format(FMT_PAD2, val);
         }
         if (fpsInt >= FPS_THREE_DIGIT_MIN && fpsInt < FPS_THREE_DIGIT_MAX) {
             final int val = (negateNegative && subFrame < 0) ? -subFrame : subFrame;
-            if (val >= 0 && val < PAD3_TABLE.length) {
-                return PAD3_TABLE[val];
+            final String[] pad3Table = Pad3TableHolder.TABLE;
+            if (val >= 0 && val < pad3Table.length) {
+                return pad3Table[val];
             }
             return String.format(FMT_PAD3, val);
         }
         if (subFrame >= SUBFRAME_RAW_MIN && subFrame < SUBFRAME_RAW_MAX) {
-            return SUBFRAME_RAW_TABLE[subFrame - SUBFRAME_RAW_MIN];
+            return SubFrameRawTableHolder.TABLE[subFrame - SUBFRAME_RAW_MIN];
         }
         return String.valueOf(subFrame);
     }
@@ -376,16 +385,18 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
     static String formatTimecodePrefixCached(final int displaySec, final boolean negative) {
         if (negative) {
             final int absSec = displaySec == Integer.MIN_VALUE ? Integer.MAX_VALUE : Math.abs(displaySec);
-            if (absSec < TIMECODE_NEG_TABLE.length) {
-                return TIMECODE_NEG_TABLE[absSec];
+            final String[] negTable = TimecodeNegTableHolder.TABLE;
+            if (absSec < negTable.length) {
+                return negTable[absSec];
             }
             return String.format(
                     FMT_TIMECODE_NEG,
                     Math.abs(displaySec / SECONDS_PER_MINUTE),
                     Math.abs(displaySec % SECONDS_PER_MINUTE));
         }
-        if (displaySec >= 0 && displaySec < TIMECODE_POS_TABLE.length) {
-            return TIMECODE_POS_TABLE[displaySec];
+        final String[] posTable = TimecodePosTableHolder.TABLE;
+        if (displaySec >= 0 && displaySec < posTable.length) {
+            return posTable[displaySec];
         }
         return String.format(FMT_TIMECODE_POS, displaySec / SECONDS_PER_MINUTE, displaySec % SECONDS_PER_MINUTE);
     }
@@ -404,7 +415,7 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
     static String formatPaddedFrameCached(final PaddedFrameCache cache, final int displayFrame, final boolean padSix) {
         if (displayFrame >= FRAME_STATIC_MIN && displayFrame < FRAME_STATIC_MAX) {
             final int idx = displayFrame - FRAME_STATIC_MIN;
-            return padSix ? PAD6_TABLE[idx] : PAD5_TABLE[idx];
+            return padSix ? Pad6TableHolder.TABLE[idx] : Pad5TableHolder.TABLE[idx];
         }
         final int bucket = mixPadFrameKey(displayFrame, padSix) & FRAME_TL_CACHE_MASK;
         if (cache.occupied[bucket] && cache.frames[bucket] == displayFrame && cache.padSix[bucket] == padSix) {
@@ -471,7 +482,7 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
 
     private static String PAD_RAW(final int displayFrame) {
         if (displayFrame >= SUBFRAME_RAW_MIN && displayFrame < SUBFRAME_RAW_MAX) {
-            return SUBFRAME_RAW_TABLE[displayFrame - SUBFRAME_RAW_MIN];
+            return SubFrameRawTableHolder.TABLE[displayFrame - SUBFRAME_RAW_MIN];
         }
         return Integer.toString(displayFrame);
     }
@@ -491,12 +502,47 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
         return h * HASH_MIX;
     }
 
-    private static String[] buildFormatTable(final String pattern, final int minInclusive, final int maxExclusive) {
+    private static String[] buildFormatTable(
+            final String pattern, final int width, final int minInclusive, final int maxExclusive) {
         final String[] table = new String[maxExclusive - minInclusive];
+        if (DecimalFormatSymbols.getInstance().getZeroDigit() != '0') {
+            for (int i = 0; i < table.length; i++) {
+                table[i] = String.format(pattern, minInclusive + i);
+            }
+            return table;
+        }
         for (int i = 0; i < table.length; i++) {
-            table[i] = String.format(pattern, minInclusive + i);
+            table[i] = formatZeroPaddedAscii(minInclusive + i, width);
         }
         return table;
+    }
+
+    static String formatZeroPaddedAscii(final int value, final int width) {
+        final boolean negative = value < 0;
+        long abs = negative ? -(long) value : (long) value;
+        int digits = 1;
+        for (long n = abs; n >= DECIMAL_RADIX; n /= DECIMAL_RADIX) {
+            digits++;
+        }
+        final int totalLen = Math.max(width, digits + (negative ? 1 : 0));
+        final char[] buf = new char[totalLen];
+        int pos = totalLen - 1;
+        if (abs == 0L) {
+            buf[pos--] = '0';
+        } else {
+            while (abs > 0L) {
+                buf[pos--] = (char) ('0' + (abs % DECIMAL_RADIX));
+                abs /= DECIMAL_RADIX;
+            }
+        }
+        final int padStart = negative ? 1 : 0;
+        while (pos >= padStart) {
+            buf[pos--] = '0';
+        }
+        if (negative) {
+            buf[0] = '-';
+        }
+        return new String(buf);
     }
 
     private static String[] buildRawTable(final int minInclusive, final int maxExclusive) {
@@ -509,11 +555,58 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
 
     private static String[] buildTimecodeTable(final boolean negative, final int seconds) {
         final String[] table = new String[seconds];
-        final String pattern = negative ? FMT_TIMECODE_NEG : FMT_TIMECODE_POS;
+        if (DecimalFormatSymbols.getInstance().getZeroDigit() != '0' || seconds > TIMECODE_TWO_DIGIT_MAX_SECONDS) {
+            final String pattern = negative ? FMT_TIMECODE_NEG : FMT_TIMECODE_POS;
+            for (int s = 0; s < seconds; s++) {
+                table[s] = String.format(pattern, s / SECONDS_PER_MINUTE, s % SECONDS_PER_MINUTE);
+            }
+            return table;
+        }
+        final char[] buf = new char[negative ? TIMECODE_NEG_LENGTH : TIMECODE_POS_LENGTH];
+        int offset = 0;
+        if (negative) {
+            buf[offset++] = '-';
+        }
+        buf[offset + 2] = ':';
+        buf[offset + 5] = ':';
         for (int s = 0; s < seconds; s++) {
-            table[s] = String.format(pattern, s / SECONDS_PER_MINUTE, s % SECONDS_PER_MINUTE);
+            final int min = s / SECONDS_PER_MINUTE;
+            final int sec = s % SECONDS_PER_MINUTE;
+            buf[offset] = (char) ('0' + (min / DECIMAL_RADIX));
+            buf[offset + 1] = (char) ('0' + (min % DECIMAL_RADIX));
+            buf[offset + 3] = (char) ('0' + (sec / DECIMAL_RADIX));
+            buf[offset + 4] = (char) ('0' + (sec % DECIMAL_RADIX));
+            table[s] = new String(buf);
         }
         return table;
+    }
+
+    private static final class Pad2TableHolder {
+        static final String[] TABLE = buildFormatTable(FMT_PAD2, PAD2_WIDTH, 0, FPS_THREE_DIGIT_MIN);
+    }
+
+    private static final class Pad3TableHolder {
+        static final String[] TABLE = buildFormatTable(FMT_PAD3, PAD3_WIDTH, 0, FPS_THREE_DIGIT_MAX);
+    }
+
+    private static final class SubFrameRawTableHolder {
+        static final String[] TABLE = buildRawTable(SUBFRAME_RAW_MIN, SUBFRAME_RAW_MAX);
+    }
+
+    private static final class TimecodePosTableHolder {
+        static final String[] TABLE = buildTimecodeTable(false, TIMECODE_CACHE_SECONDS);
+    }
+
+    private static final class TimecodeNegTableHolder {
+        static final String[] TABLE = buildTimecodeTable(true, TIMECODE_CACHE_SECONDS);
+    }
+
+    private static final class Pad5TableHolder {
+        static final String[] TABLE = buildFormatTable(FMT_PAD5, PAD5_WIDTH, FRAME_STATIC_MIN, FRAME_STATIC_MAX);
+    }
+
+    private static final class Pad6TableHolder {
+        static final String[] TABLE = buildFormatTable(FMT_PAD6, PAD6_WIDTH, FRAME_STATIC_MIN, FRAME_STATIC_MAX);
     }
 
     private static void restoreSlot(

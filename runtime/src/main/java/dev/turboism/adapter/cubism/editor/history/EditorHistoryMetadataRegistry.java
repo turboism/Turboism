@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryEntryId;
@@ -34,7 +35,8 @@ public final class EditorHistoryMetadataRegistry {
                         current.transactionId(),
                         Optional.of(Objects.requireNonNull(action, "action")),
                         current.detail(),
-                        current.observedDetail()));
+                        current.observedDetail(),
+                        current.observedSwing()));
     }
 
     /** Associates authoritative operation-time semantic detail with a native Undo entry. */
@@ -48,7 +50,8 @@ public final class EditorHistoryMetadataRegistry {
                         current.transactionId(),
                         current.action(),
                         Optional.of(Objects.requireNonNull(detail, "detail")),
-                        current.observedDetail()));
+                        current.observedDetail(),
+                        current.observedSwing()));
     }
 
     /** Atomically associates captured detail and an optional compatibility action. */
@@ -70,7 +73,8 @@ public final class EditorHistoryMetadataRegistry {
                         current.transactionId(),
                         trustedAction.isPresent() ? trustedAction : current.action(),
                         Optional.of(trustedDetail),
-                        current.observedDetail()));
+                        current.observedDetail(),
+                        current.observedSwing()));
     }
 
     /**
@@ -91,7 +95,51 @@ public final class EditorHistoryMetadataRegistry {
                         current.transactionId(),
                         current.action(),
                         current.detail(),
-                        Optional.of(Objects.requireNonNull(detail, "detail"))));
+                        Optional.of(Objects.requireNonNull(detail, "detail")),
+                        current.observedSwing()));
+    }
+
+    /**
+     * Associates a full Swing decode result observed at ingress time with a host Swing
+     * {@code UndoableEdit}.
+     *
+     * <p>Like {@link #registerObserved(Object, HistoryEntryDetail)}, this records host-attributed
+     * metadata weakly by reference identity without claiming Turboism provenance.</p>
+     *
+     * @param swingEdit host Swing {@code UndoableEdit} instance keyed weakly by reference identity
+     * @param decoded full Swing decode result observed at ingress time
+     */
+    public static synchronized void registerObservedSwing(
+            final Object swingEdit, final SwingUndoDecoderRegistry.SwingDecodeResult decoded) {
+        final Object entry = Objects.requireNonNull(swingEdit, "swingEdit");
+        final SwingUndoDecoderRegistry.SwingDecodeResult result = Objects.requireNonNull(decoded, "decoded");
+        final EntryMetadata current = metadataLocked(entry);
+        ENTRIES.put(
+                new IdentityReference(entry, null),
+                new EntryMetadata(
+                        current.entryId(),
+                        current.transactionId(),
+                        current.action(),
+                        current.detail(),
+                        Optional.of(result.detail()),
+                        Optional.of(result)));
+    }
+
+    /** Caches a Swing decode result on projection miss without overwriting an observed detail. */
+    static synchronized void cacheSwingDecode(
+            final Object swingEdit, final SwingUndoDecoderRegistry.SwingDecodeResult decoded) {
+        final Object entry = Objects.requireNonNull(swingEdit, "swingEdit");
+        final SwingUndoDecoderRegistry.SwingDecodeResult result = Objects.requireNonNull(decoded, "decoded");
+        final EntryMetadata current = metadataLocked(entry);
+        ENTRIES.put(
+                new IdentityReference(entry, null),
+                new EntryMetadata(
+                        current.entryId(),
+                        current.transactionId(),
+                        current.action(),
+                        current.detail(),
+                        current.observedDetail(),
+                        Optional.of(result)));
     }
 
     /** Associates a committed authoring transaction with a native Undo entry. */
@@ -105,7 +153,8 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(normalizedTransactionId(transactionId)),
                         current.action(),
                         current.detail(),
-                        current.observedDetail()));
+                        current.observedDetail(),
+                        current.observedSwing()));
     }
 
     /** Atomically registers the complete authoritative transaction annotation. */
@@ -130,7 +179,8 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(normalizedTransactionId(transactionId)),
                         trustedAction.isPresent() ? trustedAction : current.action(),
                         Optional.of(trustedDetail),
-                        current.observedDetail()));
+                        current.observedDetail(),
+                        current.observedSwing()));
     }
 
     /**
@@ -232,6 +282,11 @@ public final class EditorHistoryMetadataRegistry {
         return metadata(nativeEntry).observedDetail();
     }
 
+    /** Returns the cached Swing decode result, when one was recorded. */
+    static synchronized Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing(final Object swingEdit) {
+        return metadata(swingEdit).observedSwing();
+    }
+
     private static Optional<Object> appended(final List<?> before, final List<?> after) {
         final List<?> oldEntries = List.copyOf(Objects.requireNonNull(before, "before"));
         final List<?> newEntries = List.copyOf(Objects.requireNonNull(after, "after"));
@@ -250,6 +305,7 @@ public final class EditorHistoryMetadataRegistry {
         if (current != null) return current;
         final EntryMetadata created = new EntryMetadata(
                 new HistoryEntryId("history-entry-" + Long.toUnsignedString(++nextEntryId, 36)),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
@@ -278,13 +334,15 @@ public final class EditorHistoryMetadataRegistry {
             Optional<String> transactionId,
             Optional<HistoryAction> action,
             Optional<HistoryEntryDetail> detail,
-            Optional<HistoryEntryDetail> observedDetail) {
+            Optional<HistoryEntryDetail> observedDetail,
+            Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing) {
         EntryMetadata {
             Objects.requireNonNull(entryId, "entryId");
             transactionId = Objects.requireNonNull(transactionId, "transactionId");
             action = Objects.requireNonNull(action, "action");
             detail = Objects.requireNonNull(detail, "detail");
             observedDetail = Objects.requireNonNull(observedDetail, "observedDetail");
+            observedSwing = Objects.requireNonNull(observedSwing, "observedSwing");
         }
     }
 

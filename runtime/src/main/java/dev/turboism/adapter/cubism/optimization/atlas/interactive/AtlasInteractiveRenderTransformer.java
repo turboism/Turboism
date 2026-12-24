@@ -56,7 +56,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     private static final String BIPREDICATE_TEST_DESC = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
     private static final int FINALLY_THROWABLE_LOCAL_SLOT = 3;
 
-    private static final int EXPECTED_EDIT_LAYER_SITES = 1;
+    private static final int EXPECTED_EDIT_LAYER_SITES = 3;
     private static final int EXPECTED_CANVAS_SITES = 2;
     private static final int EXPECTED_UNIT_PANEL_SITES = 1;
     private static final int EXPECTED_CAMERA_SITES = 2;
@@ -69,6 +69,8 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     private final Generation generation;
 
     private final List<String> drawExeShape;
+    private final List<String> setupEditLayerShape;
+    private final List<String> setDrawDataShapesShape;
     private final List<String> canvasPaintShape;
     private final List<String> canvasRenderShape;
     private final List<String> unitLayerUpdatedShape;
@@ -115,6 +117,18 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                 AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER,
                 AtlasInteractiveRenderTarget.DRAW_EXE_METHOD,
                 AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR);
+        this.setupEditLayerShape = requireShape(
+                "editLayerSetupEditLayer",
+                editLayerReference,
+                AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER,
+                generation.editLayerShapeRebuildMethod(),
+                generation.editLayerShapeRebuildDescriptor());
+        this.setDrawDataShapesShape = requireShape(
+                "editLayerSetDrawDataShapes",
+                editLayerReference,
+                AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER,
+                generation.editLayerShapeSetterMethod(),
+                generation.editLayerShapeSetterDescriptor());
         this.canvasPaintShape = requireShape(
                 "canvasPaint",
                 canvasReference,
@@ -222,13 +236,29 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     private boolean matchesExpectedShapes(final String name, final byte[] bytes) {
         if (AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.equals(name)) {
             return ReviewedMethodShape.matches(
-                    CONTRACT_ID,
-                    "editLayerDrawExe",
-                    drawExeShape,
-                    bytes,
-                    name,
-                    AtlasInteractiveRenderTarget.DRAW_EXE_METHOD,
-                    AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR);
+                            CONTRACT_ID,
+                            "editLayerDrawExe",
+                            drawExeShape,
+                            bytes,
+                            name,
+                            AtlasInteractiveRenderTarget.DRAW_EXE_METHOD,
+                            AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR)
+                    && ReviewedMethodShape.matches(
+                            CONTRACT_ID,
+                            "editLayerSetupEditLayer",
+                            setupEditLayerShape,
+                            bytes,
+                            name,
+                            generation.editLayerShapeRebuildMethod(),
+                            generation.editLayerShapeRebuildDescriptor())
+                    && ReviewedMethodShape.matches(
+                            CONTRACT_ID,
+                            "editLayerSetDrawDataShapes",
+                            setDrawDataShapesShape,
+                            bytes,
+                            name,
+                            generation.editLayerShapeSetterMethod(),
+                            generation.editLayerShapeSetterDescriptor());
         }
         if (generation.canvasOwner().equals(name)) {
             return ReviewedMethodShape.matches(
@@ -325,6 +355,16 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                         && AtlasInteractiveRenderTarget.DRAW_EXE_METHOD.equals(methodName)
                         && AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR.equals(descriptor)) {
                     return wrapDrawExe(mv, localSites);
+                }
+                if (AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.equals(ownerName)
+                        && generation.editLayerShapeRebuildMethod().equals(methodName)
+                        && generation.editLayerShapeRebuildDescriptor().equals(descriptor)) {
+                    return wrapSetupEditLayer(mv, localSites);
+                }
+                if (AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.equals(ownerName)
+                        && generation.editLayerShapeSetterMethod().equals(methodName)
+                        && generation.editLayerShapeSetterDescriptor().equals(descriptor)) {
+                    return wrapSetDrawDataShapes(mv, localSites);
                 }
                 if (generation.canvasOwner().equals(ownerName)
                         && AtlasInteractiveRenderTarget.CANVAS_PAINT_METHOD.equals(methodName)
@@ -484,6 +524,38 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                     skipShapesTargetLabel = null;
                     localSites[0]++;
                 }
+            }
+        };
+    }
+
+    private MethodVisitor wrapSetupEditLayer(final MethodVisitor delegate, final int[] localSites) {
+        return new MethodVisitor(Opcodes.ASM9, delegate) {
+            private boolean emitted;
+
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                if (!emitted) {
+                    emitted = true;
+                    emitSlotTestIgnoreResult(mv, AtlasInteractiveRenderBridge.GEOMETRY_DIRTY_PROPERTY, 0);
+                    localSites[0]++;
+                }
+            }
+        };
+    }
+
+    private MethodVisitor wrapSetDrawDataShapes(final MethodVisitor delegate, final int[] localSites) {
+        return new MethodVisitor(Opcodes.ASM9, delegate) {
+            private boolean emitted;
+
+            @Override
+            public void visitInsn(final int opcode) {
+                if (opcode == Opcodes.RETURN && !emitted) {
+                    emitted = true;
+                    emitSlotTestIgnoreResult(mv, AtlasInteractiveRenderBridge.GEOMETRY_DIRTY_PROPERTY, 0);
+                    localSites[0]++;
+                }
+                super.visitInsn(opcode);
             }
         };
     }
