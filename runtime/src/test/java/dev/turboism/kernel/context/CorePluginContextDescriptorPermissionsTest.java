@@ -144,8 +144,12 @@ class CorePluginContextDescriptorPermissionsTest {
                 dataDir.resolve("first"), descriptorWithPermissions("plugin.first", permissions), ignored -> {});
         final CorePluginContext.Dependencies secondDependencies = dependencies(
                 dataDir.resolve("second"), descriptorWithPermissions("plugin.second", permissions), ignored -> {});
-        final CorePluginContext first = new CorePluginContext(firstDependencies, factory);
-        final CorePluginContext second = new CorePluginContext(secondDependencies, factory);
+        final CorePluginContext first = new CorePluginContext(
+                firstDependencies,
+                PluginContextEnvironment.safeMode().servicesFactory(factory).build());
+        final CorePluginContext second = new CorePluginContext(
+                secondDependencies,
+                PluginContextEnvironment.safeMode().servicesFactory(factory).build());
 
         final var firstEntry = first.cubism()
                 .model()
@@ -342,8 +346,7 @@ class CorePluginContextDescriptorPermissionsTest {
                 "palette.label", "Localized palette"));
         final CorePluginContext localized = new CorePluginContext(
                 dependencies(dataDir, descriptor, ignored -> {}, runtimeScheduler, localizedMain, localizedPalette),
-                RuntimeHostAdapters.safeMode(),
-                localization);
+                PluginContextEnvironment.safeMode().localization(localization).build());
 
         localized
                 .services()
@@ -370,7 +373,7 @@ class CorePluginContextDescriptorPermissionsTest {
                 new RuntimePaletteToolbarRegistry((permissionId, operation) -> {}, rawScheduler, PLUGIN_ID, rawSink);
         final CorePluginContext raw = new CorePluginContext(
                 dependencies(dataDir, descriptor, ignored -> {}, rawScheduler, rawMain, rawPalette),
-                RuntimeHostAdapters.safeMode());
+                PluginContextEnvironment.safeMode().build());
 
         raw.services()
                 .find(MainToolbarRegistry.class)
@@ -561,7 +564,9 @@ class CorePluginContextDescriptorPermissionsTest {
             PluginDescriptor descriptor,
             Consumer<CubismFacadeAuditEvent> auditSink,
             RuntimeHostAdapters adapters) {
-        return new CorePluginContext(dependencies(dataDir, descriptor, auditSink, facadeSource(adapters)), adapters);
+        return new CorePluginContext(
+                dependencies(dataDir, descriptor, auditSink, facadeSource(adapters)),
+                PluginContextEnvironment.builder(adapters).build());
     }
 
     private static CorePluginContext context(
@@ -575,11 +580,12 @@ class CorePluginContextDescriptorPermissionsTest {
             UserFileAccessService userFiles) {
         return new CorePluginContext(
                 dependencies(dataDir, descriptor, auditSink, facadeSource(adapters)),
-                adapters,
-                localization,
-                tasks,
-                storage,
-                userFiles);
+                PluginContextEnvironment.builder(adapters)
+                        .localization(localization)
+                        .taskScheduler(tasks)
+                        .pluginStorage(storage)
+                        .userFiles(userFiles)
+                        .build());
     }
 
     private static CorePluginContext.Dependencies dependencies(
@@ -592,17 +598,18 @@ class CorePluginContextDescriptorPermissionsTest {
             PluginDescriptor descriptor,
             Consumer<CubismFacadeAuditEvent> auditSink,
             HostSnapshotSource hostSnapshotSource) {
-        return new CorePluginContext.Dependencies(
-                descriptor,
-                logger(),
-                paths(dataDir),
-                uiScheduler(),
-                RuntimeTestKit.scheduler(CLOCK, 1, 4),
-                diagnostics(),
-                new DisposableScope(),
-                hostSnapshotSource,
-                auditSink,
-                CLOCK);
+        return CorePluginContext.Dependencies.builder(
+                        descriptor,
+                        logger(),
+                        paths(dataDir),
+                        uiScheduler(),
+                        RuntimeTestKit.scheduler(CLOCK, 1, 4),
+                        diagnostics(),
+                        new DisposableScope())
+                .hostSnapshotSource(hostSnapshotSource)
+                .cubismAuditSink(auditSink)
+                .clock(CLOCK)
+                .build();
     }
 
     private static CorePluginContext.Dependencies dependencies(
@@ -634,7 +641,8 @@ class CorePluginContextDescriptorPermissionsTest {
                 defaults.m12ReadSnapshotSource(),
                 defaults.uiHostStateSource(),
                 defaults.cubismAuditSink(),
-                defaults.clock());
+                defaults.clock(),
+                defaults.eventBroker());
     }
 
     private static PluginLocalization localization(final Map<String, String> catalog) {

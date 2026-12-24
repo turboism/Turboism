@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -102,8 +102,8 @@ public final class SlidableIntDragTransformer implements ClassFileTransformer {
             return null;
         }
         try {
-            final ClassReader reader = new ClassReader(classfileBuffer);
-            final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
+            final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
+            final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
             final int[] localGuardSites = {0};
             final int[] localRepaintSites = {0};
             reader.accept(

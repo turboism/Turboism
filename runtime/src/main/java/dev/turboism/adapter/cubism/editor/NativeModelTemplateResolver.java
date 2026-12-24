@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.editor;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
@@ -17,7 +18,6 @@ import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
-import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -238,7 +238,7 @@ final class NativeModelTemplateResolver {
             throws ReflectiveOperationException {
         final byte[] bytes = readClassBytes(loader, className.replace('.', '/'));
         final ChooserLoaderScan result = new ChooserLoaderScan();
-        new ClassReader(bytes)
+        AdapterBytecode.newClassReader(bytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -292,7 +292,7 @@ final class NativeModelTemplateResolver {
             throws ReflectiveOperationException {
         final DialogScan result = new DialogScan();
         final byte[] companionBytes = readClassBytes(loader, companionInternal);
-        new ClassReader(companionBytes)
+        AdapterBytecode.newClassReader(companionBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -322,7 +322,7 @@ final class NativeModelTemplateResolver {
                         0);
 
         final byte[] dialogBytes = readClassBytes(loader, dialogInternal);
-        new ClassReader(dialogBytes)
+        AdapterBytecode.newClassReader(dialogBytes)
                 .accept(
                         new ClassVisitor(Opcodes.ASM9) {
                             @Override
@@ -362,7 +362,7 @@ final class NativeModelTemplateResolver {
         try {
             final byte[] bytes = readClassBytes(loader, ownerInternal);
             final boolean[] found = new boolean[1];
-            new ClassReader(bytes)
+            AdapterBytecode.newClassReader(bytes)
                     .accept(
                             new ClassVisitor(Opcodes.ASM9) {
                                 @Override

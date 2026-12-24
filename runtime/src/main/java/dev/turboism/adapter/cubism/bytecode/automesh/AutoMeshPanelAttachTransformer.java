@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.bytecode.automesh;
 
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.automesh.host.AutoMeshContainer;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
@@ -131,7 +131,7 @@ public final class AutoMeshPanelAttachTransformer implements ClassFileTransforme
             final Class<?> classBeingRedefined,
             final ProtectionDomain protectionDomain,
             final byte[] classfileBuffer) {
-        if (!HostClassWriters.matchesExactTarget(
+        if (!AdapterBytecode.matchesExactTarget(
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
@@ -147,7 +147,7 @@ public final class AutoMeshPanelAttachTransformer implements ClassFileTransforme
 
     private byte[] attachContainer(final byte[] original) {
         final ShapeScan scan = new ShapeScan();
-        new ClassReader(original).accept(scan, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        AdapterBytecode.newClassReader(original).accept(scan, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         if (scan.carriesAttachMarker()) {
             diagnostic("auto mesh attach: " + ownerInternalName + " is already decorated");
             return null;
@@ -157,7 +157,7 @@ public final class AutoMeshPanelAttachTransformer implements ClassFileTransforme
             diagnostic("auto mesh attach: " + ownerInternalName + " left unchanged (" + refusal + ")");
             return null;
         }
-        return HostClassWriters.rewriteMethod(
+        return AdapterBytecode.rewriteMethod(
                 original,
                 expectedClassLoader,
                 CONSTRUCTOR_NAME,
