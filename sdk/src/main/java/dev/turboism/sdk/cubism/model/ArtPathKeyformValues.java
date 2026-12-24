@@ -13,8 +13,8 @@ import java.util.Optional;
  * @param controlPoints optional replacement control-point list with full point attributes
  * @param drawOrder optional replacement draw order in {@code 0..1000}
  * @param opacity optional replacement absolute ordinary opacity in {@code [0, 1]}
- * @param multiplyColor optional replacement stored multiply color
- * @param screenColor optional replacement stored screen color
+ * @param multiplyColor optional replacement multiply color with channels in {@code [0, 1]}
+ * @param screenColor optional replacement screen color with channels in {@code [0, 1]}
  */
 @CubismEditor(from = "5.0.00")
 public record ArtPathKeyformValues(
@@ -27,7 +27,7 @@ public record ArtPathKeyformValues(
         Optional<Color> screenColor) {
 
     /**
-     * Compatibility constructor without stored multiply/screen color overrides.
+     * Compatibility constructor without stored multiply/screen colors.
      *
      * @param coordinates complete parameter-GUID coordinates identifying the target grid cell
      * @param formGuid native stored form GUID
@@ -52,8 +52,8 @@ public record ArtPathKeyformValues(
      * @param controlPoints optional replacement control-point list with full point attributes
      * @param drawOrder optional replacement draw order in {@code 0..1000}
      * @param opacity optional replacement absolute ordinary opacity in {@code [0, 1]}
-     * @param multiplyColor optional replacement stored multiply color
-     * @param screenColor optional replacement stored screen color
+     * @param multiplyColor optional replacement multiply color with channels in {@code [0, 1]}
+     * @param screenColor optional replacement screen color with channels in {@code [0, 1]}
      */
     public ArtPathKeyformValues {
         coordinates = List.copyOf(coordinates);
@@ -77,14 +77,28 @@ public record ArtPathKeyformValues(
                 throw new IllegalArgumentException("ordinary opacity outside 0..1");
             }
         });
-        Objects.requireNonNull(multiplyColor, "multiplyColor");
-        Objects.requireNonNull(screenColor, "screenColor");
+        Objects.requireNonNull(multiplyColor, "multiplyColor")
+                .ifPresent(value -> requireUnitColor(value, "multiplyColor"));
+        Objects.requireNonNull(screenColor, "screenColor").ifPresent(value -> requireUnitColor(value, "screenColor"));
         if (controlPoints.isEmpty()
                 && drawOrder.isEmpty()
                 && opacity.isEmpty()
                 && multiplyColor.isEmpty()
                 && screenColor.isEmpty()) {
             throw new IllegalArgumentException("at least one stored value is required");
+        }
+    }
+
+    private static void requireUnitColor(final Color color, final String name) {
+        if (color.red() < 0.0f
+                || color.red() > 1.0f
+                || color.green() < 0.0f
+                || color.green() > 1.0f
+                || color.blue() < 0.0f
+                || color.blue() > 1.0f
+                || color.alpha() < 0.0f
+                || color.alpha() > 1.0f) {
+            throw new IllegalArgumentException(name + " channels outside 0..1");
         }
     }
 }

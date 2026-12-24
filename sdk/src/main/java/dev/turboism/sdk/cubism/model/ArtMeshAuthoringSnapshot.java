@@ -165,25 +165,45 @@ public record ArtMeshAuthoringSnapshot(
     }
 
     /**
-     * Native stored values, not the currently evaluated form. Opacity is empty when the
-     * implementation cannot observe it; empty never means opaque. Stored morph values are
-     * preserved without clamping or interpreting them as absolute ordinary opacity.
+     * Native stored values, not the currently evaluated form. Opacity and colors are empty when
+     * the implementation cannot observe them; empty never means opaque or neutral. Stored morph
+     * values are preserved without clamping or interpreting them as absolute ordinary opacity.
      *
      * @param formGuid the form guid
      * @param positions the positions
      * @param drawOrder the draw order
      * @param opacity the opacity
+     * @param multiplyColor the stored multiply color, if observed
+     * @param screenColor the stored screen color, if observed
      */
-    public record Form(String formGuid, List<Point2> positions, int drawOrder, Optional<Float> opacity) {
+    public record Form(
+            String formGuid,
+            List<Point2> positions,
+            int drawOrder,
+            Optional<Float> opacity,
+            Optional<Color> multiplyColor,
+            Optional<Color> screenColor) {
         /**
-         * Compatibility constructor for implementations that do not observe stored opacity.
+         * Compatibility constructor for implementations that do not observe stored opacity or colors.
          *
          * @param formGuid the form guid
          * @param positions the positions
          * @param drawOrder the draw order
          */
         public Form(String formGuid, List<Point2> positions, int drawOrder) {
-            this(formGuid, positions, drawOrder, Optional.empty());
+            this(formGuid, positions, drawOrder, Optional.empty(), Optional.empty(), Optional.empty());
+        }
+
+        /**
+         * Compatibility constructor for implementations that do not observe stored colors.
+         *
+         * @param formGuid the form guid
+         * @param positions the positions
+         * @param drawOrder the draw order
+         * @param opacity the opacity
+         */
+        public Form(String formGuid, List<Point2> positions, int drawOrder, Optional<Float> opacity) {
+            this(formGuid, positions, drawOrder, opacity, Optional.empty(), Optional.empty());
         }
 
         /**
@@ -193,11 +213,15 @@ public record ArtMeshAuthoringSnapshot(
          * @param positions the positions
          * @param drawOrder the draw order
          * @param opacity the opacity
+         * @param multiplyColor the stored multiply color, if observed
+         * @param screenColor the stored screen color, if observed
          */
         public Form {
             formGuid = identity(formGuid);
             positions = List.copyOf(positions);
             Objects.requireNonNull(opacity, "opacity").ifPresent(ArtMeshAuthoringSnapshot::finite);
+            Objects.requireNonNull(multiplyColor, "multiplyColor");
+            Objects.requireNonNull(screenColor, "screenColor");
         }
     }
 

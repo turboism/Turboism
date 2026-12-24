@@ -48718,8 +48718,12 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.3.02-5.3.05",
+      "versions": "5.0.00-5.3.05",
       "mappingId": [
+        {
+          "versions": "5.0.00-5.3.01",
+          "id": "cubism.mapping.v5_0_00.texture_atlas.scale_lock_edit_layer_image"
+        },
         {
           "versions": "5.3.02",
           "id": "cubism.mapping.v5_3_02.texture_atlas.scale_lock_edit_layer_image"
@@ -77426,6 +77430,126 @@
     },
     {
       "base": {
+        "alias": "cubism.texture-atlas.statistics.data-model.current-page",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberName": "i",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.statistics_data_model_current_page"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.statistics.page-state.atlas",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/O",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.04",
+          "id": "cubism.mapping.v5_0_04.texture_atlas.statistics_page_state_atlas"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.statistics.data-model.current-page",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel",
+        "memberName": "l",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.statistics_data_model_current_page"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.texture-atlas.statistics.page-state.atlas",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/Q",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.1.03",
+          "id": "cubism.mapping.v5_1_03.texture_atlas.statistics_page_state_atlas"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.art-path-source.color-composition",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
@@ -80785,8 +80909,7 @@
         1999,
         2027,
         2028,
-        2029,
-        2030,
+        1233,
         2031,
         2032,
         2033,
@@ -80830,7 +80953,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -82370,8 +82497,7 @@
         1999,
         2027,
         2028,
-        2029,
-        2030,
+        1233,
         2031,
         2032,
         2033,
@@ -82415,7 +82541,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -83956,8 +84086,7 @@
         1999,
         2027,
         2028,
-        2029,
-        2030,
+        1233,
         2031,
         2032,
         2033,
@@ -84001,7 +84130,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -85540,10 +85673,9 @@
         1997,
         1998,
         1999,
-        2027,
-        2028,
         2029,
         2030,
+        1233,
         2031,
         2032,
         2033,
@@ -85587,7 +85719,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -87297,10 +87433,9 @@
         1997,
         1998,
         1999,
-        2027,
-        2028,
         2029,
         2030,
+        1233,
         2031,
         2032,
         2033,
@@ -87344,7 +87479,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -89056,10 +89195,9 @@
         1997,
         1998,
         1999,
-        2027,
-        2028,
         2029,
         2030,
+        1233,
         2031,
         2032,
         2033,
@@ -89103,7 +89241,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -90815,10 +90957,9 @@
         1997,
         1998,
         1999,
-        2027,
-        2028,
         2029,
         2030,
+        1233,
         2031,
         2032,
         2033,
@@ -90862,7 +91003,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -92668,10 +92813,7 @@
         2024,
         2025,
         2026,
-        2027,
-        2028,
-        2029,
-        2030,
+        1233,
         2031,
         2032,
         2033,
@@ -92715,7 +92857,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -94521,10 +94667,7 @@
         2024,
         2025,
         2026,
-        2027,
-        2028,
-        2029,
-        2030,
+        1233,
         2031,
         2032,
         2033,
@@ -94568,7 +94711,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -96422,10 +96569,7 @@
         2024,
         2025,
         2026,
-        2027,
-        2028,
-        2029,
-        2030,
+        1233,
         2031,
         2032,
         2033,
@@ -96469,7 +96613,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -98332,10 +98480,6 @@
         2024,
         2025,
         2026,
-        2027,
-        2028,
-        2029,
-        2030,
         2031,
         2032,
         2033,
@@ -98379,7 +98523,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -100242,10 +100390,6 @@
         2024,
         2025,
         2026,
-        2027,
-        2028,
-        2029,
-        2030,
         2031,
         2032,
         2033,
@@ -100289,7 +100433,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -102152,10 +102300,6 @@
         2024,
         2025,
         2026,
-        2027,
-        2028,
-        2029,
-        2030,
         2031,
         2032,
         2033,
@@ -102199,7 +102343,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     },
     {
@@ -104062,10 +104210,6 @@
         2024,
         2025,
         2026,
-        2027,
-        2028,
-        2029,
-        2030,
         2031,
         2032,
         2033,
@@ -104109,7 +104253,11 @@
         2071,
         2072,
         2073,
-        2074
+        2074,
+        2075,
+        2076,
+        2077,
+        2078
       ]
     }
   ],

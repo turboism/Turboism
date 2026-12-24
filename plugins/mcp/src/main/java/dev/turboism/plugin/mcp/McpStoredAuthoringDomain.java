@@ -28,6 +28,7 @@ final class McpStoredAuthoringDomain {
     static final String ART_PATHS_READ = "turboism.authoring.art_paths.read";
     static final String WARPS_READ = "turboism.authoring.warps.read";
     static final String ROTATIONS_READ = "turboism.authoring.rotations.read";
+    static final String GLUES_READ = "turboism.authoring.glues.read";
     private static final int MAX_PAGE_ROWS = 512;
     private static final int MAX_PAGE_BYTES = 240 * 1024;
     private final CubismFacade cubism;
@@ -48,13 +49,14 @@ final class McpStoredAuthoringDomain {
         var registrations = new ArrayList<McpRegisteredTool>();
         var versions50 = ReviewedVersions.since("5.0.00").stream().sorted().toList();
         var versions51 = ReviewedVersions.since("5.1.00").stream().sorted().toList();
-        for (String kind : List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer")) {
+        for (String kind : List.of("art_mesh", "art_path", "warp_deformer", "rotation_deformer", "glue")) {
             String name =
                     switch (kind) {
                         case "art_mesh" -> MESHES_READ;
                         case "art_path" -> ART_PATHS_READ;
                         case "warp_deformer" -> WARPS_READ;
-                        default -> ROTATIONS_READ;
+                        case "rotation_deformer" -> ROTATIONS_READ;
+                        default -> GLUES_READ;
                     };
             List<String> versions = "art_path".equals(kind) ? versions51 : versions50;
             registrations.add(McpRegisteredTool.typed(
@@ -187,6 +189,17 @@ final class McpStoredAuthoringDomain {
                     "parentDeformerId",
                     parentDeformerId.map(value -> value.value()).orElse(null));
             putParentCoordinateSpace(header, context.model(), parentDeformerId);
+        } else if (kind.equals("glue")) {
+            Glue glue = context.model().glues().find(new GlueId(id));
+            var snapshot = glue.authoringSnapshot();
+            writeSupport = readWriteSupport(glue::ordinaryKeyformWriteSupport);
+            if (!snapshot.glueId().value().equals(id)) throw new McpDomainSupport.Stale("Glue identity changed");
+            nativeSnapshot = snapshot;
+            sourceGuid = snapshot.sourceGuid();
+            rows = glue(snapshot);
+            header.put("parentPartId", null);
+            header.put("parentDeformerId", null);
+            putParentCoordinateSpace(header, context.model(), Optional.empty());
         } else {
             Deformer deformer = context.model().deformers().find(new DeformerId(id));
             writeSupport = readWriteSupport(deformer::ordinaryKeyformWriteSupport);

@@ -254,6 +254,41 @@ class VerifiedTextureAtlasAutoLayoutHookInstallerTest {
     }
 
     @Test
+    void admits5000Through5305AndInstallsStatisticsTransformerOnAllReviewedVersions() throws Exception {
+        final String batched =
+                Target.class.getName() + "," + DialogTarget.class.getName() + "," + StatisticsTarget.class.getName();
+        for (String version : List.of("5.0.00", "5.0.04", "5.0.05", "5.1.03", "5.2.00", "5.3.05")) {
+            final List<String> calls = new ArrayList<>();
+            final Instrumentation instrumentation = instrumentation(
+                    calls, new Class<?>[][] {{Target.class, DialogTarget.class, StatisticsTarget.class}});
+            try (VerifiedTextureAtlasAutoLayoutHookInstaller installer =
+                    VerifiedTextureAtlasAutoLayoutHookInstaller.fromVerifiedResolver(
+                            instrumentation,
+                            resolver(
+                                    version,
+                                    VerifiedTextureAtlasSelectorContract.ADAPTER_SLICE_ID,
+                                    Set.of(VerifiedTextureAtlasAutoLayoutHookInstaller.CAPABILITY_ID),
+                                    DialogTarget.class.getName().replace('.', '/'),
+                                    StatisticsTarget.class.getName().replace('.', '/')),
+                            Target.class.getClassLoader())) {
+                installer.install();
+            }
+            assertEquals(
+                    List.of(
+                            "add:true",
+                            "add:true",
+                            "add:true",
+                            "retransform:" + batched,
+                            "remove",
+                            "remove",
+                            "remove",
+                            "retransform:" + batched),
+                    calls,
+                    "statistics transformer must be installed and restored on " + version);
+        }
+    }
+
+    @Test
     void admitsExact52AndRejectsUnsupportedVersion() {
         final Instrumentation instrumentation = instrumentation(new ArrayList<>());
         VerifiedTextureAtlasAutoLayoutHookInstaller.fromVerifiedResolver(

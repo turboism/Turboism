@@ -9,7 +9,7 @@ import java.util.Optional;
  * Framework capability for inspecting and controlling the active native texture-atlas editor
  * session.
  */
-@CubismEditor(from = "5.2.00")
+@CubismEditor(from = "5.0.00")
 public interface TextureAtlasEditorSession {
 
     /**

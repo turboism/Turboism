@@ -36,11 +36,28 @@ public final class EditorRotationAuthoringSelectorContract {
 
     /** Opacity is an independent extension; rotation-only writers retain their admission. */
     public static final Set<String> OPACITY_WRITE_ALIASES;
+
+    /** Multiply/screen colors are an independent extension; rotation and opacity writers retain their admission. */
+    public static final Set<String> COLOR_WRITE_ALIASES;
+
     static {
         final var aliases = new java.util.HashSet<>(WRITE_ALIASES);
         aliases.add("cubism.editor-model.deformer-form.opacity");
         aliases.add("cubism.editor-model.deformer-form.set-opacity");
         OPACITY_WRITE_ALIASES = Set.copyOf(aliases);
+
+        final var colorAliases = new java.util.HashSet<>(WRITE_ALIASES);
+        colorAliases.add("cubism.editor-model.deformer-form.multiply-color");
+        colorAliases.add("cubism.editor-model.deformer-form.screen-color");
+        colorAliases.add("cubism.editor-model.float-color.red");
+        colorAliases.add("cubism.editor-model.float-color.green");
+        colorAliases.add("cubism.editor-model.float-color.blue");
+        colorAliases.add("cubism.editor-model.float-color.alpha");
+        colorAliases.add("cubism.editor-model.float-color.set-red");
+        colorAliases.add("cubism.editor-model.float-color.set-green");
+        colorAliases.add("cubism.editor-model.float-color.set-blue");
+        colorAliases.add("cubism.editor-model.float-color.set-alpha");
+        COLOR_WRITE_ALIASES = Set.copyOf(colorAliases);
     }
 
     private EditorRotationAuthoringSelectorContract() { }

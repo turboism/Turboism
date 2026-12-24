@@ -327,20 +327,36 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
 
     @Override
     public void setMultiplyColor(final Color color) {
-        Objects.requireNonNull(color, "color");
-        setStoredColor(color, true);
+        requireUnitColor(color, "multiplyColor");
+        setSingleColor(
+                color,
+                "ArtPath stored keyform multiply color edit",
+                "multiplyColor",
+                "Set ArtPath keyform multiply color",
+                "cubism.editor-model.drawable-form.multiply-color",
+                true);
     }
 
     @Override
     public void setScreenColor(final Color color) {
-        Objects.requireNonNull(color, "color");
-        setStoredColor(color, false);
+        requireUnitColor(color, "screenColor");
+        setSingleColor(
+                color,
+                "ArtPath stored keyform screen color edit",
+                "screenColor",
+                "Set ArtPath keyform screen color",
+                "cubism.editor-model.drawable-form.screen-color",
+                false);
     }
 
-    private void setStoredColor(final Color color, final boolean multiply) {
-        final String label = multiply ? "Set ArtPath keyform multiply color" : "Set ArtPath keyform screen color";
-        final String property = multiply ? "multiplyColor" : "screenColor";
-        EditorHostThread.dispatch("ArtPath stored keyform " + property + " edit", () -> {
+    private void setSingleColor(
+            final Color color,
+            final String dispatchLabel,
+            final String property,
+            final String actionLabel,
+            final String colorAlias,
+            final boolean multiply) {
+        EditorHostThread.dispatch(dispatchLabel, () -> {
             requireWriteAuthorized();
             if (!resolver.authorizesFeature(
                     EditorArtPathKeyformSelectorContract.ADAPTER_SLICE_ID,
@@ -352,11 +368,9 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             final ArtPathAuthoringSnapshot before = checked();
             requireNotDefaultForm(selection.formGuid());
             final Form old = target(before);
-            final Optional<Color> current = multiply ? old.multiplyColor() : old.screenColor();
-            if (current.isEmpty()) {
-                throw new UnsupportedOperationException("stored ordinary " + property + " is unknown");
-            }
-            if (current.orElseThrow().equals(color)) {
+            final Color currentColor = (multiply ? old.multiplyColor() : old.screenColor())
+                    .orElseThrow(() -> new UnsupportedOperationException("stored ordinary color is unknown"));
+            if (currentColor.equals(color)) {
                 return null;
             }
             final var forms = before.forms().stream()
@@ -380,7 +394,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                     before.cells(),
                     forms,
                     before.morphKeys());
-            write(before, expected, property, label, () -> setNativeColor(form, multiply, color), false, true);
+            write(before, expected, property, actionLabel, () -> setNativeColor(colorAlias, form, color), false, true);
             return null;
         });
     }
@@ -527,12 +541,18 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                         final var multiplyColor = multiplyColors.get(old.formGuid());
                         if (multiplyColor != null
                                 && !multiplyColor.equals(old.multiplyColor().orElseThrow())) {
-                            setNativeColor(nativeForms.get(old.formGuid()), true, multiplyColor);
+                            setNativeColor(
+                                    "cubism.editor-model.drawable-form.multiply-color",
+                                    nativeForms.get(old.formGuid()),
+                                    multiplyColor);
                         }
                         final var screenColor = screenColors.get(old.formGuid());
                         if (screenColor != null
                                 && !screenColor.equals(old.screenColor().orElseThrow())) {
-                            setNativeColor(nativeForms.get(old.formGuid()), false, screenColor);
+                            setNativeColor(
+                                    "cubism.editor-model.drawable-form.screen-color",
+                                    nativeForms.get(old.formGuid()),
+                                    screenColor);
                         }
                     }
                 },
@@ -635,14 +655,18 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                     return;
                 }
                 setNativeColor(
-                        nativeForm(old.formGuid()), true, old.multiplyColor().get());
+                        "cubism.editor-model.drawable-form.multiply-color",
+                        nativeForm(old.formGuid()),
+                        old.multiplyColor().get());
             }
             if (restoreColor && !old.screenColor().equals(current.screenColor())) {
                 if (!restorable.contains(old.formGuid()) || old.screenColor().isEmpty()) {
                     return;
                 }
                 setNativeColor(
-                        nativeForm(old.formGuid()), false, old.screenColor().get());
+                        "cubism.editor-model.drawable-form.screen-color",
+                        nativeForm(old.formGuid()),
+                        old.screenColor().get());
             }
         }
     }
@@ -760,17 +784,29 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
         resolver.invoke("cubism.editor-model.drawable-form.set-opacity", target, opacity);
     }
 
-    private void setNativeColor(final Object target, final boolean multiply, final Color color) {
-        final Object hostColor = resolver.construct(
-                "cubism.editor-model.float-color.create",
-                Float.valueOf(color.red()),
-                Float.valueOf(color.green()),
-                Float.valueOf(color.blue()),
-                Float.valueOf(color.alpha()));
-        final String setterAlias = multiply
-                ? "cubism.editor-model.drawable-form.set-multiply-color"
-                : "cubism.editor-model.drawable-form.set-screen-color";
-        resolver.invoke(setterAlias, target, hostColor);
+    private void setNativeColor(final String colorAlias, final Object target, final Color color) {
+        final Object nativeColor = resolver.invoke(colorAlias, target);
+        if (nativeColor == null) {
+            throw new IllegalStateException("stored drawable color is null");
+        }
+        resolver.invoke("cubism.editor-model.float-color.set-red", nativeColor, Float.valueOf(color.red()));
+        resolver.invoke("cubism.editor-model.float-color.set-green", nativeColor, Float.valueOf(color.green()));
+        resolver.invoke("cubism.editor-model.float-color.set-blue", nativeColor, Float.valueOf(color.blue()));
+        resolver.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, Float.valueOf(color.alpha()));
+    }
+
+    private static void requireUnitColor(final Color color, final String name) {
+        Objects.requireNonNull(color, name);
+        if (color.red() < 0.0f
+                || color.red() > 1.0f
+                || color.green() < 0.0f
+                || color.green() > 1.0f
+                || color.blue() < 0.0f
+                || color.blue() > 1.0f
+                || color.alpha() < 0.0f
+                || color.alpha() > 1.0f) {
+            throw new IllegalArgumentException(name + " channels outside 0..1");
+        }
     }
 
     private void requireWriteAuthorized() {

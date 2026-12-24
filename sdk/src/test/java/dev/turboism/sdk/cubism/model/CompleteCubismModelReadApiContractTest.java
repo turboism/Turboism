@@ -361,14 +361,18 @@ class CompleteCubismModelReadApiContractTest {
                 "addRotationParameter");
         assertMethods(
                 Glue.class,
+                "authoringSnapshot",
                 "drawableA",
                 "drawableAId",
                 "drawableB",
                 "drawableBId",
+                "getParameterBindings",
                 "id",
                 "index",
                 "intensity",
                 "name",
+                "ordinaryKeyform",
+                "ordinaryKeyformWriteSupport",
                 "parameterIds",
                 "parameters",
                 "setDrawableA",
@@ -376,6 +380,7 @@ class CompleteCubismModelReadApiContractTest {
                 "setId",
                 "setIntensity",
                 "setName",
+                "setOrdinaryKeyformValues",
                 "setVertexBindings",
                 "vertexBindings");
         assertMethods(
@@ -496,7 +501,9 @@ class CompleteCubismModelReadApiContractTest {
                 "defaultKeyform",
                 "setPositions",
                 "setDrawOrder",
-                "setOpacity");
+                "setOpacity",
+                "setMultiplyColor",
+                "setScreenColor");
         assertEquals(
                 ArtMeshMorphKeyform.class,
                 Drawable.class

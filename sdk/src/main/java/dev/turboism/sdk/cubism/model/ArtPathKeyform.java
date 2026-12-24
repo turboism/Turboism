@@ -70,10 +70,10 @@ public interface ArtPathKeyform {
     }
 
     /**
-     * Writes only this non-default ordinary form's stored multiply color.
+     * Writes only this non-default ordinary form's stored multiply color without clamping.
      *
-     * @param color finite RGBA multiply color
-     * @throws NullPointerException when {@code color} is null
+     * @param color finite RGBA multiply color with channels from 0 through 1, inclusive
+     * @throws IllegalArgumentException when any channel is outside 0..1
      * @throws IllegalStateException when the reference or grid state prevents writing
      * @throws UnsupportedOperationException when targeting a default form or verified color authoring is unavailable
      */
@@ -82,10 +82,10 @@ public interface ArtPathKeyform {
     }
 
     /**
-     * Writes only this non-default ordinary form's stored screen color.
+     * Writes only this non-default ordinary form's stored screen color without clamping.
      *
-     * @param color finite RGBA screen color
-     * @throws NullPointerException when {@code color} is null
+     * @param color finite RGBA screen color with channels from 0 through 1, inclusive
+     * @throws IllegalArgumentException when any channel is outside 0..1
      * @throws IllegalStateException when the reference or grid state prevents writing
      * @throws UnsupportedOperationException when targeting a default form or verified color authoring is unavailable
      */

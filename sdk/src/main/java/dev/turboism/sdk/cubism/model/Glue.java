@@ -164,6 +164,68 @@ public interface Glue {
         throw unavailable("Glue vertex binding editing");
     }
 
+    /**
+     * Returns this Glue's generation-bound Editor authoring parameter bindings in stable host order.
+     *
+     * @return immutable list of parameter bindings targeting this Glue
+     */
+    default List<ParameterBinding> getParameterBindings() {
+        throw unavailable("Glue parameter binding projection");
+    }
+
+    /**
+     * Observes stored ordinary keyform writer prerequisites without probing setters or starting
+     * a transaction.
+     *
+     * @return read-only observation of stored ordinary keyform writer prerequisites
+     */
+    default OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+        return OrdinaryKeyformWriteSupport.unknown();
+    }
+
+    /**
+     * Reads detached stored Glue forms, bound parameter axes, grid rows, and vertex bindings
+     * together without moving Editor sliders.
+     *
+     * @return detached stored authoring snapshot
+     * @throws UnsupportedOperationException when exact-version stored authoring reads are unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default GlueAuthoringSnapshot authoringSnapshot() {
+        throw unavailable("Glue stored authoring snapshot");
+    }
+
+    /**
+     * Locates one existing ordinary Glue keyform by its complete parameter-GUID tuple.
+     * Coordinate order is irrelevant; omitted, duplicate, and undeclared keys are rejected.
+     * No keys are created and no sliders are moved.
+     *
+     * @param coordinates every bound ordinary parameter's GUID and exact key value
+     * @return generation-bound stored-form reference, not an evaluated form
+     * @throws IllegalArgumentException for invalid or ambiguous coordinates/layout
+     * @throws java.util.NoSuchElementException when the existing tuple is missing
+     * @throws UnsupportedOperationException when exact-version keyform access is unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default GlueKeyform ordinaryKeyform(final List<GlueAuthoringSnapshot.Coordinate> coordinates) {
+        throw unavailable("Glue ordinary keyform");
+    }
+
+    /**
+     * Writes sparse stored intensities for a bounded batch of existing independent,
+     * non-default ordinary Glue forms in one native Undo contribution.
+     *
+     * @param expected detached state read from this Glue before planning the edits
+     * @param edits bounded list of sparse non-default ordinary keyform value edits
+     * @throws IllegalStateException when the expected state or owning generation is stale
+     * @throws IllegalArgumentException for invalid, duplicate, shared, or mismatched targets
+     * @throws UnsupportedOperationException for default forms or unavailable verified authoring
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setOrdinaryKeyformValues(final GlueAuthoringSnapshot expected, final List<GlueKeyformValues> edits) {
+        throw unavailable("Glue ordinary keyform values batch");
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable.");
     }

@@ -9,7 +9,7 @@ final class McpKeyformWritePlan {
     static final int MAX_EDITS = 256;
     static final int MAX_POINTS = 65_536;
 
-    sealed interface Plan permits Mesh, Warp, Rotation {
+    sealed interface Plan permits Mesh, Warp, Rotation, Glue {
         Object before();
 
         Object after();
@@ -37,11 +37,15 @@ final class McpKeyformWritePlan {
             List<RotationKeyformValues> values)
             implements Plan {}
 
+    record Glue(GlueAuthoringSnapshot before, GlueAuthoringSnapshot after, List<GlueKeyformValues> values)
+            implements Plan {}
+
     static Plan prepare(Object snapshot, Object rawEdits) {
         var edits = list(rawEdits, MAX_EDITS);
         if (snapshot instanceof ArtMeshAuthoringSnapshot mesh) return mesh(mesh, edits);
         if (snapshot instanceof WarpAuthoringSnapshot warp) return warp(warp, edits);
         if (snapshot instanceof RotationAuthoringSnapshot rotation) return rotation(rotation, edits);
+        if (snapshot instanceof GlueAuthoringSnapshot glue) return glue(glue, edits);
         throw new IllegalArgumentException("Unsupported stored snapshot");
     }
 
@@ -50,6 +54,8 @@ final class McpKeyformWritePlan {
         var positions = new HashMap<String, List<Point2>>();
         var orders = new HashMap<String, Integer>();
         var opacities = new HashMap<String, Float>();
+        var multiplyColors = new HashMap<String, Color>();
+        var screenColors = new HashMap<String, Color>();
         var tuples = new LinkedHashMap<String, List<ArtMeshAuthoringSnapshot.Coordinate>>();
         var existing = new HashMap<String, ArtMeshAuthoringSnapshot.Form>();
         before.forms().forEach(f -> existing.put(f.formGuid(), f));
@@ -59,18 +65,28 @@ final class McpKeyformWritePlan {
                     hasDeltas = candidate.containsKey("positionDeltas"),
                     hasOverrides = candidate.containsKey("positionOverrides"),
                     hasOrder = candidate.containsKey("drawOrder"),
-                    hasOpacity = candidate.containsKey("opacity");
+                    hasOpacity = candidate.containsKey("opacity"),
+                    hasMultiplyColor = candidate.containsKey("multiplyColor"),
+                    hasScreenColor = candidate.containsKey("screenColor");
             if (hasPositions && (hasDeltas || hasOverrides))
                 throw new IllegalArgumentException("Specify either positions or positionDeltas/positionOverrides");
-            if (!hasPositions && !hasDeltas && !hasOverrides && !hasOrder && !hasOpacity)
+            if (!hasPositions
+                    && !hasDeltas
+                    && !hasOverrides
+                    && !hasOrder
+                    && !hasOpacity
+                    && !hasMultiplyColor
+                    && !hasScreenColor)
                 throw new IllegalArgumentException(
-                        "Mesh edit requires positions, deltas/overrides, drawOrder or opacity");
+                        "Mesh edit requires positions, deltas/overrides, drawOrder, opacity, multiplyColor or screenColor");
             var keys = new ArrayList<>(List.of("formGuid", "coordinates"));
             if (hasPositions) keys.add("positions");
             if (hasDeltas) keys.add("positionDeltas");
             if (hasOverrides) keys.add("positionOverrides");
             if (hasOrder) keys.add("drawOrder");
             if (hasOpacity) keys.add("opacity");
+            if (hasMultiplyColor) keys.add("multiplyColor");
+            if (hasScreenColor) keys.add("screenColor");
             var edit = fields(value, keys.toArray(String[]::new));
             var coordinates = coordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
@@ -103,17 +119,32 @@ final class McpKeyformWritePlan {
                 if (old < 0 || old > 1) throw new UnsupportedOperationException("Unsupported stored ordinary opacity");
                 opacities.put(guid, requestedOpacity);
             }
+            if (hasMultiplyColor) {
+                Color requestedColor = color(edit.get("multiplyColor"));
+                if (existing.get(guid).multiplyColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary multiplyColor is unknown");
+                }
+                multiplyColors.put(guid, requestedColor);
+            }
+            if (hasScreenColor) {
+                Color requestedColor = color(edit.get("screenColor"));
+                if (existing.get(guid).screenColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary screenColor is unknown");
+                }
+                screenColors.put(guid, requestedColor);
+            }
         }
         // Combined SDK writes require identical form sets. Fill omitted fields from the
         // immutable expected state, never from a fresh pose or a partially written object.
         var edits = new ArrayList<ArtMeshKeyformPositions>();
         var drawOrders = new ArrayList<ArtMeshKeyformDrawOrder>();
         var values = new ArrayList<ArtMeshKeyformValues>();
+        boolean useValues = !opacities.isEmpty() || !multiplyColors.isEmpty() || !screenColors.isEmpty();
         int total = 0;
         for (var entry : tuples.entrySet()) {
             String guid = entry.getKey();
             var old = existing.get(guid);
-            if (!positions.isEmpty() || !opacities.isEmpty()) {
+            if (!positions.isEmpty() || useValues) {
                 var replacement = positions.getOrDefault(guid, old.positions());
                 total = pointBudget(total, replacement.size());
                 edits.add(new ArtMeshKeyformPositions(entry.getValue(), guid, replacement));
@@ -121,13 +152,15 @@ final class McpKeyformWritePlan {
             if (!orders.isEmpty())
                 drawOrders.add(new ArtMeshKeyformDrawOrder(
                         entry.getValue(), guid, orders.getOrDefault(guid, old.drawOrder())));
-            if (!opacities.isEmpty())
+            if (useValues)
                 values.add(new ArtMeshKeyformValues(
                         entry.getValue(),
                         guid,
                         java.util.Optional.ofNullable(positions.get(guid)),
                         java.util.Optional.ofNullable(orders.get(guid)),
-                        java.util.Optional.ofNullable(opacities.get(guid))));
+                        java.util.Optional.ofNullable(opacities.get(guid)),
+                        java.util.Optional.ofNullable(multiplyColors.get(guid)),
+                        java.util.Optional.ofNullable(screenColors.get(guid))));
         }
         var after = new ArtMeshAuthoringSnapshot(
                 before.artMeshId(),
@@ -142,10 +175,21 @@ final class McpKeyformWritePlan {
                                 orders.getOrDefault(f.formGuid(), f.drawOrder()),
                                 opacities.containsKey(f.formGuid())
                                         ? java.util.Optional.of(opacities.get(f.formGuid()))
-                                        : f.opacity()))
+                                        : f.opacity(),
+                                multiplyColors.containsKey(f.formGuid())
+                                        ? java.util.Optional.of(multiplyColors.get(f.formGuid()))
+                                        : f.multiplyColor(),
+                                screenColors.containsKey(f.formGuid())
+                                        ? java.util.Optional.of(screenColors.get(f.formGuid()))
+                                        : f.screenColor()))
                         .toList(),
                 before.morphKeys());
         return new Mesh(before, after, List.copyOf(edits), List.copyOf(drawOrders), List.copyOf(values));
+    }
+
+    private static Color color(Object raw) {
+        var map = fields(raw, "r", "g", "b", "a");
+        return new Color(opacity(map.get("r")), opacity(map.get("g")), opacity(map.get("b")), opacity(map.get("a")));
     }
 
     private static float opacity(Object raw) {
@@ -178,6 +222,8 @@ final class McpKeyformWritePlan {
         var values = new ArrayList<WarpKeyformValues>();
         var replacements = new HashMap<String, List<Point2>>();
         var opacities = new HashMap<String, Float>();
+        var multiplyColors = new HashMap<String, Color>();
+        var screenColors = new HashMap<String, Color>();
         var tuples = new LinkedHashMap<String, List<WarpAuthoringSnapshot.Coordinate>>();
         var existing = new HashMap<String, WarpAuthoringSnapshot.Form>();
         before.forms().forEach(f -> existing.put(f.formGuid(), f));
@@ -187,18 +233,22 @@ final class McpKeyformWritePlan {
             boolean hasFull = candidate.containsKey("controlPoints"),
                     hasDeltas = candidate.containsKey("controlPointDeltas"),
                     hasOverrides = candidate.containsKey("controlPointOverrides"),
-                    hasOpacity = candidate.containsKey("opacity");
+                    hasOpacity = candidate.containsKey("opacity"),
+                    hasMultiplyColor = candidate.containsKey("multiplyColor"),
+                    hasScreenColor = candidate.containsKey("screenColor");
             if (hasFull && (hasDeltas || hasOverrides))
                 throw new IllegalArgumentException(
                         "Specify either controlPoints or controlPointDeltas/controlPointOverrides");
-            if (!hasFull && !hasDeltas && !hasOverrides && !hasOpacity)
+            if (!hasFull && !hasDeltas && !hasOverrides && !hasOpacity && !hasMultiplyColor && !hasScreenColor)
                 throw new IllegalArgumentException(
-                        "Warp edit requires controlPoints, controlPointDeltas, controlPointOverrides, or opacity");
+                        "Warp edit requires controlPoints, controlPointDeltas, controlPointOverrides, opacity, multiplyColor, or screenColor");
             var keys = new ArrayList<>(List.of("formGuid", "coordinates"));
             if (hasFull) keys.add("controlPoints");
             if (hasDeltas) keys.add("controlPointDeltas");
             if (hasOverrides) keys.add("controlPointOverrides");
             if (hasOpacity) keys.add("opacity");
+            if (hasMultiplyColor) keys.add("multiplyColor");
+            if (hasScreenColor) keys.add("screenColor");
             var edit = fields(value, keys.toArray(String[]::new));
             var coordinates = coordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
@@ -230,7 +280,22 @@ final class McpKeyformWritePlan {
                 if (old < 0 || old > 1) throw new UnsupportedOperationException("Unsupported stored ordinary opacity");
                 opacities.put(guid, requestedOpacity);
             }
+            if (hasMultiplyColor) {
+                Color requestedColor = color(edit.get("multiplyColor"));
+                if (existing.get(guid).multiplyColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary multiplyColor is unknown");
+                }
+                multiplyColors.put(guid, requestedColor);
+            }
+            if (hasScreenColor) {
+                Color requestedColor = color(edit.get("screenColor"));
+                if (existing.get(guid).screenColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary screenColor is unknown");
+                }
+                screenColors.put(guid, requestedColor);
+            }
         }
+        boolean useValues = !opacities.isEmpty() || !multiplyColors.isEmpty() || !screenColors.isEmpty();
         for (var entry : tuples.entrySet()) {
             String guid = entry.getKey();
             var old = existing.get(guid);
@@ -238,12 +303,14 @@ final class McpKeyformWritePlan {
                 edits.add(new WarpKeyformPositions(
                         entry.getValue(), guid, replacements.getOrDefault(guid, old.controlPoints())));
             }
-            if (!opacities.isEmpty()) {
+            if (useValues) {
                 values.add(new WarpKeyformValues(
                         entry.getValue(),
                         guid,
                         Optional.ofNullable(replacements.get(guid)),
-                        Optional.ofNullable(opacities.get(guid))));
+                        Optional.ofNullable(opacities.get(guid)),
+                        Optional.ofNullable(multiplyColors.get(guid)),
+                        Optional.ofNullable(screenColors.get(guid))));
             }
         }
         var after = new WarpAuthoringSnapshot(
@@ -260,7 +327,13 @@ final class McpKeyformWritePlan {
                                 replacements.getOrDefault(f.formGuid(), f.controlPoints()),
                                 opacities.containsKey(f.formGuid())
                                         ? Optional.of(opacities.get(f.formGuid()))
-                                        : f.opacity()))
+                                        : f.opacity(),
+                                multiplyColors.containsKey(f.formGuid())
+                                        ? Optional.of(multiplyColors.get(f.formGuid()))
+                                        : f.multiplyColor(),
+                                screenColors.containsKey(f.formGuid())
+                                        ? Optional.of(screenColors.get(f.formGuid()))
+                                        : f.screenColor()))
                         .toList());
         return new Warp(before, after, List.copyOf(edits), List.copyOf(values));
     }
@@ -313,16 +386,25 @@ final class McpKeyformWritePlan {
         var values = new ArrayList<RotationKeyformValues>();
         var replacements = new HashMap<String, RotationDeformerForm>();
         var opacities = new HashMap<String, Float>();
+        var multiplyColors = new HashMap<String, Color>();
+        var screenColors = new HashMap<String, Color>();
         var tuples = new LinkedHashMap<String, List<RotationAuthoringSnapshot.Coordinate>>();
         var existing = new HashMap<String, RotationAuthoringSnapshot.Form>();
         before.forms().forEach(f -> existing.put(f.formGuid(), f));
         for (Object value : raw) {
             if (!(value instanceof Map<?, ?> candidate)) throw new IllegalArgumentException("Invalid rotation edit");
-            boolean hasForm = candidate.containsKey("form"), hasOpacity = candidate.containsKey("opacity");
-            if (!hasForm && !hasOpacity) throw new IllegalArgumentException("Rotation edit requires form or opacity");
+            boolean hasForm = candidate.containsKey("form"),
+                    hasOpacity = candidate.containsKey("opacity"),
+                    hasMultiplyColor = candidate.containsKey("multiplyColor"),
+                    hasScreenColor = candidate.containsKey("screenColor");
+            if (!hasForm && !hasOpacity && !hasMultiplyColor && !hasScreenColor)
+                throw new IllegalArgumentException(
+                        "Rotation edit requires form, opacity, multiplyColor, or screenColor");
             var keys = new ArrayList<>(List.of("formGuid", "coordinates"));
             if (hasForm) keys.add("form");
             if (hasOpacity) keys.add("opacity");
+            if (hasMultiplyColor) keys.add("multiplyColor");
+            if (hasScreenColor) keys.add("screenColor");
             var edit = fields(value, keys.toArray(String[]::new));
             var coordinates = coordinates(edit.get("coordinates"));
             String guid = grid.target(edit, coordinates);
@@ -344,7 +426,22 @@ final class McpKeyformWritePlan {
                 if (old < 0 || old > 1) throw new UnsupportedOperationException("Unsupported stored ordinary opacity");
                 opacities.put(guid, requestedOpacity);
             }
+            if (hasMultiplyColor) {
+                Color requestedColor = color(edit.get("multiplyColor"));
+                if (previous.multiplyColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary multiplyColor is unknown");
+                }
+                multiplyColors.put(guid, requestedColor);
+            }
+            if (hasScreenColor) {
+                Color requestedColor = color(edit.get("screenColor"));
+                if (previous.screenColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary screenColor is unknown");
+                }
+                screenColors.put(guid, requestedColor);
+            }
         }
+        boolean useValues = !opacities.isEmpty() || !multiplyColors.isEmpty() || !screenColors.isEmpty();
         for (var entry : tuples.entrySet()) {
             String guid = entry.getKey();
             var old = existing.get(guid);
@@ -352,12 +449,14 @@ final class McpKeyformWritePlan {
                 edits.add(
                         new RotationKeyformForm(entry.getValue(), guid, replacements.getOrDefault(guid, old.value())));
             }
-            if (!opacities.isEmpty()) {
+            if (useValues) {
                 values.add(new RotationKeyformValues(
                         entry.getValue(),
                         guid,
                         Optional.ofNullable(replacements.get(guid)),
-                        Optional.ofNullable(opacities.get(guid))));
+                        Optional.ofNullable(opacities.get(guid)),
+                        Optional.ofNullable(multiplyColors.get(guid)),
+                        Optional.ofNullable(screenColors.get(guid))));
             }
         }
         var after = new RotationAuthoringSnapshot(
@@ -372,9 +471,54 @@ final class McpKeyformWritePlan {
                                 replacements.getOrDefault(f.formGuid(), f.value()),
                                 opacities.containsKey(f.formGuid())
                                         ? Optional.of(opacities.get(f.formGuid()))
-                                        : f.opacity()))
+                                        : f.opacity(),
+                                multiplyColors.containsKey(f.formGuid())
+                                        ? Optional.of(multiplyColors.get(f.formGuid()))
+                                        : f.multiplyColor(),
+                                screenColors.containsKey(f.formGuid())
+                                        ? Optional.of(screenColors.get(f.formGuid()))
+                                        : f.screenColor()))
                         .toList());
         return new Rotation(before, after, List.copyOf(edits), List.copyOf(values));
+    }
+
+    private static Glue glue(GlueAuthoringSnapshot before, List<?> raw) {
+        var grid = grid(before);
+        var intensities = new HashMap<String, Float>();
+        var tuples = new LinkedHashMap<String, List<GlueAuthoringSnapshot.Coordinate>>();
+        var existing = new HashMap<String, GlueAuthoringSnapshot.Form>();
+        before.forms().forEach(f -> existing.put(f.formGuid(), f));
+        for (Object value : raw) {
+            var edit = fields(value, "formGuid", "coordinates", "intensity");
+            var coordinates = coordinates(edit.get("coordinates"));
+            String guid = grid.target(edit, coordinates);
+            if (!existing.containsKey(guid)) throw new IllegalArgumentException("Missing stored form");
+            tuples.put(
+                    guid,
+                    coordinates.entrySet().stream()
+                            .map(c -> new GlueAuthoringSnapshot.Coordinate(c.getKey(), c.getValue()))
+                            .toList());
+            intensities.put(guid, opacity(edit.get("intensity")));
+        }
+        var values = new ArrayList<GlueKeyformValues>();
+        for (var entry : tuples.entrySet()) {
+            String guid = entry.getKey();
+            values.add(new GlueKeyformValues(entry.getValue(), guid, Optional.of(intensities.get(guid))));
+        }
+        var after = new GlueAuthoringSnapshot(
+                before.glueId(),
+                before.sourceGuid(),
+                before.drawableAGuid(),
+                before.drawableBGuid(),
+                before.bindVertexUids(),
+                before.weights(),
+                before.axes(),
+                before.cells(),
+                before.forms().stream()
+                        .map(f -> new GlueAuthoringSnapshot.Form(
+                                f.formGuid(), intensities.getOrDefault(f.formGuid(), f.intensity())))
+                        .toList());
+        return new Glue(before, after, List.copyOf(values));
     }
 
     static RotationDeformerForm applyPartialRotationForm(final RotationDeformerForm existing, final Object rawForm) {
@@ -457,6 +601,9 @@ final class McpKeyformWritePlan {
         } else if (snapshot instanceof RotationAuthoringSnapshot rotation) {
             rotation.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
             rotation.cells().forEach(c -> grid.cell(c.formGuid(), tupleRotation(c.coordinates())));
+        } else if (snapshot instanceof GlueAuthoringSnapshot glue) {
+            glue.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
+            glue.cells().forEach(c -> grid.cell(c.formGuid(), tupleGlue(c.coordinates())));
         } else throw new IllegalArgumentException("Unsupported stored snapshot");
         grid.validate();
         return grid;
@@ -480,6 +627,10 @@ final class McpKeyformWritePlan {
         else if (snapshot instanceof RotationAuthoringSnapshot rotation)
             forms = rotation.forms().stream()
                     .map(RotationAuthoringSnapshot.Form::formGuid)
+                    .toList();
+        else if (snapshot instanceof GlueAuthoringSnapshot glue)
+            forms = glue.forms().stream()
+                    .map(GlueAuthoringSnapshot.Form::formGuid)
                     .toList();
         else throw new IllegalArgumentException("Unsupported stored snapshot");
         Grid valid;
@@ -586,6 +737,12 @@ final class McpKeyformWritePlan {
     }
 
     private static Map<String, Float> tupleRotation(List<RotationAuthoringSnapshot.Coordinate> coordinates) {
+        var tuple = new HashMap<String, Float>();
+        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
+        return Map.copyOf(tuple);
+    }
+
+    private static Map<String, Float> tupleGlue(List<GlueAuthoringSnapshot.Coordinate> coordinates) {
         var tuple = new HashMap<String, Float>();
         coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
         return Map.copyOf(tuple);

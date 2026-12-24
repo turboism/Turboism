@@ -175,8 +175,8 @@ public record ArtPathAuthoringSnapshot(
     }
 
     /**
-     * Native stored ArtPath form values, not the currently evaluated form. Opacity and color fields
-     * are empty when the implementation cannot observe them; empty never means opaque or neutral.
+     * Native stored ArtPath form values, not the currently evaluated form. Opacity and colors are
+     * empty when the implementation cannot observe them; empty never means opaque or neutral.
      *
      * @param formGuid native stored form GUID
      * @param controlPoints ordered control points with full width, opacity, color, and corner flags
@@ -205,7 +205,7 @@ public record ArtPathAuthoringSnapshot(
         }
 
         /**
-         * Compatibility constructor for implementations that do not observe stored multiply/screen colors.
+         * Compatibility constructor for implementations that do not observe stored colors.
          *
          * @param formGuid native stored form GUID
          * @param controlPoints ordered control points

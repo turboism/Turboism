@@ -396,11 +396,89 @@ class EditorArtMeshAuthoringReadAccessTest {
         }
     }
 
+    public static final class NativeColor {
+        float red;
+        float green;
+        float blue;
+        float alpha;
+        Runnable afterMutate;
+
+        NativeColor(final float red, final float green, final float blue, final float alpha) {
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+            this.alpha = alpha;
+        }
+
+        public float red() {
+            edt();
+            return red;
+        }
+
+        public float green() {
+            edt();
+            return green;
+        }
+
+        public float blue() {
+            edt();
+            return blue;
+        }
+
+        public float alpha() {
+            edt();
+            return alpha;
+        }
+
+        public void setRed(final float value) {
+            edt();
+            red = value;
+            fireAfter();
+        }
+
+        public void setGreen(final float value) {
+            edt();
+            green = value;
+            fireAfter();
+        }
+
+        public void setBlue(final float value) {
+            edt();
+            blue = value;
+            fireAfter();
+        }
+
+        public void setAlpha(final float value) {
+            edt();
+            alpha = value;
+            fireAfter();
+        }
+
+        private void fireAfter() {
+            final var action = afterMutate;
+            afterMutate = null;
+            if (action != null) action.run();
+        }
+
+        float[] rgba() {
+            return new float[] {red, green, blue, alpha};
+        }
+
+        void restore(final float[] rgba) {
+            red = rgba[0];
+            green = rgba[1];
+            blue = rgba[2];
+            alpha = rgba[3];
+        }
+    }
+
     public static final class StoredForm {
         Guid guid;
         float[] positions;
         int order;
         float storedOpacity = 1;
+        NativeColor storedMultiplyColor = new NativeColor(1, 1, 1, 1);
+        NativeColor storedScreenColor = new NativeColor(0, 0, 0, 1);
         Runnable afterSetPositions;
         Runnable afterSetOpacity;
 
@@ -428,6 +506,16 @@ class EditorArtMeshAuthoringReadAccessTest {
         public float opacity() {
             edt();
             return storedOpacity;
+        }
+
+        public NativeColor multiplyColor() {
+            edt();
+            return storedMultiplyColor;
+        }
+
+        public NativeColor screenColor() {
+            edt();
+            return storedScreenColor;
         }
 
         public void setPositions(final float[] value) {
