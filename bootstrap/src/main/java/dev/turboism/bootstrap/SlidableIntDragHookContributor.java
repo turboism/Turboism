@@ -36,9 +36,9 @@ final class SlidableIntDragHookContributor implements HookContributor {
     public AutoCloseable install(final HookEnvironment environment) throws Exception {
         final SlidableIntDragFix fix = SlidableIntDragFix.install(
                 environment.instrumentation(), environment.host().orElseThrow().classLoader());
-        environment
+        WeaveDeferral.afterWeave(() -> environment
                 .runtime()
-                .ifPresent(runtime -> runtime.info("bootstrap", "Turboism CSlidableInt drag fix installed"));
+                .ifPresent(runtime -> runtime.info("bootstrap", "Turboism CSlidableInt drag fix installed")));
         return fix;
     }
 }

@@ -36,11 +36,15 @@ final class HostTableReviewedArtifactsTest {
             }
             assertEquals(ReviewedHostArtifacts.all().size(), inventoriesByVersion.size());
 
-            final Path resourcesRoot =
-                    EditorSelectorContractTestPaths.projectRoot().resolve("runtime/src/main/resources/dev/turboism");
+            final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+            final Path resourcesRoot = projectRoot.resolve("runtime/src/main/resources/dev/turboism");
             final Path catalogPath = resourcesRoot.resolve("mapping/host-class-catalog.json");
             final Path hostSymbolsPath = resourcesRoot.resolve("mapping/host-symbols.json");
             final Path targetClassesDir = resourcesRoot.resolve("adapter/cubism/target-classes");
+            final Path memberBindingsPath =
+                    projectRoot.resolve("scripts/verification-sources/host-table-member-bindings.json");
+            assertTrue(
+                    Files.isRegularFile(memberBindingsPath), "Missing member bindings sidecar: " + memberBindingsPath);
             final Path bytecodeContractsDir = resourcesRoot.resolve("mapping/bytecode-contracts");
 
             final List<Path> targetClassTables;
@@ -64,7 +68,7 @@ final class HostTableReviewedArtifactsTest {
                     "Expected bytecode-contracts JSON files under " + bytecodeContractsDir);
 
             final HostTableJarVerifier.VerificationResult result = HostTableJarVerifier.verifyInventories(
-                    inventoriesByVersion, catalogPath, hostSymbolsPath, targetClassTables);
+                    inventoriesByVersion, catalogPath, hostSymbolsPath, targetClassTables, memberBindingsPath);
             assertTrue(result.isSuccess(), result.formatFailureSummary());
 
             final BytecodeContractJarVerifier.VerificationResult contractResult =

@@ -347,7 +347,7 @@
       "nativeSkinningBridge.optionsAlgorithmField": "a",
       "nativeSkinningBridge.optionsPowerField": "b",
       "nativeSkinningBridge.singleton": "a",
-      "nonInteractiveSkinningCore.owner": "com/live2d/cubism/doc/model/affecter/glue/a/b",
+      "nonInteractiveSkinningCore.ownerClass": "com/live2d/cubism/doc/model/affecter/glue/a/b",
       "nonInteractiveSkinningCore.validate": "c",
       "nonInteractiveSkinningCore.warning": "b",
       "normalizationDefault": "d",

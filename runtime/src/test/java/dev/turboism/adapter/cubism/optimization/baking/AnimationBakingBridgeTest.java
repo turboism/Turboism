@@ -9,7 +9,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -341,5 +349,353 @@ final class AnimationBakingBridgeTest {
         for (final String slot : expectedSlots) {
             assertFalse(System.getProperties().containsKey(slot), "Expected unpublished slot removed: " + slot);
         }
+    }
+
+    @Test
+    void hotPathMethodsDoNotReadSystemPropertiesDuringActiveSession() {
+        final Properties original = System.getProperties();
+        final AtomicLong propertyReads = new AtomicLong(0L);
+        final Properties counting = new Properties(original) {
+            @Override
+            public String getProperty(final String key) {
+                if (AnimationBakingBridge.ENABLE_PROPERTY.equals(key)
+                        || AnimationBakingBridge.VALIDATION_PROPERTY.equals(key)) {
+                    propertyReads.incrementAndGet();
+                }
+                return original.getProperty(key);
+            }
+
+            @Override
+            public String getProperty(final String key, final String defaultValue) {
+                if (AnimationBakingBridge.ENABLE_PROPERTY.equals(key)
+                        || AnimationBakingBridge.VALIDATION_PROPERTY.equals(key)) {
+                    propertyReads.incrementAndGet();
+                }
+                return original.getProperty(key, defaultValue);
+            }
+        };
+        for (final String name : original.stringPropertyNames()) {
+            counting.setProperty(name, original.getProperty(name));
+        }
+        for (final Map.Entry<Object, Object> entry : original.entrySet()) {
+            counting.put(entry.getKey(), entry.getValue());
+        }
+
+        final Object scope = new Object();
+        final Object trackObj = new Object();
+        final Object curveObj = new Object();
+        final Object component = new Object();
+        final Object doubleModel = new Object();
+        final Object floatModel = new Object();
+        final Object missSentinel = new Object();
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(scope, AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        try {
+            System.setProperties(counting);
+            propertyReads.set(0L);
+
+            assertTrue(AnimationBakingBridge.isBakingActive());
+
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scope, "ParamA", missSentinel));
+            AnimationBakingBridge.cacheParameterTrack(scope, "ParamA", trackObj);
+            assertSame(trackObj, AnimationBakingBridge.lookupParameterTrack(scope, "ParamA", missSentinel));
+            AnimationBakingBridge.cacheParameterTrack(scope, "ParamNull", null);
+            assertNull(AnimationBakingBridge.lookupParameterTrack(scope, "ParamNull", missSentinel));
+
+            assertSame(missSentinel, AnimationBakingBridge.lookupCurveBuilder(scope, trackObj, missSentinel));
+            AnimationBakingBridge.cacheCurveBuilder(scope, trackObj, curveObj);
+            assertSame(curveObj, AnimationBakingBridge.lookupCurveBuilder(scope, trackObj, missSentinel));
+            AnimationBakingBridge.cacheCurveBuilder(scope, "CurveNull", null);
+            assertNull(AnimationBakingBridge.lookupCurveBuilder(scope, "CurveNull", missSentinel));
+
+            assertSame(trackObj, AnimationBakingBridge.resolveParameterTrack(scope, "ParamA", () -> {
+                throw new AssertionError("Expected cache hit");
+            }));
+            assertSame(curveObj, AnimationBakingBridge.resolveCurveBuilder(scope, trackObj, () -> {
+                throw new AssertionError("Expected cache hit");
+            }));
+
+            assertTrue(AnimationBakingBridge.shouldSuppressRepaint(component));
+            assertNull(AnimationBakingBridge.computeDirtyParameters(doubleModel, new double[] {1.0d, 2.0d}, 1L, false));
+            assertArrayEquals(
+                    new int[] {1},
+                    AnimationBakingBridge.computeDirtyParameters(doubleModel, new double[] {1.0d, 3.0d}, 1L, false));
+            assertNull(
+                    AnimationBakingBridge.computeDirtyFloatParameters(floatModel, new float[] {1.0f, 2.0f}, 1L, false));
+            assertArrayEquals(
+                    new int[] {0},
+                    AnimationBakingBridge.computeDirtyFloatParameters(floatModel, new float[] {4.0f, 2.0f}, 1L, false));
+
+            assertEquals(
+                    0L,
+                    propertyReads.get(),
+                    "Hot-path methods must not invoke System.getProperty during an active bake session");
+        } finally {
+            System.setProperties(original);
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+    }
+
+    @Test
+    void dynamicSetEnabledAndRefreshFlagsUpdateActiveSessionImmediately() {
+        final Object scope = new Object();
+        final Object trackObj = new Object();
+        final Object missSentinel = new Object();
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(scope, AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        try {
+            AnimationBakingBridge.cacheParameterTrack(scope, "ParamX", trackObj);
+            assertTrue(AnimationBakingBridge.isBakingActive());
+            assertSame(trackObj, AnimationBakingBridge.lookupParameterTrack(scope, "ParamX", missSentinel));
+
+            // Dynamic programmatic disable takes effect immediately on the hot path.
+            AnimationBakingBridge.setEnabled(false);
+            assertFalse(AnimationBakingBridge.isBakingActive());
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scope, "ParamX", missSentinel));
+            assertFalse(AnimationBakingBridge.shouldSuppressRepaint(new Object()));
+
+            // Dynamic programmatic re-enable restores active session and cached entries.
+            AnimationBakingBridge.setEnabled(true);
+            assertTrue(AnimationBakingBridge.isBakingActive());
+            assertSame(trackObj, AnimationBakingBridge.lookupParameterTrack(scope, "ParamX", missSentinel));
+
+            // Dynamic system property override takes effect via explicit refreshFlags() without hot-path polling.
+            System.setProperty(AnimationBakingBridge.ENABLE_PROPERTY, "false");
+            assertFalse(AnimationBakingBridge.isEnabled());
+            assertTrue(AnimationBakingBridge.isBakingActive());
+            AnimationBakingBridge.refreshFlags();
+            assertFalse(AnimationBakingBridge.isBakingActive());
+
+            // VALIDATION_PROPERTY overrides ENABLE_PROPERTY when refreshed.
+            System.setProperty(AnimationBakingBridge.VALIDATION_PROPERTY, "true");
+            assertTrue(AnimationBakingBridge.isEnabled());
+            AnimationBakingBridge.refreshFlags();
+            assertTrue(AnimationBakingBridge.isBakingActive());
+            assertSame(trackObj, AnimationBakingBridge.lookupParameterTrack(scope, "ParamX", missSentinel));
+        } finally {
+            System.clearProperty(AnimationBakingBridge.ENABLE_PROPERTY);
+            System.clearProperty(AnimationBakingBridge.VALIDATION_PROPERTY);
+            AnimationBakingBridge.refreshFlags();
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+    }
+
+    @Test
+    void nullValuesAreCachedDistinctlyAndScopedInvalidationIsolatesModels() {
+        final Object scopeA = new Object();
+        final Object scopeB = new Object();
+        final Object trackB = new Object();
+        final Object missSentinel = new Object();
+        final AtomicInteger nullTrackScans = new AtomicInteger(0);
+        final AtomicInteger nullCurveScans = new AtomicInteger(0);
+
+        final AnimationBakingBridge.SessionToken token =
+                AnimationBakingBridge.enterBakeSession(scopeA, AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        try {
+            // Null results in resolveParameterTrack and resolveCurveBuilder are cached via sentinel.
+            assertNull(AnimationBakingBridge.resolveParameterTrack(scopeA, "MissingTrack", () -> {
+                nullTrackScans.incrementAndGet();
+                return null;
+            }));
+            assertNull(AnimationBakingBridge.resolveParameterTrack(scopeA, "MissingTrack", () -> {
+                nullTrackScans.incrementAndGet();
+                return "unexpected";
+            }));
+            assertEquals(1, nullTrackScans.get());
+            assertNull(AnimationBakingBridge.lookupParameterTrack(scopeA, "MissingTrack", missSentinel));
+
+            assertNull(AnimationBakingBridge.resolveCurveBuilder(scopeA, "MissingCurve", () -> {
+                nullCurveScans.incrementAndGet();
+                return null;
+            }));
+            assertNull(AnimationBakingBridge.resolveCurveBuilder(scopeA, "MissingCurve", () -> {
+                nullCurveScans.incrementAndGet();
+                return "unexpected";
+            }));
+            assertEquals(1, nullCurveScans.get());
+            assertNull(AnimationBakingBridge.lookupCurveBuilder(scopeA, "MissingCurve", missSentinel));
+
+            // Populate scopeB as well, then invalidate only scopeA.
+            AnimationBakingBridge.cacheParameterTrack(scopeB, "ParamB", trackB);
+            assertNull(AnimationBakingBridge.computeDirtyParameters(scopeA, new double[] {1.0d}, 1L, false));
+            assertNull(AnimationBakingBridge.computeDirtyParameters(scopeB, new double[] {2.0d}, 1L, false));
+
+            AnimationBakingBridge.invalidateStructuralState(scopeA);
+
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scopeA, "MissingTrack", missSentinel));
+            assertSame(missSentinel, AnimationBakingBridge.lookupCurveBuilder(scopeA, "MissingCurve", missSentinel));
+            assertNull(AnimationBakingBridge.computeDirtyParameters(scopeA, new double[] {1.0d}, 1L, false));
+
+            // scopeB must remain intact.
+            assertSame(trackB, AnimationBakingBridge.lookupParameterTrack(scopeB, "ParamB", missSentinel));
+            assertArrayEquals(
+                    new int[0], AnimationBakingBridge.computeDirtyParameters(scopeB, new double[] {2.0d}, 1L, false));
+
+            // Form-animation mutation with null key invalidates all tracked scopes.
+            AnimationBakingBridge.invalidateForFormAnimationMutation(null);
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scopeB, "ParamB", missSentinel));
+            assertNull(AnimationBakingBridge.computeDirtyParameters(scopeB, new double[] {2.0d}, 1L, false));
+        } finally {
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+    }
+
+    @Test
+    void concurrentMultiThreadedBakeWorkloadMaintainsExactAccountingAndSingleFlush() throws Exception {
+        final int threads = 8;
+        final int iterations = 2_000;
+        final int paramCount = 32;
+        final List<Object> flushed = java.util.Collections.synchronizedList(new ArrayList<>());
+        AnimationBakingBridge.setPostBakeFlushHandler(flushed::add);
+
+        final Object sharedScope = new Object();
+        final Object[] sharedComponents = {new Object(), new Object(), new Object()};
+        final Object[] tracks = new Object[paramCount];
+        final Object[] curves = new Object[paramCount];
+        for (int i = 0; i < paramCount; i++) {
+            tracks[i] = new Object();
+            curves[i] = new Object();
+        }
+
+        final AnimationBakingBridge.SessionToken token = AnimationBakingBridge.enterBakeSession(
+                sharedScope, AnimationBakingBridge.BakeKind.PHYSICS_TO_ANIMATION);
+        final ExecutorService pool = Executors.newFixedThreadPool(threads);
+        try {
+            // Prime shared caches once so worker threads hammer concurrent lock-free reads alongside per-thread writes.
+            for (int i = 0; i < paramCount; i++) {
+                AnimationBakingBridge.cacheParameterTrack(sharedScope, "Param" + i, i % 5 == 0 ? null : tracks[i]);
+                AnimationBakingBridge.cacheCurveBuilder(sharedScope, tracks[i], i % 7 == 0 ? null : curves[i]);
+            }
+
+            final CountDownLatch startGate = new CountDownLatch(1);
+            final List<Future<?>> futures = new ArrayList<>(threads);
+            for (int t = 0; t < threads; t++) {
+                final int threadIdx = t;
+                final Object perThreadModel = new Object();
+                final Object perThreadComponent = new Object();
+                futures.add(pool.submit(() -> {
+                    startGate.await();
+                    final Object missSentinel = new Object();
+                    final double[] doubleParams = new double[8];
+                    final float[] floatParams = new float[8];
+                    final Object floatModel = new Object();
+                    for (int iter = 0; iter < iterations; iter++) {
+                        assertTrue(AnimationBakingBridge.isBakingActive());
+                        final int p = iter % paramCount;
+                        final Object lookedTrack =
+                                AnimationBakingBridge.lookupParameterTrack(sharedScope, "Param" + p, missSentinel);
+                        if (p % 5 == 0) {
+                            assertNull(lookedTrack);
+                        } else {
+                            assertSame(tracks[p], lookedTrack);
+                        }
+
+                        final Object lookedCurve =
+                                AnimationBakingBridge.lookupCurveBuilder(sharedScope, tracks[p], missSentinel);
+                        if (p % 7 == 0) {
+                            assertNull(lookedCurve);
+                        } else {
+                            assertSame(curves[p], lookedCurve);
+                        }
+
+                        assertTrue(AnimationBakingBridge.shouldSuppressRepaint(sharedComponents[iter % 3]));
+                        assertTrue(AnimationBakingBridge.shouldSuppressRepaint(perThreadComponent));
+
+                        doubleParams[iter % doubleParams.length] = iter + threadIdx;
+                        final int[] dirtyD =
+                                AnimationBakingBridge.computeDirtyParameters(perThreadModel, doubleParams, 1L, false);
+                        if (iter == 0) {
+                            assertNull(dirtyD);
+                        } else {
+                            assertArrayEquals(new int[] {iter % doubleParams.length}, dirtyD);
+                        }
+
+                        floatParams[iter % floatParams.length] = iter + threadIdx;
+                        final int[] dirtyF =
+                                AnimationBakingBridge.computeDirtyFloatParameters(floatModel, floatParams, 1L, false);
+                        if (iter == 0) {
+                            assertNull(dirtyF);
+                        } else {
+                            assertArrayEquals(new int[] {iter % floatParams.length}, dirtyF);
+                        }
+                    }
+                    return null;
+                }));
+            }
+
+            startGate.countDown();
+            for (final Future<?> future : futures) {
+                future.get(30, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+            AnimationBakingBridge.exitBakeSession(token);
+        }
+
+        final Map<String, Long> snap = AnimationBakingBridge.snapshot();
+        assertEquals(0L, snap.get("activeDepth"));
+        assertEquals(0L, snap.get("bridgeFailures"));
+        assertEquals((long) threads * iterations, snap.get("trackCacheHits"));
+        assertEquals((long) threads * iterations, snap.get("curveCacheHits"));
+        assertEquals((long) threads * iterations * 2L, snap.get("repaintsSuppressed"));
+        assertEquals((long) sharedComponents.length + threads, flushed.size());
+        assertEquals((long) sharedComponents.length + threads, snap.get("repaintsFlushed"));
+        assertEquals((long) threads * iterations * 2L, snap.get("framesEvaluated"));
+        assertEquals((long) threads * 2L, snap.get("fullFallbacks"));
+        assertEquals((long) threads * (iterations - 1) * 2L, snap.get("dirtyFastPaths"));
+    }
+
+    @Test
+    void exceptionExitAndUnpublishReleaseSessionStateCleanly() {
+        final List<Object> flushed = new ArrayList<>();
+        AnimationBakingBridge.setPostBakeFlushHandler(flushed::add);
+        final Object scope = new Object();
+        final Object component = new Object();
+        final Object missSentinel = new Object();
+
+        // Exception inside bake session still triggers finally exit, flush, and cache release.
+        try {
+            final AnimationBakingBridge.SessionToken token =
+                    AnimationBakingBridge.enterBakeSession(scope, AnimationBakingBridge.BakeKind.SCENE_BAKE);
+            try {
+                AnimationBakingBridge.cacheParameterTrack(scope, "ParamA", new Object());
+                assertTrue(AnimationBakingBridge.shouldSuppressRepaint(component));
+                throw new IllegalStateException("simulated bake abort");
+            } finally {
+                AnimationBakingBridge.exitBakeSession(token);
+            }
+        } catch (final IllegalStateException expected) {
+            assertEquals("simulated bake abort", expected.getMessage());
+        }
+
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertEquals(1, flushed.size());
+
+        // New session must not see stale entries from the aborted session.
+        final AnimationBakingBridge.SessionToken second =
+                AnimationBakingBridge.enterBakeSession(scope, AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scope, "ParamA", missSentinel));
+        AnimationBakingBridge.cacheParameterTrack(scope, "ParamA", new Object());
+
+        // unpublish() while active releases session state without flushing and resets active state.
+        AnimationBakingBridge.unpublish();
+        assertFalse(AnimationBakingBridge.isBakingActive());
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
+        assertEquals(1, flushed.size());
+
+        // Re-publishing and opening a fresh session starts completely clean.
+        AnimationBakingBridge.publish(true);
+        final AnimationBakingBridge.SessionToken third =
+                AnimationBakingBridge.enterBakeSession(scope, AnimationBakingBridge.BakeKind.SCENE_BAKE);
+        try {
+            assertSame(missSentinel, AnimationBakingBridge.lookupParameterTrack(scope, "ParamA", missSentinel));
+        } finally {
+            AnimationBakingBridge.exitBakeSession(third);
+        }
+        // Closing stale token from before unpublish must be a safe no-op.
+        AnimationBakingBridge.exitBakeSession(second);
+        assertEquals(0, AnimationBakingBridge.activeSessionDepth());
     }
 }
