@@ -5,7 +5,7 @@ import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorC
 import java.util.Objects;
 import java.util.Set;
 
-/** Exact-class, allowlist-only native history decoder registry. */
+/** Verified exact-class and polymorphic-fallback native history decoder registry. */
 public final class NativeHistoryDecoderRegistry {
 
     private final GroupUndoDecoder group = new GroupUndoDecoder();
@@ -16,6 +16,13 @@ public final class NativeHistoryDecoderRegistry {
     private final PropertyUndoDecoder property = new PropertyUndoDecoder();
     private final SimpleUndoDecoder simple = new SimpleUndoDecoder();
     private final ListUndoDecoder list = new ListUndoDecoder();
+    private final MorphTargetUndoDecoder morphTarget = new MorphTargetUndoDecoder();
+    private final FormAnimationUndoDecoder formAnimation = new FormAnimationUndoDecoder();
+    private final TextureAtlasUpdateUndoDecoder atlasUpdate = new TextureAtlasUpdateUndoDecoder();
+    private final ParamCtrlElementUndoDecoder paramCtrlElement = new ParamCtrlElementUndoDecoder();
+    private final DeformerToolUndoDecoder deformerTool = new DeformerToolUndoDecoder();
+    private final BrushAndExtensionUndoDecoder brushAndExtension = new BrushAndExtensionUndoDecoder();
+    private final GenericUndoableDecoder genericUndoable = new GenericUndoableDecoder();
 
     /** Decodes one exact native history entry through independently authorized families. */
     public NativeHistoryDecodeResult decode(
@@ -76,6 +83,33 @@ public final class NativeHistoryDecoderRegistry {
             if (authorized(resolver, EditorHistorySemanticSelectorContract.LIST_REQUIRED_ALIASES)
                     && resolver.isExactInstance("cubism.editor-history.semantic.list.class", entry)) {
                 return list.decode(entry, label, context, depth, this);
+            }
+            if (morphTarget.supports(resolver, entry)) {
+                return morphTarget.decode(entry, label, context, depth, this);
+            }
+            if (formAnimation.supports(resolver, entry)) {
+                return formAnimation.decode(entry, label, context, depth, this);
+            }
+            if (atlasUpdate.supports(resolver, entry)) {
+                return atlasUpdate.decode(entry, label, context, depth, this);
+            }
+            if (paramCtrlElement.supports(resolver, entry)) {
+                return paramCtrlElement.decode(entry, label, context, depth, this);
+            }
+            if (deformerTool.supports(resolver, entry)) {
+                return deformerTool.decode(entry, label, context, depth, this);
+            }
+            if (brushAndExtension.supports(resolver, entry)) {
+                return brushAndExtension.decode(entry, label, context, depth, this);
+            }
+            // Polymorphic fallback tier 1: unrecognized Undo_AddOrRemove subclasses.
+            if (addOrRemove.supportsPolymorphic(resolver, entry)) {
+                return addOrRemove.decodePolymorphic(entry, label, context);
+            }
+            // Polymorphic fallback tier 2: generic ACUndoable entries (LambdaUndo, LocalSimpleUndoImpl,
+            // CustomObjectEmptyUndo, and unknown future ACUndoable subclasses).
+            if (genericUndoable.supports(resolver, entry)) {
+                return genericUndoable.decode(entry, label, context, depth, this);
             }
             return NativeHistoryDecodeResult.unsupported("history.detail.class-unsupported");
         } catch (RuntimeException failure) {

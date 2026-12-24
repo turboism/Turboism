@@ -81,6 +81,8 @@ public final class SemanticHistoryOperationCatalog {
             object("WARP_DEFORMER", "col", ValueKind.INTEGER),
             object("WARP_DEFORMER", "row", ValueKind.INTEGER),
             object("WARP_DEFORMER", "keyforms", ValueKind.INTEGER),
+            object("WARP_DEFORMER", "autoYureConfig", ValueKind.TEXT),
+            object("WARP_DEFORMER", "originalShape", ValueKind.TEXT),
             form("ROTATION_DEFORMER", "opacity", ValueKind.NUMBER),
             form("ROTATION_DEFORMER", "multiplyColor", ValueKind.COLOR),
             form("ROTATION_DEFORMER", "screenColor", ValueKind.COLOR),
@@ -94,7 +96,17 @@ public final class SemanticHistoryOperationCatalog {
             object("ROTATION_DEFORMER", "visible", ValueKind.BOOLEAN),
             object("ROTATION_DEFORMER", "locked", ValueKind.BOOLEAN),
             object("ROTATION_DEFORMER", "keyforms", ValueKind.INTEGER),
-            document("DOCUMENT", "selection", ValueKind.INTEGER));
+            object("ROTATION_DEFORMER", "originalShape", ValueKind.TEXT),
+            object("DEFORMER", "originalShape", ValueKind.TEXT),
+            object("MORPH_TARGET", "keyValue", ValueKind.NUMBER),
+            object("MORPH_TARGET", "baseParameterMap", ValueKind.INTEGER),
+            object("FORM_ANIMATION", "frame", ValueKind.INTEGER),
+            object("FORM_ANIMATION", "frames", ValueKind.TEXT),
+            object("TEXTURE_ATLAS", "atlasLayout", ValueKind.INTEGER),
+            object("AUTO_FACE_DEFORMER", "sliderValue", ValueKind.INTEGER),
+            object("AUTO_YURE", "config", ValueKind.TEXT),
+            document("DOCUMENT", "selection", ValueKind.INTEGER),
+            document("DOCUMENT", "genericUndo", ValueKind.TEXT));
 
     private SemanticHistoryOperationCatalog() {}
 

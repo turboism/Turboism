@@ -221,6 +221,34 @@ class PartMembershipDecoderTest {
     }
 
     @Test
+    void handlerPartChildEntryDecodesSingleSidedAndCombinedMoveIdentically() {
+        final HandlerPartChildEntry joinOnly =
+                HandlerPartChildEntry.join(new PartSourceDouble("PartB"), new ArtMeshDouble("BodyMesh"));
+        final NativeHistoryDecodeResult joinResult = decode(joinOnly);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, joinResult.outcome(), joinResult.diagnosticId());
+        final HistoryEntryDetail joinDetail = joinResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, joinDetail.detailLevel());
+        assertEquals("ART_MESH", joinDetail.targets().get(0).type());
+        assertEquals("mesh-1", joinDetail.targets().get(0).id().orElseThrow());
+        final HistoryRelationChange joinRelation =
+                joinDetail.changes().get(0).relation().orElseThrow();
+        assertEquals(HistoryRelationChange.State.UNKNOWN, joinRelation.before().state());
+        assertEquals("PartB", joinRelation.after().target().orElseThrow().id().orElseThrow());
+
+        final GroupEntry group = new GroupEntry("Move Object");
+        group.children.add(HandlerPartChildEntry.leave(new PartSourceDouble("PartA"), new ArtMeshDouble("BodyMesh")));
+        group.children.add(HandlerPartChildEntry.join(new PartSourceDouble("PartB"), new ArtMeshDouble("BodyMesh")));
+        final NativeHistoryDecodeResult moveResult = decode(group);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, moveResult.outcome(), moveResult.diagnosticId());
+        final HistoryEntryDetail moveDetail = moveResult.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, moveDetail.detailLevel());
+        final HistoryRelationChange moveRelation =
+                moveDetail.changes().get(0).relation().orElseThrow();
+        assertEquals("PartA", moveRelation.before().target().orElseThrow().id().orElseThrow());
+        assertEquals("PartB", moveRelation.after().target().orElseThrow().id().orElseThrow());
+    }
+
+    @Test
     void theDecoderIsNotAdmittedWithoutItsOwnSelectorFamily() {
         final PartChildEntry entry = PartChildEntry.join(new PartSourceDouble("PartB"), new ArtMeshDouble("BodyMesh"));
 
@@ -265,6 +293,28 @@ class PartMembershipDecoderTest {
         all.add(method(
                 "cubism.editor-history.semantic.part-membership.index", PartChildEntry.class, "getInsertIndex", "()I"));
         all.add(method("cubism.editor-history.semantic.part-membership.is-add", PartChildEntry.class, "isAdd", "()Z"));
+        all.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.part-membership.handler.class", internal(HandlerPartChildEntry.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.part-membership.handler.part",
+                HandlerPartChildEntry.class,
+                "getPart",
+                desc(PartSourceDouble.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.part-membership.handler.child",
+                HandlerPartChildEntry.class,
+                "getChild",
+                desc(SourceBase.class)));
+        all.add(method(
+                "cubism.editor-history.semantic.part-membership.handler.index",
+                HandlerPartChildEntry.class,
+                "getInsertIndex",
+                "()I"));
+        all.add(method(
+                "cubism.editor-history.semantic.part-membership.handler.is-add",
+                HandlerPartChildEntry.class,
+                "isAdd",
+                "()Z"));
         all.add(StaticSelector.classSelector(
                 "cubism.editor-model.part-source.class", internal(PartSourceDouble.class)));
         all.add(method("cubism.editor-model.part-source.id", PartSourceDouble.class, "id", desc(PartId.class)));
@@ -379,6 +429,45 @@ class PartMembershipDecoderTest {
 
         static PartChildEntry leave(final PartSourceDouble part, final SourceBase child) {
             return new PartChildEntry(part, child, false);
+        }
+
+        public PartSourceDouble getPart() {
+            return part;
+        }
+
+        public SourceBase getChild() {
+            return child;
+        }
+
+        public int getInsertIndex() {
+            return insertIndex;
+        }
+
+        public boolean isAdd() {
+            return add;
+        }
+    }
+
+    /** Test double for {@code ACParameterControllableHandler$Undo_AddOrRemovePartChild}. */
+    public static final class HandlerPartChildEntry {
+        private final PartSourceDouble part;
+        private final SourceBase child;
+        private final int insertIndex;
+        private final boolean add;
+
+        private HandlerPartChildEntry(final PartSourceDouble part, final SourceBase child, final boolean add) {
+            this.part = part;
+            this.child = child;
+            this.insertIndex = 0;
+            this.add = add;
+        }
+
+        static HandlerPartChildEntry join(final PartSourceDouble part, final SourceBase child) {
+            return new HandlerPartChildEntry(part, child, true);
+        }
+
+        static HandlerPartChildEntry leave(final PartSourceDouble part, final SourceBase child) {
+            return new HandlerPartChildEntry(part, child, false);
         }
 
         public PartSourceDouble getPart() {
