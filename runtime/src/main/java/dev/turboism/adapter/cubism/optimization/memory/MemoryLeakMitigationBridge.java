@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.LongAdder;
 import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
@@ -117,7 +118,6 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
     private static final String SLOTS_OCCUPIED_MESSAGE = "memory leak mitigation bridge slots occupied";
 
     private final AtomicBoolean active = new AtomicBoolean(false);
-    private final Object statsLock = new Object();
 
     private final GlDeleteQueue glDeleteQueue;
     private final PartsPaletteHelper partsPaletteHelper;
@@ -131,20 +131,20 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
 
     private Properties installedProperties;
 
-    private long partsTreesDetached;
-    private long partsTreesReused;
-    private long deformerTreesDetached;
-    private long deformerTreesReused;
-    private long vbosReused;
-    private long vbosQueued;
-    private long vbosDeleted;
-    private long texturesQueued;
-    private long glContextsPruned;
-    private long undoEntriesEvicted;
-    private long undoManagersCleared;
-    private long inspectorClears;
-    private long staticHoldersCleared;
-    private long renameListenersCleaned;
+    private final LongAdder partsTreesDetached = new LongAdder();
+    private final LongAdder partsTreesReused = new LongAdder();
+    private final LongAdder deformerTreesDetached = new LongAdder();
+    private final LongAdder deformerTreesReused = new LongAdder();
+    private final LongAdder vbosReused = new LongAdder();
+    private final LongAdder vbosQueued = new LongAdder();
+    private final LongAdder vbosDeleted = new LongAdder();
+    private final LongAdder texturesQueued = new LongAdder();
+    private final LongAdder glContextsPruned = new LongAdder();
+    private final LongAdder undoEntriesEvicted = new LongAdder();
+    private final LongAdder undoManagersCleared = new LongAdder();
+    private final LongAdder inspectorClears = new LongAdder();
+    private final LongAdder staticHoldersCleared = new LongAdder();
+    private final LongAdder renameListenersCleaned = new LongAdder();
 
     // Slot callback references (identity-kept for symmetric removal)
     private final BiConsumer<Object, Object> onBeforeSetTreeSlot = this::onBeforeSetTree;
@@ -188,37 +188,27 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
         glDeleteQueue = new GlDeleteQueue(loader, target, new GlDeleteQueue.StatsRecorder() {
             @Override
             public void onVboReused() {
-                synchronized (statsLock) {
-                    vbosReused++;
-                }
+                vbosReused.increment();
             }
 
             @Override
             public void onVboQueued() {
-                synchronized (statsLock) {
-                    vbosQueued++;
-                }
+                vbosQueued.increment();
             }
 
             @Override
             public void onVboDeleted(final int count) {
-                synchronized (statsLock) {
-                    vbosDeleted += count;
-                }
+                vbosDeleted.add(count);
             }
 
             @Override
             public void onTextureQueued() {
-                synchronized (statsLock) {
-                    texturesQueued++;
-                }
+                texturesQueued.increment();
             }
 
             @Override
             public void onContextPruned() {
-                synchronized (statsLock) {
-                    glContextsPruned++;
-                }
+                glContextsPruned.increment();
             }
         });
 
@@ -227,69 +217,51 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
                 new PartsPaletteHelper(loader, target, treeTableDetacher, new PartsPaletteHelper.Listener() {
                     @Override
                     public void onTreeDetached() {
-                        synchronized (statsLock) {
-                            partsTreesDetached++;
-                        }
+                        partsTreesDetached.increment();
                     }
 
                     @Override
                     public void onTreeReused() {
-                        synchronized (statsLock) {
-                            partsTreesReused++;
-                        }
+                        partsTreesReused.increment();
                     }
                 });
         deformerPaletteHelper =
                 new DeformerPaletteHelper(loader, target, treeTableDetacher, new DeformerPaletteHelper.Listener() {
                     @Override
                     public void onDeformerTreeDetached() {
-                        synchronized (statsLock) {
-                            deformerTreesDetached++;
-                        }
+                        deformerTreesDetached.increment();
                     }
 
                     @Override
                     public void onDeformerTreeReused() {
-                        synchronized (statsLock) {
-                            deformerTreesReused++;
-                        }
+                        deformerTreesReused.increment();
                     }
                 });
 
         lifecycleHelper = new LifecycleCleanupHelper(loader, target, new LifecycleCleanupHelper.Listener() {
             @Override
             public void onUndoEvicted(final int count) {
-                synchronized (statsLock) {
-                    undoEntriesEvicted += count;
-                }
+                undoEntriesEvicted.add(count);
             }
 
             @Override
             public void onUndoManagersCleared(final int count) {
-                synchronized (statsLock) {
-                    undoManagersCleared += count;
-                }
+                undoManagersCleared.add(count);
             }
 
             @Override
             public void onInspectorCleared() {
-                synchronized (statsLock) {
-                    inspectorClears++;
-                }
+                inspectorClears.increment();
             }
 
             @Override
             public void onStaticHolderCleared() {
-                synchronized (statsLock) {
-                    staticHoldersCleared++;
-                }
+                staticHoldersCleared.increment();
             }
 
             @Override
             public void onRenameListenerCleaned() {
-                synchronized (statsLock) {
-                    renameListenersCleaned++;
-                }
+                renameListenersCleaned.increment();
             }
         });
 
@@ -424,23 +396,21 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
 
     /** Returns an immutable snapshot of memory and GL mitigation diagnostic counters. */
     public Map<String, Long> snapshot() {
-        synchronized (statsLock) {
-            return Map.ofEntries(
-                    Map.entry("partsTreesDetached", partsTreesDetached),
-                    Map.entry("partsTreesReused", partsTreesReused),
-                    Map.entry("deformerTreesDetached", deformerTreesDetached),
-                    Map.entry("deformerTreesReused", deformerTreesReused),
-                    Map.entry("vbosReused", vbosReused),
-                    Map.entry("vbosQueued", vbosQueued),
-                    Map.entry("vbosDeleted", vbosDeleted),
-                    Map.entry("texturesQueued", texturesQueued),
-                    Map.entry("glContextsPruned", glContextsPruned),
-                    Map.entry("undoEntriesEvicted", undoEntriesEvicted),
-                    Map.entry("undoManagersCleared", undoManagersCleared),
-                    Map.entry("inspectorClears", inspectorClears),
-                    Map.entry("staticHoldersCleared", staticHoldersCleared),
-                    Map.entry("renameListenersCleaned", renameListenersCleaned));
-        }
+        return Map.ofEntries(
+                Map.entry("partsTreesDetached", partsTreesDetached.sum()),
+                Map.entry("partsTreesReused", partsTreesReused.sum()),
+                Map.entry("deformerTreesDetached", deformerTreesDetached.sum()),
+                Map.entry("deformerTreesReused", deformerTreesReused.sum()),
+                Map.entry("vbosReused", vbosReused.sum()),
+                Map.entry("vbosQueued", vbosQueued.sum()),
+                Map.entry("vbosDeleted", vbosDeleted.sum()),
+                Map.entry("texturesQueued", texturesQueued.sum()),
+                Map.entry("glContextsPruned", glContextsPruned.sum()),
+                Map.entry("undoEntriesEvicted", undoEntriesEvicted.sum()),
+                Map.entry("undoManagersCleared", undoManagersCleared.sum()),
+                Map.entry("inspectorClears", inspectorClears.sum()),
+                Map.entry("staticHoldersCleared", staticHoldersCleared.sum()),
+                Map.entry("renameListenersCleaned", renameListenersCleaned.sum()));
     }
 
     private void onBeforeSetTree(final Object panel, final Object nextTree) {
