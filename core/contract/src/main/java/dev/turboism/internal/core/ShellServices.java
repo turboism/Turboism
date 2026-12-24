@@ -6,7 +6,22 @@ import java.nio.file.Path;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Runtime-owned service bundle handed to the framework shell at construction. */
+/**
+ * Runtime-owned service bundle handed to the framework shell at construction.
+ *
+ * @param settings the settings
+ * @param cubismJvmSettings the cubism JVM settings
+ * @param optimizationSettings the optimization settings
+ * @param settingsContributions the settings contributions
+ * @param plugins the plugins
+ * @param floatingPanelActions the floating panel actions
+ * @param logs the logs
+ * @param update the update
+ * @param keybindings the keybindings
+ * @param guide the guide
+ * @param updateNotes the update notes
+ * @param homeDirectory the home directory
+ */
 public record ShellServices(
         RuntimeSettingsService settings,
         CubismJvmSettingsService cubismJvmSettings,
@@ -20,7 +35,12 @@ public record ShellServices(
         GuidePreferences guide,
         UpdateNotesService updateNotes,
         Optional<Path> homeDirectory) {
-    /** Creates shell services with unavailable defaults for optional runtime capabilities. */
+    /**
+     * Creates shell services with unavailable defaults for optional runtime capabilities.
+     *
+     * @param settings the settings
+     * @param plugins the plugins
+     */
     public ShellServices(final RuntimeSettingsService settings, final CorePluginManagement plugins) {
         this(
                 settings,
@@ -37,7 +57,21 @@ public record ShellServices(
                 Optional.empty());
     }
 
-    /** Creates shell services without an explicit home directory, for callers that omit it. */
+    /**
+     * Creates shell services without an explicit home directory, for callers that omit it.
+     *
+     * @param settings the settings
+     * @param cubismJvmSettings the cubism JVM settings
+     * @param optimizationSettings the optimization settings
+     * @param settingsContributions the settings contributions
+     * @param plugins the plugins
+     * @param floatingPanelActions the floating panel actions
+     * @param logs the logs
+     * @param update the update
+     * @param keybindings the keybindings
+     * @param guide the guide
+     * @param updateNotes the update notes
+     */
     public ShellServices(
             final RuntimeSettingsService settings,
             final CubismJvmSettingsService cubismJvmSettings,
@@ -65,7 +99,20 @@ public record ShellServices(
                 Optional.empty());
     }
 
-    /** Creates shell services without update-notes tracking, for legacy test callers. */
+    /**
+     * Creates shell services without update-notes tracking, for legacy test callers.
+     *
+     * @param settings the settings
+     * @param cubismJvmSettings the cubism JVM settings
+     * @param optimizationSettings the optimization settings
+     * @param settingsContributions the settings contributions
+     * @param plugins the plugins
+     * @param floatingPanelActions the floating panel actions
+     * @param logs the logs
+     * @param update the update
+     * @param keybindings the keybindings
+     * @param guide the guide
+     */
     public ShellServices(
             final RuntimeSettingsService settings,
             final CubismJvmSettingsService cubismJvmSettings,
@@ -111,6 +158,22 @@ public record ShellServices(
         }
     }
 
+    /**
+     * Creates a new {@code ShellServices} instance.
+     *
+     * @param settings the settings
+     * @param cubismJvmSettings the cubism JVM settings
+     * @param optimizationSettings the optimization settings
+     * @param settingsContributions the settings contributions
+     * @param plugins the plugins
+     * @param floatingPanelActions the floating panel actions
+     * @param logs the logs
+     * @param update the update
+     * @param keybindings the keybindings
+     * @param guide the guide
+     * @param updateNotes the update notes
+     * @param homeDirectory the home directory
+     */
     public ShellServices {
         settings = Objects.requireNonNull(settings, "settings");
         cubismJvmSettings = Objects.requireNonNull(cubismJvmSettings, "cubismJvmSettings");

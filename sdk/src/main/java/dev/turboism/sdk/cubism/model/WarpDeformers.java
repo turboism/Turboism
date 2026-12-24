@@ -9,9 +9,18 @@ import java.util.NoSuchElementException;
 @CubismEditor
 public interface WarpDeformers {
 
-    /** Returns every Warp Deformer in the model, in host order. */
+    /**
+     * Returns every Warp Deformer in the model, in host order.
+     *
+     * @return the all
+     */
     List<WarpDeformer> all();
 
-    /** @throws NoSuchElementException when the ID is absent */
+    /**
+     * @throws NoSuchElementException when the ID is absent
+     *
+     * @param id the ID
+     * @return the find
+     */
     WarpDeformer find(DeformerId id);
 }

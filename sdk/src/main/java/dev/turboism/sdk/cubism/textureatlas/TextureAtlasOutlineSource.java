@@ -13,7 +13,10 @@ import dev.turboism.sdk.CubismEditor;
  */
 @CubismEditor
 public enum TextureAtlasOutlineSource {
+    /** Draw data shapes option. */
     DRAW_DATA_SHAPES,
+    /** Bounds fallback option. */
     BOUNDS_FALLBACK,
+    /** Explicit option. */
     EXPLICIT
 }

@@ -21,6 +21,15 @@ import java.util.Objects;
 @CubismEditor
 public record ProjectWorkTime(
         String projectKey, String projectName, Duration sessionTime, Duration totalTime, Instant lastForegroundAt) {
+    /**
+     * Creates a new {@code ProjectWorkTime} instance.
+     *
+     * @param projectKey the project key
+     * @param projectName the project name
+     * @param sessionTime the session time
+     * @param totalTime the total time
+     * @param lastForegroundAt the last foreground at
+     */
     public ProjectWorkTime {
         projectKey = requireText(projectKey, "projectKey");
         projectName = requireText(projectName, "projectName");

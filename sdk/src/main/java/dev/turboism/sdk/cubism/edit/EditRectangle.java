@@ -18,6 +18,14 @@ import java.util.Objects;
 @CubismEditor(from = "5.1.02", to = "5.3.99")
 public record EditRectangle(Point2 topLeft, Point2 bottomLeft, Point2 topRight, Point2 bottomRight) {
 
+    /**
+     * Creates a new {@code EditRectangle} instance.
+     *
+     * @param topLeft the top left
+     * @param bottomLeft the bottom left
+     * @param topRight the top right
+     * @param bottomRight the bottom right
+     */
     public EditRectangle {
         Objects.requireNonNull(topLeft, "topLeft");
         Objects.requireNonNull(bottomLeft, "bottomLeft");

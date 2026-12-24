@@ -26,25 +26,51 @@ public interface OwnedModel extends AutoCloseable {
      * no Turboism API accepts it back as a host object. This is the documented
      * exception in {@code ARCHITECTURE.md} section 3; no other SDK type exposes a
      * native handle.</p>
+     *
+     * @return the native handle
      */
     long nativeHandle();
 
-    /** Evaluated canvas information. */
+    /**
+     * Evaluated canvas information.
+     *
+     * @return the canvas info
+     */
     OwnedCanvasInfo canvasInfo();
 
-    /** Evaluated parameter definitions and current values. */
+    /**
+     * Evaluated parameter definitions and current values.
+     *
+     * @return the parameters
+     */
     List<OwnedParameter> parameters();
 
-    /** Evaluated part definitions and current opacities. */
+    /**
+     * Evaluated part definitions and current opacities.
+     *
+     * @return the parts
+     */
     List<OwnedPart> parts();
 
-    /** Evaluated drawable definitions, including relations; unavailable families throw {@link UnsupportedOperationException}. */
+    /**
+     * Evaluated drawable definitions, including relations; unavailable families throw {@link UnsupportedOperationException}.
+     *
+     * @return the drawables
+     */
     List<OwnedDrawable> drawables();
 
-    /** Evaluated glue definitions; unavailable families throw {@link UnsupportedOperationException}. */
+    /**
+     * Evaluated glue definitions; unavailable families throw {@link UnsupportedOperationException}.
+     *
+     * @return the glues
+     */
     List<OwnedGlue> glues();
 
-    /** Evaluated deformer definitions; unavailable families throw {@link UnsupportedOperationException}. */
+    /**
+     * Evaluated deformer definitions; unavailable families throw {@link UnsupportedOperationException}.
+     *
+     * @return the deformers
+     */
     List<OwnedDeformer> deformers();
 
     /**

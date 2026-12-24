@@ -9,43 +9,95 @@ import java.util.Optional;
 @CubismEditor
 public interface AnimationScene {
 
-    /** Scene name shown in the scene list. */
+    /**
+     * Scene name shown in the scene list.
+     *
+     * @return the name
+     */
     String name();
 
-    /** Host-assigned scene guid string. */
+    /**
+     * Host-assigned scene guid string.
+     *
+     * @return the guid
+     */
     String guid();
 
-    /** User tag attached to the scene, when set. */
+    /**
+     * User tag attached to the scene, when set.
+     *
+     * @return an optional tag
+     */
     Optional<String> tag();
 
-    /** Scene markers as frame → label, in marker order. */
+    /**
+     * Scene markers as frame → label, in marker order.
+     *
+     * @return the markers
+     */
     Map<Integer, String> markers();
 
-    /** First timeline frame of the scene. */
+    /**
+     * First timeline frame of the scene.
+     *
+     * @return the start frame
+     */
     int startFrame();
 
-    /** Scene length in frames. */
+    /**
+     * Scene length in frames.
+     *
+     * @return the duration frames
+     */
     int durationFrames();
 
-    /** Timeline frames per second. */
+    /**
+     * Timeline frames per second.
+     *
+     * @return the frames per second
+     */
     double framesPerSecond();
 
-    /** Output frame width in pixels. */
+    /**
+     * Output frame width in pixels.
+     *
+     * @return the width
+     */
     int width();
 
-    /** Output frame height in pixels. */
+    /**
+     * Output frame height in pixels.
+     *
+     * @return the height
+     */
     int height();
 
-    /** Whether the scene loops during playback. */
+    /**
+     * Whether the scene loops during playback.
+     *
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean loopMotion();
 
-    /** Work-area start frame. */
+    /**
+     * Work-area start frame.
+     *
+     * @return the workspace start frame
+     */
     int workspaceStartFrame();
 
-    /** Work-area end frame. */
+    /**
+     * Work-area end frame.
+     *
+     * @return the workspace end frame
+     */
     int workspaceEndFrame();
 
-    /** Root-level timeline tracks in display order. */
+    /**
+     * Root-level timeline tracks in display order.
+     *
+     * @return the tracks
+     */
     List<AnimationTrack> tracks();
 
     /**
@@ -55,6 +107,7 @@ public interface AnimationScene {
      * @throws IllegalStateException when the scene has no live instance
      * @throws UnsupportedOperationException when playback state access lacks
      *         exact verified host evidence
+     * @return the playhead frame
      */
     default int playheadFrame() {
         throw new UnsupportedOperationException(
@@ -68,6 +121,7 @@ public interface AnimationScene {
      *
      * @throws UnsupportedOperationException when playback control lacks exact
      *         verified host evidence
+     * @param frame the frame
      */
     default void seekTo(final int frame) {
         throw new UnsupportedOperationException(
@@ -79,6 +133,7 @@ public interface AnimationScene {
      *
      * @throws UnsupportedOperationException when scene management lacks exact
      *         verified host evidence
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
      */
     default boolean current() {
         throw new UnsupportedOperationException(
@@ -103,6 +158,7 @@ public interface AnimationScene {
      *
      * @throws UnsupportedOperationException when scene curve defaults lack
      *         exact verified host evidence
+     * @return the default curve type
      */
     default AnimationCurveType defaultCurveType() {
         throw new UnsupportedOperationException(
@@ -115,6 +171,7 @@ public interface AnimationScene {
      *
      * @throws UnsupportedOperationException when scene curve defaults lack
      *         exact verified host evidence
+     * @param curveType the curve type
      */
     default void setDefaultCurveType(final AnimationCurveType curveType) {
         java.util.Objects.requireNonNull(curveType, "curveType");
@@ -128,6 +185,7 @@ public interface AnimationScene {
      * @throws IllegalArgumentException when the name is blank
      * @throws UnsupportedOperationException when scene writes lack exact
      *         verified host evidence
+     * @param name the name
      */
     default void rename(final String name) {
         if (name == null || name.isBlank()) {

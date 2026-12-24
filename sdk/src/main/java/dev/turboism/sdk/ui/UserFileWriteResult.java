@@ -17,6 +17,8 @@ public record UserFileWriteResult(boolean written, Optional<UserFileError> error
      * @throws IllegalArgumentException when {@code written} and the presence of
      *     {@code error} disagree
      * @throws NullPointerException when {@code error} is {@code null}
+     * @param written the written
+     * @param error the error
      */
     public UserFileWriteResult {
         error = UserFileContracts.optional(error, "error");

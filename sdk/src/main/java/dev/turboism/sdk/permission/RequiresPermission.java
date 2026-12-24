@@ -10,6 +10,10 @@ import java.lang.annotation.Target;
 @Target({ElementType.METHOD, ElementType.TYPE})
 public @interface RequiresPermission {
 
-    /** Returns the required permission identifier. */
+    /**
+     * Returns the required permission identifier.
+     *
+     * @return the value
+     */
     String value();
 }

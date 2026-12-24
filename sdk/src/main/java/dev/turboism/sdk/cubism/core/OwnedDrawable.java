@@ -13,6 +13,24 @@ import java.util.Objects;
  * {@code getBlendModes()} array directly, 5.2.03 derives it from the drawable constant
  * flags ({@code BLEND_ADDITIVE=1}, {@code BLEND_MULTIPLICATIVE=2}) because the 5.2
  * public surface has no blend-mode getter.</p>
+ *
+ * @param id the ID
+ * @param constantFlag the constant flag
+ * @param dynamicFlag the dynamic flag
+ * @param blendMode the blend mode
+ * @param textureIndex the texture index
+ * @param drawOrder the draw order
+ * @param renderOrder the render order
+ * @param opacity the opacity
+ * @param masks the masks
+ * @param vertexPositions the vertex positions
+ * @param vertexUvs the vertex uvs
+ * @param indices the indices
+ * @param multiplyColor the multiply color
+ * @param screenColor the screen color
+ * @param parentPartIndex the parent part index
+ * @param parentDeformerIndex the parent deformer index
+ * @param parameters the parameters
  */
 @CubismEditor
 public record OwnedDrawable(
@@ -34,6 +52,27 @@ public record OwnedDrawable(
         int parentDeformerIndex,
         List<Integer> parameters) {
 
+    /**
+     * Creates a new {@code OwnedDrawable} instance.
+     *
+     * @param id the ID
+     * @param constantFlag the constant flag
+     * @param dynamicFlag the dynamic flag
+     * @param blendMode the blend mode
+     * @param textureIndex the texture index
+     * @param drawOrder the draw order
+     * @param renderOrder the render order
+     * @param opacity the opacity
+     * @param masks the masks
+     * @param vertexPositions the vertex positions
+     * @param vertexUvs the vertex uvs
+     * @param indices the indices
+     * @param multiplyColor the multiply color
+     * @param screenColor the screen color
+     * @param parentPartIndex the parent part index
+     * @param parentDeformerIndex the parent deformer index
+     * @param parameters the parameters
+     */
     public OwnedDrawable {
         Objects.requireNonNull(id, "id");
         Objects.requireNonNull(blendMode, "blendMode");

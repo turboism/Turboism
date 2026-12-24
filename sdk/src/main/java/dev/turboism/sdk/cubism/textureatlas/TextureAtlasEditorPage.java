@@ -18,6 +18,16 @@ import java.util.Objects;
 public record TextureAtlasEditorPage(
         int pageIndex, String name, int width, int height, boolean selected, List<TextureAtlasEditorItem> items) {
 
+    /**
+     * Creates a new {@code TextureAtlasEditorPage} instance.
+     *
+     * @param pageIndex the page index
+     * @param name the name
+     * @param width the width
+     * @param height the height
+     * @param selected the selected
+     * @param items the items
+     */
     public TextureAtlasEditorPage {
         if (pageIndex < 0) {
             throw new IllegalArgumentException("pageIndex must not be negative");
@@ -29,12 +39,20 @@ public record TextureAtlasEditorPage(
         items = List.copyOf(Objects.requireNonNull(items, "items"));
     }
 
-    /** Returns the texture page area in square pixels. */
+    /**
+     * Returns the texture page area in square pixels.
+     *
+     * @return the area
+     */
     public long area() {
         return (long) width * (long) height;
     }
 
-    /** Returns the sum of unscaled model image areas on this texture page. */
+    /**
+     * Returns the sum of unscaled model image areas on this texture page.
+     *
+     * @return the unscaled model image area sum
+     */
     public long unscaledModelImageAreaSum() {
         long sum = 0L;
         for (TextureAtlasEditorItem item : items) {
@@ -43,7 +61,11 @@ public record TextureAtlasEditorPage(
         return sum;
     }
 
-    /** Returns the sum of scaled model image areas on this texture page. */
+    /**
+     * Returns the sum of scaled model image areas on this texture page.
+     *
+     * @return the scaled model image area sum
+     */
     public double scaledModelImageAreaSum() {
         double sum = 0.0;
         for (TextureAtlasEditorItem item : items) {
@@ -52,13 +74,21 @@ public record TextureAtlasEditorPage(
         return sum;
     }
 
-    /** Returns the ratio of scaled model image area sum to texture page area. */
+    /**
+     * Returns the ratio of scaled model image area sum to texture page area.
+     *
+     * @return the occupancy ratio
+     */
     public double occupancyRatio() {
         final long pageArea = area();
         return pageArea > 0L ? scaledModelImageAreaSum() / (double) pageArea : 0.0;
     }
 
-    /** Returns the ratio of unscaled model image area sum to texture page area. */
+    /**
+     * Returns the ratio of unscaled model image area sum to texture page area.
+     *
+     * @return the unscaled occupancy ratio
+     */
     public double unscaledOccupancyRatio() {
         final long pageArea = area();
         return pageArea > 0L ? (double) unscaledModelImageAreaSum() / (double) pageArea : 0.0;

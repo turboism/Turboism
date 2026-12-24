@@ -20,7 +20,11 @@ import java.util.Optional;
 public sealed interface HistoryLifecycleEvent extends TurboismEvent
         permits HistoryLifecycleEvent.Before, HistoryLifecycleEvent.On, HistoryLifecycleEvent.After {
 
-    /** Returns the history operation this state describes. */
+    /**
+     * Returns the history operation this state describes.
+     *
+     * @return the kind
+     */
     Kind kind();
 
     /**
@@ -30,10 +34,15 @@ public sealed interface HistoryLifecycleEvent extends TurboismEvent
      * runtime-committed authoring transaction that produced one or more entries.</p>
      */
     enum Kind {
+        /** Undo option. */
         UNDO,
+        /** Redo option. */
         REDO,
+        /** Move to option. */
         MOVE_TO,
+        /** Record option. */
         RECORD,
+        /** Transaction option. */
         TRANSACTION
     }
 
@@ -44,6 +53,12 @@ public sealed interface HistoryLifecycleEvent extends TurboismEvent
      * @param targetPosition the requested cursor position, empty when the operation has none
      */
     record Before(Kind kind, Optional<Integer> targetPosition) implements HistoryLifecycleEvent {
+        /**
+         * Creates a new {@code Before} instance.
+         *
+         * @param kind the kind
+         * @param targetPosition the target position
+         */
         public Before {
             kind = Objects.requireNonNull(kind, "kind");
             targetPosition = Objects.requireNonNull(targetPosition, "targetPosition");
@@ -63,6 +78,13 @@ public sealed interface HistoryLifecycleEvent extends TurboismEvent
      * @param position the Undo cursor after the operation
      */
     record On(Kind kind, int entryCount, int position) implements HistoryLifecycleEvent {
+        /**
+         * Creates a new {@code On} instance.
+         *
+         * @param kind the kind
+         * @param entryCount the entry count
+         * @param position the position
+         */
         public On {
             kind = Objects.requireNonNull(kind, "kind");
             entryCount = requireCount(entryCount, "entryCount");
@@ -79,6 +101,14 @@ public sealed interface HistoryLifecycleEvent extends TurboismEvent
      * @param position the Undo cursor when the operation settled
      */
     record After(Kind kind, boolean succeeded, int entryCount, int position) implements HistoryLifecycleEvent {
+        /**
+         * Creates a new {@code After} instance.
+         *
+         * @param kind the kind
+         * @param succeeded the succeeded
+         * @param entryCount the entry count
+         * @param position the position
+         */
         public After {
             kind = Objects.requireNonNull(kind, "kind");
             entryCount = requireCount(entryCount, "entryCount");

@@ -17,6 +17,11 @@ import dev.turboism.sdk.CubismEditor;
  * <p>Every reviewed Editor release carries the texture-input chain this type describes, so the
  * availability floor is the oldest reviewed release rather than the versions the first consumer
  * needed.</p>
+ *
+ * @param width the width
+ * @param height the height
+ * @param argb the argb
+ * @param uvToPixel the UV to pixel
  */
 @CubismEditor(from = "5.0.00")
 public record TexturePixels(int width, int height, int[] argb, double[] uvToPixel) {
@@ -24,11 +29,23 @@ public record TexturePixels(int width, int height, int[] argb, double[] uvToPixe
     /**
      * Compatibility constructor for callers that predate {@link #uvToPixel()}: assumes uvs
      * index this raster normalized, which holds only for unpadded cached images.
+     *
+     * @param width the width
+     * @param height the height
+     * @param argb the argb
      */
     public TexturePixels(final int width, final int height, final int[] argb) {
         this(width, height, argb, null);
     }
 
+    /**
+     * Creates a new {@code TexturePixels} instance.
+     *
+     * @param width the width
+     * @param height the height
+     * @param argb the argb
+     * @param uvToPixel the UV to pixel
+     */
     public TexturePixels {
         if (width < 1 || height < 1) {
             throw new IllegalArgumentException("texture pixel extent must be positive");
@@ -49,6 +66,10 @@ public record TexturePixels(int width, int height, int[] argb, double[] uvToPixe
      * Maps one normalized mesh uv to raster pixel coordinates. {@code out} receives
      * {@code (px, py)}; callers clamp to {@code [0, width) x [0, height)} — uv coordinates in
      * the cached-image padding legitimately land outside the raster.
+     *
+     * @param u the u
+     * @param v the v
+     * @param out the out
      */
     public void uvToPixel(final double u, final double v, final double[] out) {
         final double[] m = uvToPixel;

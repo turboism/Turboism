@@ -7,7 +7,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Immutable layer-entry projection inside one owning raw image. */
+/**
+ * Immutable layer-entry projection inside one owning raw image.
+ *
+ * @param id the ID
+ * @param ownerRawImageId the owner raw image ID
+ * @param entryKind the entry kind
+ * @param name the name
+ * @param psdLayerId the PSD layer ID
+ * @param children the children
+ */
 @CubismEditor
 public record RawLayerDetails(
         RawLayerId id,
@@ -16,6 +25,16 @@ public record RawLayerDetails(
         String name,
         Optional<String> psdLayerId,
         List<RawLayerDetails> children) {
+    /**
+     * Creates a new {@code RawLayerDetails} instance.
+     *
+     * @param id the ID
+     * @param ownerRawImageId the owner raw image ID
+     * @param entryKind the entry kind
+     * @param name the name
+     * @param psdLayerId the PSD layer ID
+     * @param children the children
+     */
     public RawLayerDetails {
         id = Objects.requireNonNull(id, "id");
         ownerRawImageId = Objects.requireNonNull(ownerRawImageId, "ownerRawImageId");
@@ -34,14 +53,20 @@ public record RawLayerDetails(
         }
     }
 
-    /** Returns the host layer-entry identity, distinct from the numeric PSD layer ID. */
+    /**
+     * Returns the host layer-entry identity, distinct from the numeric PSD layer ID.
+     *
+     * @return the raw layer ID
+     */
     public RawLayerId rawLayerId() {
         return id;
     }
 
     /** Distinguishes a pixel layer from a nested layer group. */
     public enum EntryKind {
+        /** Pixel option. */
         PIXEL,
+        /** Group option. */
         GROUP
     }
 }

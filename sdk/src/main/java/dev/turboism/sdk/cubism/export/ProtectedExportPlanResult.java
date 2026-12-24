@@ -14,17 +14,35 @@ import java.util.Objects;
 @CubismEditor(from = "5.1.00")
 public sealed interface ProtectedExportPlanResult {
 
-    /** The planner's complete plan; the runtime verifies it entry by entry before use. */
+    /**
+     * The planner's complete plan; the runtime verifies it entry by entry before use.
+     *
+     * @param plan the plan
+     */
     @CubismEditor(from = "5.1.00")
     record Admitted(ProtectedExportPlan plan) implements ProtectedExportPlanResult {
+        /**
+         * Creates a new {@code Admitted} instance.
+         *
+         * @param plan the plan
+         */
         public Admitted {
             plan = Objects.requireNonNull(plan, "plan");
         }
     }
 
-    /** The planner refused the census; {@code reasonKey} is a bounded message key. */
+    /**
+     * The planner refused the census; {@code reasonKey} is a bounded message key.
+     *
+     * @param reasonKey the reason key
+     */
     @CubismEditor(from = "5.1.00")
     record Rejected(String reasonKey) implements ProtectedExportPlanResult {
+        /**
+         * Creates a new {@code Rejected} instance.
+         *
+         * @param reasonKey the reason key
+         */
         public Rejected {
             reasonKey = ExportContracts.requireReasonKey(reasonKey);
         }

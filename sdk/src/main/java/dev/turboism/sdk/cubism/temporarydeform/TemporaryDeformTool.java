@@ -14,31 +14,61 @@ import java.util.Set;
 @CubismEditor(from = "5.0.00")
 public interface TemporaryDeformTool {
 
-    /** Returns the plugin-local unique identifier for this tool. */
+    /**
+     * Returns the plugin-local unique identifier for this tool.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** Returns the user-visible localized label shown in menus and Tool Details. */
+    /**
+     * Returns the user-visible localized label shown in menus and Tool Details.
+     *
+     * @return the label
+     */
     String label();
 
-    /** Returns the ascending display order across custom temporary deform tools. */
+    /**
+     * Returns the ascending display order across custom temporary deform tools.
+     *
+     * @return the order
+     */
     default int order() {
         return 0;
     }
 
-    /** Returns an optional bounding-box overlay button that enters this temporary deform tool. */
+    /**
+     * Returns an optional bounding-box overlay button that enters this temporary deform tool.
+     *
+     * @return an optional overlay button
+     */
     default Optional<OverlayButtonSpec> overlayButton() {
         return Optional.empty();
     }
 
-    /** Returns the current Tool Details option descriptors displayed while this tool is active. */
+    /**
+     * Returns the current Tool Details option descriptors displayed while this tool is active.
+     *
+     * @return the options
+     */
     default List<TemporaryDeformOption> options() {
         return List.of();
     }
 
-    /** Notifies the tool when the operator updates a Tool Details option on the EDT. */
+    /**
+     * Notifies the tool when the operator updates a Tool Details option on the EDT.
+     *
+     * @param optionId the option ID
+     * @param value the value
+     */
     default void onOptionChanged(final String optionId, final String value) {}
 
-    /** Creates an active session bound to the current temporary deform target selection. */
+    /**
+     * Creates an active session bound to the current temporary deform target selection.
+     *
+     * @param context the context
+     * @return the resulting {@code TemporaryDeformSession}
+     */
     TemporaryDeformSession createSession(TemporaryDeformContext context);
 
     /**
@@ -55,6 +85,14 @@ public interface TemporaryDeformTool {
             BoundingBoxOverlayButton.IconVariants icons,
             int order,
             Set<BoundingBoxOverlayButton.TargetKind> targetKinds) {
+        /**
+         * Creates a new {@code OverlayButtonSpec} instance.
+         *
+         * @param tooltip the tooltip
+         * @param icons the icons
+         * @param order the order
+         * @param targetKinds the target kinds
+         */
         public OverlayButtonSpec {
             Objects.requireNonNull(tooltip, "tooltip");
             if (tooltip.isBlank()) {

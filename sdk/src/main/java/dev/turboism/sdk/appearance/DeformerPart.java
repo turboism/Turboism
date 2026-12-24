@@ -7,17 +7,29 @@ import java.util.regex.Pattern;
 
 /** Theme archives use #RRGGBBAA. The runtime uses packed ARGB. Missing entries retain native colors. */
 public enum DeformerPart {
+    /** Edge option. */
     EDGE,
+    /** Detail option. */
     DETAIL,
+    /** Corner option. */
     CORNER,
+    /** Point option. */
     POINT,
+    /** Selected option. */
     SELECTED,
+    /** Anchor option. */
     ANCHOR,
+    /** Arm option. */
     ARM,
+    /** Tip option. */
     TIP,
+    /** Ring option. */
     RING,
+    /** Axis option. */
     AXIS,
+    /** Bone option. */
     BONE,
+    /** Handle option. */
     HANDLE;
 
     private static final String PREFIX = "theme.deformer.";
@@ -26,17 +38,31 @@ public enum DeformerPart {
     private static final int FIRST_DIGIT = 1;
     private static final int HEX_RADIX = 16;
 
-    /** Returns the stable theme key for this deformer part. */
+    /**
+     * Returns the stable theme key for this deformer part.
+     *
+     * @return the key
+     */
     public String key() {
         return PREFIX + name().toLowerCase(Locale.ROOT);
     }
 
-    /** Encodes a packed ARGB color as an RGBA theme value. */
+    /**
+     * Encodes a packed ARGB color as an RGBA theme value.
+     *
+     * @param argb the argb
+     * @return the format
+     */
     public String format(int argb) {
         return HEX.formatted(Integer.rotateLeft(argb, Byte.SIZE));
     }
 
-    /** Returns valid overrides and leaves missing or invalid colors to Cubism. */
+    /**
+     * Returns valid overrides and leaves missing or invalid colors to Cubism.
+     *
+     * @param values the values
+     * @return the read
+     */
     public static Map<DeformerPart, Integer> read(Map<String, String> values) {
         final var result = new EnumMap<DeformerPart, Integer>(DeformerPart.class);
         for (final var part : values()) {

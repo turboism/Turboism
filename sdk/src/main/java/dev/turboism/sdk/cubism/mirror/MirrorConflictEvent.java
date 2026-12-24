@@ -15,7 +15,15 @@ import java.util.Objects;
 @CubismEditor
 public record MirrorConflictEvent(
         String relationId, String modelGuid, String leftName, String rightName, String message) {
-    /** Validates non-null event fields. */
+    /**
+     * Validates non-null event fields.
+     *
+     * @param relationId the relation ID
+     * @param modelGuid the model guid
+     * @param leftName the left name
+     * @param rightName the right name
+     * @param message the detail message
+     */
     public MirrorConflictEvent {
         relationId = Objects.requireNonNull(relationId, "relationId");
         modelGuid = Objects.requireNonNull(modelGuid, "modelGuid");

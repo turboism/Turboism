@@ -21,6 +21,12 @@ public record MirrorAxisSpec(
 
     /**
      * Validates finite axis coordinates and angle.
+     *
+     * @param mode the mode
+     * @param pivotX the pivot x
+     * @param pivotY the pivot y
+     * @param angleRadians the angle radians
+     * @param mirrorPosition the mirror position
      */
     public MirrorAxisSpec {
         mode = Objects.requireNonNull(mode, "mode");
@@ -29,28 +35,51 @@ public record MirrorAxisSpec(
         }
     }
 
-    /** Creates an axis specification with control-point position mirroring enabled. */
+    /**
+     * Creates an axis specification with control-point position mirroring enabled.
+     *
+     * @param mode the mode
+     * @param pivotX the pivot x
+     * @param pivotY the pivot y
+     * @param angleRadians the angle radians
+     */
     public MirrorAxisSpec(
             final MirrorAxisMode mode, final float pivotX, final float pivotY, final double angleRadians) {
         this(mode, pivotX, pivotY, angleRadians, true);
     }
 
-    /** Returns the default vertical reflection axis at canvas center X. */
+    /**
+     * Returns the default vertical reflection axis at canvas center X.
+     *
+     * @return the canvas vertical
+     */
     public static MirrorAxisSpec canvasVertical() {
         return new MirrorAxisSpec(MirrorAxisMode.CANVAS_X_ZERO, 0.0f, 0.0f, VERTICAL_RADIANS, true);
     }
 
-    /** Returns a horizontal reflection axis at canvas center Y. */
+    /**
+     * Returns a horizontal reflection axis at canvas center Y.
+     *
+     * @return the canvas horizontal
+     */
     public static MirrorAxisSpec canvasHorizontal() {
         return new MirrorAxisSpec(MirrorAxisMode.CANVAS_Y_ZERO, 0.0f, 0.0f, HORIZONTAL_RADIANS, true);
     }
 
-    /** Returns a vertical reflection axis centered between both objects. */
+    /**
+     * Returns a vertical reflection axis centered between both objects.
+     *
+     * @return the midpoint vertical
+     */
     public static MirrorAxisSpec midpointVertical() {
         return new MirrorAxisSpec(MirrorAxisMode.OBJECT_MIDPOINT_X, 0.0f, 0.0f, VERTICAL_RADIANS, true);
     }
 
-    /** Returns a horizontal reflection axis centered between both objects. */
+    /**
+     * Returns a horizontal reflection axis centered between both objects.
+     *
+     * @return the midpoint horizontal
+     */
     public static MirrorAxisSpec midpointHorizontal() {
         return new MirrorAxisSpec(MirrorAxisMode.OBJECT_MIDPOINT_Y, 0.0f, 0.0f, HORIZONTAL_RADIANS, true);
     }
@@ -67,12 +96,21 @@ public record MirrorAxisSpec(
         return new MirrorAxisSpec(MirrorAxisMode.CUSTOM, pivotX, pivotY, angleRadians, true);
     }
 
-    /** Returns a copy of this axis specification with the given position-mirroring flag. */
+    /**
+     * Returns a copy of this axis specification with the given position-mirroring flag.
+     *
+     * @param nextMirrorPosition the next mirror position
+     * @return the resulting {@code MirrorAxisSpec}
+     */
     public MirrorAxisSpec withMirrorPosition(final boolean nextMirrorPosition) {
         return new MirrorAxisSpec(mode, pivotX, pivotY, angleRadians, nextMirrorPosition);
     }
 
-    /** Reports whether this axis is closer to vertical than horizontal. */
+    /**
+     * Reports whether this axis is closer to vertical than horizontal.
+     *
+     * @return {@code true} if is primarily vertical, otherwise {@code false}
+     */
     public boolean isPrimarilyVertical() {
         return switch (mode) {
             case CANVAS_X_ZERO, OBJECT_MIDPOINT_X -> true;

@@ -4,7 +4,20 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** Bounded single-choice dialog descriptor without host widget exposure. */
+/**
+ * Bounded single-choice dialog descriptor without host widget exposure.
+ *
+ * @param id the ID
+ * @param title the title
+ * @param notice the notice
+ * @param options the options
+ * @param selectedOptionId the selected option ID
+ * @param acceptLabel the accept label
+ * @param cancelLabel the cancel label
+ * @param actions the actions
+ * @param refresher the refresher
+ * @param reloadLabel the reload label
+ */
 public record ChoiceDialogRequest(
         String id,
         String title,
@@ -16,6 +29,20 @@ public record ChoiceDialogRequest(
         List<ChoiceDialogAction> actions,
         Optional<ChoiceDialogRefresher> refresher,
         String reloadLabel) {
+    /**
+     * Creates a new {@code ChoiceDialogRequest} instance.
+     *
+     * @param id the ID
+     * @param title the title
+     * @param notice the notice
+     * @param options the options
+     * @param selectedOptionId the selected option ID
+     * @param acceptLabel the accept label
+     * @param cancelLabel the cancel label
+     * @param actions the actions
+     * @param refresher the refresher
+     * @param reloadLabel the reload label
+     */
     public ChoiceDialogRequest {
         id = UiContracts.requireBoundedText(id, "id", UiContracts.MAX_ID_LENGTH);
         title = UiContracts.requireBoundedText(title, "title", UiContracts.MAX_TITLE_LENGTH);
@@ -55,6 +82,18 @@ public record ChoiceDialogRequest(
         reloadLabel = UiContracts.requireLengthAtMost(reloadLabel, "reloadLabel", UiContracts.MAX_ACTION_LABEL_LENGTH);
     }
 
+    /**
+     * Creates a new {@code ChoiceDialogRequest} instance.
+     *
+     * @param id the ID
+     * @param title the title
+     * @param notice the notice
+     * @param options the options
+     * @param selectedOptionId the selected option ID
+     * @param acceptLabel the accept label
+     * @param cancelLabel the cancel label
+     * @param actions the actions
+     */
     public ChoiceDialogRequest(
             final String id,
             final String title,
@@ -67,6 +106,17 @@ public record ChoiceDialogRequest(
         this(id, title, notice, options, selectedOptionId, acceptLabel, cancelLabel, actions, Optional.empty(), "");
     }
 
+    /**
+     * Creates a new {@code ChoiceDialogRequest} instance.
+     *
+     * @param id the ID
+     * @param title the title
+     * @param notice the notice
+     * @param options the options
+     * @param selectedOptionId the selected option ID
+     * @param acceptLabel the accept label
+     * @param cancelLabel the cancel label
+     */
     public ChoiceDialogRequest(
             final String id,
             final String title,

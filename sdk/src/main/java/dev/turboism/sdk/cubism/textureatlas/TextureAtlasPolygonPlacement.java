@@ -11,10 +11,25 @@ import java.util.Objects;
  * {@code java.awt.geom.AffineTransform.rotate} semantics, and {@code scale} the
  * uniform scale. The effective transform is {@code T(x,y) . R(angle) . S(scale)}
  * applied to the item outline and model rectangle.</p>
+ *
+ * @param textureId the texture ID
+ * @param x the x
+ * @param y the y
+ * @param angleDeg the angle deg
+ * @param scale the scale
  */
 @CubismEditor
 public record TextureAtlasPolygonPlacement(String textureId, double x, double y, double angleDeg, double scale) {
 
+    /**
+     * Creates a new {@code TextureAtlasPolygonPlacement} instance.
+     *
+     * @param textureId the texture ID
+     * @param x the x
+     * @param y the y
+     * @param angleDeg the angle deg
+     * @param scale the scale
+     */
     public TextureAtlasPolygonPlacement {
         Objects.requireNonNull(textureId, "textureId");
         if (textureId.isBlank()) {

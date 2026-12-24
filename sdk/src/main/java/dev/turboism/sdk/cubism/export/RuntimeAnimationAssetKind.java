@@ -22,7 +22,11 @@ public enum RuntimeAnimationAssetKind {
         this.suffix = suffix;
     }
 
-    /** Canonical Cubism runtime filename suffix for this asset kind. */
+    /**
+     * Canonical Cubism runtime filename suffix for this asset kind.
+     *
+     * @return the suffix
+     */
     public String suffix() {
         return suffix;
     }

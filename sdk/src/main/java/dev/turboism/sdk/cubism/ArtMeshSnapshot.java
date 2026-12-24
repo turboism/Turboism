@@ -17,6 +17,15 @@ import java.util.Optional;
 @CubismEditor
 public record ArtMeshSnapshot(String id, String name, Optional<String> textureId, boolean visible, boolean renderable)
         implements ModelObjectSnapshot {
+    /**
+     * Creates a new {@code ArtMeshSnapshot} instance.
+     *
+     * @param id the ID
+     * @param name the name
+     * @param textureId the texture ID
+     * @param visible the visible
+     * @param renderable the renderable
+     */
     public ArtMeshSnapshot {
         id = Objects.requireNonNull(id, "id");
         name = Objects.requireNonNull(name, "name");

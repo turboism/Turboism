@@ -41,6 +41,19 @@ public record PartsTreeCustomObject(
 
     /**
      * Validates required identifiers and normalizes optional fields.
+     *
+     * @param modelGuid the model guid
+     * @param objectId the object ID
+     * @param typeId the type ID
+     * @param displayName the display name
+     * @param parentPartId the parent part ID
+     * @param status the status
+     * @param statusBadge the status badge
+     * @param tooltip the tooltip
+     * @param visible the visible
+     * @param locked the locked
+     * @param iconOverride the icon override
+     * @param linkedTargetGuids the linked target guids
      */
     public PartsTreeCustomObject {
         modelGuid = PartsTreeContracts.requireText(modelGuid, "modelGuid");
@@ -93,55 +106,99 @@ public record PartsTreeCustomObject(
             this.displayName = displayName;
         }
 
-        /** Sets the parent Part under which the node renders. */
+        /**
+         * Sets the parent Part under which the node renders.
+         *
+         * @param value the value
+         * @return the parent part ID
+         */
         public Builder parentPartId(final Optional<PartId> value) {
             this.parentPartId = Objects.requireNonNull(value, "parentPartId");
             return this;
         }
 
-        /** Sets the visual status state. */
+        /**
+         * Sets the visual status state.
+         *
+         * @param value the value
+         * @return the status
+         */
         public Builder status(final PartsTreeCustomObjectStatus value) {
             this.status = Objects.requireNonNull(value, "status");
             return this;
         }
 
-        /** Sets the optional compact badge suffix. */
+        /**
+         * Sets the optional compact badge suffix.
+         *
+         * @param value the value
+         * @return the status badge
+         */
         public Builder statusBadge(final String value) {
             this.statusBadge = value == null ? "" : value;
             return this;
         }
 
-        /** Sets the optional hover tooltip text. */
+        /**
+         * Sets the optional hover tooltip text.
+         *
+         * @param value the value
+         * @return the tooltip
+         */
         public Builder tooltip(final String value) {
             this.tooltip = value == null ? "" : value;
             return this;
         }
 
-        /** Sets the eye-column toggle state. */
+        /**
+         * Sets the eye-column toggle state.
+         *
+         * @param value the value
+         * @return the visible
+         */
         public Builder visible(final boolean value) {
             this.visible = value;
             return this;
         }
 
-        /** Sets the lock-column toggle state. */
+        /**
+         * Sets the lock-column toggle state.
+         *
+         * @param value the value
+         * @return the locked
+         */
         public Builder locked(final boolean value) {
             this.locked = value;
             return this;
         }
 
-        /** Sets a row-specific raster icon override. */
+        /**
+         * Sets a row-specific raster icon override.
+         *
+         * @param value the value
+         * @return the icon override
+         */
         public Builder iconOverride(final Optional<UiRasterImage> value) {
             this.iconOverride = Objects.requireNonNull(value, "iconOverride");
             return this;
         }
 
-        /** Sets native model object GUIDs associated with this custom object. */
+        /**
+         * Sets native model object GUIDs associated with this custom object.
+         *
+         * @param value the value
+         * @return the linked target guids
+         */
         public Builder linkedTargetGuids(final List<String> value) {
             this.linkedTargetGuids = List.copyOf(Objects.requireNonNull(value, "linkedTargetGuids"));
             return this;
         }
 
-        /** Builds an immutable {@link PartsTreeCustomObject}. */
+        /**
+         * Builds an immutable {@link PartsTreeCustomObject}.
+         *
+         * @return the resulting {@code PartsTreeCustomObject}
+         */
         public PartsTreeCustomObject build() {
             return new PartsTreeCustomObject(
                     modelGuid,

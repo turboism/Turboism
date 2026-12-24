@@ -5,6 +5,7 @@ import java.util.Optional;
 
 /** Runtime-supplied private management seam for the framework shell only. */
 public interface CorePluginManagement extends AutoCloseable {
+    /** Constant for core plugin ID. */
     String CORE_PLUGIN_ID = "turboism.core";
 
     /**
@@ -65,12 +66,21 @@ public interface CorePluginManagement extends AutoCloseable {
      */
     OperationResult setEnabled(String pluginId, boolean enabled);
 
-    /** Worker-thread snapshot for explicit review; contains no staging paths or executable authority. */
+    /**
+     * Worker-thread snapshot for explicit review; contains no staging paths or executable authority.
+     *
+     * @return the pending changes
+     */
     default PendingChanges pendingChanges() {
         return new PendingChanges("", "PLUGIN_PENDING_UNAVAILABLE", List.of());
     }
 
-    /** Cancels only the exact reviewed intent, never installed plugin bytes. Must run on a worker. */
+    /**
+     * Cancels only the exact reviewed intent, never installed plugin bytes. Must run on a worker.
+     *
+     * @param expectedSnapshot the expected snapshot
+     * @return the discard pending changes
+     */
     default OperationResult discardPendingChanges(final String expectedSnapshot) {
         return OperationResult.rejected("PLUGIN_PENDING_UNAVAILABLE", "Pending changes are unavailable.");
     }
@@ -84,8 +94,21 @@ public interface CorePluginManagement extends AutoCloseable {
      */
     record PendingChange(String pluginId, String operation, String version) {}
 
-    /** Opaque, root-bound staleness witness; it is not a signature or authorization token. */
+    /**
+     * Opaque, root-bound staleness witness; it is not a signature or authorization token.
+     *
+     * @param snapshot the snapshot
+     * @param code the code
+     * @param changes the changes
+     */
     record PendingChanges(String snapshot, String code, List<PendingChange> changes) {
+        /**
+         * Creates a new {@code PendingChanges} instance.
+         *
+         * @param snapshot the snapshot
+         * @param code the code
+         * @param changes the changes
+         */
         public PendingChanges {
             snapshot = snapshot == null ? "" : snapshot;
             code = java.util.Objects.requireNonNull(code, "code");
@@ -130,6 +153,21 @@ public interface CorePluginManagement extends AutoCloseable {
         /** Canonical runtime kind identifier for Python plugins. */
         public static final String RUNTIME_PYTHON = "python";
 
+        /**
+         * Creates a new {@code PluginInfo} instance.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param version the version
+         * @param description the description
+         * @param effectiveState the effective state
+         * @param desiredState the desired state
+         * @param core the core
+         * @param pendingOperation the pending operation
+         * @param category the category
+         * @param tags the tags
+         * @param authors the authors
+         */
         public PluginInfo {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("id must not be blank");
             if (name == null || name.isBlank()) throw new IllegalArgumentException("name must not be blank");
@@ -143,16 +181,38 @@ public interface CorePluginManagement extends AutoCloseable {
             authors = authors == null ? List.of() : List.copyOf(authors);
         }
 
-        /** Returns {@code "python"} when this plugin runs on the Python SDK runtime, otherwise {@code "java"}. */
+        /**
+         * Returns {@code "python"} when this plugin runs on the Python SDK runtime, otherwise {@code "java"}.
+         *
+         * @return the runtime kind
+         */
         public String runtimeKind() {
             return tags.stream().anyMatch(tag -> RUNTIME_PYTHON.equalsIgnoreCase(tag)) ? RUNTIME_PYTHON : RUNTIME_JAVA;
         }
 
-        /** Returns {@code true} when this plugin runs on the Python SDK runtime. */
+        /**
+         * Returns {@code true} when this plugin runs on the Python SDK runtime.
+         *
+         * @return {@code true} if is python, otherwise {@code false}
+         */
         public boolean isPython() {
             return RUNTIME_PYTHON.equals(runtimeKind());
         }
 
+        /**
+         * Creates a new {@code PluginInfo} instance.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param version the version
+         * @param description the description
+         * @param effectiveState the effective state
+         * @param desiredState the desired state
+         * @param core the core
+         * @param pendingOperation the pending operation
+         * @param category the category
+         * @param tags the tags
+         */
         public PluginInfo(
                 final String id,
                 final String name,
@@ -183,6 +243,26 @@ public interface CorePluginManagement extends AutoCloseable {
      * Full plugin metadata for a details view; every collection is defensively copied and
      * optional metadata that is null falls back to an empty value. The {@code plugin}
      * component is required and a null value is rejected.
+     *
+     * @param plugin the plugin
+     * @param turboismApi the turboism API
+     * @param authors the authors
+     * @param license the license
+     * @param website the website
+     * @param dependencies the dependencies
+     * @param permissions the permissions
+     * @param capabilities the capabilities
+     * @param requiresCubism the requires cubism
+     * @param ui the UI
+     * @param entrypoints the entrypoints
+     * @param resources the resources
+     * @param i18nBaseName the i 18 n base name
+     * @param locales the locales
+     * @param eventExports the event exports
+     * @param eventImports the event imports
+     * @param readme the readme
+     * @param hotReload the hot reload
+     * @param cubismCompatibility the cubism compatibility
      */
     record PluginDetails(
             PluginInfo plugin,
@@ -204,6 +284,29 @@ public interface CorePluginManagement extends AutoCloseable {
             Optional<String> readme,
             boolean hotReload,
             Optional<CubismCompatibility> cubismCompatibility) {
+        /**
+         * Creates a new {@code PluginDetails} instance.
+         *
+         * @param plugin the plugin
+         * @param turboismApi the turboism API
+         * @param authors the authors
+         * @param license the license
+         * @param website the website
+         * @param dependencies the dependencies
+         * @param permissions the permissions
+         * @param capabilities the capabilities
+         * @param requiresCubism the requires cubism
+         * @param ui the UI
+         * @param entrypoints the entrypoints
+         * @param resources the resources
+         * @param i18nBaseName the i 18 n base name
+         * @param locales the locales
+         * @param eventExports the event exports
+         * @param eventImports the event imports
+         * @param readme the readme
+         * @param hotReload the hot reload
+         * @param cubismCompatibility the cubism compatibility
+         */
         public PluginDetails {
             if (plugin == null) throw new IllegalArgumentException("plugin must not be null");
             turboismApi = textOr(turboismApi, "");
@@ -224,6 +327,28 @@ public interface CorePluginManagement extends AutoCloseable {
             cubismCompatibility = cubismCompatibility == null ? Optional.empty() : cubismCompatibility;
         }
 
+        /**
+         * Creates a new {@code PluginDetails} instance.
+         *
+         * @param plugin the plugin
+         * @param turboismApi the turboism API
+         * @param authors the authors
+         * @param license the license
+         * @param website the website
+         * @param dependencies the dependencies
+         * @param permissions the permissions
+         * @param capabilities the capabilities
+         * @param requiresCubism the requires cubism
+         * @param ui the UI
+         * @param entrypoints the entrypoints
+         * @param resources the resources
+         * @param i18nBaseName the i 18 n base name
+         * @param locales the locales
+         * @param eventExports the event exports
+         * @param eventImports the event imports
+         * @param readme the readme
+         * @param hotReload the hot reload
+         */
         public PluginDetails(
                 final PluginInfo plugin,
                 final String turboismApi,
@@ -265,6 +390,27 @@ public interface CorePluginManagement extends AutoCloseable {
                     Optional.empty());
         }
 
+        /**
+         * Creates a new {@code PluginDetails} instance.
+         *
+         * @param plugin the plugin
+         * @param turboismApi the turboism API
+         * @param authors the authors
+         * @param license the license
+         * @param website the website
+         * @param dependencies the dependencies
+         * @param permissions the permissions
+         * @param capabilities the capabilities
+         * @param requiresCubism the requires cubism
+         * @param ui the UI
+         * @param entrypoints the entrypoints
+         * @param resources the resources
+         * @param i18nBaseName the i 18 n base name
+         * @param locales the locales
+         * @param eventExports the event exports
+         * @param eventImports the event imports
+         * @param readme the readme
+         */
         public PluginDetails(
                 final PluginInfo plugin,
                 final String turboismApi,
@@ -343,6 +489,12 @@ public interface CorePluginManagement extends AutoCloseable {
      * @param fullFeatureVersions exact versions with all features, or absent when not declared
      */
     record CubismCompatibility(List<String> supportedVersions, Optional<List<String>> fullFeatureVersions) {
+        /**
+         * Creates a new {@code CubismCompatibility} instance.
+         *
+         * @param supportedVersions the supported versions
+         * @param fullFeatureVersions the full feature versions
+         */
         public CubismCompatibility {
             supportedVersions = List.copyOf(supportedVersions);
             fullFeatureVersions = fullFeatureVersions.map(List::copyOf);
@@ -352,16 +504,44 @@ public interface CorePluginManagement extends AutoCloseable {
         }
     }
 
-    /** One plugin author: display {@code name} and optional contact {@code email}. */
+    /**
+     * One plugin author: display {@code name} and optional contact {@code email}.
+     *
+     * @param name the name
+     * @param email the email
+     */
     record Author(String name, Optional<String> email) {
+        /**
+         * Creates a new {@code Author} instance.
+         *
+         * @param name the name
+         * @param email the email
+         */
         public Author {
             if (name == null || name.isBlank()) throw new IllegalArgumentException("name must not be blank");
             email = email == null ? Optional.empty() : email;
         }
     }
 
-    /** One declared plugin dependency: target {@code id}, {@code type}, {@code version} range, {@code ordering} hint, and optional {@code reason}. */
+    /**
+     * One declared plugin dependency: target {@code id}, {@code type}, {@code version} range, {@code ordering} hint, and optional {@code reason}.
+     *
+     * @param id the ID
+     * @param type the type
+     * @param version the version
+     * @param ordering the ordering
+     * @param reason the reason
+     */
     record Dependency(String id, String type, String version, String ordering, Optional<String> reason) {
+        /**
+         * Creates a new {@code Dependency} instance.
+         *
+         * @param id the ID
+         * @param type the type
+         * @param version the version
+         * @param ordering the ordering
+         * @param reason the reason
+         */
         public Dependency {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("id must not be blank");
             type = type == null ? "" : type;
@@ -371,8 +551,21 @@ public interface CorePluginManagement extends AutoCloseable {
         }
     }
 
-    /** One declared permission requirement: permission {@code id}, {@code scope}, and optional {@code reason}. */
+    /**
+     * One declared permission requirement: permission {@code id}, {@code scope}, and optional {@code reason}.
+     *
+     * @param id the ID
+     * @param scope the scope
+     * @param reason the reason
+     */
     record Permission(String id, String scope, Optional<String> reason) {
+        /**
+         * Creates a new {@code Permission} instance.
+         *
+         * @param id the ID
+         * @param scope the scope
+         * @param reason the reason
+         */
         public Permission {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("id must not be blank");
             scope = scope == null ? "" : scope;
@@ -380,8 +573,21 @@ public interface CorePluginManagement extends AutoCloseable {
         }
     }
 
-    /** One event contract the plugin publishes: {@code id}, {@code contractVersion}, and {@code eventType}. */
+    /**
+     * One event contract the plugin publishes: {@code id}, {@code contractVersion}, and {@code eventType}.
+     *
+     * @param id the ID
+     * @param contractVersion the contract version
+     * @param eventType the event type
+     */
     record EventExport(String id, String contractVersion, String eventType) {
+        /**
+         * Creates a new {@code EventExport} instance.
+         *
+         * @param id the ID
+         * @param contractVersion the contract version
+         * @param eventType the event type
+         */
         public EventExport {
             if (id == null || id.isBlank()) throw new IllegalArgumentException("id must not be blank");
             contractVersion = contractVersion == null ? "" : contractVersion;
@@ -392,8 +598,23 @@ public interface CorePluginManagement extends AutoCloseable {
     /**
      * One event contract the plugin consumes: {@code providerId}/{@code eventId} identify the
      * export; {@code required} marks subscriptions the plugin cannot run without.
+     *
+     * @param providerId the provider ID
+     * @param eventId the event ID
+     * @param contractVersion the contract version
+     * @param eventType the event type
+     * @param required the required
      */
     record EventImport(String providerId, String eventId, String contractVersion, String eventType, boolean required) {
+        /**
+         * Creates a new {@code EventImport} instance.
+         *
+         * @param providerId the provider ID
+         * @param eventId the event ID
+         * @param contractVersion the contract version
+         * @param eventType the event type
+         * @param required the required
+         */
         public EventImport {
             if (providerId == null || providerId.isBlank()) {
                 throw new IllegalArgumentException("providerId must not be blank");
@@ -407,8 +628,19 @@ public interface CorePluginManagement extends AutoCloseable {
     /**
      * Outcome of one management operation: {@code accepted} plus a stable machine-readable
      * {@code code} and a human-readable {@code message}; neither may be blank.
+     *
+     * @param accepted the accepted
+     * @param code the code
+     * @param message the detail message
      */
     record OperationResult(boolean accepted, String code, String message) {
+        /**
+         * Creates a new {@code OperationResult} instance.
+         *
+         * @param accepted the accepted
+         * @param code the code
+         * @param message the detail message
+         */
         public OperationResult {
             if (code == null || code.isBlank()) throw new IllegalArgumentException("code must not be blank");
             if (message == null || message.isBlank()) throw new IllegalArgumentException("message must not be blank");

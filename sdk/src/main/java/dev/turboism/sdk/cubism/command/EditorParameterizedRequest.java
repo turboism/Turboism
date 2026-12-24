@@ -15,10 +15,18 @@ public sealed interface EditorParameterizedRequest
                 EditorExportModelAsPngRequest,
                 EditorExportModelAsPsdRequest {
 
-    /** Returns the parameterized command this request targets. */
+    /**
+     * Returns the parameterized command this request targets.
+     *
+     * @return the command
+     */
     EditorParameterizedCommand command();
 
-    /** Returns the host command identifier of {@link #command()}. */
+    /**
+     * Returns the host command identifier of {@link #command()}.
+     *
+     * @return the command ID
+     */
     default String commandId() {
         return command().id();
     }

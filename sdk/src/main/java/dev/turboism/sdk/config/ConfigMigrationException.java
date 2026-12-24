@@ -8,10 +8,21 @@ package dev.turboism.sdk.config;
  */
 public class ConfigMigrationException extends Exception {
 
+    /**
+     * Creates a new {@code ConfigMigrationException} instance.
+     *
+     * @param message the detail message
+     */
     public ConfigMigrationException(final String message) {
         super(message);
     }
 
+    /**
+     * Creates a new {@code ConfigMigrationException} instance.
+     *
+     * @param message the detail message
+     * @param cause the underlying cause
+     */
     public ConfigMigrationException(final String message, final Throwable cause) {
         super(message, cause);
     }

@@ -16,7 +16,11 @@ import java.util.Optional;
 @CubismEditor(from = "5.2.00")
 public interface TextureAtlasPolygonLayoutService {
 
-    /** Returns the freshly read polygon snapshot of the current page, if available. */
+    /**
+     * Returns the freshly read polygon snapshot of the current page, if available.
+     *
+     * @return an optional current polygon
+     */
     Optional<TextureAtlasPolygonLayoutSnapshot> currentPolygon();
 
     /**
@@ -52,6 +56,7 @@ public interface TextureAtlasPolygonLayoutService {
      * {@link TextureAtlasLayoutFailureCode#CAPABILITY_UNAVAILABLE}.
      */
     enum Unavailable implements TextureAtlasPolygonLayoutService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

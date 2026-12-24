@@ -23,6 +23,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts" / "sdk-api"))
@@ -2236,11 +2237,368 @@ def _collect_record_inherited_methods(
     return inherited
 
 
+JAVADOC_EXTRACTOR_SOURCE = ROOT / "scripts" / "sdk-api" / "java" / "SdkJavadocExtractor.java"
+JAVADOC_EXTRACTOR_MAIN = "SdkJavadocExtractor"
+
+
+def _resolve_jdk_executable(home: Path, name: str) -> Path | None:
+    for filename in (name, f"{name}.exe"):
+        candidate = home / "bin" / filename
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def _resolve_javadoc_jdk_home() -> Path:
+    import os
+    import shutil
+
+    for env_var in ("TURBOISM_SDK_JAVADOC_JAVA_HOME", "TURBOISM_QUALITY_JAVA_HOME", "JAVA17_HOME", "JAVA_HOME"):
+        candidate = os.environ.get(env_var)
+        if candidate and _resolve_jdk_executable(Path(candidate), "javac"):
+            return Path(candidate)
+    javac = shutil.which("javac")
+    if javac:
+        return Path(javac).resolve().parent.parent
+    raise RuntimeError(
+        "SDK Javadoc extraction requires a JDK 17+ toolchain with javac; "
+        "set TURBOISM_SDK_JAVADOC_JAVA_HOME or JAVA_HOME"
+    )
+
+
+def extract_javadoc_catalog(
+    sdk_source_dir: Path,
+    catalog_output: Path | None = None,
+) -> dict[str, Any]:
+    """Run the JDK 17 DocTrees extractor over ``sdk_source_dir`` and return the parsed JSON catalog."""
+    import json
+    import subprocess
+    import tempfile
+
+    sources = sorted(sdk_source_dir.rglob("*.java"))
+    if not sources:
+        empty: dict[str, Any] = {
+            "format": "turboism.sdk-javadoc-catalog.v1",
+            "packages": {},
+            "types": {},
+            "methods": {},
+            "fields": {},
+        }
+        if catalog_output is not None:
+            catalog_output.parent.mkdir(parents=True, exist_ok=True)
+            catalog_output.write_text(json.dumps(empty, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return empty
+
+    jdk_home = _resolve_javadoc_jdk_home()
+    javac = _resolve_jdk_executable(jdk_home, "javac")
+    java = _resolve_jdk_executable(jdk_home, "java")
+    if javac is None or java is None:
+        raise RuntimeError(f"Incomplete JDK at {jdk_home}: javac/java missing")
+
+    with tempfile.TemporaryDirectory(prefix="turboism-sdk-javadoc-") as work:
+        workdir = Path(work)
+        classes_dir = workdir / "classes"
+        classes_dir.mkdir()
+        compile_proc = subprocess.run(
+            [
+                str(javac),
+                "--release",
+                "17",
+                "-encoding",
+                "UTF-8",
+                "-d",
+                str(classes_dir),
+                str(JAVADOC_EXTRACTOR_SOURCE),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        if compile_proc.returncode != 0:
+            raise RuntimeError(
+                f"Failed to compile {JAVADOC_EXTRACTOR_SOURCE}: "
+                f"{(compile_proc.stderr or compile_proc.stdout).strip()}"
+            )
+
+        list_file = workdir / "sources.txt"
+        list_file.write_text(
+            "".join(f"{src.resolve()}\n" for src in sources),
+            encoding="utf-8",
+        )
+        out_json = catalog_output if catalog_output is not None else (workdir / "catalog.json")
+        out_json.parent.mkdir(parents=True, exist_ok=True)
+        run_proc = subprocess.run(
+            [str(java), "-cp", str(classes_dir), JAVADOC_EXTRACTOR_MAIN, str(list_file), str(out_json)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        if run_proc.returncode != 0:
+            raise RuntimeError(
+                f"SdkJavadocExtractor failed (exit {run_proc.returncode}): "
+                f"{(run_proc.stderr or run_proc.stdout).strip()}"
+            )
+        return json.loads(out_json.read_text(encoding="utf-8"))
+
+
+def load_javadoc_catalog(path: Path) -> dict[str, Any]:
+    """Load a pre-extracted JSON Javadoc catalog."""
+    import json
+
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _escape_docstring_text(text: str) -> str:
+    escaped = text.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
+    if escaped.endswith('"'):
+        escaped = escaped[:-1] + '\\"'
+    return escaped
+
+
+def _format_docstring_lines(text: str | None, indent: str) -> list[str]:
+    if not text:
+        return []
+    cleaned = text.strip()
+    if not cleaned:
+        return []
+    escaped = _escape_docstring_text(cleaned)
+    raw_lines = escaped.splitlines()
+    if len(raw_lines) == 1:
+        return [f'{indent}"""{raw_lines[0]}"""']
+    out = [f'{indent}"""{raw_lines[0]}']
+    for line in raw_lines[1:]:
+        out.append(f"{indent}{line}" if line else "")
+    out.append(f'{indent}"""')
+    return out
+
+
+def _format_module_docstring(mod_key: str, javadoc_catalog: dict[str, Any] | None) -> str:
+    if javadoc_catalog:
+        pkg_name = f"dev.turboism.sdk.{mod_key}" if mod_key else "dev.turboism.sdk"
+        pkg_doc = (javadoc_catalog.get("packages") or {}).get(pkg_name)
+        if isinstance(pkg_doc, dict):
+            desc = (pkg_doc.get("description") or pkg_doc.get("summary") or "").strip()
+            if desc:
+                return desc
+    return "Generated Pythonic Turboism SDK bindings."
+
+
+def _format_class_docstring(
+    cls: ClassInfo,
+    javadoc_catalog: dict[str, Any] | None,
+    *,
+    is_rec: bool,
+) -> str | None:
+    if not javadoc_catalog:
+        return None
+    type_doc = (javadoc_catalog.get("types") or {}).get(cls.name)
+    if not isinstance(type_doc, dict):
+        return None
+    sections: list[str] = []
+    body = (type_doc.get("description") or type_doc.get("summary") or "").strip()
+    if body:
+        sections.append(body)
+    if is_rec and cls.attributes.record_components:
+        raw_params = type_doc.get("params") or {}
+        attr_lines: list[str] = []
+        for comp in cls.attributes.record_components:
+            pdesc = str(raw_params.get(comp.name, "")).strip()
+            if pdesc:
+                attr_lines.append(f"    {to_snake_case(comp.name)}: {pdesc}")
+        if attr_lines:
+            sections.append("Attributes:\n" + "\n".join(attr_lines))
+    deprecated = str(type_doc.get("deprecated") or "").strip()
+    if deprecated:
+        sections.append(f"Deprecated:\n    {deprecated}")
+    return "\n\n".join(sections) if sections else None
+
+
+def _jvm_simple_type_name(jvm_type: JvmType | str) -> str:
+    desc = jvm_type.descriptor if isinstance(jvm_type, JvmType) else str(jvm_type)
+    if desc.startswith("["):
+        return _jvm_simple_type_name(desc[1:]) + "[]"
+    prim_map = {
+        "Z": "boolean",
+        "B": "byte",
+        "C": "char",
+        "S": "short",
+        "I": "int",
+        "J": "long",
+        "F": "float",
+        "D": "double",
+        "V": "void",
+    }
+    if desc in prim_map:
+        return prim_map[desc]
+    if desc.startswith("L") and desc.endswith(";"):
+        inner = desc[1:-1]
+        return inner.rsplit("/", 1)[-1].rsplit("$", 1)[-1]
+    return desc
+
+
+def _source_simple_type_name(src_type: str) -> str:
+    cleaned = src_type.strip()
+    # Strip annotations and varargs
+    if cleaned.endswith("..."):
+        cleaned = cleaned[:-3].strip() + "[]"
+    # Strip generic type arguments
+    out: list[str] = []
+    depth = 0
+    for ch in cleaned:
+        if ch == "<":
+            depth += 1
+        elif ch == ">":
+            depth = max(0, depth - 1)
+        elif depth == 0:
+            out.append(ch)
+    base = "".join(out).strip()
+    arrays = ""
+    while base.endswith("[]"):
+        arrays += "[]"
+        base = base[:-2].strip()
+    return base.rsplit(".", 1)[-1] + arrays
+
+
+def _match_method_doc_entry(member: AdmittedMember, candidates: list[dict[str, Any]]) -> dict[str, Any] | None:
+    if not candidates:
+        return None
+    arity = len(member.params)
+    same_arity = [c for c in candidates if int(c.get("arity", -1)) == arity]
+    if not same_arity:
+        return candidates[0] if len(candidates) == 1 else None
+    if len(same_arity) == 1:
+        return same_arity[0]
+    member_jvm_types = [_jvm_simple_type_name(pt) for pt in member.params]
+    best: dict[str, Any] | None = None
+    best_score = -1
+    for cand in same_arity:
+        score = 0
+        cand_types = [_source_simple_type_name(t) for t in (cand.get("paramTypes") or [])]
+        if cand_types == member_jvm_types:
+            score += 100
+        else:
+            score += sum(2 for a, b in zip(cand_types, member_jvm_types) if a == b)
+        cand_names = [to_snake_case(str(n)) for n in (cand.get("paramNames") or [])]
+        score += sum(1 for a, b in zip(cand_names, member.param_names) if a == b)
+        if score > best_score:
+            best_score = score
+            best = cand
+    return best
+
+
+def _lookup_method_doc(
+    member: AdmittedMember,
+    admitted_by_name: dict[str, ClassInfo],
+    javadoc_catalog: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if not javadoc_catalog:
+        return None
+    methods_map = javadoc_catalog.get("methods") or {}
+    java_name = "<init>" if member.is_constructor else member.name
+
+    visited: set[str] = set()
+    queue = [member.owner_internal]
+    while queue:
+        owner = queue.pop(0)
+        if owner in visited:
+            continue
+        visited.add(owner)
+        owner_methods = methods_map.get(owner)
+        if isinstance(owner_methods, dict):
+            candidates = owner_methods.get(java_name)
+            if isinstance(candidates, list) and candidates:
+                matched = _match_method_doc_entry(member, candidates)
+                if matched is not None:
+                    return matched
+        if member.is_constructor:
+            break
+        cls_info = admitted_by_name.get(owner)
+        if cls_info is not None:
+            if cls_info.super_name and cls_info.super_name in admitted_by_name:
+                queue.append(cls_info.super_name)
+            for iface in cls_info.interfaces:
+                if iface in admitted_by_name:
+                    queue.append(iface)
+    return None
+
+
+def _format_method_docstring(member: AdmittedMember, doc: dict[str, Any] | None) -> str | None:
+    if not doc:
+        return None
+    sections: list[str] = []
+    body = str(doc.get("description") or doc.get("summary") or "").strip()
+    if body:
+        sections.append(body)
+    raw_params = doc.get("params") or {}
+    if isinstance(raw_params, dict) and raw_params:
+        doc_param_names = list(doc.get("paramNames") or [])
+        arg_lines: list[str] = []
+        if len(doc_param_names) == len(member.param_names):
+            for jname, pyname in zip(doc_param_names, member.param_names):
+                pdesc = str(raw_params.get(jname, "")).strip()
+                if pdesc:
+                    arg_lines.append(f"    {pyname}: {pdesc}")
+        else:
+            for jname, pdesc in raw_params.items():
+                cleaned = str(pdesc).strip()
+                if cleaned:
+                    arg_lines.append(f"    {to_snake_case(str(jname))}: {cleaned}")
+        if arg_lines:
+            sections.append("Args:\n" + "\n".join(arg_lines))
+    returns = str(doc.get("returns") or "").strip()
+    if returns and not member.is_constructor:
+        sections.append(f"Returns:\n    {returns}")
+    throws_list = doc.get("throws") or []
+    if isinstance(throws_list, list) and throws_list:
+        raise_lines: list[str] = []
+        for item in throws_list:
+            if isinstance(item, dict):
+                exc_type = str(item.get("type") or "").strip()
+                exc_desc = str(item.get("description") or "").strip()
+                if exc_type and exc_desc:
+                    raise_lines.append(f"    {exc_type}: {exc_desc}")
+                elif exc_type:
+                    raise_lines.append(f"    {exc_type}")
+        if raise_lines:
+            sections.append("Raises:\n" + "\n".join(raise_lines))
+    deprecated = str(doc.get("deprecated") or "").strip()
+    if deprecated:
+        sections.append(f"Deprecated:\n    {deprecated}")
+    return "\n\n".join(sections) if sections else None
+
+
+def _format_overloaded_method_docstring(
+    overloads: list[AdmittedMember],
+    admitted_by_name: dict[str, ClassInfo],
+    javadoc_catalog: dict[str, Any] | None,
+) -> str | None:
+    if not javadoc_catalog:
+        return None
+    docs: list[str] = []
+    seen: set[str] = set()
+    for m in overloads:
+        doc = _lookup_method_doc(m, admitted_by_name, javadoc_catalog)
+        formatted = _format_method_docstring(m, doc)
+        if formatted and formatted not in seen:
+            seen.add(formatted)
+            docs.append(formatted)
+    if not docs:
+        return None
+    if len(docs) == 1:
+        return docs[0]
+    first_summary = docs[0].splitlines()[0]
+    if all(d.splitlines()[0] == first_summary for d in docs):
+        return docs[0]
+    return "\n\n".join(docs)
+
+
 def render_python_sdk_package(
     admitted_classes: list[ClassInfo],
     members: list[AdmittedMember],
     constants_by_owner: dict[str, list[AdmittedConstant]],
     output_dir: Path,
+    *,
+    javadoc_catalog: dict[str, Any] | None = None,
 ) -> None:
     """Render the complete ``turboism`` Python SDK package + ``.pyi`` stubs + embedded worker runtime."""
     pkg_root = output_dir / "turboism"
@@ -2305,6 +2663,7 @@ def render_python_sdk_package(
             kinds,
             emitted_bases,
             sdk_type_index=sdk_type_index,
+            javadoc_catalog=javadoc_catalog,
         )
         (mod_dir / "__init__.py").write_text(py_code, encoding="utf-8")
         (mod_dir / "__init__.pyi").write_text(pyi_code, encoding="utf-8")
@@ -2360,6 +2719,7 @@ def render_class_def(
     sdk_type_index: dict[str, tuple[str, str]] | None = None,
     pyi_imports: dict[str, str] | None = None,
     deferred_class_name: str | None = None,
+    javadoc_catalog: dict[str, Any] | None = None,
 ) -> tuple[list[str], list[str], list[ClassInfo]]:
     if sdk_type_index is None:
         sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
@@ -2401,10 +2761,15 @@ def render_class_def(
         if any(b in active_enclosing or b in deferred_nested_set for b in child_bases):
             deferred_nested_set.add(child.name)
 
+    class_doc = _format_class_docstring(cls, javadoc_catalog, is_rec=is_rec)
+    class_doc_lines = _format_docstring_lines(class_doc, indent + "    ")
+
     if is_enum:
         py_lines.append(f"{indent}class {py_class_name}(SdkEnum):")
+        py_lines.extend(class_doc_lines)
         py_lines.append(f'{indent}    __turboism_type__ = "{bname}"')
         pyi_lines.append(f"{indent}class {simple_name}(SdkEnum):")
+        pyi_lines.extend(class_doc_lines)
         pyi_lines.append(f"{indent}    __turboism_type__: str")
         enum_constants = [
             f.name
@@ -2423,9 +2788,11 @@ def render_class_def(
         rec_type_params = parse_class_type_params(cls.attributes.signature) or None
         py_lines.append(f"{indent}@dataclass(frozen=True)")
         py_lines.append(f"{indent}class {py_class_name}(SdkRecord):")
+        py_lines.extend(class_doc_lines)
         py_lines.append(f'{indent}    __turboism_type__: ClassVar[str] = "{bname}"')
         pyi_lines.append(f"{indent}@dataclass(frozen=True)")
         pyi_lines.append(f"{indent}class {simple_name}(SdkRecord):")
+        pyi_lines.extend(class_doc_lines)
         pyi_lines.append(f"{indent}    __turboism_type__: ClassVar[str]")
         for comp in comps:
             sc = to_snake_case(comp.name)
@@ -2463,8 +2830,10 @@ def render_class_def(
             py_base_list = "SdkException" if is_exc else "SdkObject"
             pyi_base_list = py_base_list
         py_lines.append(f"{indent}class {py_class_name}({py_base_list}):")
+        py_lines.extend(class_doc_lines)
         py_lines.append(f'{indent}    __turboism_type__ = "{bname}"')
         pyi_lines.append(f"{indent}class {simple_name}({pyi_base_list}):")
+        pyi_lines.extend(class_doc_lines)
         pyi_lines.append(f"{indent}    __turboism_type__: str")
 
     # Emit public static final constants (compile-time literals and runtime-initialized descriptors)
@@ -2509,6 +2878,7 @@ def render_class_def(
                 cross_mod_aliases,
                 sdk_type_index=sdk_type_index,
                 pyi_imports=pyi_imports,
+                javadoc_catalog=javadoc_catalog,
             )
             pyi_lines.extend(c_pyi)
             deferred_py_classes.append(child)
@@ -2527,6 +2897,7 @@ def render_class_def(
                 cross_mod_aliases,
                 sdk_type_index=sdk_type_index,
                 pyi_imports=pyi_imports,
+                javadoc_catalog=javadoc_catalog,
             )
             py_lines.extend(c_py)
             pyi_lines.extend(c_pyi)
@@ -2545,6 +2916,30 @@ def render_class_def(
 
     used_names: set[str] = record_field_names | nested_py_names | set(grouped_methods.keys())
 
+    def _append_pyi_def(signature: str, doc_text: str | None) -> None:
+        doc_lines = _format_docstring_lines(doc_text, indent + "        ")
+        if doc_lines:
+            pyi_lines.append(signature)
+            pyi_lines.extend(doc_lines)
+            pyi_lines.append(f"{indent}        ...")
+        else:
+            pyi_lines.append(f"{signature} ...")
+
+    def _overload_doc_for_stub(
+        ov_members: list[AdmittedMember],
+        typed_param_list: list[tuple[str, str]],
+    ) -> str | None:
+        if not javadoc_catalog:
+            return None
+        target_names = [pn for pn, _ in typed_param_list]
+        for ov in ov_members:
+            if len(ov.param_names) == len(target_names) and ov.param_names == target_names:
+                return _format_method_docstring(ov, _lookup_method_doc(ov, admitted_by_name, javadoc_catalog))
+        for ov in ov_members:
+            if len(ov.param_names) == len(target_names):
+                return _format_method_docstring(ov, _lookup_method_doc(ov, admitted_by_name, javadoc_catalog))
+        return _format_overloaded_method_docstring(ov_members, admitted_by_name, javadoc_catalog)
+
     for snake_name, overloads in sorted(grouped_methods.items()):
         if snake_name == "__init__":
             if len(overloads) == 1:
@@ -2553,7 +2948,9 @@ def render_class_def(
                 arg_tuple = ", ".join(m.param_names)
                 if len(m.param_names) == 1:
                     arg_tuple += ","
+                mdoc = _format_method_docstring(m, _lookup_method_doc(m, admitted_by_name, javadoc_catalog))
                 py_lines.append(f"{indent}    def __init__({sig_params}) -> None:")
+                py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
                 py_lines.append(f"{indent}        _h = _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r})")
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
                 typed_params = ", ".join(
@@ -2565,10 +2962,12 @@ def render_class_def(
                         ],
                     ]
                 )
-                pyi_lines.append(f"{indent}    def __init__({typed_params}) -> None: ...")
+                _append_pyi_def(f"{indent}    def __init__({typed_params}) -> None:", mdoc)
             else:
                 ctor_read_only = all(m.is_read_only for m in overloads)
+                ov_doc = _format_overloaded_method_docstring(overloads, admitted_by_name, javadoc_catalog)
                 py_lines.append(f"{indent}    def __init__(self, *args: Any) -> None:")
+                py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
                 py_lines.append(f'{indent}        _h = _invoke_overload("{bname}", "<init>", None, args, read_only={ctor_read_only!r})')
                 py_lines.append(f"{indent}        super().__init__(_extract_handle(_h))")
                 deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
@@ -2578,7 +2977,8 @@ def render_class_def(
                     )
                     if len(deduped) > 1:
                         pyi_lines.append(f"{indent}    @overload")
-                    pyi_lines.append(f"{indent}    def __init__({typed_params}) -> None: ...")
+                    stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
+                    _append_pyi_def(f"{indent}    def __init__({typed_params}) -> None:", stub_doc)
             continue
 
         all_static = all(m.is_static for m in overloads)
@@ -2605,22 +3005,25 @@ def render_class_def(
             )
             ret_bin = _return_type_binary(m.return_type)
             ret_kw = f', return_type="{ret_bin}"' if (not m.is_read_only and ret_bin) else ""
+            mdoc = _format_method_docstring(m, _lookup_method_doc(m, admitted_by_name, javadoc_catalog))
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
                 sig_params = ", ".join(m.param_names)
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
+                py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
                 py_lines.append(f"{indent}        return _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
                 typed_params = ", ".join(
                     f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds)}"
                     for idx, (pn, pt) in enumerate(zip(m.param_names, m.params))
                 )
                 pyi_lines.append(f"{indent}    @staticmethod")
-                pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
+                _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc)
             else:
                 sig_params = ", ".join(["self", *m.param_names])
                 arg_tuple = ", ".join(m.param_names) + ("," if len(m.param_names) == 1 else "")
                 py_lines.append(f"{indent}    def {emitted_name}({sig_params}) -> Any:")
+                py_lines.extend(_format_docstring_lines(mdoc, indent + "        "))
                 py_lines.append(f"{indent}        return self._invoke({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})")
                 typed_params = ", ".join(
                     [
@@ -2631,7 +3034,7 @@ def render_class_def(
                         ],
                     ]
                 )
-                pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
+                _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc)
         else:
             java_name = overloads[0].name
             owner_bname = overloads[0].owner_binary
@@ -2640,18 +3043,22 @@ def render_class_def(
             common_ret = next(iter(ret_bins)) if len(ret_bins) == 1 else ""
             ret_kw = f', return_type="{common_ret}"' if (not ov_read_only and common_ret) else ""
             deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
+            ov_doc = _format_overloaded_method_docstring(overloads, admitted_by_name, javadoc_catalog)
             if all_static:
                 py_lines.append(f"{indent}    @staticmethod")
                 py_lines.append(f"{indent}    def {emitted_name}(*args: Any) -> Any:")
+                py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
                 py_lines.append(f'{indent}        return _invoke_overload("{owner_bname}", "{java_name}", None, args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint in deduped:
                     typed_params = ", ".join(f"{pn}: {ph}" for pn, ph in typed_param_list)
                     if len(deduped) > 1:
                         pyi_lines.append(f"{indent}    @overload")
                     pyi_lines.append(f"{indent}    @staticmethod")
-                    pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
+                    stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
+                    _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
             else:
                 py_lines.append(f"{indent}    def {emitted_name}(self, *args: Any) -> Any:")
+                py_lines.extend(_format_docstring_lines(ov_doc, indent + "        "))
                 py_lines.append(f'{indent}        return self._invoke_overload("{owner_bname}", "{java_name}", args, read_only={ov_read_only!r}{ret_kw})')
                 for typed_param_list, ret_hint in deduped:
                     typed_params = ", ".join(
@@ -2659,7 +3066,8 @@ def render_class_def(
                     )
                     if len(deduped) > 1:
                         pyi_lines.append(f"{indent}    @overload")
-                    pyi_lines.append(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}: ...")
+                    stub_doc = _overload_doc_for_stub(overloads, typed_param_list)
+                    _append_pyi_def(f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc)
 
     return py_lines, pyi_lines, deferred_py_classes
 
@@ -2675,12 +3083,14 @@ def render_module_files(
     kinds: dict[str, str],
     emitted_bases: dict[str, list[str]],
     sdk_type_index: dict[str, tuple[str, str]] | None = None,
+    javadoc_catalog: dict[str, Any] | None = None,
 ) -> tuple[str, str]:
     if sdk_type_index is None:
         sdk_type_index = build_sdk_type_index(list(admitted_by_name.values()))
 
+    mod_doc_lines = _format_docstring_lines(_format_module_docstring(mod_key, javadoc_catalog), "")
     py_lines = [
-        '"""Generated Pythonic Turboism SDK bindings."""',
+        *mod_doc_lines,
         "from __future__ import annotations",
         "",
         "from dataclasses import dataclass",
@@ -2700,6 +3110,7 @@ def render_module_files(
         ")",
     ]
     pyi_lines = [
+        *mod_doc_lines,
         "from __future__ import annotations",
         "from dataclasses import dataclass",
         "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
@@ -2822,6 +3233,7 @@ def render_module_files(
                 sdk_type_index=sdk_type_index,
                 pyi_imports=pyi_imports,
                 deferred_class_name=tmp_name,
+                javadoc_catalog=javadoc_catalog,
             )
             body_py_lines.extend(d_py)
             body_py_lines.append(f'{tmp_name}.__name__ = "{simple}"')
@@ -2848,6 +3260,7 @@ def render_module_files(
             cross_mod_aliases,
             sdk_type_index=sdk_type_index,
             pyi_imports=pyi_imports,
+            javadoc_catalog=javadoc_catalog,
         )
         body_py_lines.extend(c_py)
         body_py_lines.append("")
@@ -3108,11 +3521,26 @@ def main() -> int:
     parser.add_argument("--python-output-dir", type=Path, required=True, help="Output directory for turboism Python package")
     parser.add_argument("--pypi-dist-dir", type=Path, default=None, help="Optional output directory for standalone PEP 621 PyPI package")
     parser.add_argument("--version", type=str, default="0.70.17", help="SDK version string for pyproject.toml")
+    parser.add_argument("--sdk-source-dir", type=Path, default=None, help="Optional :sdk/src/main/java directory for DocTrees Javadoc extraction")
+    parser.add_argument("--javadoc-catalog", type=Path, default=None, help="Optional pre-extracted JSON Javadoc catalog")
+    parser.add_argument("--javadoc-catalog-output", type=Path, default=None, help="Optional output path to persist extracted JSON Javadoc catalog")
     args = parser.parse_args()
+
+    javadoc_catalog: dict[str, Any] | None = None
+    if args.javadoc_catalog is not None:
+        javadoc_catalog = load_javadoc_catalog(args.javadoc_catalog)
+    elif args.sdk_source_dir is not None:
+        javadoc_catalog = extract_javadoc_catalog(args.sdk_source_dir, args.javadoc_catalog_output)
 
     admitted_classes, members, constants_by_owner, _by_name = collect_sdk_model(args.sdk_input)
     render_java_dispatcher(admitted_classes, members, args.java_output)
-    render_python_sdk_package(admitted_classes, members, constants_by_owner, args.python_output_dir)
+    render_python_sdk_package(
+        admitted_classes,
+        members,
+        constants_by_owner,
+        args.python_output_dir,
+        javadoc_catalog=javadoc_catalog,
+    )
     if args.pypi_dist_dir is not None:
         render_pyproject_dist(args.pypi_dist_dir, args.python_output_dir, args.version)
     return 0

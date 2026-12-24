@@ -22,6 +22,14 @@ public record WorkspaceStatus(
         Optional<WorkspaceInfo> current,
         List<WorkspaceInfo> available,
         Optional<String> diagnosticCode) {
+    /**
+     * Creates a new {@code WorkspaceStatus} instance.
+     *
+     * @param availability the availability
+     * @param current the current
+     * @param available the available
+     * @param diagnosticCode the diagnostic code
+     */
     public WorkspaceStatus {
         availability = Objects.requireNonNull(availability, "availability");
         current = Objects.requireNonNull(current, "current");
@@ -43,7 +51,9 @@ public record WorkspaceStatus(
      * Whether the host answered the workspace query.
      */
     public enum Availability {
+        /** Available option. */
         AVAILABLE,
+        /** Unavailable option. */
         UNAVAILABLE
     }
 }

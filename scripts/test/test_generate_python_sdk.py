@@ -1386,6 +1386,106 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 r"\w+: Callable\[\[EventBus\.TurboismEvent\], None\]\) -> _sdk_plugin\.Registration: \.\.\.",
             )
 
+    def test_format_docstring_escaping_and_sections(self) -> None:
+        tricky_texts = [
+            'Simple summary with "quotes".',
+            'Contains triple """ quotes inside.',
+            'Ends with quote"',
+            r'Contains backslash \n and trailing \\',
+            'Multi-line summary.\n\nSecond paragraph with """ and \\.',
+        ]
+        for text in tricky_texts:
+            lines = gen._format_docstring_lines(text, "    ")
+            snippet = "def f():\n" + "\n".join(lines) + "\n    pass\n"
+            tree = ast.parse(snippet)
+            fn = tree.body[0]
+            self.assertIsInstance(fn, ast.FunctionDef)
+            doc = ast.get_docstring(fn)
+            self.assertIsNotNone(doc)
+            assert doc is not None
+            self.assertGreater(len(doc.strip()), 0)
+
+        cls = _make_class(
+            "dev/turboism/sdk/demo/SampleRecord",
+            is_record=True,
+            record_components=[("modelId", "Ljava/lang/String;"), ("maxDepth", "I")],
+        )
+        catalog = {
+            "packages": {"dev.turboism.sdk.demo": {"summary": "Demo package overview."}},
+            "types": {
+                "dev/turboism/sdk/demo/SampleRecord": {
+                    "summary": "A sample record.",
+                    "params": {"modelId": "the target model ID", "maxDepth": "maximum traversal depth"},
+                    "deprecated": "Use `NewSampleRecord` instead.",
+                }
+            },
+            "methods": {},
+            "fields": {},
+        }
+        cls_doc = gen._format_class_docstring(cls, catalog, is_rec=True)
+        self.assertIsNotNone(cls_doc)
+        assert cls_doc is not None
+        self.assertIn("A sample record.", cls_doc)
+        self.assertIn("Attributes:", cls_doc)
+        self.assertIn("model_id: the target model ID", cls_doc)
+        self.assertIn("max_depth: maximum traversal depth", cls_doc)
+        self.assertIn("Deprecated:", cls_doc)
+
+    def test_javadoc_extractor_and_python_docstring_emission_determinism(self) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        sdk_src_dir = ROOT / "sdk" / "src" / "main" / "java"
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+        if not sdk_src_dir.is_dir():
+            self.skipTest("SDK source directory not found")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            cat_path_1 = tmp_path / "catalog1.json"
+            cat_path_2 = tmp_path / "catalog2.json"
+            catalog_1 = gen.extract_javadoc_catalog(sdk_src_dir, cat_path_1)
+            catalog_2 = gen.extract_javadoc_catalog(sdk_src_dir, cat_path_2)
+            self.assertEqual(cat_path_1.read_bytes(), cat_path_2.read_bytes())
+            self.assertEqual(catalog_1, catalog_2)
+            self.assertGreaterEqual(len(catalog_1["packages"]), 70)
+            self.assertGreaterEqual(len(catalog_1["types"]), 1000)
+            self.assertGreaterEqual(len(catalog_1["methods"]), 800)
+
+            admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(sdk_dir)
+            pkg_1 = tmp_path / "pkg1"
+            pkg_2 = tmp_path / "pkg2"
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_1, javadoc_catalog=catalog_1)
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_2, javadoc_catalog=catalog_2)
+
+            files_1 = sorted(p.relative_to(pkg_1) for p in pkg_1.rglob("*") if p.is_file())
+            files_2 = sorted(p.relative_to(pkg_2) for p in pkg_2.rglob("*") if p.is_file())
+            self.assertEqual(files_1, files_2)
+
+            mod_total = mod_doc = cls_total = cls_doc = fn_total = fn_doc = 0
+            for rel in files_1:
+                b1 = (pkg_1 / rel).read_bytes()
+                b2 = (pkg_2 / rel).read_bytes()
+                self.assertEqual(b1, b2, f"Non-deterministic output for {rel}")
+                if rel.suffix not in (".py", ".pyi") or rel.name == "_runtime.py":
+                    continue
+                tree = ast.parse(b1.decode("utf-8"), filename=str(rel))
+                mod_total += 1
+                if ast.get_docstring(tree):
+                    mod_doc += 1
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.ClassDef):
+                        cls_total += 1
+                        if ast.get_docstring(node):
+                            cls_doc += 1
+                    elif isinstance(node, ast.FunctionDef) and not node.name.startswith("_"):
+                        fn_total += 1
+                        if ast.get_docstring(node):
+                            fn_doc += 1
+
+            self.assertEqual(mod_doc, mod_total, "Every generated Python module/.pyi should have a docstring")
+            self.assertEqual(cls_doc, cls_total, "Every generated Python class/.pyi should have a docstring")
+            self.assertGreater(fn_doc / max(fn_total, 1), 0.95)
+
 
 if __name__ == "__main__":
     unittest.main()

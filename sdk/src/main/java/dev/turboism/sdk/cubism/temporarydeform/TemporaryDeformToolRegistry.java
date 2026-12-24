@@ -17,24 +17,46 @@ import java.util.Optional;
 @CubismEditor(from = "5.0.00")
 public interface TemporaryDeformToolRegistry extends AutoCloseable {
 
-    /** Registers a custom temporary deform tool for this plugin generation. */
+    /**
+     * Registers a custom temporary deform tool for this plugin generation.
+     *
+     * @param tool the tool
+     * @return the register
+     */
     Registration register(TemporaryDeformTool tool);
 
-    /** Activates one registered tool by id on the current modeling view. */
+    /**
+     * Activates one registered tool by id on the current modeling view.
+     *
+     * @param toolId the tool ID
+     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     */
     boolean activate(String toolId);
 
     /** Deactivates the currently active custom temporary deform tool owned by this registry. */
     void deactivate();
 
-    /** Returns the id of the active custom temporary deform tool owned by this registry, if any. */
+    /**
+     * Returns the id of the active custom temporary deform tool owned by this registry, if any.
+     *
+     * @return an optional active tool ID
+     */
     Optional<String> activeToolId();
 
-    /** Reports whether a verified runtime surface backs this registry. */
+    /**
+     * Reports whether a verified runtime surface backs this registry.
+     *
+     * @return {@code true} if is available, otherwise {@code false}
+     */
     default boolean isAvailable() {
         return true;
     }
 
-    /** Returns the fail-closed sentinel for hosts without verified temporary-deform support. */
+    /**
+     * Returns the fail-closed sentinel for hosts without verified temporary-deform support.
+     *
+     * @return the unavailable
+     */
     static TemporaryDeformToolRegistry unavailable() {
         return Unavailable.INSTANCE;
     }
@@ -45,6 +67,7 @@ public interface TemporaryDeformToolRegistry extends AutoCloseable {
 
     /** Shared unavailable sentinel. */
     enum Unavailable implements TemporaryDeformToolRegistry {
+        /** Instance option. */
         INSTANCE;
 
         @Override

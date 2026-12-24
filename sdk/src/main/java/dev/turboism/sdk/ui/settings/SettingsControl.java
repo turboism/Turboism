@@ -15,14 +15,33 @@ public sealed interface SettingsControl
                 SettingsControl.Action,
                 SettingsControl.Note {
 
-    /** Returns the control's stable identifier within its tab. */
+    /**
+     * Returns the control's stable identifier within its tab.
+     *
+     * @return the ID
+     */
     String id();
 
-    /** Returns the control's display label. */
+    /**
+     * Returns the control's display label.
+     *
+     * @return the label
+     */
     String label();
 
-    /** One selectable option of a {@link Choice} control. */
+    /**
+     * One selectable option of a {@link Choice} control.
+     *
+     * @param value the value
+     * @param label the label
+     */
     record Option(String value, String label) {
+        /**
+         * Creates a new {@code Option} instance.
+         *
+         * @param value the value
+         * @param label the label
+         */
         public Option {
             value = SettingsContracts.requireText(value, "value", SettingsContracts.MAX_LABEL_LENGTH);
             label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
@@ -34,7 +53,15 @@ public sealed interface SettingsControl
         }
     }
 
-    /** Single-select dropdown control bound to a {@code String} value. */
+    /**
+     * Single-select dropdown control bound to a {@code String} value.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param options the options
+     * @param binding the binding
+     * @param validator the validator
+     */
     record Choice(
             String id,
             String label,
@@ -42,6 +69,15 @@ public sealed interface SettingsControl
             SettingsBinding<String> binding,
             SettingsChangeValidator<String> validator)
             implements SettingsControl {
+        /**
+         * Creates a new {@code Choice} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param options the options
+         * @param binding the binding
+         * @param validator the validator
+         */
         public Choice {
             id = SettingsContracts.requireId(id);
             label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
@@ -61,6 +97,14 @@ public sealed interface SettingsControl
             validator = Objects.requireNonNull(validator, "validator");
         }
 
+        /**
+         * Creates a new {@code Choice} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param options the options
+         * @param binding the binding
+         */
         public Choice(
                 final String id,
                 final String label,
@@ -70,9 +114,24 @@ public sealed interface SettingsControl
         }
     }
 
-    /** Checkbox control bound to a {@code Boolean} value. */
+    /**
+     * Checkbox control bound to a {@code Boolean} value.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param binding the binding
+     * @param validator the validator
+     */
     record Toggle(String id, String label, SettingsBinding<Boolean> binding, SettingsChangeValidator<Boolean> validator)
             implements SettingsControl {
+        /**
+         * Creates a new {@code Toggle} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param binding the binding
+         * @param validator the validator
+         */
         public Toggle {
             id = SettingsContracts.requireId(id);
             label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
@@ -80,12 +139,27 @@ public sealed interface SettingsControl
             validator = Objects.requireNonNull(validator, "validator");
         }
 
+        /**
+         * Creates a new {@code Toggle} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param binding the binding
+         */
         public Toggle(final String id, final String label, final SettingsBinding<Boolean> binding) {
             this(id, label, binding, SettingsChangeValidator.acceptAll());
         }
     }
 
-    /** Free-text input control bound to a {@code String} value; {@code columns} sizes the field. */
+    /**
+     * Free-text input control bound to a {@code String} value; {@code columns} sizes the field.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param columns the columns
+     * @param binding the binding
+     * @param validator the validator
+     */
     record Text(
             String id,
             String label,
@@ -93,6 +167,15 @@ public sealed interface SettingsControl
             SettingsBinding<String> binding,
             SettingsChangeValidator<String> validator)
             implements SettingsControl {
+        /**
+         * Creates a new {@code Text} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param columns the columns
+         * @param binding the binding
+         * @param validator the validator
+         */
         public Text {
             id = SettingsContracts.requireId(id);
             label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
@@ -103,6 +186,14 @@ public sealed interface SettingsControl
             validator = Objects.requireNonNull(validator, "validator");
         }
 
+        /**
+         * Creates a new {@code Text} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param columns the columns
+         * @param binding the binding
+         */
         public Text(final String id, final String label, final int columns, final SettingsBinding<String> binding) {
             this(id, label, columns, binding, SettingsChangeValidator.acceptAll());
         }
@@ -112,6 +203,13 @@ public sealed interface SettingsControl
      * Masked secret input control bound to a {@code String} value; {@code columns} sizes the field
      * and an optional {@code clearLabel} renders an inline clear button that writes an empty value
      * on Apply/OK.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param columns the columns
+     * @param binding the binding
+     * @param validator the validator
+     * @param clearLabel the clear label
      */
     record Password(
             String id,
@@ -121,6 +219,16 @@ public sealed interface SettingsControl
             SettingsChangeValidator<String> validator,
             Optional<String> clearLabel)
             implements SettingsControl {
+        /**
+         * Creates a new {@code Password} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param columns the columns
+         * @param binding the binding
+         * @param validator the validator
+         * @param clearLabel the clear label
+         */
         public Password {
             id = SettingsContracts.requireId(id);
             label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
@@ -133,10 +241,27 @@ public sealed interface SettingsControl
                     .map(text -> SettingsContracts.requireText(text, "clearLabel", SettingsContracts.MAX_LABEL_LENGTH));
         }
 
+        /**
+         * Creates a new {@code Password} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param columns the columns
+         * @param binding the binding
+         */
         public Password(final String id, final String label, final int columns, final SettingsBinding<String> binding) {
             this(id, label, columns, binding, SettingsChangeValidator.acceptAll(), Optional.empty());
         }
 
+        /**
+         * Creates a new {@code Password} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param columns the columns
+         * @param binding the binding
+         * @param clearLabel the clear label
+         */
         public Password(
                 final String id,
                 final String label,
@@ -154,7 +279,16 @@ public sealed interface SettingsControl
         }
     }
 
-    /** Editable path with an explicit browse action; the renderer saves only on Apply/OK. */
+    /**
+     * Editable path with an explicit browse action; the renderer saves only on Apply/OK.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param columns the columns
+     * @param binding the binding
+     * @param browseLabel the browse label
+     * @param browse the browse
+     */
     record FilePath(
             String id,
             String label,
@@ -163,6 +297,16 @@ public sealed interface SettingsControl
             String browseLabel,
             java.util.function.Supplier<java.util.Optional<String>> browse)
             implements SettingsControl {
+        /**
+         * Creates a new {@code FilePath} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param columns the columns
+         * @param binding the binding
+         * @param browseLabel the browse label
+         * @param browse the browse
+         */
         public FilePath {
             id = SettingsContracts.requireId(id);
             label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
@@ -175,8 +319,21 @@ public sealed interface SettingsControl
         }
     }
 
-    /** Inline button control that starts an explicit asynchronous {@link SettingsAction}. */
+    /**
+     * Inline button control that starts an explicit asynchronous {@link SettingsAction}.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param action the action
+     */
     record Action(String id, String label, SettingsAction action) implements SettingsControl {
+        /**
+         * Creates a new {@code Action} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param action the action
+         */
         public Action {
             id = SettingsContracts.requireId(id);
             label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_LABEL_LENGTH);
@@ -184,8 +341,19 @@ public sealed interface SettingsControl
         }
     }
 
-    /** Read-only annotation rendered as small supporting text; has no binding. */
+    /**
+     * Read-only annotation rendered as small supporting text; has no binding.
+     *
+     * @param id the ID
+     * @param label the label
+     */
     record Note(String id, String label) implements SettingsControl {
+        /**
+         * Creates a new {@code Note} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         */
         public Note {
             id = SettingsContracts.requireId(id);
             label = SettingsContracts.requireText(label, "label", SettingsContracts.MAX_NOTE_LENGTH);

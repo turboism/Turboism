@@ -7,15 +7,31 @@ import dev.turboism.sdk.cubism.id.ModelImageId;
 @CubismEditor
 public interface ModelImageEntry {
 
-    /** Returns this image entry's stable identity. */
+    /**
+     * Returns this image entry's stable identity.
+     *
+     * @return the ID
+     */
     ModelImageId id();
 
-    /** Returns the image's display name. */
+    /**
+     * Returns the image's display name.
+     *
+     * @return the name
+     */
     String name();
 
-    /** Returns the image width in pixels. */
+    /**
+     * Returns the image width in pixels.
+     *
+     * @return the width
+     */
     int width();
 
-    /** Returns the image height in pixels. */
+    /**
+     * Returns the image height in pixels.
+     *
+     * @return the height
+     */
     int height();
 }

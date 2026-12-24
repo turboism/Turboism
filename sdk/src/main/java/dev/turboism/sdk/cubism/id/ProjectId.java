@@ -13,6 +13,11 @@ import java.util.Objects;
  */
 @CubismEditor
 public record ProjectId(String value) {
+    /**
+     * Creates a new {@code ProjectId} instance.
+     *
+     * @param value the value
+     */
     public ProjectId {
         value = Objects.requireNonNull(value, "value");
     }

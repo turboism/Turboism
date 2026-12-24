@@ -100,13 +100,18 @@ public interface RecentPreviewCacheService {
         return true;
     }
 
-    /** Safe-mode instance: every deletion and registration is refused. */
+    /**
+     * Safe-mode instance: every deletion and registration is refused.
+     *
+     * @return the unavailable
+     */
     static RecentPreviewCacheService unavailable() {
         return Unavailable.INSTANCE;
     }
 
     /** Fail-closed implementation returned by {@link #unavailable()}. */
     enum Unavailable implements RecentPreviewCacheService {
+        /** Instance option. */
         INSTANCE;
 
         @Override

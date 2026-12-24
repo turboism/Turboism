@@ -12,6 +12,9 @@ import java.util.Objects;
  *
  * <p>An option is default-off by construction: this type exposes no default value
  * and no selection state. The host export flow reports selection at decision time.</p>
+ *
+ * @param outcome the outcome
+ * @param messageKey the message key
  */
 @CubismEditor(from = "5.1.00")
 public record ExportSettingsDecision(Outcome outcome, String messageKey) {
@@ -25,7 +28,11 @@ public record ExportSettingsDecision(Outcome outcome, String messageKey) {
         REJECT
     }
 
-    /** Creates the unchanged decision. The result carries an empty message key. */
+    /**
+     * Creates the unchanged decision. The result carries an empty message key.
+     *
+     * @return the proceed unchanged
+     */
     public static ExportSettingsDecision proceedUnchanged() {
         return new ExportSettingsDecision(Outcome.PROCEED_UNCHANGED, "");
     }
@@ -34,11 +41,18 @@ public record ExportSettingsDecision(Outcome outcome, String messageKey) {
      * Creates the rejection decision with one diagnostic/localization identity.
      *
      * @param messageKey non-blank localization or diagnostic message key
+     * @return the reject
      */
     public static ExportSettingsDecision reject(final String messageKey) {
         return new ExportSettingsDecision(Outcome.REJECT, messageKey);
     }
 
+    /**
+     * Creates a new {@code ExportSettingsDecision} instance.
+     *
+     * @param outcome the outcome
+     * @param messageKey the message key
+     */
     public ExportSettingsDecision {
         outcome = Objects.requireNonNull(outcome, "outcome");
         messageKey = Objects.requireNonNull(messageKey, "messageKey");

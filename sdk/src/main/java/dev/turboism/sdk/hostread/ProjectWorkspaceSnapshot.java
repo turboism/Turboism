@@ -19,6 +19,12 @@ import java.util.Optional;
  */
 public record ProjectWorkspaceSnapshot(Optional<ProjectSnapshot> project, Optional<WorkspaceSnapshot> workspace)
         implements AsyncHostReadValue {
+    /**
+     * Creates a new {@code ProjectWorkspaceSnapshot} instance.
+     *
+     * @param project the project
+     * @param workspace the workspace
+     */
     public ProjectWorkspaceSnapshot {
         project = Objects.requireNonNull(project, "project");
         workspace = Objects.requireNonNull(workspace, "workspace");
