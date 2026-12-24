@@ -72,6 +72,10 @@ If the selector is missing, check plugin enablement, host compatibility and the 
 
 ## Changelog
 
+### 0.68.5
+
+- Expand declared Cubism Editor compatibility to 5.0.00–5.3.05 (all 21 reviewed versions).
+
 ### 0.68.4
 
 - Republish the plugin archive for Turboism 0.70.18.

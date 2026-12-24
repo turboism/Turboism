@@ -212,6 +212,10 @@ No telemetry is sent by this plugin.
 
 ## Changelog
 
+### 0.68.6
+
+- Expand declared Cubism Editor compatibility to 5.0.00–5.3.05 (all 21 reviewed versions).
+
 ### 0.68.5
 
 - Optimize NFP candidate evaluation and polygon edge-offset packing paths.
