@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mesh-edit-mirror-axis-enhance
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.3` |
+| バージョン | `0.68.4` |
 | プラグイン ID | `dev.turboism.plugin.mesh` |
 | カテゴリー | `modeling` |
 | タグ | mesh, artmesh, editing |
@@ -43,8 +43,7 @@ interface: embedded
 
 <!-- compatibility:begin -->
 **Cubism Editor バージョン対応（自動生成）：** 全審査済みバージョン（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05、21 個の正確なバージョン）.
-全機能（審査済みバージョン）：5.2.00–5.2.03, 5.3.00–5.3.05。
-- メッシュジオメトリ読み取り のみ 5.2.00–5.3.05（それ以前の Cubism バージョンには機能自体がない）
+全機能（審査済みバージョン）：5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05。
 完全なマトリクス: [compatibility matrix](../../compatibility/cubism/plugins_ja.md)
 <!-- compatibility:end -->
 

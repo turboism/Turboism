@@ -1718,6 +1718,221 @@ class GeneratePythonSdkTest(unittest.TestCase):
             sdk_files = (pkg_out / "sdk-files.txt").read_text(encoding="utf-8").splitlines()
             self.assertIn("turboism/_dispatch_table.py", sdk_files)
 
+    def test_value_type_receivers_typed_enums_and_exception_field_accessors(self) -> None:
+        enum_cls = _make_class(
+            "dev/turboism/sdk/demo/DemoCommand",
+            super_name="java/lang/Enum",
+            access=ACC_PUBLIC | ACC_ENUM | ACC_FINAL,
+            fields=[
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name=c,
+                    descriptor="Ldev/turboism/sdk/demo/DemoCommand;",
+                    attributes=Attributes(),
+                    declaration_index=idx,
+                )
+                for idx, c in enumerate(("COPY", "PASTE"))
+            ],
+        )
+        rec_cls = _make_class(
+            "dev/turboism/sdk/demo/DemoRequest",
+            is_record=True,
+            record_components=[("title", "Ljava/lang/String;"), ("cancellable", "Z")],
+        )
+        exc_cls = _make_class(
+            "dev/turboism/sdk/demo/DemoServiceException",
+            super_name="java/lang/Exception",
+        )
+        nested_code_enum = _make_class(
+            "dev/turboism/sdk/demo/DemoOpException$Code",
+            super_name="java/lang/Enum",
+            access=ACC_PUBLIC | ACC_ENUM | ACC_FINAL,
+            fields=[
+                FieldInfo(
+                    access=ACC_PUBLIC | ACC_STATIC | ACC_FINAL | ACC_ENUM,
+                    name=c,
+                    descriptor="Ldev/turboism/sdk/demo/DemoOpException$Code;",
+                    attributes=Attributes(),
+                    declaration_index=idx,
+                )
+                for idx, c in enumerate(("COMMITTED", "FAILED"))
+            ],
+        )
+        op_exc_cls = _make_class(
+            "dev/turboism/sdk/demo/DemoOpException",
+            super_name="java/lang/RuntimeException",
+        )
+        generic_exc_cls = _make_class(
+            "dev/turboism/sdk/demo/DemoGenericException",
+            super_name="java/lang/RuntimeException",
+        )
+
+        members = [
+            _make_member(0, "dev/turboism/sdk/demo/DemoCommand", "id", "()Ljava/lang/String;"),
+            _make_member(1, "dev/turboism/sdk/demo/DemoCommand", "supports", "(Ljava/lang/String;)Z"),
+            _make_member(2, "dev/turboism/sdk/demo/DemoCommand", "supports", "(I)Z"),
+            _make_member(3, "dev/turboism/sdk/demo/DemoRequest", "isCancellable", "()Z"),
+            _make_member(
+                4,
+                "dev/turboism/sdk/demo/DemoRequest",
+                "withTitle",
+                "(Ljava/lang/String;)Ldev/turboism/sdk/demo/DemoRequest;",
+            ),
+            _make_member(5, "dev/turboism/sdk/demo/DemoServiceException", "code", "()Ljava/lang/String;"),
+            _make_member(6, "dev/turboism/sdk/demo/DemoServiceException", "message", "()Ljava/lang/String;"),
+            _make_member(
+                7,
+                "dev/turboism/sdk/demo/DemoOpException",
+                "code",
+                "()Ldev/turboism/sdk/demo/DemoOpException$Code;",
+            ),
+            _make_member(
+                8,
+                "dev/turboism/sdk/demo/DemoOpException",
+                "committedReference",
+                "()Ljava/util/Optional;",
+            ),
+        ]
+        classes = [enum_cls, rec_cls, exc_cls, op_exc_cls, nested_code_enum, generic_exc_cls]
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_python_sdk_package(classes, members, {}, pkg_out)
+
+            demo_py = (pkg_out / "turboism" / "demo" / "__init__.py").read_text(encoding="utf-8")
+            self.assertIn('DemoCommand.COPY = DemoCommand("dev.turboism.sdk.demo.DemoCommand", "COPY")', demo_py)
+            self.assertIn('return self._sdk_fields.get("code")', demo_py)
+            self.assertIn('return self._sdk_fields.get("message", str(self))', demo_py)
+            self.assertIn('return self._sdk_fields.get("committed_reference")', demo_py)
+
+            # Execute generated package against the real _runtime.py template
+            saved_mods = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_mods):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(pkg_out))
+            try:
+                rt = importlib.import_module("turboism._runtime")
+                demo = importlib.import_module("turboism.demo")
+
+                # Typed enum constants are instances of their own SdkEnum subclass
+                self.assertIsInstance(demo.DemoCommand.COPY, demo.DemoCommand)
+                self.assertIsInstance(demo.DemoCommand.COPY, rt.SdkEnum)
+                self.assertIsInstance(demo.DemoOpException.Code.COMMITTED, demo.DemoOpException.Code)
+                self.assertEqual(demo.DemoCommand.COPY, demo.DemoCommand.COPY)
+                self.assertEqual(demo.DemoCommand.COPY, "COPY")
+                self.assertEqual(hash(demo.DemoCommand.COPY), hash(rt.SdkEnumValue("dev.turboism.sdk.demo.DemoCommand", "COPY")))
+
+                # Wire round-trip and value-receiver RPC dispatch
+                calls: list[tuple[str, tuple[object, ...]]] = []
+
+                class _FakeConn:
+                    def to_wire(self, val: object) -> object:
+                        return rt.BridgeConnection.to_wire(self, val)  # type: ignore[arg-type]
+
+                    def from_wire(self, raw: object) -> object:
+                        return rt.BridgeConnection.from_wire(self, raw)  # type: ignore[arg-type]
+
+                    def invoke_method(self, method_id: int, handle_id: object, args: tuple[object, ...]) -> object:
+                        calls.append(("INV", (method_id, handle_id, args)))
+                        return "ok-inv"
+
+                    def invoke_overload(
+                        self, owner: str, member: str, handle_id: object, args: tuple[object, ...]
+                    ) -> object:
+                        calls.append(("OVL", (owner, member, handle_id, args)))
+                        return True
+
+                conn = _FakeConn()
+                self.assertEqual(
+                    conn.to_wire(demo.DemoCommand.COPY),
+                    {"$e": "dev.turboism.sdk.demo.DemoCommand", "v": "COPY"},
+                )
+                self.assertIs(
+                    conn.from_wire({"$e": "dev.turboism.sdk.demo.DemoCommand", "v": "COPY"}),
+                    demo.DemoCommand.COPY,
+                )
+
+                prev_conn = getattr(rt._THREAD_STATE, "connection", None)
+                rt._THREAD_STATE.connection = conn
+                try:
+                    self.assertEqual(demo.DemoCommand.COPY.id(), "ok-inv")
+                    self.assertEqual(
+                        calls[-1],
+                        ("INV", (0, {"$e": "dev.turboism.sdk.demo.DemoCommand", "v": "COPY"}, ())),
+                    )
+                    self.assertTrue(demo.DemoCommand.COPY.supports("5.0.00"))
+                    self.assertEqual(
+                        calls[-1],
+                        (
+                            "OVL",
+                            (
+                                "dev.turboism.sdk.demo.DemoCommand",
+                                "supports",
+                                {"$e": "dev.turboism.sdk.demo.DemoCommand", "v": "COPY"},
+                                ("5.0.00",),
+                            ),
+                        ),
+                    )
+                    req = demo.DemoRequest(title="Working", cancellable=True)
+                    self.assertEqual(req.is_cancellable(), "ok-inv")
+                    self.assertEqual(
+                        calls[-1],
+                        (
+                            "INV",
+                            (
+                                3,
+                                {
+                                    "$r": "dev.turboism.sdk.demo.DemoRequest",
+                                    "f": {"title": "Working", "cancellable": True},
+                                },
+                                (),
+                            ),
+                        ),
+                    )
+                finally:
+                    rt._THREAD_STATE.connection = prev_conn
+
+                # Hydrated exceptions: .code() method works without shadowing, generic .code property still works
+                svc_exc = rt._build_sdk_exception(
+                    code="SDK_CALL_FAILED",
+                    msg="Service failed",
+                    jtype="dev.turboism.sdk.demo.DemoServiceException",
+                    fields={"code": "demo.service.err", "message": "Service failed"},
+                )
+                self.assertIsInstance(svc_exc, demo.DemoServiceException)
+                self.assertEqual(svc_exc.code(), "demo.service.err")
+                self.assertEqual(svc_exc.message(), "Service failed")
+                self.assertEqual(conn.to_wire(svc_exc)["code"], "SDK_CALL_FAILED")
+
+                op_exc = rt._build_sdk_exception(
+                    code="SDK_CALL_FAILED",
+                    msg="Readback failed",
+                    jtype="dev.turboism.sdk.demo.DemoOpException",
+                    fields={
+                        "code": demo.DemoOpException.Code.COMMITTED,
+                        "committed_reference": "ref-1",
+                    },
+                )
+                self.assertIsInstance(op_exc, demo.DemoOpException)
+                self.assertIs(op_exc.code(), demo.DemoOpException.Code.COMMITTED)
+                self.assertEqual(op_exc.committed_reference(), "ref-1")
+
+                gen_exc = rt._build_sdk_exception(
+                    code="SCRIPT_PERMISSION_DENIED",
+                    msg="Denied",
+                    jtype="dev.turboism.sdk.demo.DemoGenericException",
+                )
+                self.assertIsInstance(gen_exc, demo.DemoGenericException)
+                self.assertEqual(gen_exc.code, "SCRIPT_PERMISSION_DENIED")
+            finally:
+                sys.path.remove(str(pkg_out))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_mods)
+
 
 if __name__ == "__main__":
     unittest.main()

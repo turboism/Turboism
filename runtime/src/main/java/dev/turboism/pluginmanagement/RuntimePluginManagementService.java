@@ -57,6 +57,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
 
     private final Path home;
     private final Path pluginsDirectory;
+    private final ConfinedPluginFiles confinedFiles;
     private final Supplier<Optional<Path>> synchronousPackageChooser;
     private final PackageChooser packageChooser;
     private final Supplier<List<PluginInfo>> runtimePlugins;
@@ -190,6 +191,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         final Path normalized = home.toAbsolutePath().normalize();
         this.home = normalized;
         pluginsDirectory = normalized.resolve("plugins");
+        confinedFiles = new ConfinedPluginFiles(normalized);
         this.synchronousPackageChooser =
                 java.util.Objects.requireNonNull(synchronousPackageChooser, "synchronousPackageChooser");
         this.packageChooser = java.util.Objects.requireNonNull(packageChooser, "packageChooser");
@@ -485,7 +487,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                 final Path stagingRoot = home.resolve("state/runtime/plugin-management");
                 final Path packagesDir = stagingRoot.resolve("packages");
                 final PythonPluginZipInstaller.PreparationResult prep =
-                        PythonPluginZipInstaller.prepareZip(zipPath, packagesDir);
+                        PythonPluginZipInstaller.prepareZip(zipPath, packagesDir, home);
                 if (!prep.accepted() || prep.prepared() == null) {
                     return OperationResult.rejected(prep.code(), prep.message());
                 }
@@ -500,14 +502,23 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                             "Plugin requires Turboism API "
                                     + prepared.descriptor().turboismApi());
                 }
-                final Path targetDir = pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId));
-                final boolean targetExists = PythonPluginZipInstaller.isPythonPluginDirectory(targetDir);
-                final boolean otherJarExists =
-                        Files.isRegularFile(pluginsDirectory.resolve(pluginId + ".jar"), LinkOption.NOFOLLOW_LINKS);
+                InstalledPluginResolver.ResolvedInstallation resolved;
+                try {
+                    resolved = InstalledPluginResolver.resolve(confinedFiles, pluginsDirectory, pluginId);
+                } catch (IOException | RuntimeException resolutionFailure) {
+                    resolved = null;
+                }
+                final Path canonicalDir = pluginsDirectory.resolve(PythonPluginZipInstaller.sanitizeDirName(pluginId));
+                final Optional<Path> existingPythonDir =
+                        resolved != null ? resolved.singleTargetFor(true) : Optional.empty();
+                final Path targetDir = existingPythonDir.orElse(canonicalDir);
+                final boolean targetExists = existingPythonDir.isPresent();
+                final boolean otherJarExists = resolved == null || resolved.hasOtherArtifactType(true);
                 final boolean hotEligible = hotReloadCoordinator != null
+                        && resolved != null
                         && prepared.descriptor().hotReload()
                         && !hasPendingOperation(pluginId)
-                        && pending.canHotApply(pluginId)
+                        && pending.canHotApply(pluginId, true)
                         && !otherJarExists;
                 if (hotEligible) {
                     Path extractTempDir = null;

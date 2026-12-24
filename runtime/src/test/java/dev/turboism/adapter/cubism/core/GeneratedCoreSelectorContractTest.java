@@ -26,8 +26,11 @@ class GeneratedCoreSelectorContractTest {
                         .orElseThrow()
                         .size());
         assertEquals(
-                Set.of("cubism.core.owned-moc.read"),
+                Set.of("cubism.core.owned-moc.read", CorePublicApiSelectorContract.DRAWABLE_GEOMETRY_CAPABILITY_ID),
                 CorePublicApiSelectorContract.capabilityIdsFor("5.1.03").orElseThrow());
+        assertFalse(CorePublicApiSelectorContract.capabilityIdsFor("5.1.03")
+                .orElseThrow()
+                .contains(CorePublicApiSelectorContract.DEFORMER_GLUE_GEOMETRY_CAPABILITY_ID));
         assertFalse(CorePublicApiSelectorContract.requiredAliasesFor("5.1.03")
                 .orElseThrow()
                 .contains(CorePublicApiSelectorContract.MODEL_GET_GLUES));

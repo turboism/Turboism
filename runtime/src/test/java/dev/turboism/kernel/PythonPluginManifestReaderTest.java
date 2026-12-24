@@ -423,14 +423,17 @@ final class PythonPluginManifestReaderTest {
                 }
                 """.getBytes(StandardCharsets.UTF_8);
 
-        final PluginDescriptor descriptor = PythonPluginManifestReader.validateInMemory(
-                validManifest,
-                "test.zip!/plugin.json",
-                java.util.Set.of("plugin.json", "pkg/main.py", "libs/vendor/dep.py"),
-                java.util.Set.of("pkg", "libs", "libs/vendor"));
+        final PythonPluginManifestReader.ValidatedPythonManifest validated =
+                PythonPluginManifestReader.validateInMemory(
+                        validManifest,
+                        "test.zip!/plugin.json",
+                        java.util.Set.of("plugin.json", "pkg/main.py", "libs/vendor/dep.py"),
+                        java.util.Set.of("pkg", "libs", "libs/vendor"));
+        final PluginDescriptor descriptor = validated.descriptor();
         assertEquals("dev.turboism.test.in-memory", descriptor.id());
         assertEquals("1.2.3", descriptor.version());
         assertEquals(List.of("pkg/main.py:PluginEntry"), descriptor.entrypoints());
+        assertEquals(Optional.of(">=3.10"), validated.requiresPython());
 
         // Missing entry file
         assertThrows(
@@ -536,12 +539,15 @@ final class PythonPluginManifestReaderTest {
                 }
                 """.getBytes(StandardCharsets.UTF_8);
 
-        final PluginDescriptor descriptor = PythonPluginManifestReader.validateInMemory(
-                manifest,
-                "empty-vendor.zip!/plugin.json",
-                java.util.Set.of("plugin.json", "main.py"),
-                java.util.Set.of("vendor"));
+        final PythonPluginManifestReader.ValidatedPythonManifest validated =
+                PythonPluginManifestReader.validateInMemory(
+                        manifest,
+                        "empty-vendor.zip!/plugin.json",
+                        java.util.Set.of("plugin.json", "main.py"),
+                        java.util.Set.of("vendor"));
+        final PluginDescriptor descriptor = validated.descriptor();
         assertEquals("dev.turboism.test.empty-vendor", descriptor.id());
+        assertEquals(Optional.of(">=3.10,<3.14"), validated.requiresPython());
     }
 
     @Test
@@ -568,11 +574,12 @@ final class PythonPluginManifestReaderTest {
             Files.writeString(pluginDir.resolve("plugin.json"), json, StandardCharsets.UTF_8);
             final var parsed = PythonPluginManifestReader.read(pluginsRoot, pluginDir);
             assertEquals(Optional.of(validSpec), parsed.spec().requiresPython());
-            PythonPluginManifestReader.validateInMemory(
+            final var inMemory = PythonPluginManifestReader.validateInMemory(
                     json.getBytes(StandardCharsets.UTF_8),
                     "spec.zip!/plugin.json",
                     java.util.Set.of("plugin.json", "main.py"),
                     java.util.Set.of());
+            assertEquals(Optional.of(validSpec), inMemory.requiresPython());
         }
 
         for (String invalidSpec : List.of("3.10", ">=3.10,", ",>=3.10", "~=3", ">=3.10.*", "invalid-spec", ">=abc")) {
