@@ -1,5 +1,14 @@
 package dev.turboism.plugin.mcp;
 
+import static dev.turboism.plugin.mcp.McpDomainSupport.optionalBoolean;
+import static dev.turboism.plugin.mcp.McpDomainSupport.optionalText;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requireObject;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requiredFiniteFloat;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requiredText;
+import static dev.turboism.plugin.mcp.McpDomainSupport.wave1Error;
+import static dev.turboism.plugin.mcp.McpExpectedState.matchesStrictWave1State;
+import static dev.turboism.plugin.mcp.McpExpectedState.parseStrictWave1State;
+import static dev.turboism.plugin.mcp.McpExpectedState.strictWave1Schema;
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
@@ -9,13 +18,11 @@ import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
-import dev.turboism.sdk.permission.CubismPermissionException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -48,13 +55,6 @@ final class McpParameterControllerDomain {
             "controlParameterIds",
             "targetTracking",
             "json");
-    private static final Set<String> STATE_KEYS = Set.of(
-            "documentId",
-            "modelId",
-            "historyGeneration",
-            "historyRevision",
-            "historyDocumentBinding",
-            "historyManagerBinding");
     private static final Set<String> TRACKING_KEYS = Set.of("targetControllerGuid", "weight");
 
     private final McpExecutionBridge execution;
@@ -163,7 +163,7 @@ final class McpParameterControllerDomain {
             if (!APPLY_KEYS.containsAll(args.keySet())) {
                 throw new IllegalArgumentException("Unknown argument in parameter_controller.apply");
             }
-            final Map<String, Object> expectedState = parseExpectedState(args.get("expectedState"));
+            final Map<String, Object> expectedState = parseStrictWave1State(args.get("expectedState"));
             final String operation = requiredText(args, "operation");
             if (!OPERATIONS.contains(operation)) {
                 throw new IllegalArgumentException("operation must be one of " + String.join(", ", OPERATIONS));
@@ -227,8 +227,8 @@ final class McpParameterControllerDomain {
             }
 
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            if (!matchesState(expectedState, active.binding())) {
-                return error(
+            if (!matchesStrictWave1State(expectedState, active.binding())) {
+                return wave1Error(
                         "STALE_STATE",
                         "Document, model, or history state changed since expectedState was captured; re-read "
                                 + "parameter_controller.read.");
@@ -319,63 +319,6 @@ final class McpParameterControllerDomain {
         return new ParameterControllerTargetTracking(targetGuid, weight);
     }
 
-    private static Map<String, Object> parseExpectedState(final Object raw) {
-        final Map<String, Object> map = requireObject(raw, "expectedState", STATE_KEYS);
-        final Map<String, Object> parsed = new LinkedHashMap<>();
-        parsed.put("documentId", requiredText(map, "documentId"));
-        parsed.put("modelId", requiredText(map, "modelId"));
-        parsed.put("historyGeneration", requiredLong(map, "historyGeneration"));
-        parsed.put("historyRevision", requiredLong(map, "historyRevision"));
-        parsed.put("historyDocumentBinding", requiredText(map, "historyDocumentBinding"));
-        parsed.put("historyManagerBinding", requiredText(map, "historyManagerBinding"));
-        return parsed;
-    }
-
-    private static boolean matchesState(final Map<String, Object> expected, final Map<String, Object> actual) {
-        if (!Objects.equals(expected.get("documentId"), actual.get("documentId"))
-                || !Objects.equals(expected.get("modelId"), actual.get("modelId"))
-                || !Objects.equals(expected.get("historyDocumentBinding"), actual.get("historyDocumentBinding"))
-                || !Objects.equals(expected.get("historyManagerBinding"), actual.get("historyManagerBinding"))) {
-            return false;
-        }
-        return numberEquals(expected.get("historyGeneration"), actual.get("historyGeneration"))
-                && numberEquals(expected.get("historyRevision"), actual.get("historyRevision"));
-    }
-
-    private static boolean numberEquals(final Object a, final Object b) {
-        return a instanceof Number na && b instanceof Number nb && na.longValue() == nb.longValue();
-    }
-
-    private static Map<String, Object> requireObject(
-            final Object raw, final String label, final Set<String> allowedKeys) {
-        if (!(raw instanceof Map<?, ?> rawMap)) {
-            throw new IllegalArgumentException(label + " must be an object");
-        }
-        final Map<String, Object> result = new LinkedHashMap<>();
-        for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
-            if (!(entry.getKey() instanceof String key) || !allowedKeys.contains(key)) {
-                throw new IllegalArgumentException("Unknown field in " + label + ": " + entry.getKey());
-            }
-            result.put(key, entry.getValue());
-        }
-        return result;
-    }
-
-    private static String requiredText(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof String value) || value.isBlank() || value.length() > MAX_ID_LENGTH) {
-            throw new IllegalArgumentException(key + " must be a non-blank string up to " + MAX_ID_LENGTH + " chars");
-        }
-        return value;
-    }
-
-    private static String optionalText(final Map<String, Object> map, final String key) {
-        if (!map.containsKey(key) || map.get(key) == null) {
-            return null;
-        }
-        return requiredText(map, key);
-    }
-
     private static String requiredJson(final Map<String, Object> map, final String key) {
         final Object raw = map.get(key);
         if (!(raw instanceof String value) || value.isBlank() || value.length() > MAX_JSON_LENGTH) {
@@ -385,90 +328,13 @@ final class McpParameterControllerDomain {
         return value;
     }
 
-    private static long requiredLong(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final double asDouble = number.doubleValue();
-        if (!Double.isFinite(asDouble) || Math.rint(asDouble) != asDouble || number.longValue() < 0L) {
-            throw new IllegalArgumentException(key + " must be a non-negative integer");
-        }
-        return number.longValue();
-    }
-
-    private static float requiredFiniteFloat(final Map<String, Object> map, final String key, final String owner) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(owner + "." + key + " must be a finite number");
-        }
-        final float value = number.floatValue();
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException(owner + "." + key + " must be finite");
-        }
-        return value;
-    }
-
-    private static boolean optionalBoolean(final Map<String, Object> map, final String key, final boolean fallback) {
-        if (!map.containsKey(key) || map.get(key) == null) {
-            return fallback;
-        }
-        final Object raw = map.get(key);
-        if (!(raw instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
-    }
-
-    private static Map<String, Object> error(final String code, final String message) {
-        return envelope(Map.of("ok", false, "error", code, "message", message));
-    }
-
     private static Map<String, Object> error(final RuntimeException failure) {
-        if (failure instanceof McpStoredAuthoringDomain.NoModel) {
-            return error("NO_ACTIVE_MODEL", "No active model document");
-        }
-        if (failure instanceof McpDomainSupport.Stale) {
-            return error("STALE_STATE", "Document, model, or history state changed; rediscover.");
-        }
-        if (failure instanceof NoSuchElementException) {
-            return error("NOT_FOUND", messageOf(failure, "Target parameter controller or track not found"));
-        }
-        if (failure instanceof SecurityException || failure instanceof CubismPermissionException) {
-            return error("PERMISSION_DENIED", "Model read/write permission is required");
-        }
-        if (failure instanceof UnsupportedOperationException) {
-            return error(
-                    "UNAVAILABLE",
-                    messageOf(failure, "Parameter Controller authoring is unavailable on this Cubism Editor version"));
-        }
-        if (failure instanceof IllegalArgumentException) {
-            return error("INVALID_ARGUMENT", messageOf(failure, "Invalid Parameter Controller request"));
-        }
-        return error("WRITE_FAILED", messageOf(failure, "Parameter Controller operation failed"));
-    }
-
-    private static String messageOf(final RuntimeException failure, final String fallback) {
-        final String msg = failure.getMessage();
-        return msg == null || msg.isBlank() ? fallback : msg;
-    }
-
-    private static Map<String, Object> stateSchema() {
-        return object(
-                linked(
-                        entry("documentId", text(MAX_ID_LENGTH)),
-                        entry("modelId", text(MAX_ID_LENGTH)),
-                        entry("historyGeneration", nonNegativeInteger()),
-                        entry("historyRevision", nonNegativeInteger()),
-                        entry("historyDocumentBinding", text(MAX_ID_LENGTH)),
-                        entry("historyManagerBinding", text(MAX_ID_LENGTH))),
-                List.of(
-                        "documentId",
-                        "modelId",
-                        "historyGeneration",
-                        "historyRevision",
-                        "historyDocumentBinding",
-                        "historyManagerBinding"));
+        return wave1Error(
+                failure,
+                "Target parameter controller or track not found",
+                "Parameter Controller authoring is unavailable on this Cubism Editor version",
+                "Invalid Parameter Controller request",
+                "Parameter Controller operation failed");
     }
 
     private static Map<String, Object> targetTrackingSchema() {
@@ -496,7 +362,7 @@ final class McpParameterControllerDomain {
         return object(
                 linked(
                         entry("ok", Map.of("type", "boolean")),
-                        entry("state", stateSchema()),
+                        entry("state", strictWave1Schema()),
                         entry("controllerCount", nonNegativeInteger()),
                         entry("controllers", Map.of("type", "array", "items", controllerSchema())),
                         entry("json", Map.of("type", "string")),
@@ -512,7 +378,7 @@ final class McpParameterControllerDomain {
                         entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
                         entry("controllerGuid", text(MAX_ID_LENGTH)),
                         entry("undoEnvelope", Map.of("type", "string")),
-                        entry("state", stateSchema()),
+                        entry("state", strictWave1Schema()),
                         entry("controllerCount", nonNegativeInteger()),
                         entry("controllers", Map.of("type", "array", "items", controllerSchema())),
                         entry("readbackUnavailable", Map.of("type", "boolean")),
@@ -522,29 +388,20 @@ final class McpParameterControllerDomain {
     }
 
     private static Map<String, Object> readDefinition() {
-        return linked(
-                entry("name", READ),
-                entry("title", "Read Parameter Controllers"),
-                entry(
-                        "description",
-                        "Reads Cubism 5.2+ Animation Parameter Controllers (Single-point and Direction) on Cubism "
-                                + "5.2.00–5.3.05, optionally exports .paramctrl3.json headlessly, and returns a fresh "
-                                + "state token for turboism.parameter_controller.apply."),
-                entry("inputSchema", object(linked(entry("includeJson", Map.of("type", "boolean"))), List.of())),
-                entry("outputSchema", readOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", true,
-                                "destructiveHint", false,
-                                "idempotentHint", true,
-                                "openWorldHint", false)));
+        return readToolDefinition(
+                READ,
+                "Read Parameter Controllers",
+                "Reads Cubism 5.2+ Animation Parameter Controllers (Single-point and Direction) on Cubism "
+                        + "5.2.00–5.3.05, optionally exports .paramctrl3.json headlessly, and returns a fresh "
+                        + "state token for turboism.parameter_controller.apply.",
+                object(linked(entry("includeJson", Map.of("type", "boolean"))), List.of()),
+                readOutputSchema());
     }
 
     private static Map<String, Object> applyDefinition() {
         final Map<String, Object> inputSchema = object(
                 linked(
-                        entry("expectedState", stateSchema()),
+                        entry("expectedState", strictWave1Schema()),
                         entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
                         entry("controllerGuid", text(MAX_ID_LENGTH)),
                         entry("name", text(MAX_ID_LENGTH)),
@@ -555,23 +412,14 @@ final class McpParameterControllerDomain {
                         entry("json", text(MAX_JSON_LENGTH))),
                 List.of("expectedState", "operation"));
 
-        return linked(
-                entry("name", APPLY),
-                entry("title", "Mutate or Import Parameter Controllers"),
-                entry(
-                        "description",
-                        "Creates, updates, removes, or headlessly imports (.paramctrl3.json) Cubism 5.2+ Animation "
-                                + "Parameter Controllers on Cubism 5.2.00–5.3.05 inside a standalone native Undo "
-                                + "envelope. Requires a fresh expectedState token from "
-                                + "turboism.parameter_controller.read."),
-                entry("inputSchema", inputSchema),
-                entry("outputSchema", applyOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", false,
-                                "destructiveHint", false,
-                                "idempotentHint", false,
-                                "openWorldHint", false)));
+        return writeToolDefinition(
+                APPLY,
+                "Mutate or Import Parameter Controllers",
+                "Creates, updates, removes, or headlessly imports (.paramctrl3.json) Cubism 5.2+ Animation "
+                        + "Parameter Controllers on Cubism 5.2.00–5.3.05 inside a standalone native Undo "
+                        + "envelope. Requires a fresh expectedState token from "
+                        + "turboism.parameter_controller.read.",
+                inputSchema,
+                applyOutputSchema());
     }
 }

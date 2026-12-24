@@ -1,5 +1,14 @@
 package dev.turboism.plugin.mcp;
 
+import static dev.turboism.plugin.mcp.McpDomainSupport.optionalBoolean;
+import static dev.turboism.plugin.mcp.McpDomainSupport.optionalText;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requireObject;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requiredFiniteFloat;
+import static dev.turboism.plugin.mcp.McpDomainSupport.requiredText;
+import static dev.turboism.plugin.mcp.McpDomainSupport.wave1Error;
+import static dev.turboism.plugin.mcp.McpExpectedState.matchesStrictWave1State;
+import static dev.turboism.plugin.mcp.McpExpectedState.parseStrictWave1State;
+import static dev.turboism.plugin.mcp.McpExpectedState.strictWave1Schema;
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
@@ -11,13 +20,11 @@ import dev.turboism.sdk.cubism.model.Rotate3DConfig;
 import dev.turboism.sdk.cubism.model.Rotate3DKeyformScope;
 import dev.turboism.sdk.cubism.model.Rotate3DMethod;
 import dev.turboism.sdk.cubism.model.Rotate3DTargetKind;
-import dev.turboism.sdk.permission.CubismPermissionException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -43,13 +50,6 @@ final class McpRotate3DDomain {
     private static final Set<String> READ_KEYS = Set.of();
     private static final Set<String> APPLY_KEYS = Set.of(
             "expectedState", "operation", "targetId", "xParameterId", "yParameterId", "config", "resetDepthBuffer");
-    private static final Set<String> STATE_KEYS = Set.of(
-            "documentId",
-            "modelId",
-            "historyGeneration",
-            "historyRevision",
-            "historyDocumentBinding",
-            "historyManagerBinding");
     private static final Set<String> CONFIG_KEYS = Set.of(
             "perspective",
             "cameraX",
@@ -150,7 +150,7 @@ final class McpRotate3DDomain {
             if (!APPLY_KEYS.containsAll(args.keySet())) {
                 throw new IllegalArgumentException("Unknown argument in rotate_3d.apply");
             }
-            final Map<String, Object> expectedState = parseExpectedState(args.get("expectedState"));
+            final Map<String, Object> expectedState = parseStrictWave1State(args.get("expectedState"));
             final String operation = requiredText(args, "operation");
             if (!OPERATIONS.contains(operation)) {
                 throw new IllegalArgumentException("operation must be one of " + String.join(", ", OPERATIONS));
@@ -180,8 +180,8 @@ final class McpRotate3DDomain {
             }
 
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            if (!matchesState(expectedState, active.binding())) {
-                return error(
+            if (!matchesStrictWave1State(expectedState, active.binding())) {
+                return wave1Error(
                         "STALE_STATE",
                         "Document, model, or history state changed since expectedState was captured; re-read "
                                 + "rotate_3d.read.");
@@ -293,147 +293,13 @@ final class McpRotate3DDomain {
                 scope);
     }
 
-    private static Map<String, Object> parseExpectedState(final Object raw) {
-        final Map<String, Object> map = requireObject(raw, "expectedState", STATE_KEYS);
-        final Map<String, Object> parsed = new LinkedHashMap<>();
-        parsed.put("documentId", requiredText(map, "documentId"));
-        parsed.put("modelId", requiredText(map, "modelId"));
-        parsed.put("historyGeneration", requiredLong(map, "historyGeneration"));
-        parsed.put("historyRevision", requiredLong(map, "historyRevision"));
-        parsed.put("historyDocumentBinding", requiredText(map, "historyDocumentBinding"));
-        parsed.put("historyManagerBinding", requiredText(map, "historyManagerBinding"));
-        return parsed;
-    }
-
-    private static boolean matchesState(final Map<String, Object> expected, final Map<String, Object> actual) {
-        if (!Objects.equals(expected.get("documentId"), actual.get("documentId"))
-                || !Objects.equals(expected.get("modelId"), actual.get("modelId"))
-                || !Objects.equals(expected.get("historyDocumentBinding"), actual.get("historyDocumentBinding"))
-                || !Objects.equals(expected.get("historyManagerBinding"), actual.get("historyManagerBinding"))) {
-            return false;
-        }
-        return numberEquals(expected.get("historyGeneration"), actual.get("historyGeneration"))
-                && numberEquals(expected.get("historyRevision"), actual.get("historyRevision"));
-    }
-
-    private static boolean numberEquals(final Object a, final Object b) {
-        return a instanceof Number na && b instanceof Number nb && na.longValue() == nb.longValue();
-    }
-
-    private static Map<String, Object> requireObject(
-            final Object raw, final String label, final Set<String> allowedKeys) {
-        if (!(raw instanceof Map<?, ?> rawMap)) {
-            throw new IllegalArgumentException(label + " must be an object");
-        }
-        final Map<String, Object> result = new LinkedHashMap<>();
-        for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
-            if (!(entry.getKey() instanceof String key) || !allowedKeys.contains(key)) {
-                throw new IllegalArgumentException("Unknown field in " + label + ": " + entry.getKey());
-            }
-            result.put(key, entry.getValue());
-        }
-        return result;
-    }
-
-    private static String requiredText(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof String value) || value.isBlank() || value.length() > MAX_ID_LENGTH) {
-            throw new IllegalArgumentException(key + " must be a non-blank string up to " + MAX_ID_LENGTH + " chars");
-        }
-        return value;
-    }
-
-    private static String optionalText(final Map<String, Object> map, final String key) {
-        if (!map.containsKey(key) || map.get(key) == null) {
-            return null;
-        }
-        return requiredText(map, key);
-    }
-
-    private static long requiredLong(final Map<String, Object> map, final String key) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final double asDouble = number.doubleValue();
-        if (!Double.isFinite(asDouble) || Math.rint(asDouble) != asDouble || number.longValue() < 0L) {
-            throw new IllegalArgumentException(key + " must be a non-negative integer");
-        }
-        return number.longValue();
-    }
-
-    private static float requiredFiniteFloat(final Map<String, Object> map, final String key, final String owner) {
-        final Object raw = map.get(key);
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(owner + "." + key + " must be a finite number");
-        }
-        final float value = number.floatValue();
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException(owner + "." + key + " must be finite");
-        }
-        return value;
-    }
-
-    private static boolean optionalBoolean(final Map<String, Object> map, final String key, final boolean fallback) {
-        if (!map.containsKey(key) || map.get(key) == null) {
-            return fallback;
-        }
-        final Object raw = map.get(key);
-        if (!(raw instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
-    }
-
-    private static Map<String, Object> error(final String code, final String message) {
-        return envelope(Map.of("ok", false, "error", code, "message", message));
-    }
-
     private static Map<String, Object> error(final RuntimeException failure) {
-        if (failure instanceof McpStoredAuthoringDomain.NoModel) {
-            return error("NO_ACTIVE_MODEL", "No active model document");
-        }
-        if (failure instanceof McpDomainSupport.Stale) {
-            return error("STALE_STATE", "Document, model, or history state changed; rediscover.");
-        }
-        if (failure instanceof NoSuchElementException) {
-            return error("NOT_FOUND", messageOf(failure, "Target object or parameter not found"));
-        }
-        if (failure instanceof SecurityException || failure instanceof CubismPermissionException) {
-            return error("PERMISSION_DENIED", "Model read/write permission is required");
-        }
-        if (failure instanceof UnsupportedOperationException) {
-            return error(
-                    "UNAVAILABLE",
-                    messageOf(failure, "Apply 3D Rotation authoring is unavailable on this Cubism Editor version"));
-        }
-        if (failure instanceof IllegalArgumentException) {
-            return error("INVALID_ARGUMENT", messageOf(failure, "Invalid Apply 3D Rotation request"));
-        }
-        return error("WRITE_FAILED", messageOf(failure, "Apply 3D Rotation operation failed"));
-    }
-
-    private static String messageOf(final RuntimeException failure, final String fallback) {
-        final String msg = failure.getMessage();
-        return msg == null || msg.isBlank() ? fallback : msg;
-    }
-
-    private static Map<String, Object> stateSchema() {
-        return object(
-                linked(
-                        entry("documentId", text(MAX_ID_LENGTH)),
-                        entry("modelId", text(MAX_ID_LENGTH)),
-                        entry("historyGeneration", nonNegativeInteger()),
-                        entry("historyRevision", nonNegativeInteger()),
-                        entry("historyDocumentBinding", text(MAX_ID_LENGTH)),
-                        entry("historyManagerBinding", text(MAX_ID_LENGTH))),
-                List.of(
-                        "documentId",
-                        "modelId",
-                        "historyGeneration",
-                        "historyRevision",
-                        "historyDocumentBinding",
-                        "historyManagerBinding"));
+        return wave1Error(
+                failure,
+                "Target object or parameter not found",
+                "Apply 3D Rotation authoring is unavailable on this Cubism Editor version",
+                "Invalid Apply 3D Rotation request",
+                "Apply 3D Rotation operation failed");
     }
 
     private static Map<String, Object> configSchema() {
@@ -479,7 +345,7 @@ final class McpRotate3DDomain {
         return object(
                 linked(
                         entry("ok", Map.of("type", "boolean")),
-                        entry("state", stateSchema()),
+                        entry("state", strictWave1Schema()),
                         entry("bindingCount", nonNegativeInteger()),
                         entry("bindings", Map.of("type", "array", "items", bindingSchema())),
                         entry("error", Map.of("type", "string")),
@@ -494,7 +360,7 @@ final class McpRotate3DDomain {
                         entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
                         entry("targetId", text(MAX_ID_LENGTH)),
                         entry("undoEnvelope", Map.of("type", "string")),
-                        entry("state", stateSchema()),
+                        entry("state", strictWave1Schema()),
                         entry("bindingCount", nonNegativeInteger()),
                         entry("bindings", Map.of("type", "array", "items", bindingSchema())),
                         entry("readbackUnavailable", Map.of("type", "boolean")),
@@ -504,28 +370,19 @@ final class McpRotate3DDomain {
     }
 
     private static Map<String, Object> readDefinition() {
-        return linked(
-                entry("name", READ),
-                entry("title", "Read Apply 3D Rotation Bindings"),
-                entry(
-                        "description",
-                        "Reads native Apply 3D Rotation Expression (CRotate3DExtension) bindings on Cubism "
-                                + "5.1.00–5.3.05 and returns a fresh state token for turboism.rotate_3d.apply."),
-                entry("inputSchema", object(Map.of(), List.of())),
-                entry("outputSchema", readOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", true,
-                                "destructiveHint", false,
-                                "idempotentHint", true,
-                                "openWorldHint", false)));
+        return readToolDefinition(
+                READ,
+                "Read Apply 3D Rotation Bindings",
+                "Reads native Apply 3D Rotation Expression (CRotate3DExtension) bindings on Cubism "
+                        + "5.1.00–5.3.05 and returns a fresh state token for turboism.rotate_3d.apply.",
+                object(Map.of(), List.of()),
+                readOutputSchema());
     }
 
     private static Map<String, Object> applyDefinition() {
         final Map<String, Object> inputSchema = object(
                 linked(
-                        entry("expectedState", stateSchema()),
+                        entry("expectedState", strictWave1Schema()),
                         entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
                         entry("targetId", text(MAX_ID_LENGTH)),
                         entry("xParameterId", text(MAX_ID_LENGTH)),
@@ -534,22 +391,13 @@ final class McpRotate3DDomain {
                         entry("resetDepthBuffer", Map.of("type", "boolean"))),
                 List.of("expectedState", "operation", "targetId"));
 
-        return linked(
-                entry("name", APPLY),
-                entry("title", "Apply or Remove 3D Rotation Binding"),
-                entry(
-                        "description",
-                        "Applies or removes a native Apply 3D Rotation Expression (CRotate3DExtension) binding on a "
-                                + "deformer, ArtMesh, or ArtPath on Cubism 5.1.00–5.3.05 inside a standalone native "
-                                + "Undo envelope. Requires a fresh expectedState token from turboism.rotate_3d.read."),
-                entry("inputSchema", inputSchema),
-                entry("outputSchema", applyOutputSchema()),
-                entry(
-                        "annotations",
-                        Map.of(
-                                "readOnlyHint", false,
-                                "destructiveHint", false,
-                                "idempotentHint", false,
-                                "openWorldHint", false)));
+        return writeToolDefinition(
+                APPLY,
+                "Apply or Remove 3D Rotation Binding",
+                "Applies or removes a native Apply 3D Rotation Expression (CRotate3DExtension) binding on a "
+                        + "deformer, ArtMesh, or ArtPath on Cubism 5.1.00–5.3.05 inside a standalone native "
+                        + "Undo envelope. Requires a fresh expectedState token from turboism.rotate_3d.read.",
+                inputSchema,
+                applyOutputSchema());
     }
 }
