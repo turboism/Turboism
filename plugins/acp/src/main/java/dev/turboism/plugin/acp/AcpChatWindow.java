@@ -91,7 +91,6 @@ final class AcpChatWindow implements AcpChatController.View {
     private static final int MAX_TOOL_IMAGES = 24;
     private static final String PREVIEW_UNAVAILABLE = "attachment.preview-unavailable";
     private static final int MAX_INLINE_MARKDOWN_IMAGES = 8;
-    private static final int TASK_TIMER_MILLIS = 250;
     private static final int STICKY_SCROLL_THRESHOLD_PX = 36;
     private static final int SMOOTH_SCROLL_MIN_DELTA_PX = 4;
     private static final int MAX_OPTION_BUTTON_WIDTH = 176;
@@ -281,7 +280,6 @@ final class AcpChatWindow implements AcpChatController.View {
     private final AcpStatusDotLabel connectionDot = new AcpStatusDotLabel();
     private final JLabel agentStatus = new JLabel();
     private final java.util.function.LongSupplier taskClock;
-    private final javax.swing.Timer taskTimer;
     private final javax.swing.Timer activitySpinnerTimer;
     private long activitySpinnerStartNanos;
     private final AcpMotion.Track scrollTrack = new AcpMotion.Track(0.0);
@@ -414,7 +412,7 @@ final class AcpChatWindow implements AcpChatController.View {
             final boolean ignored) {
         this.taskClock = Objects.requireNonNull(taskClock, "taskClock");
         this.turnMeter = new AcpTurnMeter(this.taskClock);
-        taskTimer = new javax.swing.Timer(TASK_TIMER_MILLIS, event -> refreshTaskStatus());
+        // ast-grep-ignore: no-repeating-swing-timer (visual activity spinner frame animation)
         activitySpinnerTimer = new javax.swing.Timer(AcpMotion.FRAME_INTERVAL_MS, event -> onActivitySpinnerTick());
         activitySpinnerTimer.setCoalesce(true);
         this.localization = Objects.requireNonNull(localization, "localization");
@@ -593,7 +591,6 @@ final class AcpChatWindow implements AcpChatController.View {
     void dispose() {
         if (!acceptingEvents.compareAndSet(true, false)) return;
         UIManager.removePropertyChangeListener(uiDefaultsListener);
-        taskTimer.stop();
         activitySpinnerTimer.stop();
         taskbarAttention.stop();
         submitSlot.stopAnimations();
@@ -926,7 +923,6 @@ final class AcpChatWindow implements AcpChatController.View {
         prompting = true;
         taskState = WORKING_STATE;
         taskError = "";
-        taskTimer.start();
         taskbarAttention.stop();
         if (submittedPrompt != null && prompt.getText().strip().equals(submittedPrompt)) {
             prompt.setText("");
@@ -1051,7 +1047,7 @@ final class AcpChatWindow implements AcpChatController.View {
     public void appendAgent(final String text) {
         if (!acceptingEvents.get() || text == null || text.isEmpty()) return;
         turnMeter.recordOutputChars(text.length());
-        refreshTpsPill();
+        refreshTaskStatus();
         final TranscriptEntry previous =
                 transcriptEntries.isEmpty() ? null : transcriptEntries.get(transcriptEntries.size() - 1);
         final boolean coalescing = previous != null && previous.sender == Sender.AGENT && !previous.attachment;
@@ -1104,7 +1100,7 @@ final class AcpChatWindow implements AcpChatController.View {
     public void appendThinking(final String text) {
         if (text != null && !text.isEmpty()) {
             turnMeter.recordOutputChars(text.length());
-            refreshTpsPill();
+            refreshTaskStatus();
         }
         appendEntry(Sender.THINKING, null, null, null, text, true);
     }
@@ -1123,6 +1119,7 @@ final class AcpChatWindow implements AcpChatController.View {
             if (status != null && !status.isBlank()) started.toolStatus = status;
             transcriptChars += started.weight();
             refreshToolEntry(started, stickToBottom);
+            refreshTaskStatus();
             return;
         }
         final TranscriptEntry entry = new TranscriptEntry(
@@ -1132,6 +1129,7 @@ final class AcpChatWindow implements AcpChatController.View {
         transcriptChars += entry.weight();
         if (!id.isBlank()) tools.put(id, entry);
         refreshToolEntry(entry, stickToBottom);
+        refreshTaskStatus();
     }
 
     @Override
@@ -1153,6 +1151,7 @@ final class AcpChatWindow implements AcpChatController.View {
         }
         transcriptChars += entry.weight();
         refreshToolEntry(entry, stickToBottom);
+        refreshTaskStatus();
     }
 
     @Override
@@ -1166,7 +1165,7 @@ final class AcpChatWindow implements AcpChatController.View {
         transcriptChars += entry.weight();
         if (!entry.input.isEmpty()) {
             turnMeter.recordOutputChars(input.length());
-            refreshTpsPill();
+            refreshTaskStatus();
             if (planTracker.observeToolInput(entry.title, input)) {
                 refreshTodoPill();
             }
@@ -1210,7 +1209,7 @@ final class AcpChatWindow implements AcpChatController.View {
     public void recordUsageTokens(final long outputTokens) {
         if (!acceptingEvents.get() || outputTokens <= 0L) return;
         turnMeter.recordUsageOutputTokens(outputTokens);
-        refreshTpsPill();
+        refreshTaskStatus();
     }
 
     @Override
@@ -1218,7 +1217,7 @@ final class AcpChatWindow implements AcpChatController.View {
         if (!acceptingEvents.get()) return;
         if (waiting) turnMeter.beginUserWait();
         else turnMeter.endUserWait();
-        refreshTpsPill();
+        refreshTaskStatus();
     }
 
     @Override
@@ -3408,7 +3407,6 @@ final class AcpChatWindow implements AcpChatController.View {
     }
 
     private void setStatusText(final String text, final Color color) {
-        taskTimer.stop();
         taskState = "";
         connectionDot.setPulsing(false);
         connectionDot.setText("●");
@@ -3434,12 +3432,10 @@ final class AcpChatWindow implements AcpChatController.View {
 
     private void finishTask(final String state, final String error) {
         taskElapsedSeconds = elapsedTaskSeconds();
-        taskTimer.stop();
         turnMeter.finishTurn();
         taskState = state;
         taskError = error.replaceAll("[\\r\\n\\t]+", " ").strip();
         refreshTaskStatus();
-        refreshTpsPill();
     }
 
     void refreshTaskStatus() {
@@ -3464,11 +3460,8 @@ final class AcpChatWindow implements AcpChatController.View {
         connectionDot.setPulsing(working);
         settingsConnectionDot.setForeground(dotColor);
         settingsConnectionDot.setPulsing(working);
-        // Keep the dot's layout slot stable while blinking; do not hide the component.
-        final boolean lit = !working || ((taskClock.getAsLong() - taskStartedNanos) / 500_000_000L) % 2 == 0;
-        final String dotGlyph = lit ? "●" : " ";
-        connectionDot.setText(dotGlyph);
-        settingsConnectionDot.setText(dotGlyph);
+        connectionDot.setText("●");
+        settingsConnectionDot.setText("●");
     }
 
     static String selectedConfigValue(final JComboBox<AcpConfigOption.Choice> combo) {

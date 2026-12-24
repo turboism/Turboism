@@ -2,13 +2,14 @@ package dev.turboism.adapter.cubism.mirror;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
-import java.lang.instrument.ClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -22,7 +23,7 @@ import org.objectweb.asm.Type;
  * Weaves loader-neutral mirror synchronization callbacks into Cubism edit, update, and undo
  * lifecycle seams without mutating native bytecode behavior when inactive.
  */
-final class MirrorSyncTransformer implements ClassFileTransformer {
+final class MirrorSyncTransformer implements TargetedClassFileTransformer {
 
     static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
     static final String EDIT_MODE_OWNER = "com/live2d/cubism/doc/ACEditMode";
@@ -51,6 +52,11 @@ final class MirrorSyncTransformer implements ClassFileTransformer {
 
     MirrorSyncTransformer(final ClassLoader expectedLoader) {
         this.expectedLoader = Objects.requireNonNull(expectedLoader, "expectedLoader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(MODEL_SOURCE_OWNER, EDIT_MODE_OWNER, UNDO_MANAGER_OWNER);
     }
 
     int wovenSites() {

@@ -410,35 +410,34 @@ final class AcpChatWindowRenderingTest {
     }
 
     @Test
-    void taskStatusBlinksCountsFreezesResetsAndKeepsFailureAcrossThemeChanges() throws Exception {
+    void taskStatusPulsesCountsFreezesResetsAndKeepsFailureAcrossThemeChanges() throws Exception {
         assumeFalse(GraphicsEnvironment.isHeadless());
         SwingUtilities.invokeAndWait(() -> {
             final java.util.concurrent.atomic.AtomicLong clock = new java.util.concurrent.atomic.AtomicLong();
             final AcpChatWindow window = new AcpChatWindow(localization(), "", "", "", clock::get);
             try {
                 final javax.swing.JLabel status = component(window, "agentStatus", javax.swing.JLabel.class);
-                final javax.swing.JLabel dot = component(window, "connectionDot", javax.swing.JLabel.class);
-                final javax.swing.Timer timer = component(window, "taskTimer", javax.swing.Timer.class);
+                final AcpStatusDotLabel dot = component(window, "connectionDot", AcpStatusDotLabel.class);
                 window.showConnected(AcpClient.AcpAgentInfo.UNKNOWN, List.of(), false, AcpClient.McpAttachment.NONE);
                 window.showPrompting();
-                assertTrue(timer.isRunning());
+                assertTrue(component(dot, "pulsing", Boolean.class));
                 assertEquals("Working 0s", status.getText());
                 assertEquals("●", dot.getText());
                 assertEquals(AcpChatTheme.success(), dot.getForeground());
                 final java.awt.Dimension dotSize = dot.getPreferredSize();
                 clock.set(500_000_000L);
-                window.refreshTaskStatus();
-                assertEquals(" ", dot.getText());
+                window.appendAgent("stream delta");
+                assertEquals("●", dot.getText());
                 assertEquals(dotSize, dot.getPreferredSize());
                 clock.set(750_000_000_000L);
-                window.refreshTaskStatus();
+                window.appendAgent(" more tokens");
                 assertEquals("Working 12m30s", status.getText());
                 // A duplicate start callback must not reset the running clock.
                 window.showPrompting();
                 assertEquals("Working 12m30s", status.getText());
                 clock.set(1_203_000_000_000L);
                 window.showPromptComplete("end_turn");
-                assertFalse(timer.isRunning());
+                assertFalse(component(dot, "pulsing", Boolean.class));
                 assertEquals("Completed 20m3s", status.getText());
                 assertEquals("●", dot.getText());
                 clock.addAndGet(60_000_000_000L);
@@ -448,7 +447,7 @@ final class AcpChatWindowRenderingTest {
                 assertEquals("Working 0s", status.getText());
                 clock.addAndGet(1_000_000_000L);
                 window.showSessionFailure("status.prompt-failed", "API unavailable\nretry later");
-                assertFalse(timer.isRunning());
+                assertFalse(component(dot, "pulsing", Boolean.class));
                 assertEquals("Failed 1s", status.getText());
                 assertEquals("●", dot.getText());
                 assertEquals(AcpChatTheme.error(), dot.getForeground());
@@ -469,10 +468,11 @@ final class AcpChatWindowRenderingTest {
                 window.showFailure("status.process-terminated");
                 assertEquals("Failed 2s", status.getText());
                 assertTrue(transcriptText(transcript).contains(localization().text("status.process-terminated")));
-                assertFalse(timer.isRunning());
+                assertFalse(component(dot, "pulsing", Boolean.class));
                 window.showPrompting();
                 window.dispose();
-                assertFalse(timer.isRunning());
+                assertFalse(
+                        component(dot, "pulseTimer", javax.swing.Timer.class).isRunning());
             } finally {
                 window.dispose();
             }
@@ -2185,11 +2185,11 @@ final class AcpChatWindowRenderingTest {
         };
     }
 
-    private static <T> T component(final AcpChatWindow window, final String name, final Class<T> type) {
+    private static <T> T component(final Object target, final String name, final Class<T> type) {
         try {
-            final Field field = AcpChatWindow.class.getDeclaredField(name);
+            final Field field = target.getClass().getDeclaredField(name);
             field.setAccessible(true);
-            return type.cast(field.get(window));
+            return type.cast(field.get(target));
         } catch (ReflectiveOperationException failure) {
             throw new AssertionError(failure);
         }

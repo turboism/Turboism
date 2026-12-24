@@ -389,6 +389,7 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         if (eventFlushTimer != null || eventScheduler == null) {
             return;
         }
+        // ast-grep-ignore: no-fixed-delay-polling (coalesced batch-flush delay for log event bursts)
         final RuntimeTimerSubmission submission = eventScheduler.schedule(eventFlushDelay, this::flushEventBatch);
         if (submission.accepted()) {
             eventFlushTimer = submission.handle();

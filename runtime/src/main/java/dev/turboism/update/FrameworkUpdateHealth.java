@@ -53,6 +53,7 @@ public final class FrameworkUpdateHealth {
                 return FrameworkUpdateLock.acquire(work);
             } catch (IOException busy) {
                 if (System.nanoTime() >= deadline) throw busy;
+                // ast-grep-ignore: no-sleep-polling-loop (bounded local update lock acquisition retry)
                 Thread.sleep(50);
             }
         }

@@ -250,4 +250,216 @@ class HookInstrumentationTest {
             assertEquals(6, calls.get());
         }
     }
+
+    @Test
+    void routesPackagePrefixesInO1IncludingAncestorPackagesAndSkipsUnrelated() throws Exception {
+        final List<ClassFileTransformer> lanes = new ArrayList<>();
+        final Instrumentation raw = (Instrumentation) Proxy.newProxyInstance(
+                Instrumentation.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "addTransformer" -> {
+                        lanes.add((ClassFileTransformer) args[0]);
+                        yield null;
+                    }
+                    case "removeTransformer" -> lanes.remove(args[0]);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        final List<String> seen = new ArrayList<>();
+        final ClassFileTransformer prefixTransformer = TargetedClassFileTransformer.of(
+                new ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> redefining,
+                            final ProtectionDomain domain,
+                            final byte[] bytes) {
+                        seen.add(className);
+                        return null;
+                    }
+                },
+                Set.of(),
+                Set.of("com/live2d/util/", "com/live2d/cubism/appCtrlImpl/"));
+
+        final Instrumentation wrapped = HookInstrumentation.wrap(raw, "prefix-test");
+        wrapped.addTransformer(prefixTransformer, false);
+
+        assertEquals(0, HookInstrumentation.wildcardCount(wrapped, false));
+        assertEquals(1, HookInstrumentation.entryCount(wrapped, false));
+
+        // Unrelated packages and near-miss prefixes must be rejected without invoking the transformer.
+        for (final String unrelated : List.of(
+                "java/lang/String",
+                "javax/swing/JPanel",
+                "kotlin/Unit",
+                "dev/turboism/Bootstrap",
+                "com/live2d/other/Foo",
+                "com/live2d/utilOther/Bar",
+                "DefaultPackageClass")) {
+            assertNull(lanes.get(0).transform(null, unrelated, null, null, new byte[0]));
+        }
+        assertTrue(seen.isEmpty(), "unrelated classes must not reach prefix-routed transformer");
+
+        // Direct children and nested subpackages under registered ancestor prefixes must match.
+        final List<String> matching = List.of(
+                "com/live2d/util/Direct",
+                "com/live2d/util/d/g",
+                "com/live2d/util/a/b/c/Deep",
+                "com/live2d/cubism/appCtrlImpl/Controller",
+                "com/live2d/cubism/appCtrlImpl/sub/Nested");
+        for (final String target : matching) {
+            lanes.get(0).transform(null, target, null, null, new byte[0]);
+        }
+        assertEquals(matching, seen);
+
+        assertTrue(wrapped.removeTransformer(prefixTransformer));
+        assertEquals(0, HookInstrumentation.entryCount(wrapped, false));
+        assertTrue(lanes.isEmpty());
+    }
+
+    @Test
+    void preservesGlobalOrderAndDeduplicatesAcrossExactPrefixAndWildcard() throws Exception {
+        final List<ClassFileTransformer> lanes = new ArrayList<>();
+        final Instrumentation raw = (Instrumentation) Proxy.newProxyInstance(
+                Instrumentation.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "addTransformer" -> {
+                        lanes.add((ClassFileTransformer) args[0]);
+                        yield null;
+                    }
+                    case "removeTransformer" -> lanes.remove(args[0]);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        final List<String> order = new ArrayList<>();
+        final ClassFileTransformer exactFirst = TargetedClassFileTransformer.of(
+                new ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> redefining,
+                            final ProtectionDomain domain,
+                            final byte[] bytes) {
+                        order.add("exactFirst");
+                        return new byte[] {1};
+                    }
+                },
+                Set.of("com/live2d/util/Target"));
+
+        final ClassFileTransformer bothSecond = TargetedClassFileTransformer.of(
+                new ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> redefining,
+                            final ProtectionDomain domain,
+                            final byte[] bytes) {
+                        order.add("bothSecond");
+                        return new byte[] {(byte) (bytes[0] + 2)};
+                    }
+                },
+                Set.of("com/live2d/util/Target"),
+                Set.of("com/live2d/util/"));
+
+        final ClassFileTransformer wildcardThird = new ClassFileTransformer() {
+            @Override
+            public byte[] transform(
+                    final ClassLoader loader,
+                    final String className,
+                    final Class<?> redefining,
+                    final ProtectionDomain domain,
+                    final byte[] bytes) {
+                order.add("wildcardThird");
+                return new byte[] {(byte) (bytes[0] + 4)};
+            }
+        };
+
+        final ClassFileTransformer prefixFourth = TargetedClassFileTransformer.of(
+                new ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> redefining,
+                            final ProtectionDomain domain,
+                            final byte[] bytes) {
+                        order.add("prefixFourth");
+                        return new byte[] {(byte) (bytes[0] + 8)};
+                    }
+                },
+                Set.of(),
+                Set.of("com/live2d/util/"));
+
+        final Instrumentation wrapped = HookInstrumentation.wrap(raw, "mixed-order");
+        wrapped.addTransformer(exactFirst, true);
+        wrapped.addTransformer(bothSecond, true);
+        wrapped.addTransformer(wildcardThird, true);
+        wrapped.addTransformer(prefixFourth, true);
+
+        assertEquals(1, HookInstrumentation.wildcardCount(wrapped, true));
+        assertEquals(4, HookInstrumentation.entryCount(wrapped, true));
+
+        final byte[] out = lanes.get(0).transform(null, "com/live2d/util/Target", null, null, new byte[] {0});
+        assertArrayEquals(new byte[] {15}, out);
+        assertEquals(
+                List.of("exactFirst", "bothSecond", "wildcardThird", "prefixFourth"),
+                order,
+                "transformer matching both exact and prefix must run exactly once in registration order");
+
+        assertTrue(wrapped.removeTransformer(exactFirst));
+        assertTrue(wrapped.removeTransformer(bothSecond));
+        assertTrue(wrapped.removeTransformer(wildcardThird));
+        assertTrue(wrapped.removeTransformer(prefixFourth));
+        assertTrue(lanes.isEmpty());
+    }
+
+    @Test
+    void doesNotAutoDeregisterLoadTimeTransformerWithPackagePrefixes() throws Exception {
+        final List<ClassFileTransformer> lanes = new ArrayList<>();
+        final Instrumentation raw = (Instrumentation) Proxy.newProxyInstance(
+                Instrumentation.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "addTransformer" -> {
+                        lanes.add((ClassFileTransformer) args[0]);
+                        yield null;
+                    }
+                    case "removeTransformer" -> lanes.remove(args[0]);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+
+        final AtomicInteger calls = new AtomicInteger();
+        final ClassFileTransformer router = TargetedClassFileTransformer.of(
+                new ClassFileTransformer() {
+                    @Override
+                    public byte[] transform(
+                            final ClassLoader loader,
+                            final String className,
+                            final Class<?> redefining,
+                            final ProtectionDomain domain,
+                            final byte[] bytes) {
+                        calls.incrementAndGet();
+                        return null;
+                    }
+                },
+                Set.of("com/live2d/exact/OnlyOne"),
+                Set.of("com/live2d/util/"),
+                loader -> loader != null);
+
+        final Instrumentation wrapped = HookInstrumentation.wrap(raw, "prefix-no-auto-deregister");
+        wrapped.addTransformer(router, false);
+
+        try (URLClassLoader appLoader = new URLClassLoader(new URL[0], null)) {
+            lanes.get(0).transform(appLoader, "com/live2d/exact/OnlyOne", null, null, new byte[0]);
+            lanes.get(0).transform(appLoader, "com/live2d/exact/OnlyOne", null, null, new byte[0]);
+            lanes.get(0).transform(appLoader, "com/live2d/util/Dynamic", null, null, new byte[0]);
+            assertEquals(3, calls.get());
+            assertEquals(1, HookInstrumentation.entryCount(wrapped, false));
+        }
+    }
 }

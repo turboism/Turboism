@@ -35,6 +35,7 @@ final class AcpTextFadeTracker {
     AcpTextFadeTracker(final LongSupplier clock, final Runnable onFrame) {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.onFrame = Objects.requireNonNull(onFrame, "onFrame");
+        // ast-grep-ignore: no-repeating-swing-timer (text fade-in animation timer)
         this.timer = new Timer(AcpMotion.FRAME_INTERVAL_MS, ignored -> step());
         this.timer.setCoalesce(true);
     }

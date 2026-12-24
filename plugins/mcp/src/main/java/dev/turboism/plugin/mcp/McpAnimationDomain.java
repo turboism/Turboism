@@ -156,7 +156,7 @@ final class McpAnimationDomain {
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.bakeDefinition(),
                         McpOperationEffect.UNDOABLE_WRITE,
-                        McpExecutionAffinity.UI_THREAD,
+                        McpExecutionAffinity.DIRECT,
                         false,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.physics.bake",
@@ -680,26 +680,27 @@ final class McpAnimationDomain {
         return idempotentWrite(BAKE, args, () -> {
             final String mode = optionalText(args.get("mode"));
             if (mode == null || "evaluated".equals(mode)) {
-                final AnimationDocument document = requireAnimationDocument();
-                final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
-                final AnimationAttribute attribute = resolveAttribute(
-                        scene,
-                        optionalText(args.get("trackGuid")),
-                        requireText(args.get("attributeGuid"), "attributeGuid"));
-                final int fromFrame = requireInt(args.get("fromFrame"), "fromFrame");
-                final int toFrame = requireInt(args.get("toFrame"), "toFrame");
-                final int stepFrames = requireInt(args.get("stepFrames"), "stepFrames");
-                final AnimationCurveType curveType = args.get("curveType") != null
-                        ? parseCurveType(args.get("curveType"))
-                        : scene.defaultCurveType();
-                final int baked = attribute.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType);
-                return writeResult(requireText(args.get("operationId"), "operationId"), "bake", baked, null);
+                return execution.ui(() -> bakeEvaluated(args));
             }
             if ("physics".equals(mode)) {
                 return bakePhysics(args);
             }
             throw new IllegalArgumentException("Unsupported bake mode: " + mode);
         });
+    }
+
+    private Map<String, Object> bakeEvaluated(final Map<String, Object> args) {
+        final AnimationDocument document = requireAnimationDocument();
+        final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+        final AnimationAttribute attribute = resolveAttribute(
+                scene, optionalText(args.get("trackGuid")), requireText(args.get("attributeGuid"), "attributeGuid"));
+        final int fromFrame = requireInt(args.get("fromFrame"), "fromFrame");
+        final int toFrame = requireInt(args.get("toFrame"), "toFrame");
+        final int stepFrames = requireInt(args.get("stepFrames"), "stepFrames");
+        final AnimationCurveType curveType =
+                args.get("curveType") != null ? parseCurveType(args.get("curveType")) : scene.defaultCurveType();
+        final int baked = attribute.bakeEvaluated(fromFrame, toFrame, stepFrames, curveType);
+        return writeResult(requireText(args.get("operationId"), "operationId"), "bake", baked, null);
     }
 
     private Map<String, Object> formRead(final Map<String, Object> args) {
@@ -857,30 +858,10 @@ final class McpAnimationDomain {
     }
 
     private Map<String, Object> bakePhysics(final Map<String, Object> args) {
-        final CubismModel activeModel = cubism.model().active();
-        if (activeModel == null) {
-            throw new NoActiveDocumentException();
-        }
-        final List<AnimationDocument> documents = activeModel.animationDocuments();
-        if (documents.isEmpty()) {
-            throw new NoAnimationDocumentException();
-        }
+        final String operationId = requireText(args.get("operationId"), "operationId");
         final String requestedAnimName = optionalText(args.get("animationName"));
-        final AnimationDocument document = requestedAnimName == null
-                ? documents.get(0)
-                : documents.stream()
-                        .filter(doc -> requestedAnimName.equals(doc.animationName()))
-                        .findFirst()
-                        .orElseThrow(
-                                () -> new NoSuchElementException("Unknown animation document: " + requestedAnimName));
-        final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+        final String requestedSceneGuid = optionalText(args.get("sceneGuid"));
         final String requestedTrackGuid = optionalText(args.get("trackGuid"));
-        final AnimationTrack track = requestedTrackGuid != null
-                ? resolveTrack(scene, requestedTrackGuid)
-                : findFirstModelTrack(scene.tracks())
-                        .orElseThrow(() ->
-                                new NoSuchElementException("No LIVE2D_MODEL track found in scene: " + scene.guid()));
-
         final Optional<Integer> startFrame = args.get("fromFrame") != null
                 ? Optional.of(requireInt(args.get("fromFrame"), "fromFrame"))
                 : Optional.empty();
@@ -902,8 +883,35 @@ final class McpAnimationDomain {
                 : PhysicsSettings.CurveMode.OPTIMAL_CURVE;
         final boolean duplicateBackup = Boolean.TRUE.equals(args.get("duplicateSceneBackup"));
 
+        final ResolvedPhysicsBakeTarget resolved = execution.ui(() -> {
+            final CubismModel activeModel = cubism.model().active();
+            if (activeModel == null) {
+                throw new NoActiveDocumentException();
+            }
+            final List<AnimationDocument> documents = activeModel.animationDocuments();
+            if (documents.isEmpty()) {
+                throw new NoAnimationDocumentException();
+            }
+            final AnimationDocument document = requestedAnimName == null
+                    ? documents.get(0)
+                    : documents.stream()
+                            .filter(doc -> requestedAnimName.equals(doc.animationName()))
+                            .findFirst()
+                            .orElseThrow(() ->
+                                    new NoSuchElementException("Unknown animation document: " + requestedAnimName));
+            final AnimationScene scene = resolveScene(document, requestedSceneGuid);
+            final AnimationTrack track = requestedTrackGuid != null
+                    ? resolveTrack(scene, requestedTrackGuid)
+                    : findFirstModelTrack(scene.tracks())
+                            .orElseThrow(() -> new NoSuchElementException(
+                                    "No LIVE2D_MODEL track found in scene: " + scene.guid()));
+            return new ResolvedPhysicsBakeTarget(
+                    activeModel, document.animationName(), scene.guid(), scene.name(), track.guid());
+        });
+
         final PhysicsSettings.PhysicsBakeRequest request = new PhysicsSettings.PhysicsBakeRequest(
-                new PhysicsSettings.PhysicsBakeTarget(document.animationName(), scene.guid(), track.guid()),
+                new PhysicsSettings.PhysicsBakeTarget(
+                        resolved.animationName(), resolved.sceneGuid(), resolved.trackGuid()),
                 startFrame,
                 endFrame,
                 groupIds,
@@ -912,13 +920,14 @@ final class McpAnimationDomain {
                 includeBreath,
                 curveMode,
                 duplicateBackup);
-        final PhysicsSettings.PhysicsBakeResult result = activeModel.bakePhysics(request);
+        final PhysicsSettings.PhysicsBakeResult result =
+                execution.stage(() -> resolved.activeModel().bakePhysicsAsync(request));
 
         final Map<String, Integer> keyframesByParam = new LinkedHashMap<>();
         result.keyframeCountsByParameter().forEach((paramId, count) -> keyframesByParam.put(paramId.value(), count));
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
-        out.put("operationId", requireText(args.get("operationId"), "operationId"));
+        out.put("operationId", operationId);
         out.put("action", "bakePhysics");
         out.put("affectedCount", result.totalKeyframesWritten());
         out.put("createdGuid", result.backupSceneGuid().orElse(null));
@@ -931,7 +940,7 @@ final class McpAnimationDomain {
         out.put("physicsFps", result.framesPerSecond());
         out.put("curveMode", result.curveMode().name());
         out.put("backupSceneGuid", result.backupSceneGuid().orElse(null));
-        out.put("backupSceneName", result.backupSceneGuid().isPresent() ? scene.name() + "_COPY" : null);
+        out.put("backupSceneName", result.backupSceneGuid().isPresent() ? resolved.sceneName() + "_COPY" : null);
         out.put(
                 "bakedParameterIds",
                 result.keyframeCountsByParameter().keySet().stream()
@@ -1012,6 +1021,8 @@ final class McpAnimationDomain {
                 }
             }
             return output;
+        } catch (java.util.concurrent.CancellationException failure) {
+            throw failure;
         } catch (RuntimeException failure) {
             return error(errorCode(failure));
         }
@@ -1558,6 +1569,9 @@ final class McpAnimationDomain {
     private record ResultKey(String session, String id) {}
 
     private record StoredResult(String fingerprint, Map<String, Object> output) {}
+
+    private record ResolvedPhysicsBakeTarget(
+            CubismModel activeModel, String animationName, String sceneGuid, String sceneName, String trackGuid) {}
 
     private static final class NoActiveDocumentException extends RuntimeException {}
 

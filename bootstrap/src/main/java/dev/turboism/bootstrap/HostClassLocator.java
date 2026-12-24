@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.net.URI;
@@ -9,6 +10,7 @@ import java.security.ProtectionDomain;
 import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -28,8 +30,19 @@ final class HostClassLocator {
             return immediate;
         }
         final String hostInternalName = hostClassName.replace('.', '/');
+        final Set<String> targetNames = Set.of(hostInternalName);
         final CountDownLatch hostClassDefined = new CountDownLatch(1);
-        final ClassFileTransformer observer = new ClassFileTransformer() {
+        final ClassFileTransformer observer = new TargetedClassFileTransformer() {
+            @Override
+            public Set<String> targetInternalNames() {
+                return targetNames;
+            }
+
+            @Override
+            public boolean matchesExpectedLoader(final ClassLoader loader) {
+                return loader != null;
+            }
+
             @Override
             public byte[] transform(
                     final Module module,
@@ -65,8 +78,10 @@ final class HostClassLocator {
                 if (registered && hostClassDefined.getCount() > 0L) {
                     final long waitNanos =
                             Math.min(remainingNanos, TimeUnit.MILLISECONDS.toNanos(FALLBACK_POLL_INTERVAL_MILLIS));
+                    // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
                     if (hostClassDefined.await(waitNanos, TimeUnit.NANOSECONDS)) {
                         // Allow the JVM to finish publishing the newly defined class to the system dictionary.
+                        // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
                         Thread.sleep(Math.min(
                                 POST_SIGNAL_RETRY_MILLIS,
                                 Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()))));
@@ -75,6 +90,7 @@ final class HostClassLocator {
                     final long sleepMillis = Math.min(
                             registered ? POST_SIGNAL_RETRY_MILLIS : FALLBACK_POLL_INTERVAL_MILLIS,
                             Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos)));
+                    // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
                     Thread.sleep(sleepMillis);
                 }
             } while (System.nanoTime() < deadline);

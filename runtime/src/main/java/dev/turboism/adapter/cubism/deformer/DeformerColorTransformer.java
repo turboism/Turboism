@@ -2,9 +2,9 @@ package dev.turboism.adapter.cubism.deformer;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.sdk.appearance.DeformerPart;
 import java.awt.Color;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.EnumMap;
 import java.util.Map;
@@ -16,7 +16,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
-final class DeformerColorTransformer implements ClassFileTransformer {
+final class DeformerColorTransformer implements TargetedClassFileTransformer {
     private static final String ROOT = "com/live2d/cubism/doc/model/deformer/";
     private static final String WARP = ROOT + "warp/WarpDeformer_Draw";
     private static final String NORMAL = ROOT + "rotation/RotationDeformer_DrawNormal";
@@ -72,6 +72,11 @@ final class DeformerColorTransformer implements ClassFileTransformer {
 
     DeformerColorTransformer(final ClassLoader loader) {
         this.loader = loader;
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return OWNERS;
     }
 
     // Each draw reads one immutable RGBA snapshot. Slider motion does not require class retransformation.

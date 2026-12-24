@@ -8,10 +8,14 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 
@@ -33,8 +37,10 @@ final class ParallelZipEntryBuilder extends OutputStream {
 
     private static final int MIN_POOL_THREADS = 2;
     private static final int MAX_POOL_THREADS = 6;
-    private static final int MAX_QUEUE_CAPACITY = 4096;
+    private static final int QUEUE_CAPACITY_PER_WORKER = 2;
+    private static final int IN_FLIGHT_PERMITS_PER_WORKER = 2;
     private static final String WORKER_THREAD_PREFIX = "save-deflate";
+    private static final byte[] EMPTY_BYTES = new byte[0];
 
     private static final int LFH_SIGNATURE = 0x04034B50;
     private static final int CDH_SIGNATURE = 0x02014B50;
@@ -54,9 +60,14 @@ final class ParallelZipEntryBuilder extends OutputStream {
     private static final long CRC32_POLYNOMIAL = 0xEDB88320L;
     private static final int BYTE_MASK = 0xFF;
 
+    private static final ThreadLocal<WorkerDeflateState> WORKER_DEFLATE_STATE = new ThreadLocal<>();
+
     private static volatile ExecutorService deflatePool;
 
     private final int zipLevel;
+    private final ExecutorService executor;
+    private final Semaphore inFlightPermits;
+    private final AtomicBoolean cancelled = new AtomicBoolean();
     private final List<CompletableFuture<CompressedChunk>> asyncChunks = new ArrayList<>();
     private final byte[] singleByteScratch = new byte[1];
 
@@ -64,9 +75,19 @@ final class ParallelZipEntryBuilder extends OutputStream {
     private int currentLen;
     private byte[] pendingFullChunk;
     private boolean finished;
+    private boolean closed;
 
     ParallelZipEntryBuilder(final int zipLevel) {
+        this(zipLevel, getOrCreatePool(), poolWorkerCount() * IN_FLIGHT_PERMITS_PER_WORKER);
+    }
+
+    ParallelZipEntryBuilder(final int zipLevel, final ExecutorService executor, final int maxInFlightAsync) {
+        if (maxInFlightAsync < 0) {
+            throw new IllegalArgumentException("maxInFlightAsync must be non-negative: " + maxInFlightAsync);
+        }
         this.zipLevel = zipLevel;
+        this.executor = Objects.requireNonNull(executor, "executor");
+        this.inFlightPermits = new Semaphore(maxInFlightAsync);
     }
 
     @Override
@@ -77,8 +98,8 @@ final class ParallelZipEntryBuilder extends OutputStream {
 
     @Override
     public void write(final byte[] bytes, final int off, final int len) throws IOException {
-        if (this.finished) {
-            throw new IOException("ZIP builder already finished");
+        if (this.finished || this.closed) {
+            throw new IOException("ZIP builder already finished or closed");
         }
         if (len == 0) {
             return;
@@ -105,7 +126,20 @@ final class ParallelZipEntryBuilder extends OutputStream {
         }
     }
 
+    @Override
+    public void close() {
+        this.closed = true;
+        this.cancelled.set(true);
+        cancelAndClearAsyncChunks();
+        this.currentBuf = null;
+        this.currentLen = 0;
+        this.pendingFullChunk = null;
+    }
+
     byte[] toZipBytes() throws IOException {
+        if (this.finished || this.closed) {
+            throw new IOException("ZIP builder already finished or closed");
+        }
         this.finished = true;
         final List<CompressedChunk> completed = collectAllChunks();
         long uncompressedTotal = 0L;
@@ -149,49 +183,80 @@ final class ParallelZipEntryBuilder extends OutputStream {
     }
 
     private void submitIntermediateChunk(final byte[] readyChunk) {
-        final ExecutorService pool = getOrCreatePool();
         final int level = this.zipLevel;
+        if (!this.inFlightPermits.tryAcquire()) {
+            this.asyncChunks.add(
+                    CompletableFuture.completedFuture(compressInline(readyChunk, readyChunk.length, level, false)));
+            return;
+        }
+        boolean permitHandedOff = false;
         try {
+            final AtomicBoolean cancelFlag = this.cancelled;
+            final Semaphore permits = this.inFlightPermits;
             final CompletableFuture<CompressedChunk> future = CompletableFuture.supplyAsync(
-                    () -> compressChunk(readyChunk, readyChunk.length, level, false), pool);
+                    () -> {
+                        if (cancelFlag.get()) {
+                            return null;
+                        }
+                        return compressChunk(readyChunk, readyChunk.length, level, false);
+                    },
+                    this.executor);
+            future.whenComplete((ignored, error) -> permits.release());
+            permitHandedOff = true;
             this.asyncChunks.add(future);
         } catch (final RejectedExecutionException saturated) {
+            this.inFlightPermits.release();
+            permitHandedOff = true;
             this.asyncChunks.add(
-                    CompletableFuture.completedFuture(compressChunk(readyChunk, readyChunk.length, level, false)));
+                    CompletableFuture.completedFuture(compressInline(readyChunk, readyChunk.length, level, false)));
+        } finally {
+            if (!permitHandedOff) {
+                this.inFlightPermits.release();
+            }
         }
     }
 
-    private List<CompressedChunk> collectAllChunks() throws IOException {
+    List<CompressedChunk> collectAllChunks() throws IOException {
         final CompressedChunk finalChunk;
         if (this.pendingFullChunk != null) {
             if (this.currentLen > 0) {
                 submitIntermediateChunk(this.pendingFullChunk);
                 this.pendingFullChunk = null;
-                finalChunk = compressChunk(this.currentBuf, this.currentLen, this.zipLevel, true);
+                finalChunk = compressInline(this.currentBuf, this.currentLen, this.zipLevel, true);
             } else {
                 final byte[] lastFull = this.pendingFullChunk;
                 this.pendingFullChunk = null;
-                finalChunk = compressChunk(lastFull, lastFull.length, this.zipLevel, true);
+                finalChunk = compressInline(lastFull, lastFull.length, this.zipLevel, true);
             }
         } else {
-            finalChunk = compressChunk(this.currentBuf, this.currentLen, this.zipLevel, true);
+            finalChunk = compressInline(this.currentBuf, this.currentLen, this.zipLevel, true);
         }
         this.currentBuf = null;
+        this.currentLen = 0;
 
         final List<CompressedChunk> results = new ArrayList<>(this.asyncChunks.size() + 1);
         Throwable firstFailure = null;
-        for (final CompletableFuture<CompressedChunk> future : this.asyncChunks) {
-            try {
-                results.add(future.get());
-            } catch (final InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                if (firstFailure == null) {
-                    firstFailure = interrupted;
+        try {
+            for (final CompletableFuture<CompressedChunk> future : this.asyncChunks) {
+                try {
+                    results.add(future.get());
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    if (firstFailure == null) {
+                        firstFailure = interrupted;
+                    }
+                } catch (final ExecutionException failed) {
+                    if (firstFailure == null) {
+                        firstFailure = failed.getCause() != null ? failed.getCause() : failed;
+                    }
                 }
-            } catch (final ExecutionException failed) {
-                if (firstFailure == null) {
-                    firstFailure = failed.getCause() != null ? failed.getCause() : failed;
-                }
+            }
+        } finally {
+            if (firstFailure != null) {
+                this.cancelled.set(true);
+                cancelAndClearAsyncChunks();
+            } else {
+                this.asyncChunks.clear();
             }
         }
         if (firstFailure != null) {
@@ -202,7 +267,25 @@ final class ParallelZipEntryBuilder extends OutputStream {
         return results;
     }
 
-    private static CompressedChunk compressChunk(
+    private void cancelAndClearAsyncChunks() {
+        for (final CompletableFuture<CompressedChunk> future : this.asyncChunks) {
+            if (!future.isDone()) {
+                future.cancel(false);
+            }
+        }
+        this.asyncChunks.clear();
+    }
+
+    static CompressedChunk compressChunk(
+            final byte[] input, final int len, final int zipLevel, final boolean isFinalChunk) {
+        final WorkerDeflateState workerState = WORKER_DEFLATE_STATE.get();
+        if (workerState != null) {
+            return workerState.compress(input, len, zipLevel, isFinalChunk);
+        }
+        return compressInline(input, len, zipLevel, isFinalChunk);
+    }
+
+    private static CompressedChunk compressInline(
             final byte[] input, final int len, final int zipLevel, final boolean isFinalChunk) {
         final CRC32 crc = new CRC32();
         crc.update(input, 0, len);
@@ -210,34 +293,53 @@ final class ParallelZipEntryBuilder extends OutputStream {
 
         final Deflater deflater = new Deflater(zipLevel, true);
         try {
-            final int initialOutLen =
-                    Math.max(MIN_DEFLATE_GROW_BYTES, len + (len >>> DEFLATE_OVERHEAD_SHIFT) + DEFLATE_OVERHEAD_PADDING);
-            byte[] out = new byte[initialOutLen];
-            int pos = 0;
-            deflater.setInput(input, 0, len);
-            if (isFinalChunk) {
-                deflater.finish();
-                while (!deflater.finished()) {
-                    if (pos == out.length) {
-                        out = Arrays.copyOf(out, out.length + Math.max(MIN_DEFLATE_GROW_BYTES, out.length >>> 1));
-                    }
-                    pos += deflater.deflate(out, pos, out.length - pos);
-                }
-            } else {
-                while (true) {
-                    if (pos == out.length) {
-                        out = Arrays.copyOf(out, out.length + Math.max(MIN_DEFLATE_GROW_BYTES, out.length >>> 1));
-                    }
-                    pos += deflater.deflate(out, pos, out.length - pos, Deflater.SYNC_FLUSH);
-                    if (deflater.needsInput() && pos < out.length) {
-                        break;
-                    }
-                }
-            }
-            return new CompressedChunk(out, pos, len, chunkCrc);
+            final DeflateBuffer deflated =
+                    deflateInto(deflater, input, len, new byte[initialDeflateBufferLength(len)], isFinalChunk);
+            final byte[] trimmed = deflated.length == 0
+                    ? EMPTY_BYTES
+                    : (deflated.length == deflated.buffer.length
+                            ? deflated.buffer
+                            : Arrays.copyOf(deflated.buffer, deflated.length));
+            return new CompressedChunk(trimmed, deflated.length, len, chunkCrc);
         } finally {
             deflater.end();
         }
+    }
+
+    private static int initialDeflateBufferLength(final int inputLen) {
+        return Math.max(
+                MIN_DEFLATE_GROW_BYTES, inputLen + (inputLen >>> DEFLATE_OVERHEAD_SHIFT) + DEFLATE_OVERHEAD_PADDING);
+    }
+
+    private static DeflateBuffer deflateInto(
+            final Deflater deflater,
+            final byte[] input,
+            final int len,
+            final byte[] initialOut,
+            final boolean isFinalChunk) {
+        byte[] out = initialOut;
+        int pos = 0;
+        deflater.setInput(input, 0, len);
+        if (isFinalChunk) {
+            deflater.finish();
+            while (!deflater.finished()) {
+                if (pos == out.length) {
+                    out = Arrays.copyOf(out, out.length + Math.max(MIN_DEFLATE_GROW_BYTES, out.length >>> 1));
+                }
+                pos += deflater.deflate(out, pos, out.length - pos);
+            }
+        } else {
+            while (true) {
+                if (pos == out.length) {
+                    out = Arrays.copyOf(out, out.length + Math.max(MIN_DEFLATE_GROW_BYTES, out.length >>> 1));
+                }
+                pos += deflater.deflate(out, pos, out.length - pos, Deflater.SYNC_FLUSH);
+                if (deflater.needsInput() && pos < out.length) {
+                    break;
+                }
+            }
+        }
+        return new DeflateBuffer(out, pos);
     }
 
     static int combineCrc32(final int crc1, final int crc2, final long len2) {
@@ -371,25 +473,105 @@ final class ParallelZipEntryBuilder extends OutputStream {
         return pos + 4;
     }
 
-    private static ExecutorService getOrCreatePool() {
+    static int poolWorkerCount() {
+        final int cpus = Runtime.getRuntime().availableProcessors();
+        return Math.min(MAX_POOL_THREADS, Math.max(MIN_POOL_THREADS, cpus - 1));
+    }
+
+    static int poolQueueCapacity() {
+        return poolWorkerCount() * QUEUE_CAPACITY_PER_WORKER;
+    }
+
+    static ExecutorService getOrCreatePool() {
         final ExecutorService existing = deflatePool;
         if (existing != null) {
             return existing;
         }
         synchronized (ParallelZipEntryBuilder.class) {
             if (deflatePool == null) {
-                final int cpus = Runtime.getRuntime().availableProcessors();
-                final int workers = Math.min(MAX_POOL_THREADS, Math.max(MIN_POOL_THREADS, cpus - 1));
-                deflatePool = RuntimeThreads.fixedLane(
-                        workers,
-                        MAX_QUEUE_CAPACITY,
-                        RuntimeThreads.daemonThreads(
-                                WORKER_THREAD_PREFIX,
-                                RuntimeThreads.contextClassLoader(ParallelZipEntryBuilder.class)));
+                final int workers = poolWorkerCount();
+                final ClassLoader ccl = RuntimeThreads.contextClassLoader(ParallelZipEntryBuilder.class);
+                final ThreadFactory workerThreads = RuntimeThreads.daemonThreads(
+                        WORKER_THREAD_PREFIX, () -> WORKER_DEFLATE_STATE.set(new WorkerDeflateState()));
+                final ThreadFactory factory = runnable -> {
+                    final Thread thread = workerThreads.newThread(runnable);
+                    thread.setContextClassLoader(ccl);
+                    return thread;
+                };
+                deflatePool = RuntimeThreads.fixedLane(workers, poolQueueCapacity(), factory);
             }
             return deflatePool;
         }
     }
 
-    private record CompressedChunk(byte[] compressedBytes, int compressedLen, int uncompressedLen, int crc32) {}
+    static Deflater currentWorkerDeflater() {
+        final WorkerDeflateState state = WORKER_DEFLATE_STATE.get();
+        return state != null ? state.deflater : null;
+    }
+
+    int pendingAsyncChunkCount() {
+        return this.asyncChunks.size();
+    }
+
+    List<CompletableFuture<CompressedChunk>> snapshotAsyncChunks() {
+        return List.copyOf(this.asyncChunks);
+    }
+
+    int completedAsyncChunkCount() {
+        int completed = 0;
+        for (final CompletableFuture<CompressedChunk> future : this.asyncChunks) {
+            if (future.isDone()) {
+                completed++;
+            }
+        }
+        return completed;
+    }
+
+    boolean hasBufferedChunkData() {
+        return this.currentBuf != null || this.pendingFullChunk != null;
+    }
+
+    boolean isCancelled() {
+        return this.cancelled.get();
+    }
+
+    private static final class WorkerDeflateState {
+
+        private final CRC32 crc = new CRC32();
+        private Deflater deflater;
+        private int lastZipLevel;
+        private byte[] scratch = EMPTY_BYTES;
+
+        private CompressedChunk compress(
+                final byte[] input, final int len, final int zipLevel, final boolean isFinalChunk) {
+            this.crc.reset();
+            this.crc.update(input, 0, len);
+            final int chunkCrc = (int) this.crc.getValue();
+
+            if (this.deflater == null) {
+                this.deflater = new Deflater(zipLevel, true);
+                this.lastZipLevel = zipLevel;
+            } else if (this.lastZipLevel != zipLevel) {
+                this.deflater.setLevel(zipLevel);
+                this.lastZipLevel = zipLevel;
+            }
+            try {
+                final int minOutLen = initialDeflateBufferLength(len);
+                if (this.scratch.length < minOutLen) {
+                    this.scratch = new byte[minOutLen];
+                }
+                final DeflateBuffer deflated = deflateInto(this.deflater, input, len, this.scratch, isFinalChunk);
+                this.scratch = deflated.buffer;
+                final byte[] trimmed =
+                        deflated.length == 0 ? EMPTY_BYTES : Arrays.copyOf(deflated.buffer, deflated.length);
+                return new CompressedChunk(trimmed, deflated.length, len, chunkCrc);
+            } finally {
+                this.deflater.reset();
+            }
+        }
+    }
+
+    private record DeflateBuffer(byte[] buffer, int length) {}
+
+    record CompressedChunk(byte[] compressedBytes, int compressedLen, int uncompressedLen, int crc32) {}
 }

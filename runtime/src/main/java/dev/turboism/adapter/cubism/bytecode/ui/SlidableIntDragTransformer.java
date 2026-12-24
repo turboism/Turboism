@@ -3,9 +3,10 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import java.lang.instrument.ClassFileTransformer;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
+import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -25,7 +26,7 @@ import org.objectweb.asm.Opcodes;
  * armed and preserves the baseline whenever an integer slidable field truncates to {@code 0}, and
  * repaints the label immediately after a real integer step so heavy models still preview live.</p>
  */
-public final class SlidableIntDragTransformer implements ClassFileTransformer {
+public final class SlidableIntDragTransformer implements TargetedClassFileTransformer {
 
     static final String BASE_FIELD_OWNER = hostSymbol("baseFieldOwner");
 
@@ -73,6 +74,11 @@ public final class SlidableIntDragTransformer implements ClassFileTransformer {
         this.listenerOwner = Objects.requireNonNull(listenerOwner, "listenerOwner");
         this.intFieldOwner = Objects.requireNonNull(intFieldOwner, "intFieldOwner");
         this.loader = Objects.requireNonNull(loader, "loader");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(listenerOwner);
     }
 
     /** Returns the number of sub-integer truncation guard sites injected. */
