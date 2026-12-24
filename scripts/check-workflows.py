@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit GitHub Actions workflows for unpinned runners, non-SHA tags, and blocked Node 20 SHAs."""
+"""Audit GitHub Actions workflows for unpinned/blocked runners, non-SHA tags, and blocked Node 20 SHAs."""
 from __future__ import annotations
 
 import argparse
@@ -46,11 +46,21 @@ BLOCKED_NODE20_SHAS: dict[str, str] = {
     ),
 }
 
+BLOCKED_RUNNERS: dict[str, str] = {
+    "ubuntu-22.04": "migrate to ubuntu-24.04",
+}
+
 RUN_BLOCK_RE = re.compile(r"^(\s*(?:-\s+)?)run\s*:\s*([|>](?:[+-]\d*|\d*[+-]?)?)(?:\s+#.*)?$")
 RUNS_ON_RE = re.compile(r"^(\s*(?:-\s+)?)runs-on\s*:(.*)$")
 MATRIX_RUNNER_RE = re.compile(r"^(\s*(?:-\s+)?)runner\s*:(.*)$")
 USES_RE = re.compile(r"^(\s*(?:-\s+)?)uses\s*:(.*)$")
 LATEST_RUNNER_RE = re.compile(r"\b[A-Za-z0-9._-]+-latest\b", re.IGNORECASE)
+BLOCKED_RUNNER_RE = re.compile(
+    r"(?<![A-Za-z0-9._-])("
+    + "|".join(re.escape(runner) for runner in BLOCKED_RUNNERS)
+    + r")(?![A-Za-z0-9._-])",
+    re.IGNORECASE,
+)
 FULL_SHA_RE = re.compile(r"^[0-9a-f]{40}$")
 
 
@@ -74,6 +84,26 @@ def unquote(value: str) -> str:
     if len(cleaned) >= 2 and cleaned[0] == cleaned[-1] and cleaned[0] in ("'", '"'):
         return cleaned[1:-1].strip()
     return cleaned
+
+
+def check_runner_value(value: str, display_path: str, line_no: int, context: str) -> list[str]:
+    """Return unpinned or blocked runner violations found in a runner value."""
+    violations: list[str] = []
+    for latest in LATEST_RUNNER_RE.findall(value):
+        if context == "runs-on":
+            violations.append(
+                f"{display_path}:{line_no}: unpinned runner '{latest}' in runs-on (pin an explicit OS version)"
+            )
+        else:
+            violations.append(
+                f"{display_path}:{line_no}: unpinned runner '{latest}' in {context}"
+            )
+    for blocked in BLOCKED_RUNNER_RE.findall(value):
+        detail = BLOCKED_RUNNERS[blocked.lower()]
+        violations.append(
+            f"{display_path}:{line_no}: blocked runner '{blocked}' in {context} ({detail})"
+        )
+    return violations
 
 
 def audit_workflow_text(text: str, display_path: str) -> list[str]:
@@ -110,10 +140,7 @@ def audit_workflow_text(text: str, display_path: str) -> list[str]:
             key_indent = len(runs_on_match.group(1))
             value = strip_inline_comment(runs_on_match.group(2))
             if value:
-                for latest in LATEST_RUNNER_RE.findall(value):
-                    violations.append(
-                        f"{display_path}:{index + 1}: unpinned runner '{latest}' in runs-on (pin an explicit OS version)"
-                    )
+                violations.extend(check_runner_value(value, display_path, index + 1, "runs-on"))
                 index += 1
             else:
                 # Multi-line YAML sequence under `runs-on:`
@@ -127,21 +154,35 @@ def audit_workflow_text(text: str, display_path: str) -> list[str]:
                     if len(seq_line) - len(seq_stripped) <= key_indent:
                         break
                     seq_val = strip_inline_comment(seq_stripped.lstrip("-").strip())
-                    for latest in LATEST_RUNNER_RE.findall(seq_val):
-                        violations.append(
-                            f"{display_path}:{index + 1}: unpinned runner '{latest}' in runs-on (pin an explicit OS version)"
-                        )
+                    violations.extend(check_runner_value(seq_val, display_path, index + 1, "runs-on"))
                     index += 1
             continue
 
         matrix_runner_match = MATRIX_RUNNER_RE.match(raw)
         if matrix_runner_match:
+            key_indent = len(matrix_runner_match.group(1))
             value = strip_inline_comment(matrix_runner_match.group(2))
-            for latest in LATEST_RUNNER_RE.findall(value):
-                violations.append(
-                    f"{display_path}:{index + 1}: unpinned runner '{latest}' in matrix runner definition"
+            if value:
+                violations.extend(
+                    check_runner_value(value, display_path, index + 1, "matrix runner definition")
                 )
-            index += 1
+                index += 1
+            else:
+                # Multi-line YAML sequence under `runner:`
+                index += 1
+                while index < total:
+                    seq_line = lines[index]
+                    seq_stripped = seq_line.lstrip()
+                    if not seq_stripped or seq_stripped.startswith("#"):
+                        index += 1
+                        continue
+                    if len(seq_line) - len(seq_stripped) <= key_indent:
+                        break
+                    seq_val = strip_inline_comment(seq_stripped.lstrip("-").strip())
+                    violations.extend(
+                        check_runner_value(seq_val, display_path, index + 1, "matrix runner definition")
+                    )
+                    index += 1
             continue
 
         uses_match = USES_RE.match(raw)
