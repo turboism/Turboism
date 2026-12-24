@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -135,6 +136,56 @@ class RuntimeThreadsTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> RuntimeThreads.scheduledLane(0, runnable -> new Thread(runnable)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RuntimeThreads.boundedElasticLane(0, 1, Duration.ofSeconds(1), runnable -> new Thread(runnable)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RuntimeThreads.boundedElasticLane(1, 0, Duration.ofSeconds(1), runnable -> new Thread(runnable)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RuntimeThreads.boundedElasticLane(1, 1, Duration.ZERO, runnable -> new Thread(runnable)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> RuntimeThreads.boundedElasticLane(1, 1, Duration.ofMillis(-1), runnable -> new Thread(runnable)));
+    }
+
+    @Test
+    void boundedElasticLaneScalesUpToMaxWorkersRejectsWhenFullAndReclaimsIdleThreads() throws Exception {
+        final ThreadPoolExecutor lane = RuntimeThreads.boundedElasticLane(
+                2, 1, Duration.ofMillis(50), RuntimeThreads.daemonThreads("turboism-elastic-fixture"));
+        final CountDownLatch bothStarted = new CountDownLatch(2);
+        final CountDownLatch release = new CountDownLatch(1);
+        final CountDownLatch queuedRan = new CountDownLatch(1);
+        try {
+            assertEquals(0, lane.getPoolSize(), "elastic lane must not pre-start worker threads");
+            lane.execute(() -> {
+                bothStarted.countDown();
+                awaitQuietly(release);
+            });
+            lane.execute(() -> {
+                bothStarted.countDown();
+                awaitQuietly(release);
+            });
+            assertTrue(
+                    bothStarted.await(AWAIT_SECONDS, TimeUnit.SECONDS), "both elastic workers must run concurrently");
+            assertEquals(2, lane.getPoolSize());
+            // Queue capacity is 1: third task queues, fourth task rejects.
+            lane.execute(queuedRan::countDown);
+            assertThrows(RejectedExecutionException.class, () -> lane.execute(() -> {}));
+
+            release.countDown();
+            assertTrue(queuedRan.await(AWAIT_SECONDS, TimeUnit.SECONDS), "queued task must run once workers free");
+
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(AWAIT_SECONDS);
+            while (lane.getPoolSize() > 0 && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            assertEquals(0, lane.getPoolSize(), "idle workers must be reclaimed after idleKeepAlive");
+        } finally {
+            release.countDown();
+            lane.shutdownNow();
+        }
     }
 
     private static void awaitQuietly(final CountDownLatch latch) {

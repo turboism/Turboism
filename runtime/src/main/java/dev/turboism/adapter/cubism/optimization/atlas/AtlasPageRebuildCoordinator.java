@@ -169,6 +169,8 @@ public final class AtlasPageRebuildCoordinator {
         final boolean cacheReuseActive = AtlasCacheReusePatcher.isPatched();
         final AtlasCacheReuseDelegate.BatchDigestCache digestCache =
                 cacheReuseActive ? AtlasCacheReuseDelegate.newBatchDigestCache() : null;
+        final AtlasCacheReuseDelegate.BatchDigestCache postEdgeFillDigestCache =
+                cacheReuseActive ? AtlasCacheReuseDelegate.newBatchDigestCache() : null;
         final AtlasCacheReuseDelegate.PreparedPageReuse[] preparedReuses =
                 new AtlasCacheReuseDelegate.PreparedPageReuse[pages.size()];
         final Object[] bakedBuffers = new Object[pages.size()];
@@ -200,7 +202,8 @@ public final class AtlasPageRebuildCoordinator {
                                         atlasClass, page.atlas, page.edgeFill, null, false);
                         bakedBuffers[idx] = baked;
                         if (cacheReuseActive && decision != null && baked != null) {
-                            AtlasCacheReuseDelegate.prepareBakedOutputOffEdt(atlasClass, decision, baked);
+                            AtlasCacheReuseDelegate.prepareBakedOutputOffEdt(
+                                    atlasClass, decision, baked, postEdgeFillDigestCache);
                         }
                     } finally {
                         AtlasTilePageCompositor.exitMultiPageWorker();

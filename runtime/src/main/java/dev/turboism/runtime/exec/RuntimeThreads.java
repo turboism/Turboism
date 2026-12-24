@@ -1,5 +1,6 @@
 package dev.turboism.runtime.exec;
 
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
@@ -268,6 +269,69 @@ public final class RuntimeThreads {
                 Objects.requireNonNull(queue, "queue"),
                 Objects.requireNonNull(threadFactory, "threadFactory"),
                 REJECT_WHEN_SATURATED);
+    }
+
+    /**
+     * Creates a bounded elastic lane whose workers scale lazily up to {@code maxWorkers} and are
+     * reclaimed after remaining idle for {@code idleKeepAlive}.
+     *
+     * <p>Every thread in this lane may time out when idle
+     * ({@link ThreadPoolExecutor#allowCoreThreadTimeOut(boolean)}), so per-worker or bursty lanes
+     * do not pin idle threads indefinitely while still bounding concurrency and rejecting work
+     * once the bounded array queue is full.
+     *
+     * @param maxWorkers the maximum concurrent worker count; must be positive
+     * @param queueCapacity the maximum number of queued tasks; must be positive
+     * @param idleKeepAlive how long an idle worker thread is kept alive before reclamation; must be positive
+     * @param threadFactory the worker thread factory
+     * @return a lane the caller owns and must shut down
+     * @throws IllegalArgumentException if {@code maxWorkers}, {@code queueCapacity}, or {@code idleKeepAlive} is not
+     *     positive
+     * @throws NullPointerException if {@code idleKeepAlive} or {@code threadFactory} is {@code null}
+     */
+    public static ThreadPoolExecutor boundedElasticLane(
+            final int maxWorkers,
+            final int queueCapacity,
+            final Duration idleKeepAlive,
+            final ThreadFactory threadFactory) {
+        return boundedElasticLane(maxWorkers, arrayQueue(queueCapacity), idleKeepAlive, threadFactory);
+    }
+
+    /**
+     * Creates a bounded elastic lane over a caller-owned queue whose workers scale lazily up to
+     * {@code maxWorkers} and are reclaimed after remaining idle for {@code idleKeepAlive}.
+     *
+     * @param maxWorkers the maximum concurrent worker count; must be positive
+     * @param queue the queue backing the lane
+     * @param idleKeepAlive how long an idle worker thread is kept alive before reclamation; must be positive
+     * @param threadFactory the worker thread factory
+     * @return a lane the caller owns and must shut down
+     * @throws IllegalArgumentException if {@code maxWorkers} or {@code idleKeepAlive} is not positive
+     * @throws NullPointerException if any reference argument is {@code null}
+     */
+    public static ThreadPoolExecutor boundedElasticLane(
+            final int maxWorkers,
+            final BlockingQueue<Runnable> queue,
+            final Duration idleKeepAlive,
+            final ThreadFactory threadFactory) {
+        if (maxWorkers < 1) {
+            throw new IllegalArgumentException("maxWorkers must be positive: " + maxWorkers);
+        }
+        Objects.requireNonNull(idleKeepAlive, "idleKeepAlive");
+        final long keepAliveNanos = idleKeepAlive.toNanos();
+        if (keepAliveNanos <= 0L) {
+            throw new IllegalArgumentException("idleKeepAlive must be positive: " + idleKeepAlive);
+        }
+        final ThreadPoolExecutor lane = new ThreadPoolExecutor(
+                maxWorkers,
+                maxWorkers,
+                keepAliveNanos,
+                TimeUnit.NANOSECONDS,
+                Objects.requireNonNull(queue, "queue"),
+                Objects.requireNonNull(threadFactory, "threadFactory"),
+                REJECT_WHEN_SATURATED);
+        lane.allowCoreThreadTimeOut(true);
+        return lane;
     }
 
     /**
