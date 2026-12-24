@@ -597,6 +597,103 @@ final class MeshEditAccelerationParityTest {
     }
 
     @Test
+    void findSimilarEdgeFastDetectsCollinearNeighborsAcrossEndpointOrderings() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> edgeTypeClass = host.defineEdgeType();
+        final Class<?> edgeClass = host.defineMEdge();
+        final Class<?> pointClass = host.defineMPoint();
+        final Class<?> meshClass = host.defineEditableMesh();
+
+        final Object autoType = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+        final Object normalType = edgeTypeClass.getField("NORMAL").get(null);
+        final Constructor<?> pointCtor = pointClass.getConstructor(float.class, float.class, int.class, long.class);
+        final Constructor<?> edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+        final Constructor<?> meshCtor = meshClass.getConstructor(List.class, List.class, int.class, int.class);
+        final float minRequiredDeg = 5.0f;
+
+        // 1. u == i2 and other > i2 (midpoint has index 2 > i2 == 1).
+        final List<Object> highOtherPoints = List.of(
+                pointCtor.newInstance(0.0f, 0.0f, 0, 300L),
+                pointCtor.newInstance(2.0f, 0.0f, 1, 301L),
+                pointCtor.newInstance(1.0f, 0.0f, 2, 302L));
+        final Object highOtherMesh =
+                meshCtor.newInstance(highOtherPoints, List.of(edgeCtor.newInstance(1, 2, normalType)), 1, 1);
+        assertEquals(2, EditableMeshTopologyOptimizer.findSimilarEdgeFast(highOtherMesh, 0, 1, minRequiredDeg));
+
+        // 2. other < i1 (midpoint has index 0 < i1 == 1 < i2 == 2), incident to i1 and to i2.
+        final List<Object> lowOtherPoints = List.of(
+                pointCtor.newInstance(1.0f, 0.0f, 0, 310L),
+                pointCtor.newInstance(0.0f, 0.0f, 1, 311L),
+                pointCtor.newInstance(2.0f, 0.0f, 2, 312L));
+        final Object lowOtherInc1 =
+                meshCtor.newInstance(lowOtherPoints, List.of(edgeCtor.newInstance(0, 1, normalType)), 1, 1);
+        assertEquals(0, EditableMeshTopologyOptimizer.findSimilarEdgeFast(lowOtherInc1, 1, 2, minRequiredDeg));
+        final Object lowOtherInc2 =
+                meshCtor.newInstance(lowOtherPoints, List.of(edgeCtor.newInstance(0, 2, normalType)), 1, 1);
+        assertEquals(0, EditableMeshTopologyOptimizer.findSimilarEdgeFast(lowOtherInc2, 1, 2, minRequiredDeg));
+
+        // 3. i1 < other < i2 (midpoint has index 1 between i1 == 0 and i2 == 2), incident to i1 and to i2.
+        final List<Object> midOtherPoints = List.of(
+                pointCtor.newInstance(0.0f, 0.0f, 0, 320L),
+                pointCtor.newInstance(1.0f, 0.0f, 1, 321L),
+                pointCtor.newInstance(2.0f, 0.0f, 2, 322L));
+        final Object midOtherInc1 =
+                meshCtor.newInstance(midOtherPoints, List.of(edgeCtor.newInstance(0, 1, normalType)), 1, 1);
+        assertEquals(1, EditableMeshTopologyOptimizer.findSimilarEdgeFast(midOtherInc1, 0, 2, minRequiredDeg));
+        final Object midOtherInc2 =
+                meshCtor.newInstance(midOtherPoints, List.of(edgeCtor.newInstance(1, 2, normalType)), 1, 1);
+        assertEquals(1, EditableMeshTopologyOptimizer.findSimilarEdgeFast(midOtherInc2, 0, 2, minRequiredDeg));
+
+        // 4. Non-collinear incident edges (including u == i2, other > i2) must not match.
+        final List<Object> nonCollinearPoints = List.of(
+                pointCtor.newInstance(0.0f, 0.0f, 0, 330L),
+                pointCtor.newInstance(2.0f, 0.0f, 1, 331L),
+                pointCtor.newInstance(1.0f, 1.0f, 2, 332L));
+        final Object nonCollinearMesh = meshCtor.newInstance(
+                nonCollinearPoints,
+                List.of(edgeCtor.newInstance(0, 2, normalType), edgeCtor.newInstance(1, 2, normalType)),
+                1,
+                1);
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL,
+                EditableMeshTopologyOptimizer.findSimilarEdgeFast(nonCollinearMesh, 0, 1, minRequiredDeg));
+
+        // 5. Auto-triangulation edges must be excluded even when collinear with u == i2, other > i2.
+        final Object autoEdgeMesh =
+                meshCtor.newInstance(highOtherPoints, List.of(edgeCtor.newInstance(1, 2, autoType)), 1, 1);
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL,
+                EditableMeshTopologyOptimizer.findSimilarEdgeFast(autoEdgeMesh, 0, 1, minRequiredDeg));
+
+        // 6. Exact, reversed exact (u == i2, v == i1), and degenerate self-loop edges must be skipped.
+        final Object degenerateOnlyMesh = meshCtor.newInstance(
+                highOtherPoints,
+                List.of(
+                        edgeCtor.newInstance(0, 1, normalType),
+                        edgeCtor.newInstance(1, 0, normalType),
+                        edgeCtor.newInstance(0, 0, normalType),
+                        edgeCtor.newInstance(1, 1, normalType)),
+                1,
+                1);
+        assertSame(
+                EditableMeshTopologyOptimizer.NO_MATCH_SENTINEL,
+                EditableMeshTopologyOptimizer.findSimilarEdgeFast(degenerateOnlyMesh, 0, 1, minRequiredDeg));
+
+        final Object degeneratePlusMatchMesh = meshCtor.newInstance(
+                highOtherPoints,
+                List.of(
+                        edgeCtor.newInstance(0, 1, normalType),
+                        edgeCtor.newInstance(1, 0, normalType),
+                        edgeCtor.newInstance(0, 0, normalType),
+                        edgeCtor.newInstance(1, 1, normalType),
+                        edgeCtor.newInstance(1, 2, normalType)),
+                1,
+                1);
+        assertEquals(
+                2, EditableMeshTopologyOptimizer.findSimilarEdgeFast(degeneratePlusMatchMesh, 0, 1, minRequiredDeg));
+    }
+
+    @Test
     void strictEdgeVersionRebuildsOnInPlaceEdgeMutationsInteriorSwapsAndScopeTransitions() throws Exception {
         final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
         final Class<?> edgeTypeClass = host.defineEdgeType();

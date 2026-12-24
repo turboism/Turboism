@@ -19,9 +19,15 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasEditorSession;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasItemTransform;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSizeBucket;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
+import dev.turboism.sdk.plugin.Registration;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.awt.event.WindowListener;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Rectangle2D;
 import java.lang.reflect.Constructor;
@@ -35,7 +41,15 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.AbstractButton;
 import javax.swing.JDialog;
@@ -75,20 +89,49 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
     private static final String ENTRY_TRANSFORM = "cubism.texture-atlas.entry.transform";
     private static final long OPEN_WAIT_TIMEOUT_MS = 8_000L;
     private static final long CLOSE_WAIT_TIMEOUT_MS = 30_000L;
-    private static final long POLL_INTERVAL_MS = 50L;
     private static final Set<String> OK_LABELS = Set.of("ok", "确定", "確定", "확인");
     private static final Set<String> CANCEL_LABELS = Set.of("cancel", "取消", "キャンセル", "취소");
     private static final Set<String> DISCARD_CONFIRM_LABELS =
             Set.of("yes", "ok", "discard", "是", "确定", "確定", "はい", "예");
 
     private final Supplier<GenerationBinding> binding;
+    private final Function<Consumer<Object>, Registration> viewBindRegistrar;
+    private final long openWaitTimeoutMs;
+    private final long closeWaitTimeoutMs;
 
     /**
      * Creates a session over an atomically captured host generation. The supplier must return
      * {@code null} while no matching resolver and editor view are live.
      */
     public RuntimeTextureAtlasEditorSession(final Supplier<GenerationBinding> binding) {
+        this(binding, ignored -> () -> {}, OPEN_WAIT_TIMEOUT_MS, CLOSE_WAIT_TIMEOUT_MS);
+    }
+
+    /**
+     * Creates a session over an atomically captured host generation with a view-bind callback
+     * registrar used to observe newly constructed Texture Atlas editor views without polling.
+     *
+     * @param binding supplier of the current generation-bound resolver and view
+     * @param viewBindRegistrar registrar for view-bind notifications
+     */
+    public RuntimeTextureAtlasEditorSession(
+            final Supplier<GenerationBinding> binding,
+            final Function<Consumer<Object>, Registration> viewBindRegistrar) {
+        this(binding, viewBindRegistrar, OPEN_WAIT_TIMEOUT_MS, CLOSE_WAIT_TIMEOUT_MS);
+    }
+
+    RuntimeTextureAtlasEditorSession(
+            final Supplier<GenerationBinding> binding,
+            final Function<Consumer<Object>, Registration> viewBindRegistrar,
+            final long openWaitTimeoutMs,
+            final long closeWaitTimeoutMs) {
         this.binding = Objects.requireNonNull(binding, "binding");
+        this.viewBindRegistrar = Objects.requireNonNull(viewBindRegistrar, "viewBindRegistrar");
+        if (openWaitTimeoutMs <= 0L || closeWaitTimeoutMs <= 0L) {
+            throw new IllegalArgumentException("wait timeouts must be positive");
+        }
+        this.openWaitTimeoutMs = openWaitTimeoutMs;
+        this.closeWaitTimeoutMs = closeWaitTimeoutMs;
     }
 
     /**
@@ -127,16 +170,63 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
             trigger.run();
             return isWindowOpen();
         }
+        final CompletableFuture<Boolean> opened = new CompletableFuture<>();
+        final AtomicBoolean waiting = new AtomicBoolean(true);
+        final List<Map.Entry<Component, HierarchyListener>> attachedListeners = new CopyOnWriteArrayList<>();
+        final Consumer<Object> attachOpenListener = view -> {
+            if (!waiting.get() || opened.isDone() || view == null) {
+                return;
+            }
+            if (!(view instanceof Component component)) {
+                if (isWindowOpen()) {
+                    opened.complete(Boolean.TRUE);
+                }
+                return;
+            }
+            if (isWindowOpen()) {
+                opened.complete(Boolean.TRUE);
+                return;
+            }
+            final HierarchyListener listener = event -> {
+                if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isWindowOpen()) {
+                    opened.complete(Boolean.TRUE);
+                }
+            };
+            component.addHierarchyListener(listener);
+            attachedListeners.add(Map.entry(component, listener));
+            if (!waiting.get()) {
+                component.removeHierarchyListener(listener);
+                return;
+            }
+            if (isWindowOpen()) {
+                opened.complete(Boolean.TRUE);
+            }
+        };
+        final Registration bindRegistration = viewBindRegistrar.apply(attachOpenListener);
         try {
-            dev.turboism.ui.host.EdtDispatch.call("open Texture Atlas editor", () -> {
-                trigger.run();
-                return null;
-            });
-        } catch (RuntimeException failure) {
-            return false;
+            final GenerationBinding existing = binding.get();
+            if (existing != null) {
+                attachOpenListener.accept(existing.view());
+            }
+            try {
+                dev.turboism.ui.host.EdtDispatch.call("open Texture Atlas editor", () -> {
+                    trigger.run();
+                    return null;
+                });
+            } catch (RuntimeException failure) {
+                return false;
+            }
+            if (!triggered.get()) return false;
+            if (isWindowOpen()) return true;
+            return awaitFuture(opened, openWaitTimeoutMs, true);
+        } finally {
+            waiting.set(false);
+            bindRegistration.close();
+            for (final Map.Entry<Component, HierarchyListener> entry : attachedListeners) {
+                entry.getKey().removeHierarchyListener(entry.getValue());
+            }
+            opened.cancel(false);
         }
-        if (!triggered.get()) return false;
-        return waitForWindowState(true, OPEN_WAIT_TIMEOUT_MS);
     }
 
     @Override
@@ -514,50 +604,98 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
             return false;
         }
         final AtomicBoolean triggered = new AtomicBoolean(false);
-        final Runnable action = () -> {
-            final Window window = SwingUtilities.getWindowAncestor(component);
-            if (window == null || !window.isShowing()) return;
-            if (!confirm) {
-                // Hiding the modal dialog directly exits with confirmed=false and avoids blocking
-                // on a native discard-changes confirmation popup.
-                triggered.set(true);
-                SwingUtilities.invokeLater(() -> window.setVisible(false));
-                return;
-            }
-            final AbstractButton button = findDialogButton(window, true);
-            if (button != null && button.isEnabled()) {
-                triggered.set(true);
-                SwingUtilities.invokeLater(button::doClick);
-            }
-        };
         if (SwingUtilities.isEventDispatchThread()) {
-            action.run();
+            triggerCloseOnEdt(component, confirm, triggered);
             return triggered.get();
         }
+        final CompletableFuture<Boolean> closed = new CompletableFuture<>();
+        final AtomicReference<Window> watchedWindow = new AtomicReference<>();
+        final AtomicBoolean hierarchyAttached = new AtomicBoolean(false);
+        final WindowListener windowListener = new WindowAdapter() {
+            @Override
+            public void windowClosed(final WindowEvent event) {
+                if (!isWindowOpen()) {
+                    closed.complete(Boolean.TRUE);
+                }
+            }
+
+            @Override
+            public void windowClosing(final WindowEvent event) {
+                if (!isWindowOpen()) {
+                    closed.complete(Boolean.TRUE);
+                }
+            }
+        };
+        final HierarchyListener hierarchyListener = event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && !isWindowOpen()) {
+                closed.complete(Boolean.TRUE);
+            }
+        };
         try {
-            dev.turboism.ui.host.EdtDispatch.call("close Texture Atlas editor", () -> {
-                action.run();
-                return null;
-            });
-        } catch (RuntimeException failure) {
-            return false;
+            try {
+                dev.turboism.ui.host.EdtDispatch.call("close Texture Atlas editor", () -> {
+                    final Window window = SwingUtilities.getWindowAncestor(component);
+                    if (window == null || !window.isShowing()) {
+                        return null;
+                    }
+                    window.addWindowListener(windowListener);
+                    watchedWindow.set(window);
+                    component.addHierarchyListener(hierarchyListener);
+                    hierarchyAttached.set(true);
+                    triggerCloseOnEdt(window, confirm, triggered);
+                    return null;
+                });
+            } catch (RuntimeException failure) {
+                return false;
+            }
+            if (!triggered.get()) return false;
+            if (!isWindowOpen()) return true;
+            return awaitFuture(closed, closeWaitTimeoutMs, false);
+        } finally {
+            if (hierarchyAttached.get()) {
+                component.removeHierarchyListener(hierarchyListener);
+            }
+            final Window window = watchedWindow.get();
+            if (window != null) {
+                window.removeWindowListener(windowListener);
+            }
+            closed.cancel(false);
         }
-        if (!triggered.get()) return false;
-        return waitForWindowState(false, CLOSE_WAIT_TIMEOUT_MS);
     }
 
-    private boolean waitForWindowState(final boolean expectedOpen, final long timeoutMs) {
-        final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(timeoutMs);
-        while (System.nanoTime() < deadline) {
-            if (isWindowOpen() == expectedOpen) return true;
-            try {
-                Thread.sleep(POLL_INTERVAL_MS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                return isWindowOpen() == expectedOpen;
-            }
+    private static void triggerCloseOnEdt(
+            final Component component, final boolean confirm, final AtomicBoolean triggered) {
+        final Window window = SwingUtilities.getWindowAncestor(component);
+        if (window == null || !window.isShowing()) return;
+        triggerCloseOnEdt(window, confirm, triggered);
+    }
+
+    private static void triggerCloseOnEdt(final Window window, final boolean confirm, final AtomicBoolean triggered) {
+        if (!confirm) {
+            // Hiding the modal dialog directly exits with confirmed=false and avoids blocking
+            // on a native discard-changes confirmation popup.
+            triggered.set(true);
+            SwingUtilities.invokeLater(() -> window.setVisible(false));
+            return;
         }
-        return isWindowOpen() == expectedOpen;
+        final AbstractButton button = findDialogButton(window, true);
+        if (button != null && button.isEnabled()) {
+            triggered.set(true);
+            SwingUtilities.invokeLater(button::doClick);
+        }
+    }
+
+    private boolean awaitFuture(
+            final CompletableFuture<Boolean> future, final long timeoutMs, final boolean expectedOpen) {
+        try {
+            future.get(timeoutMs, TimeUnit.MILLISECONDS);
+            return isWindowOpen() == expectedOpen;
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return isWindowOpen() == expectedOpen;
+        } catch (TimeoutException | ExecutionException finished) {
+            return isWindowOpen() == expectedOpen;
+        }
     }
 
     private List<LivePage> collectLivePages(final GenerationBinding current) {

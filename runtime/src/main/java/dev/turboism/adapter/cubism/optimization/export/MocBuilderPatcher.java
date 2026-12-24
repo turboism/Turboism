@@ -530,8 +530,9 @@ final class MocBuilderPatcher {
         private boolean usesUtilByteStreamInListMethod;
         private String mocTopMethodDesc;
         private boolean alreadyScopedMoc;
-        private boolean alreadyScopedCloner;
+        private boolean alreadyScopedExportCache;
         private final Set<String> clonerRewrittenMethods = new HashSet<>();
+        private final Set<String> tableRewrittenMethods = new HashSet<>();
         private boolean hasKeyformBinding;
         private boolean hasKeyformMorph;
         private boolean hasBlendConstraint;
@@ -583,6 +584,10 @@ final class MocBuilderPatcher {
 
         boolean isClonerRewrittenMethod(final String name, final String desc) {
             return clonerRewrittenMethods.contains(name + desc);
+        }
+
+        boolean isTableRewrittenMethod(final String name, final String desc) {
+            return tableRewrittenMethods.contains(name + desc);
         }
 
         TableKind tableKind() {
@@ -642,6 +647,7 @@ final class MocBuilderPatcher {
                 private boolean callsByteStream;
                 private boolean callsHelper;
                 private boolean methodHasClonerRewrite;
+                private boolean methodHasTableRewrite;
 
                 private void stepProbe() {
                     if (verifiedMapAloadOrdinal >= 0) {
@@ -735,7 +741,7 @@ final class MocBuilderPatcher {
                     if (HELPER_INTERNAL.equals(owner)) {
                         callsHelper = true;
                         if (METHOD_ENTER_EXPORT_CACHE_SCOPE.equals(mName) && DESC_VOID.equals(mDesc)) {
-                            alreadyScopedCloner = true;
+                            alreadyScopedExportCache = true;
                         }
                     }
                     if (owner.endsWith("/KeyformBindingSource") || mDesc.contains("/KeyformBindingSource;")) {
@@ -751,6 +757,7 @@ final class MocBuilderPatcher {
                     if (scanLinear && isLinearScanCall(opcode, owner, mName, mDesc)) {
                         hasLinearScanCall = true;
                         methodHasClonerRewrite = true;
+                        methodHasTableRewrite = true;
                     }
                     if (isToByteArrayCall(opcode, owner, mName, mDesc)) {
                         hasToByteArrayCall = true;
@@ -808,6 +815,9 @@ final class MocBuilderPatcher {
                     if (isNonConstructorMethod && methodHasClonerRewrite) {
                         clonerRewrittenMethods.add(name + desc);
                     }
+                    if (isNonConstructorMethod && !isAssertMethod && methodHasTableRewrite) {
+                        tableRewrittenMethods.add(name + desc);
+                    }
                     if (isCandidateMocMethod && callsByteStream) {
                         usesUtilByteStreamInListMethod = true;
                         mocTopMethodDesc = desc;
@@ -841,15 +851,20 @@ final class MocBuilderPatcher {
                     && scan.mocTopMethodDesc.equals(desc)) {
                 mv = new MocBufferScopeVisitor(mv, METHOD_ENTER_MOC_BUFFER_SCOPE, METHOD_EXIT_MOC_BUFFER_SCOPE);
             }
-            final boolean isNonConstructorClonerMethod = scan.isClonerWithLinearScans()
-                    && !"<clinit>".equals(name)
-                    && !"<init>".equals(name)
-                    && (access & (ACC_ABSTRACT | ACC_NATIVE)) == 0;
-            if (isNonConstructorClonerMethod && !scan.alreadyScopedCloner && scan.isClonerRewrittenMethod(name, desc)) {
-                mv = new MocBufferScopeVisitor(mv, METHOD_ENTER_EXPORT_CACHE_SCOPE, METHOD_EXIT_EXPORT_CACHE_SCOPE);
-            }
             final TableKind kind = scan.tableKind();
             final boolean isAssertMethod = OptimizationHostNames.IS_ASSERT_METHOD.equals(name) && "()V".equals(desc);
+            final boolean isNonConstructorMethod =
+                    !"<clinit>".equals(name) && !"<init>".equals(name) && (access & (ACC_ABSTRACT | ACC_NATIVE)) == 0;
+            final boolean scopeClonerMethod = scan.isClonerWithLinearScans()
+                    && isNonConstructorMethod
+                    && scan.isClonerRewrittenMethod(name, desc);
+            final boolean scopeTableMethod = kind != TableKind.NONE
+                    && isNonConstructorMethod
+                    && !isAssertMethod
+                    && scan.isTableRewrittenMethod(name, desc);
+            if (!scan.alreadyScopedExportCache && (scopeClonerMethod || scopeTableMethod)) {
+                mv = new MocBufferScopeVisitor(mv, METHOD_ENTER_EXPORT_CACHE_SCOPE, METHOD_EXIT_EXPORT_CACHE_SCOPE);
+            }
             if ((kind != TableKind.NONE || scan.isClonerWithLinearScans())
                     && scan.hasLinearScanCall
                     && !"<clinit>".equals(name)

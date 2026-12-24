@@ -43,8 +43,11 @@ import javax.swing.Icon;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JTable;
+import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.event.ListSelectionEvent;
+import javax.swing.event.ListSelectionListener;
 import javax.swing.event.TableModelEvent;
 import javax.swing.event.TableModelListener;
 import javax.swing.table.DefaultTableCellRenderer;
@@ -243,6 +246,28 @@ public final class PhysicsEditorCoordinator
     }
 
     /**
+     * Notifies live simulator parameter panel surfaces and legacy overviews that physics state may
+     * have changed, scheduling one coalesced EDT refresh pass on each live panel.
+     */
+    public void notifyPhysicsStateChanged() {
+        final List<NativePhysicsParameterPanelSurface> livePanels;
+        final List<NativePhysicsParameterOverview> liveOverviews;
+        synchronized (lock) {
+            if (closed) {
+                return;
+            }
+            livePanels = livePanelSurfaces();
+            liveOverviews = liveParameterOverviews();
+        }
+        for (final NativePhysicsParameterPanelSurface surface : livePanels) {
+            surface.requestRefresh();
+        }
+        for (final NativePhysicsParameterOverview overview : liveOverviews) {
+            overview.requestRefresh();
+        }
+    }
+
+    /**
      * Registers a newly constructed native preview panel with the preview surface registry.
      *
      * <p>Registration is unconditional: reading preview frames and attaching a control strip belong
@@ -409,6 +434,7 @@ public final class PhysicsEditorCoordinator
             if (table.getClientProperty(SURFACE_MARKER) instanceof NativeTableSurface) return;
             final NativeTableSurface surface = new NativeTableSurface(table, outer, profile);
             table.putClientProperty(SURFACE_MARKER, surface);
+            surface.ensureRowListening();
             final boolean discard;
             synchronized (lock) {
                 discard = closed;
@@ -487,7 +513,7 @@ public final class PhysicsEditorCoordinator
     private record PanelSubscription(String surfaceId, Consumer<HostPanelSurfaceEvent> listener) {}
 
     private final class NativeTableSurface extends MouseAdapter
-            implements HostTableSurface, TableModelListener, PropertyChangeListener {
+            implements HostTableSurface, TableModelListener, PropertyChangeListener, ListSelectionListener {
         private final JTable table;
         private final JTableHeader header;
         private final Object outer;
@@ -496,6 +522,7 @@ public final class PhysicsEditorCoordinator
         private final Map<Integer, ColumnHeaderControl> headerControls = new HashMap<>();
         private final List<Consumer<List<HostTableRow>>> rowListeners = new CopyOnWriteArrayList<>();
         private TableModel model;
+        private ListSelectionModel selectionModel;
         private boolean listenerInstalled;
         private volatile boolean closed;
 
@@ -642,6 +669,7 @@ public final class PhysicsEditorCoordinator
                             }
                         }
                     }
+                    notifyPhysicsStateChanged();
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     dev.turboism.runtime.log.RuntimeDiagnostics.error(
@@ -662,7 +690,9 @@ public final class PhysicsEditorCoordinator
 
         @Override
         public void tableChanged(final TableModelEvent event) {
-            if (closed || rowListeners.isEmpty()) return;
+            if (closed) return;
+            notifyPhysicsStateChanged();
+            if (rowListeners.isEmpty()) return;
             final List<HostTableRow> snapshot = rows();
             for (final Consumer<List<HostTableRow>> listener : rowListeners) {
                 listener.accept(snapshot);
@@ -670,9 +700,20 @@ public final class PhysicsEditorCoordinator
         }
 
         @Override
+        public void valueChanged(final ListSelectionEvent event) {
+            if (closed) return;
+            notifyPhysicsStateChanged();
+        }
+
+        @Override
         public void propertyChange(final PropertyChangeEvent event) {
+            if (closed) return;
             if ("model".equals(event.getPropertyName())) {
                 attachModel((TableModel) event.getNewValue());
+                notifyPhysicsStateChanged();
+            } else if ("selectionModel".equals(event.getPropertyName())) {
+                attachSelectionModel((ListSelectionModel) event.getNewValue());
+                notifyPhysicsStateChanged();
             }
         }
 
@@ -680,13 +721,21 @@ public final class PhysicsEditorCoordinator
             if (closed || listenerInstalled) return;
             listenerInstalled = true;
             table.addPropertyChangeListener("model", this);
+            table.addPropertyChangeListener("selectionModel", this);
             attachModel(table.getModel());
+            attachSelectionModel(table.getSelectionModel());
         }
 
         private void attachModel(final TableModel next) {
             if (model != null) model.removeTableModelListener(this);
             model = next;
             if (model != null) model.addTableModelListener(this);
+        }
+
+        private void attachSelectionModel(final ListSelectionModel next) {
+            if (selectionModel != null) selectionModel.removeListSelectionListener(this);
+            selectionModel = next;
+            if (selectionModel != null) selectionModel.addListSelectionListener(this);
         }
 
         private void repaintColumn(final int columnIndex) {
@@ -721,7 +770,9 @@ public final class PhysicsEditorCoordinator
             closed = true;
             if (listenerInstalled) {
                 table.removePropertyChangeListener("model", this);
+                table.removePropertyChangeListener("selectionModel", this);
                 if (model != null) model.removeTableModelListener(this);
+                if (selectionModel != null) selectionModel.removeListSelectionListener(this);
                 listenerInstalled = false;
             }
             if (!headerControls.isEmpty()) {
@@ -865,6 +916,7 @@ public final class PhysicsEditorCoordinator
                 }
             }
             repaint();
+            notifyPhysicsStateChanged();
         }
 
         @Override
@@ -877,6 +929,7 @@ public final class PhysicsEditorCoordinator
             model = next;
             if (model != null) model.addTableModelListener(this);
             repaint();
+            notifyPhysicsStateChanged();
         }
 
         private void restoreRetained() throws Exception {
@@ -939,6 +992,7 @@ public final class PhysicsEditorCoordinator
             if (remember) remember(sources);
             refreshModel(sources);
             repaint();
+            notifyPhysicsStateChanged();
         }
 
         private void remember(final List<Object> sources) throws Exception {

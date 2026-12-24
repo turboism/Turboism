@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
 import java.io.ByteArrayOutputStream;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
@@ -154,6 +155,7 @@ final class MocFastSerializationParityTest {
 
     @Test
     void artMeshCacheInvalidatesOnMutationAndGuidLookupScalesO1() {
+        MocExportIndexAccelerator.enterExportCacheScope();
         try {
             final FakeModelSource model = new FakeModelSource();
             for (int i = 0; i < 40; i++) {
@@ -178,6 +180,21 @@ final class MocFastSerializationParityTest {
             assertEquals(0, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterReplace, "mesh-replaced"));
             assertEquals(-1, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterReplace, "mesh-missing"));
 
+            // Simulate interior element replacement at constant size with identical endpoints.
+            model.drawableSourceSet.sources.set(17, new FakeArtMesh("mesh-interior-replaced"));
+            final List<?> afterInteriorReplace = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(4, model.filterCalls);
+            assertEquals(
+                    17, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterInteriorReplace, "mesh-interior-replaced"));
+            assertEquals(-1, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterInteriorReplace, "mesh-18"));
+
+            // Simulate interior element swap at constant size with identical endpoints.
+            Collections.swap(model.drawableSourceSet.sources, 12, 24);
+            final List<?> afterInteriorSwap = MocExportIndexAccelerator.getAllArtMeshes(model);
+            assertEquals(5, model.filterCalls);
+            assertEquals(24, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterInteriorSwap, "mesh-13"));
+            assertEquals(12, MocExportIndexAccelerator.indexOfArtMeshByGuid(afterInteriorSwap, "mesh-25"));
+
             // Duplicate GUIDs must preserve first-seen index semantics.
             final List<FakeDeformer> deformers = new ArrayList<>();
             for (int i = 0; i < 20; i++) {
@@ -201,8 +218,101 @@ final class MocFastSerializationParityTest {
             final long elapsedMs = (System.nanoTime() - startNs) / 1_000_000L;
             assertTrue(elapsedMs < 1_000L, "Expected O(1) GUID lookup, took " + elapsedMs + "ms");
         } finally {
-            MocExportIndexAccelerator.exitMocBufferScope();
+            MocExportIndexAccelerator.exitExportCacheScope();
         }
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+    }
+
+    @Test
+    void unscopedLookupsFailClosedWithoutRetainingThreadLocalState() {
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+
+        final FakeModelSource model = new FakeModelSource();
+        final List<FakeArtMesh> meshes = new ArrayList<>();
+        final List<FakeDeformer> deformers = new ArrayList<>();
+        final List<String> items = new ArrayList<>();
+        for (int i = 0; i < 24; i++) {
+            final FakeArtMesh mesh = new FakeArtMesh("mesh-" + i);
+            model.drawableSourceSet.sources.add(mesh);
+            meshes.add(mesh);
+            deformers.add(new FakeDeformer("def-" + i));
+            items.add("item-" + i);
+        }
+
+        final List<?> first = MocExportIndexAccelerator.getAllArtMeshes(model);
+        final List<?> second = MocExportIndexAccelerator.getAllArtMeshes(model);
+        assertEquals(24, first.size());
+        assertEquals(24, second.size());
+        assertEquals(2, model.filterCalls, "Unscoped getAllArtMeshes must bypass caching");
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+
+        assertEquals(11, MocExportIndexAccelerator.indexOf(items, "item-11"));
+        assertEquals(-1, MocExportIndexAccelerator.indexOf(items, "missing"));
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+
+        assertEquals(13, MocExportIndexAccelerator.indexOfArtMeshByGuid(meshes, "mesh-13"));
+        assertEquals(-1, MocExportIndexAccelerator.indexOfArtMeshByGuid(meshes, "mesh-missing"));
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+
+        assertEquals(17, MocExportIndexAccelerator.indexOfDeformerByGuid(deformers, "def-17"));
+        assertEquals(-1, MocExportIndexAccelerator.indexOfDeformerByGuid(deformers, "def-missing"));
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+
+        assertSame(items.get(7), MocExportIndexAccelerator.intern(items, new String("item-7")));
+        final String added = new String("item-new");
+        assertSame(added, MocExportIndexAccelerator.intern(items, added));
+        assertEquals(25, items.size());
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+    }
+
+    @Test
+    void closedModelSourceIsGarbageCollectedAfterUnscopedLookupAndAfterScopeExit() {
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+
+        // 1. After unscoped lookup, FakeModelSource must not be retained by any ThreadLocal cache.
+        FakeModelSource unscopedModel = createBackReferencedModel();
+        final WeakReference<FakeModelSource> unscopedRef = new WeakReference<>(unscopedModel);
+        assertEquals(
+                24, MocExportIndexAccelerator.getAllArtMeshes(unscopedModel).size());
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+        unscopedModel = null;
+        assertCollected(unscopedRef, "Closed FakeModelSource must be collected after unscoped lookup");
+
+        // 2. After scoped lookup and scope exit, FakeModelSource must be collected cleanly.
+        FakeModelSource scopedModel = createBackReferencedModel();
+        final WeakReference<FakeModelSource> scopedRef = new WeakReference<>(scopedModel);
+        MocExportIndexAccelerator.enterExportCacheScope();
+        try {
+            assertEquals(
+                    24, MocExportIndexAccelerator.getAllArtMeshes(scopedModel).size());
+            assertTrue(MocExportIndexAccelerator.hasActiveExportCacheScope());
+        } finally {
+            MocExportIndexAccelerator.exitExportCacheScope();
+        }
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
+        scopedModel = null;
+        assertCollected(scopedRef, "Closed FakeModelSource must be collected after export cache scope exit");
+    }
+
+    private static FakeModelSource createBackReferencedModel() {
+        final FakeModelSource model = new FakeModelSource();
+        for (int i = 0; i < 24; i++) {
+            model.drawableSourceSet.sources.add(new FakeArtMesh("mesh-" + i, model));
+        }
+        return model;
+    }
+
+    private static void assertCollected(final WeakReference<?> ref, final String message) {
+        for (int attempt = 0; attempt < 25 && ref.get() != null; attempt++) {
+            System.gc();
+            try {
+                Thread.sleep(20L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        assertNull(ref.get(), message);
     }
 
     @Test
@@ -271,6 +381,11 @@ final class MocFastSerializationParityTest {
             assertEquals(9, MocExportIndexAccelerator.indexOfArtMeshByGuid(meshes, "mesh-10"));
             assertEquals(23, MocExportIndexAccelerator.indexOfArtMeshByGuid(meshes, "mesh-tail"));
 
+            // Interior probe replacement at constant size must be detected immediately on a previously unseen GUID.
+            final int mid = meshes.size() >>> 1;
+            meshes.set(mid, new FakeArtMesh("mesh-interior-brand-new"));
+            assertEquals(mid, MocExportIndexAccelerator.indexOfArtMeshByGuid(meshes, "mesh-interior-brand-new"));
+
             // Duplicate GUID where earlier occurrence is overwritten.
             final List<FakeArtMesh> dupMeshes = new ArrayList<>();
             for (int i = 0; i < 24; i++) {
@@ -323,28 +438,72 @@ final class MocFastSerializationParityTest {
         } finally {
             MocExportIndexAccelerator.exitMocBufferScope();
         }
+        assertFalse(MocExportIndexAccelerator.hasActiveExportCacheScope());
 
         // Outside top serializer: normal IRETURN exit clears caches and keeps buffer pre-sizing off.
-        MocExportIndexAccelerator.getAllArtMeshes(model);
-        assertEquals(2, model.filterCalls);
         assertEquals(9, findIndex.invoke(cloner, items, "k-9", false));
         assertEquals(0, MocExportIndexAccelerator.currentBufferInitialCapacity());
-        MocExportIndexAccelerator.getAllArtMeshes(model);
-        assertEquals(3, model.filterCalls, "Cloner IRETURN exit must clear thread-local export caches");
+        assertFalse(
+                MocExportIndexAccelerator.hasActiveExportCacheScope(),
+                "Cloner IRETURN exit must clear thread-local export caches");
 
         // Normal void RETURN exit also clears caches.
         runVoid.invoke(cloner, items, "k-4");
-        MocExportIndexAccelerator.getAllArtMeshes(model);
-        assertEquals(4, model.filterCalls, "Cloner RETURN exit must clear thread-local export caches");
+        assertFalse(
+                MocExportIndexAccelerator.hasActiveExportCacheScope(),
+                "Cloner RETURN exit must clear thread-local export caches");
 
         // Exceptional exit runs exitExportCacheScope() in the catch handler before rethrowing.
         final InvocationTargetException thrown =
                 assertThrows(InvocationTargetException.class, () -> findIndex.invoke(cloner, items, "k-3", true));
         assertTrue(thrown.getCause() instanceof IllegalStateException);
         assertEquals(0, MocExportIndexAccelerator.currentBufferInitialCapacity());
-        MocExportIndexAccelerator.getAllArtMeshes(model);
-        assertEquals(5, model.filterCalls, "Cloner exception exit must clear thread-local export caches");
-        MocExportIndexAccelerator.exitExportCacheScope();
+        assertFalse(
+                MocExportIndexAccelerator.hasActiveExportCacheScope(),
+                "Cloner exception exit must clear thread-local export caches");
+    }
+
+    @Test
+    void tableKindPatchScopesNonConstructorNonAssertMethodsAndSkipsInit() throws Exception {
+        final String tableName = "com/live2d/cubism/doc/model/exporter/tb";
+        final byte[] raw = buildRunnableSyntheticTableKind(tableName);
+        final byte[] patched = MocBuilderPatcher.patch(tableName, raw);
+        assertNotNull(patched);
+        assertNull(MocBuilderPatcher.patch(tableName, patched), "TableKind patch must be idempotent");
+
+        assertTrue(methodCalls(patched, "<init>", INDEX_HELPER_INTERNAL, "indexOf"));
+        assertFalse(methodCalls(patched, "<init>", INDEX_HELPER_INTERNAL, "enterExportCacheScope"));
+        assertFalse(methodCalls(patched, "<init>", INDEX_HELPER_INTERNAL, "exitExportCacheScope"));
+        assertFalse(methodCalls(patched, "d", INDEX_HELPER_INTERNAL, "enterExportCacheScope"));
+        assertFalse(methodCalls(patched, "d", INDEX_HELPER_INTERNAL, "exitExportCacheScope"));
+        assertFalse(methodCalls(patched, "untouchedHelper", INDEX_HELPER_INTERNAL, "enterExportCacheScope"));
+        assertTrue(methodCalls(patched, "findIndex", INDEX_HELPER_INTERNAL, "indexOf"));
+        assertTrue(methodCalls(patched, "findIndex", INDEX_HELPER_INTERNAL, "enterExportCacheScope"));
+        assertTrue(methodCalls(patched, "findIndex", INDEX_HELPER_INTERNAL, "exitExportCacheScope"));
+
+        final Class<?> tableClass = new ByteClassLoader(MocFastSerializationParityTest.class.getClassLoader())
+                .define(tableName.replace('/', '.'), patched);
+        final List<String> items = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            items.add("t-" + i);
+        }
+        final Object table = tableClass.getDeclaredConstructor(List.class).newInstance(items);
+        assertFalse(
+                MocExportIndexAccelerator.hasActiveExportCacheScope(),
+                "Unscoped TableKind <init> must not retain ThreadLocal cache state");
+
+        final Method findIndex = tableClass.getMethod("findIndex", List.class, Object.class, boolean.class);
+        assertEquals(12, findIndex.invoke(table, items, "t-12", false));
+        assertFalse(
+                MocExportIndexAccelerator.hasActiveExportCacheScope(),
+                "TableKind normal exit must clear export cache scope");
+
+        final InvocationTargetException thrown =
+                assertThrows(InvocationTargetException.class, () -> findIndex.invoke(table, items, "t-5", true));
+        assertTrue(thrown.getCause() instanceof IllegalStateException);
+        assertFalse(
+                MocExportIndexAccelerator.hasActiveExportCacheScope(),
+                "TableKind exception exit must clear export cache scope");
     }
 
     @Test
@@ -464,6 +623,80 @@ final class MocFastSerializationParityTest {
         final MethodVisitor untouched = cw.visitMethod(ACC_PUBLIC, "untouchedHelper", "()I", null, null);
         untouched.visitCode();
         untouched.visitIntInsn(BIPUSH, 42);
+        untouched.visitInsn(IRETURN);
+        untouched.visitMaxs(0, 0);
+        untouched.visitEnd();
+
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] buildRunnableSyntheticTableKind(final String internalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
+        cw.visit(V17, ACC_PUBLIC | ACC_FINAL, internalName, null, "java/lang/Object", null);
+        cw.visitField(ACC_PRIVATE | ACC_FINAL, "items", "Ljava/util/ArrayList;", null, null)
+                .visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(ACC_PUBLIC, "<init>", "(Ljava/util/List;)V", null, null);
+        init.visitCode();
+        init.visitVarInsn(ALOAD, 0);
+        init.visitMethodInsn(INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(ALOAD, 0);
+        init.visitTypeInsn(NEW, "java/util/ArrayList");
+        init.visitInsn(DUP);
+        init.visitMethodInsn(INVOKESPECIAL, "java/util/ArrayList", "<init>", "()V", false);
+        init.visitFieldInsn(PUTFIELD, internalName, "items", "Ljava/util/ArrayList;");
+        init.visitVarInsn(ALOAD, 1);
+        init.visitLdcInsn("t-0");
+        init.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "indexOf", "(Ljava/lang/Object;)I", true);
+        init.visitInsn(POP);
+        init.visitInsn(RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        final MethodVisitor findIndex =
+                cw.visitMethod(ACC_PUBLIC, "findIndex", "(Ljava/util/List;Ljava/lang/Object;Z)I", null, null);
+        final Label normalReturn = new Label();
+        findIndex.visitCode();
+        findIndex.visitVarInsn(ALOAD, 1);
+        findIndex.visitVarInsn(ALOAD, 2);
+        findIndex.visitMethodInsn(INVOKEINTERFACE, "java/util/List", "indexOf", "(Ljava/lang/Object;)I", true);
+        findIndex.visitVarInsn(ISTORE, 4);
+        findIndex.visitVarInsn(ILOAD, 3);
+        findIndex.visitJumpInsn(IFEQ, normalReturn);
+        findIndex.visitTypeInsn(NEW, "java/lang/IllegalStateException");
+        findIndex.visitInsn(DUP);
+        findIndex.visitLdcInsn("table-boom");
+        findIndex.visitMethodInsn(
+                INVOKESPECIAL, "java/lang/IllegalStateException", "<init>", "(Ljava/lang/String;)V", false);
+        findIndex.visitInsn(ATHROW);
+        findIndex.visitLabel(normalReturn);
+        findIndex.visitVarInsn(ILOAD, 4);
+        findIndex.visitInsn(IRETURN);
+        findIndex.visitMaxs(0, 0);
+        findIndex.visitEnd();
+
+        // Marker method identifying TableKind.KEYFORM_BINDING without executing live2d classes.
+        final MethodVisitor assertMethod = cw.visitMethod(ACC_PUBLIC, "d", "()V", null, null);
+        final Label skip = new Label();
+        assertMethod.visitCode();
+        assertMethod.visitInsn(ICONST_0);
+        assertMethod.visitJumpInsn(IFEQ, skip);
+        assertMethod.visitInsn(ACONST_NULL);
+        assertMethod.visitTypeInsn(CHECKCAST, "com/live2d/cubism/doc/model/exporter/KeyformBindingSource");
+        assertMethod.visitInsn(POP);
+        assertMethod.visitTypeInsn(NEW, "java/lang/AssertionError");
+        assertMethod.visitInsn(DUP);
+        assertMethod.visitMethodInsn(INVOKESPECIAL, "java/lang/AssertionError", "<init>", "()V", false);
+        assertMethod.visitInsn(ATHROW);
+        assertMethod.visitLabel(skip);
+        assertMethod.visitInsn(RETURN);
+        assertMethod.visitMaxs(0, 0);
+        assertMethod.visitEnd();
+
+        final MethodVisitor untouched = cw.visitMethod(ACC_PUBLIC, "untouchedHelper", "()I", null, null);
+        untouched.visitCode();
+        untouched.visitIntInsn(BIPUSH, 7);
         untouched.visitInsn(IRETURN);
         untouched.visitMaxs(0, 0);
         untouched.visitEnd();
@@ -712,8 +945,16 @@ final class MocFastSerializationParityTest {
     static final class FakeArtMesh {
         private final String guid;
 
+        @SuppressWarnings("unused")
+        private final FakeModelSource owner;
+
         FakeArtMesh(final String guid) {
+            this(guid, null);
+        }
+
+        FakeArtMesh(final String guid, final FakeModelSource owner) {
             this.guid = guid;
+            this.owner = owner;
         }
 
         public String getGuid() {

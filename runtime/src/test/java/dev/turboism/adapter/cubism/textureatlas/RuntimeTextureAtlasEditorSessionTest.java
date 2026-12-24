@@ -9,9 +9,22 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSizeBucket;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasSummary;
+import java.awt.BorderLayout;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
 class RuntimeTextureAtlasEditorSessionTest {
@@ -112,6 +125,280 @@ class RuntimeTextureAtlasEditorSessionTest {
                 IllegalArgumentException.class, () -> session.addPage("Bad", 0, 512));
         org.junit.jupiter.api.Assertions.assertThrows(
                 IllegalArgumentException.class, () -> session.resizePage(0, 16385, 512));
+    }
+
+    @Test
+    void openEditorReturnsImmediatelyWhenViewIsAlreadyShowing() throws Exception {
+        final AtomicInteger registrarCalls = new AtomicInteger();
+        final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
+        final JPanel view = new JPanel(new BorderLayout());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = new JDialog();
+                dialog.getContentPane().add(view);
+                dialog.pack();
+                dialog.setVisible(true);
+                dialogRef.set(dialog);
+            });
+            final RuntimeTextureAtlasEditorSession session = new RuntimeTextureAtlasEditorSession(
+                    () -> new RuntimeTextureAtlasEditorSession.GenerationBinding(1, resolver(), view),
+                    listener -> {
+                        registrarCalls.incrementAndGet();
+                        return () -> {};
+                    },
+                    500L,
+                    500L);
+
+            assertTrue(session.openEditor());
+            assertEquals(0, registrarCalls.get(), "already-showing view must return without registering listeners");
+            assertEquals(0, view.getHierarchyListeners().length);
+        } finally {
+            disposeOnEdt(dialogRef.get());
+        }
+    }
+
+    @Test
+    void openEditorCompletesOnDeferredBindAndShowAndCleansUpListeners() throws Exception {
+        final RuntimeTextureAtlasEditorUi ui = new RuntimeTextureAtlasEditorUi();
+        ui.bind(1, resolver());
+        final AtomicReference<JFrame> frameRef = new AtomicReference<>();
+        final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
+        final JPanel view = new JPanel(new BorderLayout());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame frame = new JFrame();
+                final JMenuBar bar = new JMenuBar();
+                final JMenu menu = new JMenu("Modeling");
+                final JMenuItem item = new JMenuItem("Texture Atlas");
+                item.setActionCommand("CMD_TEXTURE_ATLAS");
+                item.addActionListener(event -> {
+                    ui.ingress().accept(view);
+                    SwingUtilities.invokeLater(() -> {
+                        final JDialog dialog = new JDialog(frame, false);
+                        dialog.getContentPane().add(view);
+                        dialog.pack();
+                        dialog.setVisible(true);
+                        dialogRef.set(dialog);
+                    });
+                });
+                menu.add(item);
+                bar.add(menu);
+                frame.setJMenuBar(bar);
+                frame.pack();
+                frame.setVisible(true);
+                frameRef.set(frame);
+            });
+            final RuntimeTextureAtlasEditorSession session =
+                    new RuntimeTextureAtlasEditorSession(ui::binding, ui::registerBindListener, 3_000L, 3_000L);
+
+            assertTrue(session.openEditor(), "deferred bind + show must complete openEditor");
+            assertEquals(0, ui.bindListenerCountForTest(), "bind listener must be unregistered in finally");
+            assertEquals(0, view.getHierarchyListeners().length, "hierarchy listener must be removed in finally");
+        } finally {
+            ui.close();
+            disposeOnEdt(dialogRef.get());
+            disposeOnEdt(frameRef.get());
+        }
+    }
+
+    @Test
+    void openEditorTimesOutAndCleansUpListenersWhenWindowNeverShows() throws Exception {
+        final RuntimeTextureAtlasEditorUi ui = new RuntimeTextureAtlasEditorUi();
+        ui.bind(1, resolver());
+        final AtomicReference<JFrame> frameRef = new AtomicReference<>();
+        final JPanel view = new JPanel(new BorderLayout());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame frame = new JFrame();
+                final JMenuBar bar = new JMenuBar();
+                final JMenu menu = new JMenu("Modeling");
+                final JMenuItem item = new JMenuItem("Texture Atlas");
+                item.setActionCommand("CMD_TEXTURE_ATLAS");
+                item.addActionListener(event -> ui.ingress().accept(view));
+                menu.add(item);
+                bar.add(menu);
+                frame.setJMenuBar(bar);
+                frame.pack();
+                frame.setVisible(true);
+                frameRef.set(frame);
+            });
+            final RuntimeTextureAtlasEditorSession session =
+                    new RuntimeTextureAtlasEditorSession(ui::binding, ui::registerBindListener, 150L, 150L);
+
+            assertFalse(session.openEditor(), "timeout must fail closed with false");
+            assertEquals(0, ui.bindListenerCountForTest(), "bind listener must be unregistered after timeout");
+            assertEquals(0, view.getHierarchyListeners().length, "hierarchy listener must be removed after timeout");
+        } finally {
+            ui.close();
+            disposeOnEdt(frameRef.get());
+        }
+    }
+
+    @Test
+    void openEditorPreservesInterruptFlagAndCleansUpListeners() throws Exception {
+        final RuntimeTextureAtlasEditorUi ui = new RuntimeTextureAtlasEditorUi();
+        ui.bind(1, resolver());
+        final AtomicReference<JFrame> frameRef = new AtomicReference<>();
+        final CountDownLatch clicked = new CountDownLatch(1);
+        final JPanel view = new JPanel(new BorderLayout());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JFrame frame = new JFrame();
+                final JMenuBar bar = new JMenuBar();
+                final JMenu menu = new JMenu("Modeling");
+                final JMenuItem item = new JMenuItem("Texture Atlas");
+                item.setActionCommand("CMD_TEXTURE_ATLAS");
+                item.addActionListener(event -> {
+                    ui.ingress().accept(view);
+                    clicked.countDown();
+                });
+                menu.add(item);
+                bar.add(menu);
+                frame.setJMenuBar(bar);
+                frame.pack();
+                frame.setVisible(true);
+                frameRef.set(frame);
+            });
+            final RuntimeTextureAtlasEditorSession session =
+                    new RuntimeTextureAtlasEditorSession(ui::binding, ui::registerBindListener, 5_000L, 5_000L);
+            final AtomicBoolean opened = new AtomicBoolean(true);
+            final AtomicBoolean interruptedAfterReturn = new AtomicBoolean(false);
+            final Thread caller = new Thread(
+                    () -> {
+                        opened.set(session.openEditor());
+                        interruptedAfterReturn.set(Thread.currentThread().isInterrupted());
+                    },
+                    "test-texture-atlas-open-interrupt");
+            caller.start();
+            assertTrue(clicked.await(3, TimeUnit.SECONDS));
+            caller.interrupt();
+            caller.join(3_000L);
+
+            assertFalse(caller.isAlive(), "interrupted openEditor call must return promptly");
+            assertFalse(opened.get(), "interrupted openEditor must fail closed");
+            assertTrue(interruptedAfterReturn.get(), "interrupt flag must be restored");
+            assertEquals(0, ui.bindListenerCountForTest(), "bind listener must be unregistered on interrupt");
+            assertEquals(0, view.getHierarchyListeners().length, "hierarchy listener must be removed on interrupt");
+        } finally {
+            ui.close();
+            disposeOnEdt(frameRef.get());
+        }
+    }
+
+    @Test
+    void confirmEditorCompletesOnDeferredDialogCloseAndCleansUpListeners() throws Exception {
+        final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
+        final JPanel view = new JPanel(new BorderLayout());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = new JDialog();
+                final JButton ok = new JButton("OK");
+                ok.addActionListener(event -> SwingUtilities.invokeLater(dialog::dispose));
+                view.add(ok, BorderLayout.SOUTH);
+                dialog.getContentPane().add(view);
+                dialog.getRootPane().setDefaultButton(ok);
+                dialog.pack();
+                dialog.setVisible(true);
+                dialogRef.set(dialog);
+            });
+            final RuntimeTextureAtlasEditorSession session = new RuntimeTextureAtlasEditorSession(
+                    () -> new RuntimeTextureAtlasEditorSession.GenerationBinding(1, resolver(), view),
+                    ignored -> () -> {},
+                    3_000L,
+                    3_000L);
+
+            assertTrue(session.confirmEditor(), "deferred dialog disposal must complete confirmEditor");
+            assertEquals(0, sessionWindowListenerCount(dialogRef.get()), "window listener must be removed");
+            assertEquals(0, view.getHierarchyListeners().length, "hierarchy listener must be removed");
+        } finally {
+            disposeOnEdt(dialogRef.get());
+        }
+    }
+
+    @Test
+    void confirmEditorTimesOutAndCleansUpListenersWhenDialogStaysOpen() throws Exception {
+        final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
+        final JPanel view = new JPanel(new BorderLayout());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = new JDialog();
+                final JButton ok = new JButton("OK");
+                view.add(ok, BorderLayout.SOUTH);
+                dialog.getContentPane().add(view);
+                dialog.getRootPane().setDefaultButton(ok);
+                dialog.pack();
+                dialog.setVisible(true);
+                dialogRef.set(dialog);
+            });
+            final RuntimeTextureAtlasEditorSession session = new RuntimeTextureAtlasEditorSession(
+                    () -> new RuntimeTextureAtlasEditorSession.GenerationBinding(1, resolver(), view),
+                    ignored -> () -> {},
+                    150L,
+                    150L);
+
+            assertFalse(session.confirmEditor(), "timeout must fail closed with false");
+            assertEquals(0, sessionWindowListenerCount(dialogRef.get()), "window listener must be removed");
+            assertEquals(0, view.getHierarchyListeners().length, "hierarchy listener must be removed");
+        } finally {
+            disposeOnEdt(dialogRef.get());
+        }
+    }
+
+    @Test
+    void confirmEditorPreservesInterruptFlagAndCleansUpListeners() throws Exception {
+        final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
+        final CountDownLatch clicked = new CountDownLatch(1);
+        final JPanel view = new JPanel(new BorderLayout());
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = new JDialog();
+                final JButton ok = new JButton("OK");
+                ok.addActionListener(event -> clicked.countDown());
+                view.add(ok, BorderLayout.SOUTH);
+                dialog.getContentPane().add(view);
+                dialog.getRootPane().setDefaultButton(ok);
+                dialog.pack();
+                dialog.setVisible(true);
+                dialogRef.set(dialog);
+            });
+            final RuntimeTextureAtlasEditorSession session = new RuntimeTextureAtlasEditorSession(
+                    () -> new RuntimeTextureAtlasEditorSession.GenerationBinding(1, resolver(), view),
+                    ignored -> () -> {},
+                    5_000L,
+                    5_000L);
+            final AtomicBoolean closed = new AtomicBoolean(true);
+            final AtomicBoolean interruptedAfterReturn = new AtomicBoolean(false);
+            final Thread caller = new Thread(
+                    () -> {
+                        closed.set(session.confirmEditor());
+                        interruptedAfterReturn.set(Thread.currentThread().isInterrupted());
+                    },
+                    "test-texture-atlas-close-interrupt");
+            caller.start();
+            assertTrue(clicked.await(3, TimeUnit.SECONDS));
+            caller.interrupt();
+            caller.join(3_000L);
+
+            assertFalse(caller.isAlive(), "interrupted confirmEditor must return promptly");
+            assertFalse(closed.get(), "interrupted confirmEditor must fail closed");
+            assertTrue(interruptedAfterReturn.get(), "interrupt flag must be restored");
+            assertEquals(0, sessionWindowListenerCount(dialogRef.get()), "window listener must be removed");
+            assertEquals(0, view.getHierarchyListeners().length, "hierarchy listener must be removed");
+        } finally {
+            disposeOnEdt(dialogRef.get());
+        }
+    }
+
+    private static long sessionWindowListenerCount(final java.awt.Window window) {
+        return java.util.Arrays.stream(window.getWindowListeners())
+                .filter(listener ->
+                        listener.getClass().getName().startsWith(RuntimeTextureAtlasEditorSession.class.getName()))
+                .count();
+    }
+
+    private static void disposeOnEdt(final java.awt.Window window) throws Exception {
+        if (window == null) return;
+        SwingUtilities.invokeAndWait(window::dispose);
     }
 
     private static VerifiedMemberResolver resolver() {
