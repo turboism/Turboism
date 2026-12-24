@@ -139,7 +139,7 @@ history.property.previous-frame-pos
 history.property.reference-object-guid
 history.property.reflect-x
 history.property.reflect-y
-history.property.rotate-3d
+history.property.rotate3d
 history.property.row
 history.property.scale
 history.property.scene
@@ -222,7 +222,7 @@ history.target.physics-settings
 history.target.physics-settings-set
 history.target.raw-image
 history.target.raw-image-wrapper
-history.target.rotate-3d
+history.target.rotate3d
 history.target.rotation-deformer
 history.target.scene
 history.target.scene-blending-settings

@@ -135,7 +135,7 @@
     "type": "ROTATE_3D",
     "category": "DOMAIN",
     "operations": [ "SET" ],
-    "i18nKey": "history.target.rotate-3d"
+    "i18nKey": "history.target.rotate3d"
   }, {
     "type": "ANIMATION_DOCUMENT",
     "category": "DOMAIN",
@@ -756,7 +756,7 @@
     "name": "rotate3d",
     "category": "DOMAIN",
     "operations": [ "SET" ],
-    "i18nKey": "history.property.rotate-3d"
+    "i18nKey": "history.property.rotate3d"
   }, {
     "name": "scene",
     "category": "DOMAIN",
