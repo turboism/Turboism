@@ -1,7 +1,10 @@
 id: no-sleep-polling-loop
 valid:
   - 'class Safe { void waitOnce() throws Exception { latch.await(5, TimeUnit.SECONDS); } }'
+  - 'class Safe { void waitBlocking() throws Exception { while (!ready) { condition.await(); } } }'
 invalid:
   - 'class Bad { void poll() throws Exception { while (!ready) { Thread.sleep(50L); } } }'
   - 'class Bad { void poll() throws Exception { for (;;) { java.lang.Thread.sleep(100L); } } }'
   - 'class Bad { void poll() throws Exception { do { TimeUnit.MILLISECONDS.sleep(50L); } while (!done); } }'
+  - 'class Bad { void poll() throws Exception { while (!settled.await(50, TimeUnit.MILLISECONDS)) { checkCancelled(); } } }'
+  - 'class Bad { void poll() throws Exception { while (System.currentTimeMillis() < deadline) { if (latch.await(100, TimeUnit.MILLISECONDS)) return; } } }'

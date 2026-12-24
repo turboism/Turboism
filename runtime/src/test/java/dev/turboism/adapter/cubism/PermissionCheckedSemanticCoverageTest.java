@@ -97,6 +97,7 @@ class PermissionCheckedSemanticCoverageTest {
             "facade.runSemanticComparingTo(",
             "facade.runSemanticConfirmed(",
             "facade.runSemanticWithOutcome(",
+            "facade.runSemanticAsyncWithOutcome(",
             "write(CubismOperation.");
 
     @Test
@@ -189,7 +190,7 @@ class PermissionCheckedSemanticCoverageTest {
         for (int i = 0; i < originalPrefix.size(); i++) {
             assertEquals(i, originalPrefix.get(i).ordinal(), "Ordinal changed for " + originalPrefix.get(i));
         }
-        assertEquals(109, CubismOperation.values().length);
+        assertEquals(112, CubismOperation.values().length);
 
         final Set<String> ids = new HashSet<>();
         for (final CubismOperation op : CubismOperation.values()) {
@@ -339,6 +340,26 @@ class PermissionCheckedSemanticCoverageTest {
             model.replaceEffectParameterGroups(graph.effectSpec);
             model.replaceMotionSyncSettings(graph.motionSyncSpec);
             model.bakeMotionSync(graph.bakeRequest);
+            model.bakePhysics(graph.physicsBakeRequest);
+            model.bakePhysicsAsync(graph.physicsBakeRequest)
+                    .toCompletableFuture()
+                    .join();
+            final var controllers = model.parameterControllers();
+            controllers.upsertController(new dev.turboism.sdk.cubism.model.ParameterControllers.ControllerSpec(
+                    "ctrl-1",
+                    "HeadAim",
+                    dev.turboism.sdk.cubism.model.ParameterControllerKind.SINGLE_POINT,
+                    false,
+                    List.of(new ParameterId("ParamA")),
+                    null));
+            controllers.removeController("ctrl-1");
+            controllers.importJson("{}");
+            controllers.convertToLineController("ctrl-a", "ctrl-b");
+            controllers.splitLineController("ctrl-line");
+            controllers.reverseLineControllerDirection("ctrl-line");
+            controllers.setCalculationOrder(List.of(
+                    new dev.turboism.sdk.cubism.model.ParameterControllers.CalculationOrderUpdate("ctrl-head", true)));
+            controllers.previewBake();
             model.replaceArtMeshClipMasks(List.of(new ClipMaskReplacement(
                     new ArtMeshId("MeshA"), List.of(), false, List.of(new ArtMeshId("MaskA")), false)));
             model.renameDeformers(List.of(new DeformerRename(new DeformerId("WarpA"), "WarpA", "WarpRenamed2")));
@@ -366,6 +387,17 @@ class PermissionCheckedSemanticCoverageTest {
             assertContainsTrio(events, CubismOperation.REPLACE_EFFECT_PARAMETER_GROUPS, "ModelA");
             assertContainsTrio(events, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS, "ModelA");
             assertContainsTrio(events, CubismOperation.BAKE_MOTION_SYNC, "ModelA");
+            assertContainsTrio(events, CubismOperation.BAKE_PHYSICS, "ModelA");
+            assertEquals(
+                    2,
+                    render(events).stream()
+                            .filter(entry -> entry.equals("after:BAKE_PHYSICS:ModelA"))
+                            .count());
+            assertContainsTrio(events, CubismOperation.MANAGE_PARAMETER_CONTROLLERS, "ctrl-1");
+            assertContainsTrio(events, CubismOperation.MANAGE_PARAMETER_CONTROLLERS, "ctrl-a->ctrl-b");
+            assertContainsTrio(events, CubismOperation.MANAGE_PARAMETER_CONTROLLERS, "ctrl-line");
+            assertContainsTrio(events, CubismOperation.MANAGE_PARAMETER_CONTROLLERS, "ModelA");
+            assertContainsTrio(events, CubismOperation.BAKE_PARAMETER_CONTROLLERS, "ModelA");
             assertContainsTrio(events, CubismOperation.REPLACE_CLIP_MASKS, "ModelA");
             assertContainsTrio(events, CubismOperation.MANAGE_DEFORMERS, "ModelA");
             assertContainsTrio(events, CubismOperation.UPDATE_AUTO_YURE_BINDING, "WarpA:ParamA");
@@ -778,6 +810,16 @@ class PermissionCheckedSemanticCoverageTest {
                 proxy(MotionSyncSettings.class, (m, args) -> defaultReturn(m.getReturnType()));
         final MotionSyncSettings.BakeResult bakeResult =
                 new MotionSyncSettings.BakeResult("setting-1", 30.0, 0, 10, 1, Map.of());
+        final PhysicsSettings.PhysicsBakeRequest physicsBakeRequest = new PhysicsSettings.PhysicsBakeRequest(
+                new PhysicsSettings.PhysicsBakeTarget("Anim", "scene-1", "track-1"),
+                Optional.empty(),
+                Optional.empty(),
+                Set.of(),
+                Set.of(),
+                Optional.empty(),
+                false,
+                PhysicsSettings.CurveMode.EVERY_FRAME,
+                false);
         final CubismModel model;
 
         FixtureGraph(final AtomicBoolean meshGenResult, final AtomicInteger offsetKeyCount) {
@@ -877,10 +919,32 @@ class PermissionCheckedSemanticCoverageTest {
                         default -> defaultReturn(m.getReturnType());
                     });
             final AutoYure autoYure = proxy(AutoYure.class, (m, args) -> defaultReturn(m.getReturnType()));
+            final dev.turboism.sdk.cubism.model.ParameterControllers parameterControllers =
+                    proxy(dev.turboism.sdk.cubism.model.ParameterControllers.class, (m, args) -> switch (m.getName()) {
+                        case "convertToLineController", "reverseLineControllerDirection" -> "line-1";
+                        case "splitLineController" -> List.of("pt-1", "pt-2");
+                        case "previewBake" ->
+                            new dev.turboism.sdk.cubism.model.ParameterControllers.PreviewBakeResult(
+                                    1, List.of("ctrl-head"), true);
+                        default -> defaultReturn(m.getReturnType());
+                    });
             final ModelTextures textures = proxy(ModelTextures.class, (m, args) -> defaultReturn(m.getReturnType()));
+            final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult physicsBakeResult =
+                    new dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult(
+                            "Anim1",
+                            "scene-1",
+                            "track-1",
+                            0,
+                            10,
+                            30.0,
+                            dev.turboism.sdk.cubism.model.PhysicsSettings.CurveMode.OPTIMAL_CURVE,
+                            Optional.empty(),
+                            5,
+                            Map.of(new ParameterId("ParamHair"), 5));
 
             this.model = proxy(CubismModel.class, (m, args) -> switch (m.getName()) {
                 case "id" -> new ModelId("ModelA");
+                case "name" -> "ModelA";
                 case "parts" -> parts;
                 case "drawables" -> drawables;
                 case "glues" -> glues;
@@ -889,12 +953,15 @@ class PermissionCheckedSemanticCoverageTest {
                 case "parameters" -> parameters;
                 case "parameterGroups" -> parameterGroups;
                 case "parameterBindings" -> bindingOps;
+                case "parameterControllers" -> parameterControllers;
                 case "autoYure" -> autoYure;
                 case "textures" -> textures;
                 case "animationDocuments" -> List.of(animDoc);
                 case "replaceEffectParameterGroups" -> effectResult;
                 case "replaceMotionSyncSettings" -> motionSyncResult;
                 case "bakeMotionSync" -> bakeResult;
+                case "bakePhysics" -> physicsBakeResult;
+                case "bakePhysicsAsync" -> java.util.concurrent.CompletableFuture.completedFuture(physicsBakeResult);
                 default -> defaultReturn(m.getReturnType());
             });
         }
