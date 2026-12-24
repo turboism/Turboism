@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.compile.JavaCompile
 import org.gradle.jvm.tasks.Jar
 import org.gradle.language.jvm.tasks.ProcessResources
 
@@ -8,6 +9,10 @@ plugins {
 
 dependencies {
     // SDK has no implementation dependencies
+}
+
+tasks.named<JavaCompile>("compileJava") {
+    options.compilerArgs.add("-parameters")
 }
 
 // The published SDK artifact must keep stable Maven coordinates across

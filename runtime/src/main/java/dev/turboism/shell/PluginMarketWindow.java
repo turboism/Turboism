@@ -842,6 +842,10 @@ final class PluginMarketWindow {
         metaRow.add(versionBadge);
         metaRow.add(categoryBadge);
         metaRow.add(hotReloadBadge);
+        if (targetRel.requiresPython().isPresent()) {
+            metaRow.add(createPill(
+                    "Python " + targetRel.requiresPython().orElseThrow(), ShellThemeTokens.neutralBadge(dark)));
+        }
         metaRow.add(downloadsMetricLabel);
         metaRow.add(likeBtn);
 

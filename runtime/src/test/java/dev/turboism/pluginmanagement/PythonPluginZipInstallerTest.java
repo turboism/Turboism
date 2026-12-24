@@ -264,7 +264,7 @@ final class PythonPluginZipInstallerTest {
 
         final Path stagingDir = tempDir.resolve("staging");
         final PythonPluginZipInstaller.PreparationResult prepared =
-                PythonPluginZipInstaller.prepareZip(vendoredZip, stagingDir);
+                PythonPluginZipInstaller.prepareZip(vendoredZip, stagingDir, tempDir);
         assertTrue(prepared.accepted(), prepared.message());
         assertNotNull(prepared.prepared());
         assertEquals(stagingDirsBefore, listPyStagingDirs(sysTmp));
