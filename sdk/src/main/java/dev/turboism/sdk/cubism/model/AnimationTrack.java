@@ -459,4 +459,29 @@ public interface AnimationTrack {
         throw new UnsupportedOperationException(
                 "Animation track LipSync effect writes are unavailable without exact verified host evidence.");
     }
+
+    /**
+     * Timeline Form Animation edit effect ({@code CMvEffect_FormEdit}) for
+     * {@link AnimationTrackKind#LIVE2D_MODEL} tracks.
+     *
+     * @return FormEdit effect configuration when this is a Live2D model track with a FormEdit effect, or empty otherwise
+     */
+    default Optional<AnimationFormEditEffect> formEditEffect() {
+        return Optional.empty();
+    }
+
+    /**
+     * Updates the timeline Form Animation edit effect ({@code CMvEffect_FormEdit}) on a
+     * {@link AnimationTrackKind#LIVE2D_MODEL} track in one host undo step.
+     *
+     * @param effect non-null FormEdit effect configuration to apply
+     * @throws NullPointerException when {@code effect} is {@code null}
+     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#LIVE2D_MODEL} or has no FormEdit effect
+     * @throws UnsupportedOperationException when timeline effect writes lack exact verified host evidence
+     */
+    default void setFormEditEffect(final AnimationFormEditEffect effect) {
+        Objects.requireNonNull(effect, "effect");
+        throw new UnsupportedOperationException(
+                "Animation track FormEdit effect writes are unavailable without exact verified host evidence.");
+    }
 }

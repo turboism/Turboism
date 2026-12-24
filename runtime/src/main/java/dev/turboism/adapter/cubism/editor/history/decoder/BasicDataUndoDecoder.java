@@ -186,6 +186,7 @@ final class BasicDataUndoDecoder {
     private static final String LIVE_TRACK_MODEL_CLASS = "cubism.editor-model.track-model.class";
     private static final String LIVE_TRACK_FORM_ANIM_SET = "cubism.editor-model.track-model.form-animation-set";
     private static final String FORM_ANIM_SET_MAP = "cubism.editor-model.form-animation-set.form-map";
+    private static final String FORM_KEY_FORMS_KEYFRAMES = "cubism.editor-model.form-key-forms.keyframes";
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     private static final String DIAGNOSTIC_UNCHANGED = "history.detail.unchanged-basic-data";
@@ -972,11 +973,27 @@ final class BasicDataUndoDecoder {
 
     private static String formAnimationSummary(final VerifiedMemberResolver resolver, final Object formAnimationSet) {
         if (formAnimationSet == null) {
-            return "targets=0;keyframes=0";
+            return "globalTargets=0;globalKeyframes=0;localTargets=0;localKeyframes=0";
         }
-        final Object rawMap = resolver.invoke(FORM_ANIM_SET_MAP, formAnimationSet, Boolean.FALSE);
+        final FormScopeSummary global = summarizeFormScope(resolver, formAnimationSet, Boolean.FALSE);
+        final FormScopeSummary local = summarizeFormScope(resolver, formAnimationSet, Boolean.TRUE);
+        return "globalTargets="
+                + global.targets()
+                + ";globalKeyframes="
+                + global.keyframes()
+                + (global.truncated() ? "+" : "")
+                + ";localTargets="
+                + local.targets()
+                + ";localKeyframes="
+                + local.keyframes()
+                + (local.truncated() ? "+" : "");
+    }
+
+    private static FormScopeSummary summarizeFormScope(
+            final VerifiedMemberResolver resolver, final Object formAnimationSet, final Boolean isLocal) {
+        final Object rawMap = resolver.invoke(FORM_ANIM_SET_MAP, formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> formMap)) {
-            return "targets=0;keyframes=0";
+            return new FormScopeSummary(0, 0, false);
         }
         int targets = 0;
         int keyframes = 0;
@@ -991,10 +1008,17 @@ final class BasicDataUndoDecoder {
                 keyframes += nestedMap.size();
             } else if (value instanceof Collection<?> nestedCollection) {
                 keyframes += nestedCollection.size();
+            } else if (value != null && resolver.hasAlias(FORM_KEY_FORMS_KEYFRAMES)) {
+                final Object rawList = resolver.invoke(FORM_KEY_FORMS_KEYFRAMES, value);
+                if (rawList instanceof Collection<?> keyformList) {
+                    keyframes += keyformList.size();
+                }
             }
         }
-        return "targets=" + formMap.size() + ";keyframes=" + keyframes + (truncated ? "+" : "");
+        return new FormScopeSummary(formMap.size(), keyframes, truncated);
     }
+
+    private record FormScopeSummary(int targets, int keyframes, boolean truncated) {}
 
     private static void compareString(
             final List<HistoryChange> changes, final String property, final Object beforeRaw, final Object afterRaw) {

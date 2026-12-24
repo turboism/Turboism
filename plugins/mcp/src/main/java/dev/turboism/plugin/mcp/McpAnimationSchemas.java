@@ -243,18 +243,20 @@ final class McpAnimationSchemas {
         input.put("trackGuid", text(256));
         input.put("scope", Map.of("enum", FORM_SCOPES));
         input.put("objectGuid", text(256));
+        input.put("sampleFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
         var success = new LinkedHashMap<String, Object>();
         success.put("ok", Map.of("const", true));
         success.put("sceneGuid", text(256));
         success.put("trackGuid", text(256));
+        success.put("formEditEffect", Map.of("type", List.of("object", "null")));
         success.put("tracks", Map.of("type", "array", "items", Map.of("type", "object")));
         return Map.of(
                 "name",
                 McpAnimationDomain.FORM_READ,
                 "title",
-                "Read Form Animation tracks and keyframes",
+                "Read Form Animation tracks, effect, and diagnostics",
                 "description",
-                "Reads Form Animation object tracks, keyframes, and control point coordinates on a Live2D model track, optionally filtered by coordinate scope or object GUID.",
+                "Reads Form Animation effect settings, object tracks, keyframes (target and original points), time-remapping easing curves, parent deformer GUIDs, topology compatibility, and optional interpolated form points at sampleFrame.",
                 "inputSchema",
                 object(input, List.of("trackGuid")),
                 "outputSchema",
@@ -266,13 +268,25 @@ final class McpAnimationSchemas {
     static Map<String, Object> formWriteDefinition() {
         var input = new LinkedHashMap<String, Object>();
         input.put("operationId", text(128));
-        input.put("action", Map.of("enum", List.of("createFormKeyframe", "updateFormKeyframe", "removeFormKeyframe")));
+        input.put(
+                "action",
+                Map.of(
+                        "enum",
+                        List.of(
+                                "createFormKeyframe",
+                                "updateFormKeyframe",
+                                "removeFormKeyframe",
+                                "resetFormKeyframe",
+                                "setFormEditEffect")));
         input.put("sceneGuid", text(256));
         input.put("trackGuid", text(256));
         input.put("objectGuid", text(256));
         input.put("scope", Map.of("enum", FORM_SCOPES));
         input.put("frame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
         input.put("copyPreviousForm", Map.of("type", "boolean"));
+        input.put("applyEditResult", Map.of("type", "boolean"));
+        input.put("localFormAnimation", Map.of("type", "boolean"));
+        input.put("flattenView", Map.of("type", "boolean"));
         input.put(
                 "points",
                 Map.of(
@@ -288,11 +302,11 @@ final class McpAnimationSchemas {
                 "name",
                 McpAnimationDomain.FORM_WRITE,
                 "title",
-                "Write Form Animation keyframes",
+                "Write Form Animation keyframes and effect",
                 "description",
-                "Creates, updates control points of, or removes Form Animation keyframes on a Live2D model track inside a single native Undo envelope.",
+                "Creates, updates control points of, removes, or resets Form Animation keyframes, or updates CMvEffect_FormEdit settings on a Live2D model track inside a single native Undo envelope.",
                 "inputSchema",
-                object(input, List.of("operationId", "action", "trackGuid", "objectGuid", "scope", "frame")),
+                object(input, List.of("operationId", "action", "trackGuid")),
                 "outputSchema",
                 oneOfSuccessOrError(writeSuccessSchema()),
                 "annotations",

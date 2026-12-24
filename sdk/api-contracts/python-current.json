@@ -30049,6 +30049,54 @@
                 "return_annotation": "AnimationFormKeyframe"
               }
             ],
+            "interpolated_form": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "list[AnimationFormPoint] | None"
+              }
+            ],
+            "is_same_topology": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  }
+                ],
+                "return_annotation": "bool | None"
+              }
+            ],
             "remove_keyframe": [
               {
                 "is_async": false,
@@ -30074,6 +30122,54 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "reset_keyframe": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "time_remapping_attribute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_guid"
+                  },
+                  {
+                    "annotation": "AnimationFormScope",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scope"
+                  }
+                ],
+                "return_annotation": "AnimationAttribute | None"
               }
             ],
             "track": [
@@ -30153,6 +30249,30 @@
             ]
           }
         },
+        "AnimationFormEditEffect": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "apply_edit_result": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "flatten_view": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "local_form_animation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "AnimationFormKeyframe": {
           "bases": [
             "SdkRecord"
@@ -30162,6 +30282,11 @@
               "annotation": "int",
               "has_default": true,
               "order": 0
+            },
+            "original_points": {
+              "annotation": "list[AnimationFormPoint]",
+              "has_default": true,
+              "order": 2
             },
             "points": {
               "annotation": "list[AnimationFormPoint]",
@@ -30192,10 +30317,20 @@
               "has_default": true,
               "order": 1
             },
+            "parent_deformer_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4
+            },
             "scope": {
               "annotation": "AnimationFormScope",
               "has_default": true,
               "order": 2
+            },
+            "topology_matched": {
+              "annotation": "bool | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -31142,6 +31277,14 @@
                 "return_annotation": "AnimationFormAnimation | None"
               }
             ],
+            "form_edit_effect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationFormEditEffect | None"
+              }
+            ],
             "guid": [
               {
                 "is_async": false,
@@ -31302,6 +31445,21 @@
                 "params": [
                   {
                     "annotation": "AnimationEyeBlinkEffect",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "effect"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_form_edit_effect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationFormEditEffect",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "effect"
@@ -47636,6 +47794,7 @@
         "AnimationDocument",
         "AnimationEyeBlinkEffect",
         "AnimationFormAnimation",
+        "AnimationFormEditEffect",
         "AnimationFormKeyframe",
         "AnimationFormObjectTrack",
         "AnimationFormPoint",
