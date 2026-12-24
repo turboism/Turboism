@@ -1470,6 +1470,69 @@
         "owner": "@value:actionBaseClass",
         "memberKind": "method"
       },
+      "randomPose.currentGetter": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
+      "randomPose.currentIndexGetter": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
+      "randomPose.currentIndexSetter": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
+      "randomPose.doExecuteMethod": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.groupExpandGetter": {
+        "owner": "@value:randomPose.groupDataClass",
+        "memberKind": "method"
+      },
+      "randomPose.groupExpandSetter": {
+        "owner": "@value:randomPose.groupDataClass",
+        "memberKind": "method"
+      },
+      "randomPose.groupsGetter": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.managerGetter": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method"
+      },
+      "randomPose.menuLabelKey": {
+        "kind": "literal"
+      },
+      "randomPose.paramEnableGetter": {
+        "owner": "@value:randomPose.paramDataClass",
+        "memberKind": "method"
+      },
+      "randomPose.paramEnableSetter": {
+        "owner": "@value:randomPose.paramDataClass",
+        "memberKind": "method"
+      },
+      "randomPose.parametersGetter": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.scrollPositionGetter": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.scrollPositionSetter": {
+        "owner": "@value:randomPose.settingClass",
+        "memberKind": "method"
+      },
+      "randomPose.settingsGetter": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
+      "randomPose.verifyMethod": {
+        "owner": "@value:randomPose.managerClass",
+        "memberKind": "method"
+      },
       "rawDrawerOf": {
         "owner": "com/live2d/cubism/doc/model/drawable/artMesh/MeshPointRef",
         "memberKind": "method"
@@ -1517,6 +1580,134 @@
       "rootVboxField": {
         "owner": "@value:actionContextClass",
         "memberKind": "field"
+      },
+      "sceneBlending.animationGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CAnimationFileContent",
+        "memberKind": "method"
+      },
+      "sceneBlending.deepCopyMethod": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.guidGetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.guidSetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.guidUuidGetter": {
+        "owner": "@value:sceneBlending.guidClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.itemTypeGetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.itemTypeSetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.itemWeightGetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.itemWeightSetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.listGetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.listSetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.movieDurationGetter": {
+        "owner": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+        "memberKind": "method"
+      },
+      "sceneBlending.movieFpsGetter": {
+        "owner": "com/live2d/cubism/doc/animation/movie/core/CMvMovieInfo",
+        "memberKind": "method"
+      },
+      "sceneBlending.movieInfoGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneBlending.nameGetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.nameSetter": {
+        "owner": "@value:sceneBlending.playlistDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.panelGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewer/ViewerUI_Panel",
+        "memberKind": "method"
+      },
+      "sceneBlending.panelRefreshMethod": {
+        "owner": "@value:sceneBlending.panelClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.panelRefreshMethodLegacy": {
+        "owner": "@value:sceneBlending.panelClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.playlistsGetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.reinitMethod": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneGroupsGetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneGuidGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneGuidItemGetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneGuidItemSetter": {
+        "owner": "@value:sceneBlending.sceneGroupItemDataClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.sceneNameGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneBlending.scenesGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CAnimation",
+        "memberKind": "method"
+      },
+      "sceneBlending.selectedPlaylistGetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.selectedPlaylistSetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.selectedSceneGroupGetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.selectedSceneGroupSetter": {
+        "owner": "@value:sceneBlending.settingsSourceClass",
+        "memberKind": "method"
+      },
+      "sceneBlending.settingsGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CAnimation",
+        "memberKind": "method"
       },
       "sceneDocs.value": {
         "owner": "@core.a",

@@ -1179,6 +1179,7 @@ _PURE_STATIC_FACTORIES = frozenset({
 
 
 _READ_ONLY_OVERRIDES = frozenset({
+    ("dev/turboism/sdk/cubism/CubismFacade", "edit"),
     ("dev/turboism/sdk/cubism/model/AnimationScene", "captureTemplate"),
     ("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame"),
     ("dev/turboism/sdk/cubism/model/AnimationTrack", "startFrame"),
@@ -2110,6 +2111,7 @@ def deduplicate_overloads(
             pyi_imports,
             generic_type=m.generic_return_type,
             type_var_bounds=m.type_var_bounds,
+            is_return=True,
         )
         if key not in by_param_types:
             seen_order.append(key)
@@ -2171,28 +2173,36 @@ def _render_class_hint(
     pyi_imports: dict[str, str] | None,
     type_var_bounds: dict[str, tuple[JvmTypeSig, ...]] | None,
     resolving: frozenset[str],
+    *,
+    is_return: bool = False,
 ) -> str:
-    def _arg(idx: int) -> str:
+    def _arg(idx: int, *, arg_is_return: bool = False) -> str:
         if idx < len(type_args):
             return _render_generic_type_hint(
-                type_args[idx], sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, resolving
+                type_args[idx],
+                sdk_type_index,
+                current_mod_key,
+                pyi_imports,
+                type_var_bounds,
+                resolving,
+                is_return=arg_is_return,
             )
         return "Any"
 
     if internal == "java/util/Optional":
-        inner = _arg(0)
+        inner = _arg(0, arg_is_return=is_return)
         if inner == "None":
             return "None"
         if "None" in _split_top_level_union(inner):
             return inner
         return f"{inner} | None"
     if internal == "java/util/List":
-        return f"list[{_arg(0)}]"
+        return f"list[{_arg(0, arg_is_return=is_return)}]"
     if internal == "java/util/Set":
-        elem = _arg(0)
+        elem = _arg(0, arg_is_return=is_return)
         return f"set[{elem}] | list[{elem}]"
     if internal == "java/util/Map":
-        return f"dict[{_arg(0)}, {_arg(1)}]"
+        return f"dict[{_arg(0)}, {_arg(1, arg_is_return=is_return)}]"
     if internal == "java/util/function/Consumer":
         return f"Callable[[{_arg(0)}], None]"
     if internal == "java/util/function/BiConsumer":
@@ -2206,7 +2216,9 @@ def _render_class_hint(
     if internal == "java/lang/Class":
         return f"type[{_arg(0)}] | str"
     if internal in ("java/util/concurrent/CompletionStage", "java/util/concurrent/CompletableFuture"):
-        return f"SdkFuture[{_arg(0)}]"
+        return f"SdkFuture[{_arg(0, arg_is_return=is_return)}]"
+    if internal == "java/io/InputStream":
+        return "SdkInputStream" if is_return else "bytes | bytearray | memoryview"
     if internal in _NON_GENERIC_CLASS_HINTS:
         return _NON_GENERIC_CLASS_HINTS[internal]
     if sdk_type_index is not None and internal in sdk_type_index:
@@ -2228,6 +2240,8 @@ def _render_generic_type_hint(
     pyi_imports: dict[str, str] | None,
     type_var_bounds: dict[str, tuple[JvmTypeSig, ...]] | None,
     resolving: frozenset[str] = frozenset(),
+    *,
+    is_return: bool = False,
 ) -> str:
     if isinstance(sig, JvmPrimitiveSig):
         return _PRIMITIVE_TYPE_HINTS.get(sig.base_kind, "Any")
@@ -2238,14 +2252,14 @@ def _render_generic_type_hint(
             if sig.element.base_kind in ("F", "D", "I"):
                 return "Sequence[float | int] | Any"
         elem_hint = _render_generic_type_hint(
-            sig.element, sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, resolving
+            sig.element, sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, resolving, is_return=is_return
         )
         return f"list[{elem_hint}]"
     if isinstance(sig, JvmWildcardSig):
         if sig.variance == "*" or sig.bound is None:
             return "Any"
         return _render_generic_type_hint(
-            sig.bound, sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, resolving
+            sig.bound, sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, resolving, is_return=is_return
         )
     if isinstance(sig, JvmTypeVarSig):
         if sig.name in resolving or not type_var_bounds:
@@ -2268,6 +2282,7 @@ def _render_generic_type_hint(
             pyi_imports,
             type_var_bounds,
             resolving | {sig.name},
+            is_return=is_return,
         )
     return _render_class_hint(
         sig.internal_name,
@@ -2277,6 +2292,7 @@ def _render_generic_type_hint(
         pyi_imports,
         type_var_bounds,
         resolving,
+        is_return=is_return,
     )
 
 
@@ -2288,10 +2304,11 @@ def python_type_hint(
     *,
     generic_type: JvmTypeSig | None = None,
     type_var_bounds: dict[str, tuple[JvmTypeSig, ...]] | None = None,
+    is_return: bool = False,
 ) -> str:
     if generic_type is not None:
         return _render_generic_type_hint(
-            generic_type, sdk_type_index, current_mod_key, pyi_imports, type_var_bounds
+            generic_type, sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, is_return=is_return
         )
     if t.array_dims > 0:
         if t.array_dims == 1 and t.base_kind == "B":
@@ -2299,12 +2316,12 @@ def python_type_hint(
         if t.array_dims == 1 and t.base_kind in ("F", "D", "I"):
             return "Sequence[float | int] | Any"
         elem = JvmType(t.descriptor[1:], t.array_dims - 1, t.base_kind, t.internal_name)
-        return f"list[{python_type_hint(elem, sdk_type_index, current_mod_key, pyi_imports)}]"
+        return f"list[{python_type_hint(elem, sdk_type_index, current_mod_key, pyi_imports, is_return=is_return)}]"
     if t.base_kind in _PRIMITIVE_TYPE_HINTS:
         return _PRIMITIVE_TYPE_HINTS[t.base_kind]
     internal = t.internal_name or "java/lang/Object"
     return _render_class_hint(
-        internal, (), sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, frozenset()
+        internal, (), sdk_type_index, current_mod_key, pyi_imports, type_var_bounds, frozenset(), is_return=is_return
     )
 
 
@@ -3384,6 +3401,7 @@ def render_class_def(
                 pyi_imports,
                 generic_type=m.generic_return_type,
                 type_var_bounds=m.type_var_bounds,
+                is_return=True,
             )
             ret_bin = _return_type_binary(m.return_type)
             ret_kw = f', return_type="{ret_bin}"' if (not m.is_read_only and ret_bin) else ""
@@ -3526,7 +3544,7 @@ def render_module_files(
         "from __future__ import annotations",
         "from dataclasses import dataclass",
         "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
-        "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkObject, SdkRecord",
+        "from turboism._runtime import SdkEnum, SdkException, SdkFuture, SdkInputStream, SdkObject, SdkRecord",
     ]
 
     if not mod_key:
@@ -3535,6 +3553,7 @@ def render_module_files(
                 "from turboism._runtime import (",
                 "    DeferredAuthoringTransaction,",
                 "    SdkFuture,",
+                "    SdkInputStream,",
                 "    SharedArrayView,",
                 "    active_context,",
                 "    authoring_transaction,",
@@ -3549,6 +3568,7 @@ def render_module_files(
                 "from turboism._runtime import (",
                 "    DeferredAuthoringTransaction as DeferredAuthoringTransaction,",
                 "    SdkFuture as SdkFuture,",
+                "    SdkInputStream as SdkInputStream,",
                 "    SharedArrayView as SharedArrayView,",
                 "    active_context as active_context,",
                 "    authoring_transaction as authoring_transaction,",

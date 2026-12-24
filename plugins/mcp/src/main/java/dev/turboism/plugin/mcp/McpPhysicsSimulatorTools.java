@@ -26,6 +26,13 @@ import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetCatalog;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetEntry;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PreviewMode;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseCatalog;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseGroupEntry;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseParameterEntry;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPosePresetEntry;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.RandomPoseUpdateRequest;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SceneGroupBlendMode;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SceneGroupItemEntry;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulatedOutputMetric;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulationRequest;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.SimulationResult;
@@ -105,6 +112,13 @@ final class McpPhysicsSimulatorTools {
     private static final String ARG_TARGET_ID = "targetId";
     private static final String ARG_ITEM_ID = "itemId";
     private static final String ARG_ITEM_INDEX = "itemIndex";
+    private static final String ARG_BLEND_MODE = "blendMode";
+    private static final String ARG_WEIGHT = "weight";
+    private static final String ARG_TARGET_INDEX = "targetIndex";
+    private static final String ARG_CURRENT_INDEX = "currentIndex";
+    private static final String ARG_PRESET_INDEX = "presetIndex";
+    private static final String ARG_PARAMETERS = "parameters";
+    private static final String ARG_GROUPS = "groups";
 
     private static final String ACTION_LIST = "list";
     private static final String ACTION_GET = "get";
@@ -133,6 +147,9 @@ final class McpPhysicsSimulatorTools {
     private static final String ACTION_CURSOR_TRACKING_WRITE = "cursor_tracking_write";
     private static final String ACTION_PLAYLISTS_READ = "playlists_read";
     private static final String ACTION_PLAYLISTS_MANAGE = "playlists_manage";
+    private static final String ACTION_RANDOM_POSE_READ = "random_pose_read";
+    private static final String ACTION_RANDOM_POSE_WRITE = "random_pose_write";
+    private static final String ACTION_RANDOM_POSE_EXECUTE = "random_pose_execute";
 
     private static final List<String> PRESET_ACTIONS = List.of(
             ACTION_LIST,
@@ -163,7 +180,10 @@ final class McpPhysicsSimulatorTools {
             ACTION_CURSOR_TRACKING_READ,
             ACTION_CURSOR_TRACKING_WRITE,
             ACTION_PLAYLISTS_READ,
-            ACTION_PLAYLISTS_MANAGE);
+            ACTION_PLAYLISTS_MANAGE,
+            ACTION_RANDOM_POSE_READ,
+            ACTION_RANDOM_POSE_WRITE,
+            ACTION_RANDOM_POSE_EXECUTE);
 
     private static final String KIND_INPUT = "input";
     private static final String KIND_PHYSICS_MODEL = "physics_model";
@@ -218,10 +238,16 @@ final class McpPhysicsSimulatorTools {
     private static final String MUTATION_SELECT_PLAYLIST = "select_playlist";
     private static final String MUTATION_CREATE_SCENE_GROUP = "create_scene_group";
     private static final String MUTATION_RENAME_SCENE_GROUP = "rename_scene_group";
+    private static final String MUTATION_DUPLICATE_SCENE_GROUP = "duplicate_scene_group";
     private static final String MUTATION_DELETE_SCENE_GROUP = "delete_scene_group";
     private static final String MUTATION_SELECT_SCENE_GROUP = "select_scene_group";
     private static final String MUTATION_ADD_PLAYLIST_ITEM = "add_playlist_item";
     private static final String MUTATION_REMOVE_PLAYLIST_ITEM = "remove_playlist_item";
+    private static final String MUTATION_REORDER_PLAYLIST_ITEM = "reorder_playlist_item";
+    private static final String MUTATION_ADD_SCENE_GROUP_ITEM = "add_scene_group_item";
+    private static final String MUTATION_UPDATE_SCENE_GROUP_ITEM = "update_scene_group_item";
+    private static final String MUTATION_REMOVE_SCENE_GROUP_ITEM = "remove_scene_group_item";
+    private static final String MUTATION_REORDER_SCENE_GROUP_ITEM = "reorder_scene_group_item";
     private static final List<String> PLAYLIST_MUTATIONS = List.of(
             MUTATION_CREATE_PLAYLIST,
             MUTATION_RENAME_PLAYLIST,
@@ -230,10 +256,22 @@ final class McpPhysicsSimulatorTools {
             MUTATION_SELECT_PLAYLIST,
             MUTATION_CREATE_SCENE_GROUP,
             MUTATION_RENAME_SCENE_GROUP,
+            MUTATION_DUPLICATE_SCENE_GROUP,
             MUTATION_DELETE_SCENE_GROUP,
             MUTATION_SELECT_SCENE_GROUP,
             MUTATION_ADD_PLAYLIST_ITEM,
-            MUTATION_REMOVE_PLAYLIST_ITEM);
+            MUTATION_REMOVE_PLAYLIST_ITEM,
+            MUTATION_REORDER_PLAYLIST_ITEM,
+            MUTATION_ADD_SCENE_GROUP_ITEM,
+            MUTATION_UPDATE_SCENE_GROUP_ITEM,
+            MUTATION_REMOVE_SCENE_GROUP_ITEM,
+            MUTATION_REORDER_SCENE_GROUP_ITEM);
+
+    private static final String BLEND_OVERWRITE = "overwrite";
+    private static final String BLEND_ADDITIVE = "additive";
+    private static final List<String> BLEND_MODES = List.of(BLEND_OVERWRITE, BLEND_ADDITIVE);
+    private static final int MAX_RANDOM_POSE_PRESET_INDEX = 64;
+    private static final int MAX_RANDOM_POSE_ENTRIES = 1024;
 
     private static final int MIN_STEPS_PER_SWEEP = 10;
     private static final int MAX_STEPS_PER_SWEEP = 1200;
@@ -328,8 +366,8 @@ final class McpPhysicsSimulatorTools {
                                 "Control the Physics Simulator window",
                                 "Reads, opens, closes, and configures the live Cubism Physics Simulator window "
                                         + "including toolbar flags, tab, calculation FPS, preview mode, playback "
-                                        + "transport, menu actions, cursor-tracking bindings, playlists, and scene "
-                                        + "groups.",
+                                        + "transport, menu actions, cursor-tracking bindings, playlists, scene "
+                                        + "groups, and random pose presets.",
                                 windowInputSchema(),
                                 false),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -637,6 +675,23 @@ final class McpPhysicsSimulatorTools {
                 case ACTION_PLAYLISTS_MANAGE ->
                     envelope(playlistPayload(
                             action, execution.ui(() -> simulator().managePlaylists(playlistMutation(args)))));
+                case ACTION_RANDOM_POSE_READ ->
+                    envelope(randomPosePayload(
+                            action, execution.ui(() -> simulator().randomPoseConfig())));
+                case ACTION_RANDOM_POSE_WRITE ->
+                    envelope(randomPosePayload(
+                            action, execution.ui(() -> simulator().updateRandomPoseConfig(randomPoseUpdate(args)))));
+                case ACTION_RANDOM_POSE_EXECUTE -> {
+                    final Integer presetIndex =
+                            McpPhysicsDomain.optionalInt(args, ARG_PRESET_INDEX, 0, MAX_RANDOM_POSE_PRESET_INDEX);
+                    final List<String> randomized =
+                            execution.ui(() -> simulator().executeRandomPose(presetIndex));
+                    yield envelope(linked(
+                            entry("ok", true),
+                            entry(OUT_AVAILABLE, true),
+                            entry(OUT_ACTION, action),
+                            entry("randomizedParameters", randomized)));
+                }
                 default -> throw new IllegalArgumentException("action must be one of " + WINDOW_ACTIONS);
             };
         } catch (RuntimeException failure) {
@@ -680,13 +735,31 @@ final class McpPhysicsSimulatorTools {
             throw new IllegalArgumentException("playlists_manage requires a mutation");
         }
         final Integer itemIndex = McpPhysicsDomain.optionalInt(args, ARG_ITEM_INDEX, MIN_ITEM_INDEX, MAX_ITEM_INDEX);
+        final Integer targetIndex =
+                McpPhysicsDomain.optionalInt(args, ARG_TARGET_INDEX, MIN_ITEM_INDEX, MAX_ITEM_INDEX);
+        final Float weight = args.containsKey(ARG_WEIGHT) && args.get(ARG_WEIGHT) != null
+                ? Float.valueOf(McpPhysicsDomain.optionalFloat(args, ARG_WEIGHT, 1.0F))
+                : null;
         return new PlaylistMutationRequest(
                 parseMutation(args.get(ARG_MUTATION)),
                 McpPhysicsDomain.optionalText(args, ARG_TARGET_ID, McpPhysicsDomain.MAX_ID_LENGTH, null),
                 McpPhysicsDomain.optionalText(args, ARG_NAME, McpPhysicsDomain.MAX_ID_LENGTH, null),
                 McpPhysicsDomain.optionalText(args, ARG_NEW_NAME, McpPhysicsDomain.MAX_ID_LENGTH, null),
                 McpPhysicsDomain.optionalText(args, ARG_ITEM_ID, McpPhysicsDomain.MAX_ID_LENGTH, null),
-                itemIndex == null ? MIN_ITEM_INDEX : itemIndex);
+                itemIndex == null ? MIN_ITEM_INDEX : itemIndex,
+                optionalBlendMode(args.get(ARG_BLEND_MODE)),
+                weight,
+                targetIndex == null ? MIN_ITEM_INDEX : targetIndex);
+    }
+
+    private RandomPoseUpdateRequest randomPoseUpdate(final Map<String, Object> args) {
+        final Integer currentIndex =
+                McpPhysicsDomain.optionalInt(args, ARG_CURRENT_INDEX, 0, MAX_RANDOM_POSE_PRESET_INDEX);
+        final Integer presetIndex =
+                McpPhysicsDomain.optionalInt(args, ARG_PRESET_INDEX, 0, MAX_RANDOM_POSE_PRESET_INDEX);
+        final List<RandomPoseParameterEntry> parameters = parseRandomPoseParameters(args.get(ARG_PARAMETERS));
+        final List<RandomPoseGroupEntry> groups = parseRandomPoseGroups(args.get(ARG_GROUPS));
+        return new RandomPoseUpdateRequest(currentIndex, presetIndex, parameters, groups);
     }
 
     private List<String> groupIds(final Map<String, Object> args) {
@@ -710,6 +783,10 @@ final class McpPhysicsSimulatorTools {
 
     private static Map<String, Object> playlistPayload(final String action, final PlaylistCatalog catalog) {
         return linked(entry("ok", true), entry(OUT_ACTION, action), entry(OUT_PLAYLISTS, playlists(catalog)));
+    }
+
+    private static Map<String, Object> randomPosePayload(final String action, final RandomPoseCatalog catalog) {
+        return linked(entry("ok", true), entry(OUT_ACTION, action), entry("randomPose", randomPose(catalog)));
     }
 
     private byte[] readPayload(
@@ -890,7 +967,48 @@ final class McpPhysicsSimulatorTools {
                                 .map(group -> (Map<String, Object>) linked(
                                         entry("id", group.id()),
                                         entry("name", group.name()),
-                                        entry("items", items(group.items()))))
+                                        entry("items", items(group.items())),
+                                        entry("blendItems", blendItems(group.blendItems()))))
+                                .toList()));
+    }
+
+    private static List<Map<String, Object>> blendItems(final List<SceneGroupItemEntry> items) {
+        return items.stream()
+                .map(item -> (Map<String, Object>) linked(
+                        entry("sceneId", item.sceneId()),
+                        entry("sceneName", item.sceneName()),
+                        entry("blendMode", wireName(item.blendMode())),
+                        entry("weight", (double) item.weight()),
+                        entry("durationSeconds", (double) item.durationSeconds())))
+                .toList();
+    }
+
+    static Map<String, Object> randomPose(final RandomPoseCatalog catalog) {
+        return linked(
+                entry(OUT_AVAILABLE, catalog.available()),
+                entry("currentIndex", catalog.currentIndex()),
+                entry(
+                        "presets",
+                        catalog.presets().stream()
+                                .map(McpPhysicsSimulatorTools::randomPosePreset)
+                                .toList()));
+    }
+
+    private static Map<String, Object> randomPosePreset(final RandomPosePresetEntry preset) {
+        return linked(
+                entry("index", preset.index()),
+                entry("scrollPosition", preset.scrollPosition()),
+                entry(
+                        "parameters",
+                        preset.parameters().stream()
+                                .map(p -> (Map<String, Object>)
+                                        linked(entry("parameterId", p.parameterId()), entry("enabled", p.enabled())))
+                                .toList()),
+                entry(
+                        "groups",
+                        preset.groups().stream()
+                                .map(g -> (Map<String, Object>)
+                                        linked(entry("groupId", g.groupId()), entry("expanded", g.expanded())))
                                 .toList()));
     }
 
@@ -1104,6 +1222,55 @@ final class McpPhysicsSimulatorTools {
         };
     }
 
+    private static List<RandomPoseParameterEntry> parseRandomPoseParameters(final Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list) || list.size() > MAX_RANDOM_POSE_ENTRIES) {
+            throw new IllegalArgumentException(
+                    "parameters must be a list of at most " + MAX_RANDOM_POSE_ENTRIES + " entries");
+        }
+        final List<RandomPoseParameterEntry> out = new ArrayList<>(list.size());
+        for (Object item : list) {
+            final Map<String, Object> map = McpPhysicsDomain.mapOf(item, "parameter");
+            out.add(new RandomPoseParameterEntry(
+                    McpPhysicsDomain.requiredText(map, "parameterId", McpPhysicsDomain.MAX_ID_LENGTH),
+                    McpPhysicsDomain.booleanArg(map, "enabled", true)));
+        }
+        return List.copyOf(out);
+    }
+
+    private static List<RandomPoseGroupEntry> parseRandomPoseGroups(final Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list) || list.size() > MAX_RANDOM_POSE_ENTRIES) {
+            throw new IllegalArgumentException(
+                    "groups must be a list of at most " + MAX_RANDOM_POSE_ENTRIES + " entries");
+        }
+        final List<RandomPoseGroupEntry> out = new ArrayList<>(list.size());
+        for (Object item : list) {
+            final Map<String, Object> map = McpPhysicsDomain.mapOf(item, "group");
+            out.add(new RandomPoseGroupEntry(
+                    McpPhysicsDomain.requiredText(map, "groupId", McpPhysicsDomain.MAX_ID_LENGTH),
+                    McpPhysicsDomain.booleanArg(map, "expanded", false)));
+        }
+        return List.copyOf(out);
+    }
+
+    private static SceneGroupBlendMode optionalBlendMode(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        final String text =
+                McpDomainSupport.text(raw, McpPhysicsDomain.MAX_ID_LENGTH).toLowerCase(Locale.ROOT);
+        return switch (text) {
+            case BLEND_OVERWRITE -> SceneGroupBlendMode.OVERWRITE;
+            case BLEND_ADDITIVE -> SceneGroupBlendMode.ADDITIVE;
+            default -> throw new IllegalArgumentException("blendMode must be overwrite or additive");
+        };
+    }
+
     private static PlaylistMutationAction parseMutation(final Object raw) {
         final String text =
                 McpDomainSupport.text(raw, McpPhysicsDomain.MAX_ID_LENGTH).toLowerCase(Locale.ROOT);
@@ -1115,10 +1282,16 @@ final class McpPhysicsSimulatorTools {
             case MUTATION_SELECT_PLAYLIST -> PlaylistMutationAction.SELECT_PLAYLIST;
             case MUTATION_CREATE_SCENE_GROUP -> PlaylistMutationAction.CREATE_SCENE_GROUP;
             case MUTATION_RENAME_SCENE_GROUP -> PlaylistMutationAction.RENAME_SCENE_GROUP;
+            case MUTATION_DUPLICATE_SCENE_GROUP -> PlaylistMutationAction.DUPLICATE_SCENE_GROUP;
             case MUTATION_DELETE_SCENE_GROUP -> PlaylistMutationAction.DELETE_SCENE_GROUP;
             case MUTATION_SELECT_SCENE_GROUP -> PlaylistMutationAction.SELECT_SCENE_GROUP;
             case MUTATION_ADD_PLAYLIST_ITEM -> PlaylistMutationAction.ADD_PLAYLIST_ITEM;
             case MUTATION_REMOVE_PLAYLIST_ITEM -> PlaylistMutationAction.REMOVE_PLAYLIST_ITEM;
+            case MUTATION_REORDER_PLAYLIST_ITEM -> PlaylistMutationAction.REORDER_PLAYLIST_ITEM;
+            case MUTATION_ADD_SCENE_GROUP_ITEM -> PlaylistMutationAction.ADD_SCENE_GROUP_ITEM;
+            case MUTATION_UPDATE_SCENE_GROUP_ITEM -> PlaylistMutationAction.UPDATE_SCENE_GROUP_ITEM;
+            case MUTATION_REMOVE_SCENE_GROUP_ITEM -> PlaylistMutationAction.REMOVE_SCENE_GROUP_ITEM;
+            case MUTATION_REORDER_SCENE_GROUP_ITEM -> PlaylistMutationAction.REORDER_SCENE_GROUP_ITEM;
             default -> throw new IllegalArgumentException("mutation must be one of " + PLAYLIST_MUTATIONS);
         };
     }
@@ -1229,8 +1402,28 @@ final class McpPhysicsSimulatorTools {
                         entry(ARG_NAME, text(McpPhysicsDomain.MAX_ID_LENGTH)),
                         entry(ARG_NEW_NAME, text(McpPhysicsDomain.MAX_ID_LENGTH)),
                         entry(ARG_ITEM_ID, text(McpPhysicsDomain.MAX_ID_LENGTH)),
-                        entry(ARG_ITEM_INDEX, integer(MIN_ITEM_INDEX, MAX_ITEM_INDEX))),
+                        entry(ARG_ITEM_INDEX, integer(MIN_ITEM_INDEX, MAX_ITEM_INDEX)),
+                        entry(ARG_BLEND_MODE, enumSchema(BLEND_MODES)),
+                        entry(ARG_WEIGHT, numberSchema()),
+                        entry(ARG_TARGET_INDEX, integer(MIN_ITEM_INDEX, MAX_ITEM_INDEX)),
+                        entry(ARG_CURRENT_INDEX, integer(0, MAX_RANDOM_POSE_PRESET_INDEX)),
+                        entry(ARG_PRESET_INDEX, integer(0, MAX_RANDOM_POSE_PRESET_INDEX)),
+                        entry(ARG_PARAMETERS, boundedArray(randomPoseParameterSchema(), MAX_RANDOM_POSE_ENTRIES)),
+                        entry(ARG_GROUPS, boundedArray(randomPoseGroupSchema(), MAX_RANDOM_POSE_ENTRIES))),
                 List.of(ARG_ACTION));
+    }
+
+    private static Map<String, Object> randomPoseParameterSchema() {
+        return object(
+                properties(
+                        entry("parameterId", text(McpPhysicsDomain.MAX_ID_LENGTH)), entry("enabled", booleanSchema())),
+                List.of("parameterId"));
+    }
+
+    private static Map<String, Object> randomPoseGroupSchema() {
+        return object(
+                properties(entry("groupId", text(McpPhysicsDomain.MAX_ID_LENGTH)), entry("expanded", booleanSchema())),
+                List.of("groupId"));
     }
 
     private static Map<String, Object> presetVertexSchema() {

@@ -300,14 +300,47 @@ public final class NativePhysicsSimulatorBridge {
     /** Reads playlists and scene groups of the linked animation document. */
     public static PhysicsSimulatorService.PlaylistCatalog playlists() {
         requireHost();
-        return NativePhysicsWindowController.playlists();
+        return NativeSceneBlendingBridge.playlists();
     }
 
     /** Mutates playlists or scene groups of the linked animation document. */
     public static PhysicsSimulatorService.PlaylistCatalog managePlaylists(
             final PhysicsSimulatorService.PlaylistMutationRequest request) {
         requireHost();
-        return NativePhysicsWindowController.managePlaylists(request);
+        return NativeSceneBlendingBridge.managePlaylists(request);
+    }
+
+    /**
+     * Reads the active model's random-pose preset configuration.
+     *
+     * @return the current random-pose catalog
+     */
+    public static PhysicsSimulatorService.RandomPoseCatalog randomPoseConfig() {
+        requireHost();
+        return NativeRandomPoseBridge.randomPoseConfig();
+    }
+
+    /**
+     * Updates the active model's random-pose preset configuration.
+     *
+     * @param request the random-pose update request
+     * @return the refreshed random-pose catalog
+     */
+    public static PhysicsSimulatorService.RandomPoseCatalog updateRandomPoseConfig(
+            final PhysicsSimulatorService.RandomPoseUpdateRequest request) {
+        requireHost();
+        return NativeRandomPoseBridge.updateRandomPoseConfig(request);
+    }
+
+    /**
+     * Executes random pose randomization on enabled parameters of the selected or active preset.
+     *
+     * @param presetIndex optional 0-based preset index, or {@code null} to use the active preset
+     * @return the list of randomized parameter IDs
+     */
+    public static List<String> executeRandomPose(final Integer presetIndex) {
+        requireHost();
+        return NativeRandomPoseBridge.executeRandomPose(presetIndex);
     }
 
     static void requireHost() {

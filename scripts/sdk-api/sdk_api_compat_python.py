@@ -474,6 +474,19 @@ _FIRST_ARG_COVARIANT_SUPERTYPES: dict[str, frozenset[str]] = {
 _COVARIANT_SAME_BASE: frozenset[str] = frozenset(
     {"Iterator", "Iterable", "Sequence", "Collection", "AbstractSet", "frozenset", "Mapping", "Generator"}
 )
+# Narrow, one-time annotation-correction allowlist for unreleased Python SDK
+# stubs where the code generator previously emitted an inaccurate return hint
+# (never returned at runtime and absent from the latest published release tag).
+# Keyed by (symbol, old_return_annotation, new_return_annotation).
+_ALLOWED_RETURN_TYPE_MIGRATIONS: frozenset[tuple[str, str, str]] = frozenset(
+    {
+        (
+            "turboism.cubism.backup.BackupArtifactHandle.open_stream",
+            "bytes | bytearray | memoryview",
+            "SdkInputStream",
+        ),
+    }
+)
 
 
 def _normalize_base_name(name: str) -> str:
@@ -583,7 +596,12 @@ def _return_type_compatible(old_ann: str | None, new_ann: str | None) -> bool:
     return _is_subtype(new_ann, old_ann)
 
 
-def _signature_incompatible_reason(old_sig: dict[str, Any], new_sig: dict[str, Any]) -> str | None:
+def _signature_incompatible_reason(
+    old_sig: dict[str, Any],
+    new_sig: dict[str, Any],
+    *,
+    symbol: str = "",
+) -> str | None:
     """Return None if ``new_sig`` is backward-compatible with ``old_sig``, else a diagnostic reason."""
     if old_sig["is_async"] != new_sig["is_async"]:
         return f"async modifier changed from {old_sig['is_async']} to {new_sig['is_async']}"
@@ -658,10 +676,15 @@ def _signature_incompatible_reason(old_sig: dict[str, Any], new_sig: dict[str, A
             if not np["has_default"]:
                 return f"added new required keyword-only parameter '{name}' without a default value"
 
-    if not _return_type_compatible(old_sig["return_annotation"], new_sig["return_annotation"]):
+    old_ret = old_sig["return_annotation"]
+    new_ret = new_sig["return_annotation"]
+    if (
+        not _return_type_compatible(old_ret, new_ret)
+        and (symbol, old_ret, new_ret) not in _ALLOWED_RETURN_TYPE_MIGRATIONS
+    ):
         return (
-            f"return type changed incompatibly from '{old_sig['return_annotation']}' "
-            f"to '{new_sig['return_annotation']}'"
+            f"return type changed incompatibly from '{old_ret}' "
+            f"to '{new_ret}'"
         )
 
     return None
@@ -694,7 +717,7 @@ def _check_callable_overloads(
         reasons: list[str] = []
         matched = False
         for new_sig in new_sigs:
-            reason = _signature_incompatible_reason(old_sig, new_sig)
+            reason = _signature_incompatible_reason(old_sig, new_sig, symbol=symbol)
             if reason is None:
                 matched = True
                 break

@@ -320,7 +320,66 @@ class BasicDataUndoDecoderTest {
         final var rFa = decode(resolver, new SimpleEntryDouble(track, faBefore, faAfter), "Edit Form Animation", false);
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rFa.outcome());
         final var faProps = changesByProperty(rFa.detail().orElseThrow().changes());
-        assertChange(faProps, "formAnimation", "targets=1;keyframes=2", "targets=0;keyframes=0");
+        assertChange(
+                faProps,
+                "formAnimation",
+                "globalTargets=1;globalKeyframes=2;localTargets=0;localKeyframes=0",
+                "globalTargets=0;globalKeyframes=0;localTargets=0;localKeyframes=0");
+    }
+
+    @Test
+    void decodesFormAnimationWithHostKeyFormsDualScopesAndSameTargetCountEdits() {
+        final VerifiedMemberResolver resolver = fullResolver(true);
+        final TrackSourceDouble track =
+                new TrackSourceDouble(new HostGuid("track-10"), "ModelTrack", true, false, false, false, 0, 120, 0);
+
+        // 1. Real-host KeyFormsForObject (not a Map or Collection) in both Global and Local scopes,
+        // with same target count (1) before and after, changing only keyframe count (1 -> 2).
+        final var beforeGlobal =
+                new java.util.HashMap<Object, Object>(Map.of("obj-g", new KeyFormsForObjectDouble(List.of("kf0"))));
+        final var afterGlobal = new java.util.HashMap<Object, Object>(
+                Map.of("obj-g", new KeyFormsForObjectDouble(List.of("kf0", "kf10"))));
+        final var sharedLocal =
+                new java.util.HashMap<Object, Object>(Map.of("obj-l", new KeyFormsForObjectDouble(List.of("lkf0"))));
+
+        final TrackFormAnimationDouble faBefore =
+                new TrackFormAnimationDouble(track, new FormAnimationSetDouble(beforeGlobal, sharedLocal));
+        final TrackFormAnimationDouble faAfter =
+                new TrackFormAnimationDouble(track, new FormAnimationSetDouble(afterGlobal, sharedLocal));
+        final var rSameTargets =
+                decode(resolver, new SimpleEntryDouble(track, faBefore, faAfter), "Add Form Keyframe", false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rSameTargets.outcome());
+        final var sameTargetsDetail = rSameTargets.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, sameTargetsDetail.detailLevel());
+        final var sameTargetsProps = changesByProperty(sameTargetsDetail.changes());
+        assertChange(
+                sameTargetsProps,
+                "formAnimation",
+                "globalTargets=1;globalKeyframes=1;localTargets=1;localKeyframes=1",
+                "globalTargets=1;globalKeyframes=2;localTargets=1;localKeyframes=1");
+
+        // 2. Local-only edit (Global empty in both before and after)
+        final var emptyGlobal = new java.util.HashMap<Object, Object>();
+        final var localBefore = new java.util.HashMap<Object, Object>();
+        final var localAfter = new java.util.HashMap<Object, Object>(
+                Map.of("obj-l", new KeyFormsForObjectDouble(List.of("lkf5", "lkf15"))));
+        final var rLocalOnly = decode(
+                resolver,
+                new SimpleEntryDouble(
+                        track,
+                        new TrackFormAnimationDouble(track, new FormAnimationSetDouble(emptyGlobal, localBefore)),
+                        new TrackFormAnimationDouble(track, new FormAnimationSetDouble(emptyGlobal, localAfter))),
+                "Edit Local Form Animation",
+                false);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, rLocalOnly.outcome());
+        final var localOnlyDetail = rLocalOnly.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, localOnlyDetail.detailLevel());
+        final var localOnlyProps = changesByProperty(localOnlyDetail.changes());
+        assertChange(
+                localOnlyProps,
+                "formAnimation",
+                "globalTargets=0;globalKeyframes=0;localTargets=0;localKeyframes=0",
+                "globalTargets=0;globalKeyframes=0;localTargets=1;localKeyframes=2");
     }
 
     @Test
@@ -884,6 +943,11 @@ class BasicDataUndoDecoderTest {
                 FormAnimationSetDouble.class,
                 "getFormMap",
                 "(Z)Ljava/util/HashMap;"));
+        s.add(method(
+                "cubism.editor-model.form-key-forms.keyframes",
+                KeyFormsForObjectDouble.class,
+                "getFramePosKeyformList",
+                "()Ljava/util/List;"));
 
         if (includeAlias5300) {
             s.add(StaticSelector.classSelector(
@@ -1734,14 +1798,34 @@ class BasicDataUndoDecoderTest {
     }
 
     public static final class FormAnimationSetDouble {
-        private final java.util.HashMap<Object, Object> formMap;
+        private final java.util.HashMap<Object, Object> globalFormMap;
+        private final java.util.HashMap<Object, Object> localFormMap;
 
-        FormAnimationSetDouble(final java.util.HashMap<Object, Object> formMap) {
-            this.formMap = formMap;
+        FormAnimationSetDouble(final java.util.HashMap<Object, Object> globalFormMap) {
+            this(globalFormMap, new java.util.HashMap<>());
         }
 
-        public java.util.HashMap<Object, Object> getFormMap(final boolean createIfMissing) {
-            return formMap;
+        FormAnimationSetDouble(
+                final java.util.HashMap<Object, Object> globalFormMap,
+                final java.util.HashMap<Object, Object> localFormMap) {
+            this.globalFormMap = globalFormMap;
+            this.localFormMap = localFormMap;
+        }
+
+        public java.util.HashMap<Object, Object> getFormMap(final boolean isLocal) {
+            return isLocal ? localFormMap : globalFormMap;
+        }
+    }
+
+    public static final class KeyFormsForObjectDouble {
+        private final List<Object> keyframes;
+
+        KeyFormsForObjectDouble(final List<Object> keyframes) {
+            this.keyframes = keyframes;
+        }
+
+        public List<Object> getFramePosKeyformList() {
+            return keyframes;
         }
     }
 

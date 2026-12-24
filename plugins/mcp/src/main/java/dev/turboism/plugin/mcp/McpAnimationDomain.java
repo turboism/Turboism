@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
+import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
@@ -713,6 +714,8 @@ final class McpAnimationDomain {
                             new IllegalArgumentException("Track does not support Form Animation: " + track.guid()));
             final AnimationFormScope scopeFilter = args.get("scope") != null ? parseFormScope(args.get("scope")) : null;
             final String objectGuidFilter = optionalText(args.get("objectGuid"));
+            final Integer sampleFrame =
+                    args.get("sampleFrame") != null ? requireInt(args.get("sampleFrame"), "sampleFrame") : null;
             final List<Map<String, Object>> projectedTracks = new ArrayList<>();
             final List<AnimationFormObjectTrack> sourceTracks =
                     scopeFilter != null ? formAnim.tracks(scopeFilter) : formAnim.tracks();
@@ -720,12 +723,17 @@ final class McpAnimationDomain {
                 if (objectGuidFilter != null && !objectGuidFilter.equals(objectTrack.objectGuid())) {
                     continue;
                 }
-                projectedTracks.add(projectFormObjectTrack(objectTrack));
+                projectedTracks.add(projectFormObjectTrack(objectTrack, formAnim, sampleFrame));
             }
             final Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
             out.put("sceneGuid", scene.guid());
             out.put("trackGuid", track.guid());
+            out.put(
+                    "formEditEffect",
+                    track.formEditEffect()
+                            .map(McpAnimationDomain::projectFormEdit)
+                            .orElse(null));
             out.put("tracks", projectedTracks);
             return McpWriteResults.envelope(out);
         } catch (RuntimeException failure) {
@@ -739,6 +747,14 @@ final class McpAnimationDomain {
             final String action = requireText(args.get("action"), "action");
             final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
             final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+            if ("setFormEditEffect".equals(action)) {
+                final AnimationFormEditEffect effect = new AnimationFormEditEffect(
+                        requireBool(args.get("applyEditResult"), "applyEditResult"),
+                        requireBool(args.get("localFormAnimation"), "localFormAnimation"),
+                        requireBool(args.get("flattenView"), "flattenView"));
+                track.setFormEditEffect(effect);
+                return writeResult(requireText(args.get("operationId"), "operationId"), action, 1, null);
+            }
             final AnimationFormAnimation formAnim = track.formAnimation()
                     .orElseThrow(() ->
                             new IllegalArgumentException("Track does not support Form Animation: " + track.guid()));
@@ -755,6 +771,7 @@ final class McpAnimationDomain {
                     formAnim.updateKeyframePoints(objectGuid, scope, frame, points);
                 }
                 case "removeFormKeyframe" -> formAnim.removeKeyframe(objectGuid, scope, frame);
+                case "resetFormKeyframe" -> formAnim.resetKeyframe(objectGuid, scope, frame);
                 default -> throw new IllegalArgumentException("Unsupported form action: " + action);
             }
             return writeResult(requireText(args.get("operationId"), "operationId"), action, 1, null);
@@ -833,28 +850,46 @@ final class McpAnimationDomain {
         return points;
     }
 
-    private static Map<String, Object> projectFormObjectTrack(final AnimationFormObjectTrack track) {
+    private static Map<String, Object> projectFormObjectTrack(
+            final AnimationFormObjectTrack track, final AnimationFormAnimation formAnim, final Integer sampleFrame) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("objectGuid", track.objectGuid());
         out.put("objectName", track.objectName());
         out.put("scope", track.scope().name());
+        out.put("parentDeformerGuid", track.parentDeformerGuid().orElse(null));
+        out.put("topologyMatched", track.topologyMatched().orElse(null));
         out.put(
                 "keyframes",
                 track.keyframes().stream()
                         .map(McpAnimationDomain::projectFormKeyframe)
                         .toList());
+        out.put(
+                "timeRemapping",
+                formAnim.timeRemappingAttribute(track.objectGuid(), track.scope())
+                        .map(attr -> projectAttribute(attr, true))
+                        .orElse(null));
+        if (sampleFrame != null) {
+            out.put(
+                    "interpolatedForm",
+                    formAnim.interpolatedForm(track.objectGuid(), track.scope(), sampleFrame)
+                            .map(McpAnimationDomain::projectFormPoints)
+                            .orElse(null));
+        }
         return out;
     }
 
     private static Map<String, Object> projectFormKeyframe(final AnimationFormKeyframe keyframe) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("frame", keyframe.frame());
-        out.put(
-                "points",
-                keyframe.points().stream()
-                        .map(pt -> Map.<String, Object>of("x", pt.x(), "y", pt.y()))
-                        .toList());
+        out.put("points", projectFormPoints(keyframe.points()));
+        out.put("originalPoints", projectFormPoints(keyframe.originalPoints()));
         return out;
+    }
+
+    private static List<Map<String, Object>> projectFormPoints(final List<AnimationFormPoint> points) {
+        return points.stream()
+                .map(pt -> Map.<String, Object>of("x", pt.x(), "y", pt.y()))
+                .toList();
     }
 
     private Map<String, Object> bakePhysics(final Map<String, Object> args) {
@@ -1100,6 +1135,18 @@ final class McpAnimationDomain {
                     return attribute;
                 }
             }
+            final Optional<AnimationFormAnimation> formAnim = track.formAnimation();
+            if (formAnim.isPresent()) {
+                final AnimationFormAnimation fa = formAnim.get();
+                for (AnimationFormObjectTrack objectTrack : fa.tracks()) {
+                    final Optional<AnimationAttribute> timeRemap =
+                            fa.timeRemappingAttribute(objectTrack.objectGuid(), objectTrack.scope());
+                    if (timeRemap.isPresent()
+                            && attributeGuid.equals(timeRemap.get().guid())) {
+                        return timeRemap.get();
+                    }
+                }
+            }
             final AnimationAttribute nested = findAttribute(track.children(), attributeGuid);
             if (nested != null) {
                 return nested;
@@ -1165,12 +1212,15 @@ final class McpAnimationDomain {
         out.put(
                 "lipSyncEffect",
                 track.lipSyncEffect().map(McpAnimationDomain::projectLipSync).orElse(null));
+        out.put(
+                "formEditEffect",
+                track.formEditEffect().map(McpAnimationDomain::projectFormEdit).orElse(null));
         if (includeFormAnimation) {
             out.put(
                     "formAnimation",
                     track.formAnimation()
                             .map(formAnim -> formAnim.tracks().stream()
-                                    .map(McpAnimationDomain::projectFormObjectTrack)
+                                    .map(objectTrack -> projectFormObjectTrack(objectTrack, formAnim, null))
                                     .toList())
                             .orElse(null));
         }
@@ -1443,6 +1493,14 @@ final class McpAnimationDomain {
         out.put("syncTrackGuid", effect.syncTrackGuid().orElse(null));
         out.put("invert", effect.invert());
         out.put("relative", effect.relative());
+        return out;
+    }
+
+    private static Map<String, Object> projectFormEdit(final AnimationFormEditEffect effect) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("applyEditResult", effect.applyEditResult());
+        out.put("localFormAnimation", effect.localFormAnimation());
+        out.put("flattenView", effect.flattenView());
         return out;
     }
 

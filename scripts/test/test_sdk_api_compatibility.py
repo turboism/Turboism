@@ -607,6 +607,55 @@ class SdkFuture(Generic[_T]):
         self.assertEqual(len(violations), 2)
         self.assertTrue(all(v.code == "PY_METHOD_SIGNATURE_CHANGED" for v in violations))
 
+    def test_allowed_backup_open_stream_return_migration_is_strictly_scoped(self) -> None:
+        base_backup = extract_python_module_from_source(
+            "turboism.cubism.backup",
+            """from __future__ import annotations
+
+class BackupArtifactHandle:
+    def open_stream(self) -> bytes | bytearray | memoryview: ...
+    def raw_bytes(self) -> bytes | bytearray | memoryview: ...
+""",
+        )
+        migrated_backup = extract_python_module_from_source(
+            "turboism.cubism.backup",
+            """from __future__ import annotations
+
+class BackupArtifactHandle:
+    def open_stream(self) -> SdkInputStream: ...
+    def raw_bytes(self) -> bytes | bytearray | memoryview: ...
+""",
+        )
+        self.assertEqual(check_python_compatibility(base_backup, migrated_backup), [])
+
+        unrelated_method_changed = extract_python_module_from_source(
+            "turboism.cubism.backup",
+            """from __future__ import annotations
+
+class BackupArtifactHandle:
+    def open_stream(self) -> SdkInputStream: ...
+    def raw_bytes(self) -> SdkInputStream: ...
+""",
+        )
+        violations = check_python_compatibility(base_backup, unrelated_method_changed)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+        self.assertEqual(violations[0].symbol, "turboism.cubism.backup.BackupArtifactHandle.raw_bytes")
+
+        wrong_target_type = extract_python_module_from_source(
+            "turboism.cubism.backup",
+            """from __future__ import annotations
+
+class BackupArtifactHandle:
+    def open_stream(self) -> int: ...
+    def raw_bytes(self) -> bytes | bytearray | memoryview: ...
+""",
+        )
+        wrong_violations = check_python_compatibility(base_backup, wrong_target_type)
+        self.assertEqual(len(wrong_violations), 1)
+        self.assertEqual(wrong_violations[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+        self.assertEqual(wrong_violations[0].symbol, "turboism.cubism.backup.BackupArtifactHandle.open_stream")
+
     def test_stale_pyi_stub_cannot_mask_removed_runtime_symbols(self) -> None:
         with tempfile.TemporaryDirectory() as raw_tmp:
             tmp = Path(raw_tmp)

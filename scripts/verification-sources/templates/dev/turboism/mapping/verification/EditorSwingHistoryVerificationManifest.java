@@ -624,13 +624,66 @@ public final class EditorSwingHistoryVerificationManifest {
         "cubism.editor-swing-history.physics.settings-set-edit.target",
         "cubism.editor-swing-history.physics.settings-set.fps",
         "cubism.editor-swing-history.physics.settings-set.sources",
+        "cubism.editor-swing-history.random-pose.group-data.is-expand",
+        "cubism.editor-swing-history.random-pose.group-data.set-expand",
+        "cubism.editor-swing-history.random-pose.manager.current",
+        "cubism.editor-swing-history.random-pose.manager.current-index",
+        "cubism.editor-swing-history.random-pose.manager.set-current-index",
+        "cubism.editor-swing-history.random-pose.manager.settings",
+        "cubism.editor-swing-history.random-pose.manager.verify",
+        "cubism.editor-swing-history.random-pose.model-source.get-setting",
+        "cubism.editor-swing-history.random-pose.param-data.is-enable",
+        "cubism.editor-swing-history.random-pose.param-data.set-enable",
+        "cubism.editor-swing-history.random-pose.setting.do-execute",
+        "cubism.editor-swing-history.random-pose.setting.groups",
+        "cubism.editor-swing-history.random-pose.setting.parameters",
+        "cubism.editor-swing-history.random-pose.setting.scroll-position",
+        "cubism.editor-swing-history.random-pose.setting.set-scroll-position",
+        "cubism.editor-swing-history.random-pose.setting.verify",
+        "cubism.editor-swing-history.scene-blending.copy-context.init",
+        "cubism.editor-swing-history.scene-blending.guid.uuid-string",
+        "cubism.editor-swing-history.scene-blending.playlist-data.deep-copy",
+        "cubism.editor-swing-history.scene-blending.playlist-data.guid",
+        "cubism.editor-swing-history.scene-blending.playlist-data.list",
+        "cubism.editor-swing-history.scene-blending.playlist-data.name",
+        "cubism.editor-swing-history.scene-blending.playlist-data.set-guid",
+        "cubism.editor-swing-history.scene-blending.playlist-data.set-list",
+        "cubism.editor-swing-history.scene-blending.playlist-data.set-name",
+        "cubism.editor-swing-history.scene-blending.playlist-guid.init",
+        "cubism.editor-swing-history.scene-blending.playlist-item-data.deep-copy",
+        "cubism.editor-swing-history.scene-blending.playlist-item-data.guid",
+        "cubism.editor-swing-history.scene-blending.playlist-item-data.set-guid",
+        "cubism.editor-swing-history.scene-blending.scene-group-data.deep-copy",
+        "cubism.editor-swing-history.scene-blending.scene-group-data.guid",
+        "cubism.editor-swing-history.scene-blending.scene-group-data.list",
+        "cubism.editor-swing-history.scene-blending.scene-group-data.name",
+        "cubism.editor-swing-history.scene-blending.scene-group-data.set-guid",
+        "cubism.editor-swing-history.scene-blending.scene-group-data.set-list",
+        "cubism.editor-swing-history.scene-blending.scene-group-data.set-name",
+        "cubism.editor-swing-history.scene-blending.scene-group-guid.init",
+        "cubism.editor-swing-history.scene-blending.scene-group-item-data.deep-copy",
+        "cubism.editor-swing-history.scene-blending.scene-group-item-data.scene-guid",
+        "cubism.editor-swing-history.scene-blending.scene-group-item-data.set-scene-guid",
+        "cubism.editor-swing-history.scene-blending.scene-group-item-data.set-type",
+        "cubism.editor-swing-history.scene-blending.scene-group-item-data.set-weight",
+        "cubism.editor-swing-history.scene-blending.scene-group-item-data.type",
+        "cubism.editor-swing-history.scene-blending.scene-group-item-data.weight",
+        "cubism.editor-swing-history.scene-blending.scene-group-item-type.additive",
+        "cubism.editor-swing-history.scene-blending.scene-group-item-type.overwrite",
+        "cubism.editor-swing-history.scene-blending.scene-guid.init",
         "cubism.editor-swing-history.scene-blending.settings-edit.after",
         "cubism.editor-swing-history.scene-blending.settings-edit.before",
         "cubism.editor-swing-history.scene-blending.settings-edit.class",
         "cubism.editor-swing-history.scene-blending.settings-edit.target",
+        "cubism.editor-swing-history.scene-blending.source.deep-copy",
         "cubism.editor-swing-history.scene-blending.source.guid",
         "cubism.editor-swing-history.scene-blending.source.playlists",
+        "cubism.editor-swing-history.scene-blending.source.reinit",
         "cubism.editor-swing-history.scene-blending.source.scene-groups",
+        "cubism.editor-swing-history.scene-blending.source.selected-playlist",
+        "cubism.editor-swing-history.scene-blending.source.selected-scene-group",
+        "cubism.editor-swing-history.scene-blending.source.set-selected-playlist",
+        "cubism.editor-swing-history.scene-blending.source.set-selected-scene-group",
         "cubism.editor-swing-history.template.affine.m00",
         "cubism.editor-swing-history.template.affine.m01",
         "cubism.editor-swing-history.template.affine.m02",
@@ -641,6 +694,15 @@ public final class EditorSwingHistoryVerificationManifest {
         "cubism.editor-swing-history.template.transform-edit.before",
         "cubism.editor-swing-history.template.transform-edit.class",
         "cubism.editor-swing-history.template.transform-edit.target"
+    );
+
+    /** Selector alias for {@code CRandomPoseSetting.isExecute(CParameterId)} on Cubism 5.0.06+. */
+    public static final Set<String> RANDOM_POSE_IS_EXECUTE_ALIASES = Set.of(
+        "cubism.editor-swing-history.random-pose.setting.is-execute"
+    );
+
+    private static final Set<ReviewedSliceRecord> RECORDS_PRE_5_0_06 = Set.of(
+        RECORD_5_0_00, RECORD_5_0_01, RECORD_5_0_02, RECORD_5_0_03, RECORD_5_0_04, RECORD_5_0_05
     );
 
     /**
@@ -654,7 +716,11 @@ public final class EditorSwingHistoryVerificationManifest {
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record = ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "editor-swing-history");
-        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
+        final java.util.LinkedHashSet<String> aliases = new java.util.LinkedHashSet<>(REQUIRED_ALIASES);
+        if (!RECORDS_PRE_5_0_06.contains(record)) {
+            aliases.addAll(RANDOM_POSE_IS_EXECUTE_ALIASES);
+        }
+        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }
 
     private EditorSwingHistoryVerificationManifest() {
