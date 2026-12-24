@@ -236,15 +236,99 @@ class McpParameterInterpolationDomainTest {
         assertEquals(0, f.transactions);
     }
 
+    @Test
+    void blendShapeReadDiagnosticsApplyAndRemoveRouteThroughBlendShapeOperations() {
+        final var f = new Fixture();
+        final ParameterBindingTarget mesh = ParameterBindingTarget.artMesh(new ArtMeshId("mesh-1"));
+        final ParameterId blendId = new ParameterId("ParamBlend");
+        f.boundBlendKeys
+                .computeIfAbsent(mesh, ignored -> new ArrayList<>())
+                .add(new BlendShapeOperations.Key(
+                        "ParamBlend-guid",
+                        1.0f,
+                        new BlendShapeOperations.Form(
+                                "form-1", new BlendShapeOperations.Geometry(List.of(new Point2(1f, 2f)), null))));
+        f.diagnosticsOverrides.put(
+                new Fixture.Key(mesh, blendId),
+                new ParameterInterpolationDiagnostics(
+                        new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 2, 1.5f),
+                        true,
+                        true,
+                        true,
+                        List.of(0.0f, 0.333f, 0.666f, 1.0f)));
+
+        final var read = f.call(McpParameterInterpolationDomain.READ, Map.of("kind", "art_mesh", "objectId", "mesh-1"));
+        assertEquals(true, read.get("ok"), read.toString());
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> params = (List<Map<String, Object>>) read.get("parameters");
+        assertEquals(
+                List.of("ParamAngleX", "ParamAngleY", "ParamBlend"),
+                params.stream().map(r -> r.get("parameterId")).toList());
+        assertEquals("NORMAL", params.get(0).get("parameterType"));
+        final Map<String, Object> blendRow = params.get(2);
+        assertEquals("BLEND_SHAPE", blendRow.get("parameterType"));
+        assertEquals("ELLIPSE", blendRow.get("method"));
+        assertEquals(true, blendRow.get("enabled"));
+        assertEquals(true, blendRow.get("illegal"));
+        assertEquals(true, blendRow.get("containsIllegal"));
+        assertEquals(List.of(0.0f, 0.333f, 0.666f, 1.0f), blendRow.get("extendedKeys"));
+
+        // Author BlendShape extended interpolation via apply
+        final var applied = f.call(
+                McpParameterInterpolationDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "mesh-1",
+                                "parameterId",
+                                "ParamBlend",
+                                "method",
+                                "SNS_CURVE",
+                                "insertPointCount",
+                                3,
+                                "angleScale",
+                                1.25))));
+        assertEquals(true, applied.get("ok"), applied.toString());
+        assertEquals(1, f.blendWriteCalls);
+        assertEquals(
+                new ParameterInterpolation(ParameterInterpolation.Method.SNS_CURVE, 3, 1.25f),
+                f.interpolations.get(new Fixture.Key(mesh, blendId)));
+
+        // Remove BlendShape extended interpolation via apply (remove: true)
+        final var removed = f.call(
+                McpParameterInterpolationDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "mesh-1",
+                                "parameterId",
+                                "ParamBlend",
+                                "remove",
+                                true))));
+        assertEquals(true, removed.get("ok"), removed.toString());
+        assertEquals(1, f.blendRemoveCalls);
+        assertEquals(LINEAR, f.interpolations.get(new Fixture.Key(mesh, blendId)));
+    }
+
     private static final class Fixture {
         record Key(ParameterBindingTarget target, ParameterId parameterId) {}
 
         final Map<Key, ParameterInterpolation> interpolations = new LinkedHashMap<>();
+        final Map<Key, ParameterInterpolationDiagnostics> diagnosticsOverrides = new LinkedHashMap<>();
+        final Map<ParameterBindingTarget, List<BlendShapeOperations.Key>> boundBlendKeys = new LinkedHashMap<>();
         ParameterBindingTarget failOnTarget;
         int transactions;
         int revision;
         int singleWriteCalls;
         int batchWriteCalls;
+        int blendWriteCalls;
+        int blendRemoveCalls;
         final McpToolCatalog tools;
 
         static String objectIdFor(final String kind) {
@@ -309,6 +393,67 @@ class McpParameterInterpolationDomainTest {
                     yield proxy(ParameterBindingOperations.class, (method, values) -> switch (method) {
                         case "interpolation" ->
                             interpolations.getOrDefault(new Key((ParameterBindingTarget) values[0], pid), LINEAR);
+                        case "interpolationDiagnostics" -> {
+                            final ParameterInterpolation settings = interpolations.getOrDefault(
+                                    new Key((ParameterBindingTarget) values[0], pid), LINEAR);
+                            yield new ParameterInterpolationDiagnostics(
+                                    settings,
+                                    false,
+                                    false,
+                                    settings.method() != ParameterInterpolation.Method.LINEAR
+                                            && settings.insertPointCount() > 0,
+                                    List.of());
+                        }
+                        case "blendShapes" -> {
+                            final ParameterBindingTarget target = (ParameterBindingTarget) values[0];
+                            yield proxy(BlendShapeOperations.class, (bsMethod, bsArgs) -> switch (bsMethod) {
+                                case "snapshot" ->
+                                    new BlendShapeOperations.Snapshot(
+                                            target.id(),
+                                            new BlendShapeOperations.Form(
+                                                    "base",
+                                                    new BlendShapeOperations.Geometry(
+                                                            List.of(new Point2(0f, 0f)), null)),
+                                            boundBlendKeys.getOrDefault(target, List.of()),
+                                            List.of());
+                                case "interpolation" -> interpolations.getOrDefault(new Key(target, pid), LINEAR);
+                                case "interpolationDiagnostics" -> {
+                                    final Key k = new Key(target, pid);
+                                    if (diagnosticsOverrides.containsKey(k)) {
+                                        yield diagnosticsOverrides.get(k);
+                                    }
+                                    final ParameterInterpolation settings = interpolations.getOrDefault(k, LINEAR);
+                                    yield new ParameterInterpolationDiagnostics(
+                                            settings,
+                                            false,
+                                            false,
+                                            settings.method() != ParameterInterpolation.Method.LINEAR
+                                                    && settings.insertPointCount() > 0,
+                                            List.of());
+                                }
+                                case "setInterpolation" -> {
+                                    if (target.equals(failOnTarget)) {
+                                        throw new IllegalStateException("Injected failure on " + target.id());
+                                    }
+                                    singleWriteCalls++;
+                                    blendWriteCalls++;
+                                    interpolations.put(new Key(target, pid), (ParameterInterpolation) bsArgs[0]);
+                                    diagnosticsOverrides.remove(new Key(target, pid));
+                                    yield null;
+                                }
+                                case "removeInterpolation" -> {
+                                    if (target.equals(failOnTarget)) {
+                                        throw new IllegalStateException("Injected failure on " + target.id());
+                                    }
+                                    singleWriteCalls++;
+                                    blendRemoveCalls++;
+                                    interpolations.put(new Key(target, pid), LINEAR);
+                                    diagnosticsOverrides.remove(new Key(target, pid));
+                                    yield null;
+                                }
+                                default -> throw new AssertionError(bsMethod);
+                            });
+                        }
                         case "setInterpolation" -> {
                             final ParameterBindingTarget target = (ParameterBindingTarget) values[0];
                             if (target.equals(failOnTarget)) {

@@ -140,6 +140,60 @@ public interface BlendShapeOperations {
     void setWeightLimits(List<WeightLimit> limits);
 
     /**
+     * Reads the native extended interpolation settings for this BlendShape parameter and target;
+     * implementations without verified support fail closed.
+     *
+     * @return the extended interpolation settings
+     */
+    @CubismEditor(from = "5.0.00")
+    default ParameterInterpolation interpolation() {
+        throw new UnsupportedOperationException("Native BlendShape extended interpolation is unavailable.");
+    }
+
+    /**
+     * Reads native extended interpolation diagnostics for this BlendShape parameter and target;
+     * implementations without verified support fail closed.
+     *
+     * @return the extended interpolation diagnostics
+     */
+    @CubismEditor(from = "5.0.00")
+    default ParameterInterpolationDiagnostics interpolationDiagnostics() {
+        throw new UnsupportedOperationException("Native BlendShape interpolation diagnostics are unavailable.");
+    }
+
+    /**
+     * Writes native extended interpolation settings for this BlendShape parameter and target and
+     * rebuilds the native extended interpolation cache inside the active authoring transaction.
+     * Implementations without verified support fail closed.
+     *
+     * @param settings the extended interpolation settings
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setInterpolation(ParameterInterpolation settings) {
+        throw new UnsupportedOperationException("Native BlendShape extended interpolation authoring is unavailable.");
+    }
+
+    /**
+     * Removes native extended interpolation settings for this BlendShape parameter and target and
+     * rebuilds the native extended interpolation cache inside the active authoring transaction.
+     * Implementations without verified support fail closed.
+     */
+    @CubismEditor(from = "5.0.00")
+    default void removeInterpolation() {
+        throw new UnsupportedOperationException("Native BlendShape extended interpolation removal is unavailable.");
+    }
+
+    /**
+     * Materializes generated BlendShape extended interpolation forms into ordinary stored morph
+     * targets on this object and clears the BlendShape extended interpolation settings inside the
+     * active authoring transaction. Implementations without verified support fail closed.
+     */
+    @CubismEditor(from = "5.0.00")
+    default void bakeExtendedInterpolation() {
+        throw new UnsupportedOperationException("Native BlendShape extended interpolation bake is unavailable.");
+    }
+
+    /**
      * A stored geometry payload uses point positions, rotation values, or full ArtPath control
      * points (with width, opacity, color, and corner attributes).
      *

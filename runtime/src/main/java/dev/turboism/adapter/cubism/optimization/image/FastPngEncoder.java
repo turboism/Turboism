@@ -13,6 +13,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.ref.SoftReference;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
@@ -110,6 +111,11 @@ public final class FastPngEncoder {
     /** CRC-32 of the IDAT type and the zlib header that precede every stripped payload. */
     private static final long IDAT_ZLIB_PREFIX_CRC32 = crc32Of(IDAT_TYPE, ZLIB_HEADER);
 
+    static final int DEFLATER_POOL_CAPACITY = stripWorkerCount();
+    private static final ArrayBlockingQueue<Deflater> ZLIB_DEFLATER_POOL =
+            new ArrayBlockingQueue<>(DEFLATER_POOL_CAPACITY);
+    private static final ArrayBlockingQueue<Deflater> RAW_DEFLATER_POOL =
+            new ArrayBlockingQueue<>(DEFLATER_POOL_CAPACITY);
     private static final ThreadLocal<SoftReference<EncoderScratch>> SCRATCH = new ThreadLocal<>();
     private static final ThreadLocal<SoftReference<RawDeflaterScratch>> RAW_SCRATCH = new ThreadLocal<>();
     private static final ThreadLocal<Boolean> ON_STRIP_WORKER = ThreadLocal.withInitial(() -> Boolean.FALSE);
@@ -604,7 +610,7 @@ public final class FastPngEncoder {
         idatStream.reset();
         crc.reset();
 
-        final Deflater deflater = new Deflater(DEFLATE_LEVEL);
+        final Deflater deflater = acquireZlibDeflater();
         try {
             for (int y = 0; y < height; y++) {
                 rowEncoder.encodeRow(y, row);
@@ -617,7 +623,7 @@ public final class FastPngEncoder {
             }
             return idatStream.size();
         } finally {
-            deflater.end();
+            releaseZlibDeflater(deflater);
         }
     }
 
@@ -689,7 +695,7 @@ public final class FastPngEncoder {
             adler.reset();
             crc.reset();
 
-            final Deflater deflater = new Deflater(DEFLATE_LEVEL, DEFLATE_RAW);
+            final Deflater deflater = acquireRawDeflater();
             try {
                 for (int y = yStart; y < yEnd; y++) {
                     rowEncoder.encodeRow(y, row);
@@ -714,7 +720,7 @@ public final class FastPngEncoder {
                     } while (written == ioBuf.length);
                 }
             } finally {
-                deflater.end();
+                releaseRawDeflater(deflater);
             }
 
             final long uncompressedLength = (long) (yEnd - yStart) * rowBytes;
@@ -873,6 +879,46 @@ public final class FastPngEncoder {
         return scratch;
     }
 
+    static Deflater acquireZlibDeflater() {
+        final Deflater pooled = ZLIB_DEFLATER_POOL.poll();
+        return pooled != null ? pooled : new Deflater(DEFLATE_LEVEL);
+    }
+
+    static void releaseZlibDeflater(final Deflater deflater) {
+        releaseDeflater(deflater, ZLIB_DEFLATER_POOL);
+    }
+
+    static Deflater acquireRawDeflater() {
+        final Deflater pooled = RAW_DEFLATER_POOL.poll();
+        return pooled != null ? pooled : new Deflater(DEFLATE_LEVEL, DEFLATE_RAW);
+    }
+
+    static void releaseRawDeflater(final Deflater deflater) {
+        releaseDeflater(deflater, RAW_DEFLATER_POOL);
+    }
+
+    private static void releaseDeflater(final Deflater deflater, final ArrayBlockingQueue<Deflater> pool) {
+        boolean returned = false;
+        try {
+            deflater.reset();
+            returned = pool.offer(deflater);
+        } finally {
+            if (!returned) {
+                deflater.end();
+            }
+        }
+    }
+
+    /** Returns the number of pooled zlib-wrapped deflaters currently available for reuse. */
+    static int pooledZlibDeflaterCount() {
+        return ZLIB_DEFLATER_POOL.size();
+    }
+
+    /** Returns the number of pooled raw deflaters currently available for reuse. */
+    static int pooledRawDeflaterCount() {
+        return RAW_DEFLATER_POOL.size();
+    }
+
     /** Returns whether the current thread has initialized sequential encoder scratch state. */
     static boolean hasEncoderScratchOnCurrentThread() {
         return SCRATCH.get() != null;
@@ -940,12 +986,15 @@ public final class FastPngEncoder {
         return result;
     }
 
-    private static ExecutorService createStripLane() {
-        final int workers = Math.max(
+    private static int stripWorkerCount() {
+        return Math.max(
                 MIN_STRIP_WORKERS,
                 Math.min(MAX_STRIP_WORKERS, Runtime.getRuntime().availableProcessors()));
+    }
+
+    private static ExecutorService createStripLane() {
         return RuntimeThreads.fixedLane(
-                workers,
+                DEFLATER_POOL_CAPACITY,
                 STRIP_QUEUE_CAPACITY,
                 RuntimeThreads.daemonThreads(STRIP_WORKER_PREFIX, () -> ON_STRIP_WORKER.set(Boolean.TRUE)));
     }

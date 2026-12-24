@@ -3,11 +3,13 @@ package dev.turboism.adapter.cubism.edit;
 import dev.turboism.mapping.verification.selector.EditorEditSelectionSelectorContract;
 import dev.turboism.sdk.cubism.edit.EditSessionException;
 import dev.turboism.sdk.cubism.edit.SelectionOps;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -70,6 +72,12 @@ final class SessionSelectionOps implements SelectionOps {
                 targets.add(ops.requireObjectSourceById(access, id));
             }
             ops.writeSelection(access, targets);
+            ops.recordMutation(
+                    CubismOperation.CHANGE_SELECTION,
+                    request.ids().isEmpty()
+                            ? Optional.empty()
+                            : Optional.of(request.ids().get(0).value()),
+                    "AddSelectedObjects");
             return true;
         });
     }
@@ -83,6 +91,7 @@ final class SessionSelectionOps implements SelectionOps {
                     EditorEditSelectionSelectorContract.CLEAR_SELECTED_OBJECTS_REQUIRED_ALIASES,
                     "ClearSelectedObjects");
             ops.writeSelection(access, List.of());
+            ops.recordMutation(CubismOperation.CHANGE_SELECTION, Optional.empty(), "ClearSelectedObjects");
             return true;
         });
     }

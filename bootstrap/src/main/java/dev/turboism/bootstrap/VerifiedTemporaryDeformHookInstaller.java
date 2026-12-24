@@ -69,7 +69,8 @@ final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable {
         try {
             bridgeRegistration = NativeTemporaryDeformBridge.install(coordinator);
             transformer.resetTransformedCount();
-            instrumentation.addTransformer(transformer, true);
+            HookInstrumentation.addTargetedTransformer(
+                    instrumentation, transformer, true, transformer.targetClassNames());
             transformerAdded = true;
             if (!alreadyLoaded.isEmpty()) {
                 try {

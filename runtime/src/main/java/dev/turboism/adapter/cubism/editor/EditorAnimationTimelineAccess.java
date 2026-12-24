@@ -104,7 +104,8 @@ final class EditorAnimationTimelineAccess {
                             "cubism.editor-model.animation-file-content.add-scene",
                             fileContent,
                             newScene,
-                            Boolean.FALSE));
+                            Boolean.FALSE),
+                    () -> hasSceneDocument(fileContent, newScene));
             return scene(newScene, fileContent);
         });
     }
@@ -139,7 +140,8 @@ final class EditorAnimationTimelineAccess {
                     () -> core.resolver.invoke(
                             "cubism.editor-model.animation-file-content.add-scene", fileContent, copy, Boolean.FALSE),
                     () -> core.resolver.invoke(
-                            "cubism.editor-model.animation-file-content.add-scene", fileContent, copy, Boolean.FALSE));
+                            "cubism.editor-model.animation-file-content.add-scene", fileContent, copy, Boolean.FALSE),
+                    () -> hasSceneDocument(fileContent, copy));
             return scene(copy, fileContent);
         });
     }
@@ -205,7 +207,17 @@ final class EditorAnimationTimelineAccess {
                         rawScenes.addAll(afterScenes);
                         sceneDocs.clear();
                         sceneDocs.addAll(afterDocs);
-                    });
+                    },
+                    () -> core.list(
+                                            core.resolver.invoke("cubism.editor-model.animation.raw-scenes", animation),
+                                            "Editor animation raw scenes")
+                                    .equals(afterScenes)
+                            && core.list(
+                                            core.resolver.invoke(
+                                                    "cubism.editor-model.animation-file-content.scene-docs",
+                                                    fileContent),
+                                            "Editor animation scene documents")
+                                    .equals(afterDocs));
             return null;
         });
     }
@@ -240,9 +252,23 @@ final class EditorAnimationTimelineAccess {
                                 "cubism.editor-model.animation-file-content.delete-scene", fileContent, docToRemove);
                     },
                     () -> core.resolver.invoke(
-                            "cubism.editor-model.animation-file-content.delete-scene", fileContent, sceneDoc));
+                            "cubism.editor-model.animation-file-content.delete-scene", fileContent, sceneDoc),
+                    () -> !hasSceneDocument(fileContent, sourceScene));
             return null;
         });
+    }
+
+    private boolean hasSceneDocument(final Object fileContent, final Object sceneSource) {
+        for (Object candidate : core.list(
+                core.resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                "Editor animation scene documents")) {
+            if (core.resolver.isInstance("cubism.editor-model.scene-document.class", candidate)
+                    && core.resolver.invoke("cubism.editor-model.scene-document.scene-source", candidate)
+                            == sceneSource) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private Object findSceneByGuid(final Object animation, final String sceneGuid) {
@@ -270,8 +296,12 @@ final class EditorAnimationTimelineAccess {
         return deletedSceneDoc;
     }
 
-    @SuppressWarnings("unchecked")
     private List<Object> rawMutableList(final Object raw, final String label) {
+        return rawMutableList(core, raw, label);
+    }
+
+    @SuppressWarnings("unchecked")
+    static List<Object> rawMutableList(final EditorTimelineAccessCore core, final Object raw, final String label) {
         if (!(raw instanceof List<?> list)) {
             throw core.unavailable(label + " is unavailable.");
         }

@@ -21,6 +21,7 @@ final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
     private RuntimeMeshEditUiService ui;
     private final MeshMirrorNativeMethodTransformer transformer;
     private final String[] targetClassNames;
+    private final java.util.Set<String> targetInternalNames;
     private final Consumer<String> diagnostic;
     private final LoadedClassIndex loadedClasses;
     private final List<String> diagnostics = new ArrayList<>();
@@ -130,25 +131,36 @@ final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
         final List<String> targets = new ArrayList<>(List.of(
                 VerifiedHookInstallerSupport.toBinaryName(profile.meshEditorOwner()),
                 VerifiedHookInstallerSupport.toBinaryName(profile.mirrorWidgetOwner())));
+        final List<String> internalTargets = new ArrayList<>(
+                List.of(MeshMirrorHostProfile.INPUT_OWNER, profile.meshEditorOwner(), profile.mirrorWidgetOwner()));
         if (targetOwners.contains(MeshMirrorHostProfile.INPUT_OWNER)) {
             targets.add(VerifiedHookInstallerSupport.toBinaryName(MeshMirrorHostProfile.INPUT_OWNER));
         }
         if (profile.mirrorAxisDrawOwner() != null) {
             targets.add(VerifiedHookInstallerSupport.toBinaryName(profile.mirrorAxisDrawOwner()));
+            internalTargets.add(profile.mirrorAxisDrawOwner());
         }
         final MeshMirrorHostProfile.LegacyAxisDraw legacyAxisDraw = profile.legacyAxisDraw();
         if (legacyAxisDraw != null) {
             targets.add(VerifiedHookInstallerSupport.toBinaryName(legacyAxisDraw.enclosingOwner()));
+            internalTargets.add(legacyAxisDraw.enclosingOwner());
         }
         final MeshMirrorHostProfile.SelectedPointMove move = profile.selectedPointMove();
-        if (move != null) targets.add(VerifiedHookInstallerSupport.toBinaryName(move.owner()));
+        if (move != null) {
+            targets.add(VerifiedHookInstallerSupport.toBinaryName(move.owner()));
+            internalTargets.add(move.owner());
+        }
         final MeshMirrorHostProfile.LinkedDeletion linked = profile.linkedDeletion();
         if (linked != null) {
             targets.add(VerifiedHookInstallerSupport.toBinaryName(linked.pointActionOwner()));
             targets.add(VerifiedHookInstallerSupport.toBinaryName(linked.edgeActionOwner()));
             targets.add(VerifiedHookInstallerSupport.toBinaryName(linked.eraserActionOwner()));
+            internalTargets.add(linked.pointActionOwner());
+            internalTargets.add(linked.edgeActionOwner());
+            internalTargets.add(linked.eraserActionOwner());
         }
         this.targetClassNames = targets.toArray(new String[0]);
+        this.targetInternalNames = java.util.Set.copyOf(internalTargets);
     }
 
     /** Installs the transformer before runtime/plugin startup; it intentionally stays unbound. */
@@ -161,7 +173,7 @@ final class VerifiedMeshMirrorHookInstaller implements AutoCloseable {
                     throw new IllegalStateException("mesh mirror retransform is not supported");
                 }
                 rejectLoadedTargets();
-                instrumentation.addTransformer(transformer, true);
+                HookInstrumentation.addTargetedTransformer(instrumentation, transformer, true, targetInternalNames);
                 installed = true;
                 report("MESH_MIRROR_DIAG stage=TRANSFORMER_REGISTERED");
             } catch (Throwable failure) {

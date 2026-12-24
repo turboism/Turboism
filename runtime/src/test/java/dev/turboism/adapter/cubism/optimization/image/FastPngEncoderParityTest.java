@@ -18,7 +18,15 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.Random;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.Deflater;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
@@ -280,6 +288,109 @@ final class FastPngEncoderParityTest {
                 }
             }
         }
+    }
+
+    @Test
+    void sequentialEncodesReuseBoundedZlibDeflaterPoolAndStayBitIdentical() throws Exception {
+        final int width = 128;
+        final int height = 64;
+        final int[] pixels = new int[width * height];
+        final Random rng = new Random(0xD3F1A7E1L);
+        for (int i = 0; i < pixels.length; i++) {
+            pixels[i] = rng.nextInt();
+        }
+
+        final byte[] reference = FastPngEncoder.encodeArgbToBytes(pixels, width, height);
+        assertTrue(FastPngEncoder.pooledZlibDeflaterCount() >= 1, "Sequential encode must populate zlib deflater pool");
+        assertTrue(
+                FastPngEncoder.pooledZlibDeflaterCount() <= FastPngEncoder.DEFLATER_POOL_CAPACITY,
+                "Zlib deflater pool must not exceed capacity");
+
+        for (int iteration = 0; iteration < 5; iteration++) {
+            assertArrayEquals(
+                    reference,
+                    FastPngEncoder.encodeArgbToBytes(pixels, width, height),
+                    "Repeated sequential encode must stay bit-identical on iteration " + iteration);
+        }
+
+        // Exception during row encoding must reset/release the Deflater without corrupting subsequent encodes.
+        final int[] truncated = Arrays.copyOf(pixels, width);
+        assertThrows(
+                ArrayIndexOutOfBoundsException.class, () -> FastPngEncoder.encodeArgbToBytes(truncated, width, height));
+        assertArrayEquals(
+                reference,
+                FastPngEncoder.encodeArgbToBytes(pixels, width, height),
+                "Sequential encode after rowEncoder exception must stay bit-identical");
+
+        // Concurrent callers exceeding pool capacity must keep output bit-identical and pool size bounded.
+        final int callers = Math.max(16, FastPngEncoder.DEFLATER_POOL_CAPACITY * 2);
+        final ExecutorService executor = Executors.newFixedThreadPool(callers);
+        final CyclicBarrier startGate = new CyclicBarrier(callers);
+        try {
+            final List<Future<byte[]>> futures = new ArrayList<>(callers);
+            for (int i = 0; i < callers; i++) {
+                futures.add(executor.submit(() -> {
+                    startGate.await();
+                    return FastPngEncoder.encodeArgbToBytes(pixels, width, height);
+                }));
+            }
+            for (final Future<byte[]> future : futures) {
+                assertArrayEquals(reference, future.get(), "Concurrent sequential encodes must stay bit-identical");
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        final int pooledAfterBurst = FastPngEncoder.pooledZlibDeflaterCount();
+        assertTrue(pooledAfterBurst >= 1, "Zlib deflater pool must retain reusable instances after burst");
+        assertTrue(
+                pooledAfterBurst <= FastPngEncoder.DEFLATER_POOL_CAPACITY,
+                "Zlib deflater pool must stay capped at DEFLATER_POOL_CAPACITY");
+    }
+
+    @Test
+    void releaseZlibDeflaterEndsExcessAndFailedResetInstances() {
+        for (int i = 0; i < FastPngEncoder.DEFLATER_POOL_CAPACITY; i++) {
+            FastPngEncoder.releaseZlibDeflater(new Deflater(Deflater.BEST_SPEED));
+        }
+        assertEquals(FastPngEncoder.DEFLATER_POOL_CAPACITY, FastPngEncoder.pooledZlibDeflaterCount());
+
+        final AtomicInteger excessResets = new AtomicInteger();
+        final AtomicInteger excessEnds = new AtomicInteger();
+        final Deflater excess = new Deflater(Deflater.BEST_SPEED) {
+            @Override
+            public void reset() {
+                excessResets.incrementAndGet();
+                super.reset();
+            }
+
+            @Override
+            public void end() {
+                excessEnds.incrementAndGet();
+                super.end();
+            }
+        };
+        FastPngEncoder.releaseZlibDeflater(excess);
+        assertEquals(1, excessResets.get(), "Excess deflater must be reset before pool offer");
+        assertEquals(1, excessEnds.get(), "Excess deflater must be ended when pool is full");
+        assertEquals(FastPngEncoder.DEFLATER_POOL_CAPACITY, FastPngEncoder.pooledZlibDeflaterCount());
+
+        final AtomicInteger failedEnds = new AtomicInteger();
+        final Deflater failingReset = new Deflater(Deflater.BEST_SPEED) {
+            @Override
+            public void reset() {
+                throw new IllegalStateException("simulated reset failure");
+            }
+
+            @Override
+            public void end() {
+                failedEnds.incrementAndGet();
+                super.end();
+            }
+        };
+        assertThrows(IllegalStateException.class, () -> FastPngEncoder.releaseZlibDeflater(failingReset));
+        assertEquals(1, failedEnds.get(), "Deflater must be ended when reset() throws");
+        assertEquals(FastPngEncoder.DEFLATER_POOL_CAPACITY, FastPngEncoder.pooledZlibDeflaterCount());
     }
 
     private static void assertSubimageRejected(final BufferedImage image, final String label) throws IOException {

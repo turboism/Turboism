@@ -2,9 +2,10 @@ package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
+import java.util.Set;
 import java.util.function.Consumer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -24,7 +25,7 @@ import org.objectweb.asm.Opcodes;
  * <p>Only the exact owner, name and descriptor are matched. A class with the same name from another
  * loader, or a method with the same name and a different descriptor, is left alone.</p>
  */
-public final class NativeEditBeginTransformer implements ClassFileTransformer {
+public final class NativeEditBeginTransformer implements TargetedClassFileTransformer {
 
     private final String ownerInternalName;
     private final String methodName;
@@ -57,6 +58,11 @@ public final class NativeEditBeginTransformer implements ClassFileTransformer {
         }
         this.expectedClassLoader = expectedClassLoader;
         this.callbackKey = Requirements.text(callbackKey, "callbackKey");
+    }
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return Set.of(ownerInternalName);
     }
 
     @Override

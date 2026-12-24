@@ -33,7 +33,7 @@ final class VerifiedAnimationBakingInstaller implements AutoCloseable {
 
     static final Admission ADMISSION = new Admission(HOOK_ID, PolicyCheck.REQUIRED, JvmCheck.AT_LEAST_17);
 
-    static final int EXPECTED_OWNERS = 5;
+    static final int EXPECTED_OWNERS = 8;
 
     private static final String FEATURE_NAME = "animation baking";
     private static final String REFUSED_MESSAGE = VerifiedInstall.refusedMessage("animation baking");
@@ -66,7 +66,27 @@ final class VerifiedAnimationBakingInstaller implements AutoCloseable {
                             new ReviewedHostContract.MethodSignatureSpec(
                                     AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER,
                                     target.viewportDisplayMethod(),
-                                    EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR)),
+                                    EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    AnimationBakingTarget.PARAMETER_EFFECT_OWNER,
+                                    AnimationBakingTarget.PARAM_TRACK_BY_SOURCE_METHOD,
+                                    AnimationBakingTarget.PARAM_TRACK_BY_SOURCE_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    AnimationBakingTarget.PARAMETER_EFFECT_OWNER,
+                                    AnimationBakingTarget.PARAM_TRACK_BY_ID_METHOD,
+                                    AnimationBakingTarget.PARAM_TRACK_BY_ID_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    AnimationBakingTarget.EFFECT_MANAGER_OWNER,
+                                    AnimationBakingTarget.EFFECT_MANAGER_GET_ATTR_METHOD,
+                                    AnimationBakingTarget.EFFECT_MANAGER_GET_ATTR_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    AnimationBakingTarget.PARAMETER_SET_OWNER,
+                                    AnimationBakingTarget.PARAM_SET_COPY_BY_GUID_METHOD,
+                                    AnimationBakingTarget.PARAM_SET_COPY_DESCRIPTOR),
+                            new ReviewedHostContract.MethodSignatureSpec(
+                                    AnimationBakingTarget.PARAMETER_SET_OWNER,
+                                    AnimationBakingTarget.PARAM_SET_COPY_BY_ID_METHOD,
+                                    AnimationBakingTarget.PARAM_SET_COPY_DESCRIPTOR)),
                     target -> List.of(
                             target.bakePhysicsMethod(),
                             target.bakeMotionSyncMethod(),
@@ -155,7 +175,7 @@ final class VerifiedAnimationBakingInstaller implements AutoCloseable {
         return weaveTargets;
     }
 
-    private static Map<AnimationBakingTransformer.MethodKey, List<String>> buildComposedShapes(
+    static Map<AnimationBakingTransformer.MethodKey, List<String>> buildComposedShapes(
             final Map<String, byte[]> references, final AnimationBakingTarget target) {
         final Map<AnimationBakingTransformer.MethodKey, List<String>> composed = new LinkedHashMap<>();
 

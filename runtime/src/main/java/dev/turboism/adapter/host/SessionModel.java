@@ -156,6 +156,12 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public java.util.concurrent.CompletionStage<dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeResult>
+            bakePhysicsAsync(final dev.turboism.sdk.cubism.model.PhysicsSettings.PhysicsBakeRequest request) {
+        return host.current(generation, model -> model.bakePhysicsAsync(request), delegate);
+    }
+
+    @Override
     public dev.turboism.sdk.cubism.model.AutoYure autoYure() {
         return new SessionAutoYure(host, generation, host.current(generation, CubismModel::autoYure, delegate));
     }
@@ -329,6 +335,31 @@ final class SessionModel implements CubismModel {
                     public void setWeightLimits(List<WeightLimit> limits) {
                         host.guardedVoid(generation, () -> blend.setWeightLimits(limits));
                     }
+
+                    @Override
+                    public dev.turboism.sdk.cubism.model.ParameterInterpolation interpolation() {
+                        return host.current(generation, ignored -> blend.interpolation(), delegate);
+                    }
+
+                    @Override
+                    public dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics interpolationDiagnostics() {
+                        return host.current(generation, ignored -> blend.interpolationDiagnostics(), delegate);
+                    }
+
+                    @Override
+                    public void setInterpolation(final dev.turboism.sdk.cubism.model.ParameterInterpolation settings) {
+                        host.guardedVoid(generation, () -> blend.setInterpolation(settings));
+                    }
+
+                    @Override
+                    public void removeInterpolation() {
+                        host.guardedVoid(generation, blend::removeInterpolation);
+                    }
+
+                    @Override
+                    public void bakeExtendedInterpolation() {
+                        host.guardedVoid(generation, blend::bakeExtendedInterpolation);
+                    }
                 };
             }
 
@@ -376,6 +407,12 @@ final class SessionModel implements CubismModel {
             public dev.turboism.sdk.cubism.model.ParameterInterpolation interpolation(
                     final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
                 return host.current(generation, ignored -> operations.interpolation(target), delegate);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ParameterInterpolationDiagnostics interpolationDiagnostics(
+                    final dev.turboism.sdk.cubism.model.ParameterBindingTarget target) {
+                return host.current(generation, ignored -> operations.interpolationDiagnostics(target), delegate);
             }
 
             @Override

@@ -229,6 +229,50 @@ class McpBlendShapeDomainTest {
         assertEquals("ROLLED_BACK", result.get("transactionOutcome"));
     }
 
+    @Test
+    void bakeExtendedInterpolationAndReadSummaryFlagsRouteThroughBlendShapeOperations() {
+        final var f = new Fixture("art_mesh");
+        f.boundKeys = List.of(0f, 1f);
+        f.interpolationDiagnostics = new ParameterInterpolationDiagnostics(
+                new ParameterInterpolation(ParameterInterpolation.Method.ELLIPSE, 2, 1.0f),
+                true,
+                false,
+                false,
+                List.of(0.0f, 0.333f, 0.666f, 1.0f));
+
+        final var beforeRead = f.call(McpBlendShapeDomain.READ, Map.of("kind", "art_mesh", "objectId", "object"));
+        assertEquals(true, beforeRead.get("ok"), beforeRead.toString());
+        assertEquals(true, beforeRead.get("extendedInterpolationEnabled"));
+        assertEquals(false, beforeRead.get("extendedInterpolationContainsIllegal"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> beforeParams = (List<Map<String, Object>>) beforeRead.get("parameters");
+        assertEquals(1, beforeParams.size());
+        assertEquals(true, beforeParams.get(0).get("extendedInterpolationEnabled"));
+        assertEquals("ELLIPSE", beforeParams.get(0).get("extendedInterpolationMethod"));
+        assertEquals(false, beforeParams.get(0).get("extendedInterpolationIllegal"));
+
+        final var baked = f.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "bake_extended_interpolation",
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend"))));
+        assertEquals(true, baked.get("ok"), baked.toString());
+        assertEquals(1, baked.get("appliedCount"));
+        assertEquals(1, f.bakeCalls);
+
+        final var afterRead = f.call(McpBlendShapeDomain.READ, Map.of("kind", "art_mesh", "objectId", "object"));
+        assertEquals(true, afterRead.get("ok"), afterRead.toString());
+        assertEquals(false, afterRead.get("extendedInterpolationEnabled"));
+    }
+
     private static final class Fixture implements BlendShapeOperations {
         final String kind;
         final Geometry base;
@@ -240,8 +284,14 @@ class McpBlendShapeDomainTest {
         List<Float> boundKeys = List.of();
         List<WeightLimit> limits = List.of();
         ParameterType type = ParameterType.BLEND_SHAPE;
-        int transactions, revision;
+        int transactions, revision, bakeCalls;
         boolean rejectLimits;
+        ParameterInterpolationDiagnostics interpolationDiagnostics = new ParameterInterpolationDiagnostics(
+                new ParameterInterpolation(ParameterInterpolation.Method.LINEAR, 0, 1.0f),
+                false,
+                false,
+                false,
+                List.of());
         final McpToolCatalog tools;
 
         Fixture(final String kind) {
@@ -388,6 +438,22 @@ class McpBlendShapeDomainTest {
         @Override
         public Map<String, Float> formOpacities() {
             return Map.of("base", 1.0f, "morph", morphOpacity);
+        }
+
+        @Override
+        public ParameterInterpolationDiagnostics interpolationDiagnostics() {
+            return interpolationDiagnostics;
+        }
+
+        @Override
+        public void bakeExtendedInterpolation() {
+            bakeCalls++;
+            interpolationDiagnostics = new ParameterInterpolationDiagnostics(
+                    new ParameterInterpolation(ParameterInterpolation.Method.LINEAR, 0, 1.0f),
+                    false,
+                    false,
+                    false,
+                    List.of());
         }
 
         @Override

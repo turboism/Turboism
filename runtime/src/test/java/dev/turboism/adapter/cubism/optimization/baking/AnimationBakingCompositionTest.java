@@ -144,8 +144,8 @@ final class AnimationBakingCompositionTest {
 
             assertNull(baking.failure(), "baking transformer must record no failure for " + version);
             assertEquals(AnimationBakingTransformer.Outcome.PATCHED, baking.outcome());
-            assertEquals(5, baking.transformedClasses());
-            assertEquals(6, baking.expectedTotalSites());
+            assertEquals(8, baking.transformedClasses());
+            assertEquals(11, baking.expectedTotalSites());
             assertEquals(baking.expectedTotalSites(), baking.transformedSites());
         }
 
@@ -177,8 +177,8 @@ final class AnimationBakingCompositionTest {
             assertEquals(1, bakingOnly.matchesFor(owner));
         }
         assertNull(bakingOnly.failure());
-        assertEquals(5, bakingOnly.transformedClasses());
-        assertEquals(6, bakingOnly.expectedTotalSites());
+        assertEquals(8, bakingOnly.transformedClasses());
+        assertEquals(11, bakingOnly.expectedTotalSites());
         assertEquals(bakingOnly.expectedTotalSites(), bakingOnly.transformedSites());
 
         // Case B: Upstream transformers alone against unmodified official bytes.
@@ -209,8 +209,8 @@ final class AnimationBakingCompositionTest {
 
         final AnimationBakingTransformer baking = new AnimationBakingTransformer(
                 loader, fakeArtifact, subset(official, bakingTarget.rewrittenOwners()), bakingTarget);
-        assertEquals(5, bakingTarget.rewrittenOwners().size());
-        assertEquals(6, baking.expectedTotalSites());
+        assertEquals(8, bakingTarget.rewrittenOwners().size());
+        assertEquals(11, baking.expectedTotalSites());
 
         for (final String owner : bakingTarget.rewrittenOwners()) {
             assertTrue(baking.expectsRewriteFor(owner), "expected rewrite for verified owner " + owner);
@@ -218,7 +218,7 @@ final class AnimationBakingCompositionTest {
             assertEquals(1, baking.matchesFor(owner), owner);
         }
         assertNull(baking.failure());
-        assertEquals(5, baking.transformedClasses());
+        assertEquals(8, baking.transformedClasses());
         assertEquals(baking.expectedTotalSites(), baking.transformedSites());
     }
 
@@ -478,10 +478,13 @@ final class AnimationBakingCompositionTest {
         // Shared 4: CMvTrack_Group_Instance (AnimationAcceleration + AnimationBaking)
         classes.put(GROUP_OWNER, buildTrackGroupInstance(animTarget));
 
-        // Baking-only owner (1)
+        // Baking-only owners (4)
         classes.put(
                 AnimationBakingTarget.APP_CTRL_COMMANDS_OWNER,
                 buildAppCtrlCommands(bakingTarget.bakePhysicsMethod(), bakingTarget.bakeMotionSyncMethod()));
+        classes.put(AnimationBakingTarget.PARAMETER_EFFECT_OWNER, buildParameterEffect());
+        classes.put(AnimationBakingTarget.EFFECT_MANAGER_OWNER, buildEffectManager());
+        classes.put(AnimationBakingTarget.PARAMETER_SET_OWNER, buildParameterSet());
 
         // EditDragResponsiveness non-shared owners (6)
         classes.put(EditDragResponsivenessTarget.MOUSE_LISTENER_OWNER, buildMouseListener());
@@ -922,6 +925,73 @@ final class AnimationBakingCompositionTest {
         emitEmptyVoidMethod(cw, methodName, descriptor);
         cw.visitEnd();
         return cw.toByteArray();
+    }
+
+    private static byte[] buildParameterEffect() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                AnimationBakingTarget.PARAMETER_EFFECT_OWNER,
+                null,
+                "java/lang/Object",
+                null);
+        emitDefaultCtor(cw);
+        emitNullReturnMethod(
+                cw,
+                AnimationBakingTarget.PARAM_TRACK_BY_SOURCE_METHOD,
+                AnimationBakingTarget.PARAM_TRACK_BY_SOURCE_DESCRIPTOR);
+        emitNullReturnMethod(
+                cw, AnimationBakingTarget.PARAM_TRACK_BY_ID_METHOD, AnimationBakingTarget.PARAM_TRACK_BY_ID_DESCRIPTOR);
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] buildEffectManager() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                AnimationBakingTarget.EFFECT_MANAGER_OWNER,
+                null,
+                "java/lang/Object",
+                null);
+        emitDefaultCtor(cw);
+        emitNullReturnMethod(
+                cw,
+                AnimationBakingTarget.EFFECT_MANAGER_GET_ATTR_METHOD,
+                AnimationBakingTarget.EFFECT_MANAGER_GET_ATTR_DESCRIPTOR);
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static byte[] buildParameterSet() {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC,
+                AnimationBakingTarget.PARAMETER_SET_OWNER,
+                null,
+                "java/lang/Object",
+                null);
+        emitDefaultCtor(cw);
+        emitEmptyVoidMethod(
+                cw,
+                AnimationBakingTarget.PARAM_SET_COPY_BY_GUID_METHOD,
+                AnimationBakingTarget.PARAM_SET_COPY_DESCRIPTOR);
+        emitEmptyVoidMethod(
+                cw, AnimationBakingTarget.PARAM_SET_COPY_BY_ID_METHOD, AnimationBakingTarget.PARAM_SET_COPY_DESCRIPTOR);
+        cw.visitEnd();
+        return cw.toByteArray();
+    }
+
+    private static void emitNullReturnMethod(final ClassWriter cw, final String name, final String descriptor) {
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, descriptor, null, null);
+        mv.visitCode();
+        mv.visitInsn(Opcodes.ACONST_NULL);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
     }
 
     private static byte[] buildSimpleClass(final String owner) {

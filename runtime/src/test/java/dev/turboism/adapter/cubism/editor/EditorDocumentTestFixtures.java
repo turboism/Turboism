@@ -684,7 +684,20 @@ public final class EditorDocumentTestFixtures {
                                             "Frame Step",
                                             "attr-guid-2",
                                             new int[] {0, 120},
-                                            Map.of(0, 0, 120, 2)))));
+                                            Map.of(0, 0, 120, 2))),
+                            new EyeBlinkEffect(
+                                    "effect-eyeblink",
+                                    "EyeBlink",
+                                    List.of(new Id("live2dParam_ParamEyeLOpen")),
+                                    false,
+                                    false),
+                            new LipSyncEffect(
+                                    "effect-lipsync",
+                                    "LipSync",
+                                    List.of(new Id("live2dParam_ParamMouthOpenY")),
+                                    null,
+                                    false,
+                                    true)));
             final GroupTrack subGroup = new GroupTrack(
                     "track-group",
                     "Nested",
@@ -758,6 +771,10 @@ public final class EditorDocumentTestFixtures {
 
         public TrackGuid() {
             super("track-guid-gen-" + (++counter));
+        }
+
+        public TrackGuid(final java.util.UUID value) {
+            super(value.toString());
         }
     }
 
@@ -1197,6 +1214,24 @@ public final class EditorDocumentTestFixtures {
             return formAnimationSet;
         }
 
+        public EyeBlinkEffect eyeBlink() {
+            for (Effect e : effectManager.effectList()) {
+                if (e instanceof EyeBlinkEffect eb) {
+                    return eb;
+                }
+            }
+            return null;
+        }
+
+        public LipSyncEffect lipSync() {
+            for (Effect e : effectManager.effectList()) {
+                if (e instanceof LipSyncEffect ls) {
+                    return ls;
+                }
+            }
+            return null;
+        }
+
         public void setModel(final ResourceLinkedModel linked) {
             this.resourceRef = new ResourceFile(linked.file);
         }
@@ -1542,7 +1577,8 @@ public final class EditorDocumentTestFixtures {
 
     public static class Effect {
         final Id id;
-        final String name;
+        String name;
+        boolean active = true;
         final Attr[] attrList;
 
         Effect(final String id, final String name, final Attr... attrs) {
@@ -1559,12 +1595,111 @@ public final class EditorDocumentTestFixtures {
             return name;
         }
 
+        public void setName(final String name) {
+            this.name = name;
+        }
+
         public boolean active() {
-            return true;
+            return active;
+        }
+
+        public void setActive(final boolean active) {
+            this.active = active;
         }
 
         public Attr[] attrList() {
             return attrList;
+        }
+    }
+
+    public static final class EyeBlinkEffect extends Effect {
+        List<Id> paramAttrIds;
+        public boolean invert;
+        public boolean relative;
+
+        EyeBlinkEffect(
+                final String id,
+                final String name,
+                final List<Id> paramAttrIds,
+                final boolean invert,
+                final boolean relative) {
+            super(id, name);
+            this.paramAttrIds = new ArrayList<>(paramAttrIds);
+            this.invert = invert;
+            this.relative = relative;
+        }
+
+        public List<Id> paramAttrIds() {
+            return paramAttrIds;
+        }
+
+        public void setParamAttrIds(final List<Id> ids) {
+            this.paramAttrIds = new ArrayList<>(ids);
+        }
+
+        @Override
+        public String name() {
+            return super.name();
+        }
+
+        @Override
+        public void setName(final String name) {
+            super.setName(name);
+        }
+    }
+
+    public static final class LipSyncEffect extends Effect {
+        List<Id> paramAttrIds;
+        public Id syncTrackGuid;
+        boolean invert;
+        boolean relative;
+
+        LipSyncEffect(
+                final String id,
+                final String name,
+                final List<Id> paramAttrIds,
+                final Id syncTrackGuid,
+                final boolean invert,
+                final boolean relative) {
+            super(id, name);
+            this.paramAttrIds = new ArrayList<>(paramAttrIds);
+            this.syncTrackGuid = syncTrackGuid;
+            this.invert = invert;
+            this.relative = relative;
+        }
+
+        public List<Id> paramAttrIds() {
+            return paramAttrIds;
+        }
+
+        public void setParamAttrIds(final List<Id> ids) {
+            this.paramAttrIds = new ArrayList<>(ids);
+        }
+
+        @Override
+        public String name() {
+            return super.name();
+        }
+
+        @Override
+        public void setName(final String name) {
+            super.setName(name);
+        }
+
+        public boolean isInvert() {
+            return invert;
+        }
+
+        public void setInvert(final boolean invert) {
+            this.invert = invert;
+        }
+
+        public boolean isRelative() {
+            return relative;
+        }
+
+        public void setRelative(final boolean relative) {
+            this.relative = relative;
         }
     }
 
@@ -1581,10 +1716,13 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static class Attr {
+        public static final String OPTION_KEY_FADE_IN_MSEC = "FadeInMsec";
+        public static final String OPTION_KEY_FADE_OUT_MSEC = "FadeOutMsec";
         final Id id;
         final String name;
         final Id guid;
         final TreeMap<Integer, Object> values;
+        public final java.util.Map<String, Object> optionParam = new java.util.LinkedHashMap<>();
         TrackSource track;
         boolean active = true;
         boolean freezeMode = false;
@@ -1600,6 +1738,15 @@ public final class EditorDocumentTestFixtures {
             this.name = name;
             this.guid = new Id(guid);
             this.values = new TreeMap<>(values);
+        }
+
+        public Object getOptionParam(final String key) {
+            return optionParam.get(key);
+        }
+
+        public void setOptionParam(final String key, final Object val) {
+            failIfRequested();
+            optionParam.put(key, val);
         }
 
         public Id id() {
@@ -1658,7 +1805,7 @@ public final class EditorDocumentTestFixtures {
         }
 
         Object snapshot() {
-            return new Object[] {new TreeMap<>(values), active, freezeMode};
+            return new Object[] {new TreeMap<>(values), active, freezeMode, new java.util.LinkedHashMap<>(optionParam)};
         }
 
         void restore(final Object snapshot) {
@@ -1669,6 +1816,10 @@ public final class EditorDocumentTestFixtures {
             values.putAll(restored);
             this.active = (Boolean) state[1];
             this.freezeMode = (Boolean) state[2];
+            optionParam.clear();
+            @SuppressWarnings("unchecked")
+            final java.util.Map<String, Object> restoredOptions = (java.util.Map<String, Object>) state[3];
+            optionParam.putAll(restoredOptions);
         }
     }
 
@@ -1972,21 +2123,106 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static final class ModelTrackInstance extends TrackInstance {
-        final ParameterSet parameterSet = new ParameterSet();
+        final Model modelInstance = new Model();
         int evaluations;
 
         ModelTrackInstance(final TrackSource source) {
             super(source);
         }
 
-        public ParameterSet parameterSet() {
-            return parameterSet;
+        public Model modelInstance() {
+            return modelInstance;
         }
 
         @Override
         public void update(final Object viewContext, final SceneTime time, final EvalFlags flags) {
             evaluations++;
-            parameterSet.parameters().get(0).value = time.frame() * 0.5F;
+            modelInstance.parameterSet().parameters().get(0).value = time.frame() * 0.5F;
+        }
+    }
+
+    public static final class SelectedAttrRowInfo {
+        final Id attrId;
+        final List<Integer> keyframes;
+        final List<Object> values;
+        final List<Object> points;
+        final List<Object> types;
+        final List<Object> bezierHandles;
+        final Object rangeMin;
+        final Object rangeMax;
+        final int orderNumber;
+
+        public SelectedAttrRowInfo(
+                final Id attrId,
+                final List<Integer> keyframes,
+                final List<Object> values,
+                final List<Object> points,
+                final List<Object> types,
+                final List<Object> bezierHandles,
+                final Object rangeMin,
+                final Object rangeMax,
+                final int orderNumber) {
+            this.attrId = attrId;
+            this.keyframes = keyframes;
+            this.values = values;
+            this.points = points;
+            this.types = types;
+            this.bezierHandles = bezierHandles;
+            this.rangeMin = rangeMin;
+            this.rangeMax = rangeMax;
+            this.orderNumber = orderNumber;
+        }
+
+        public Id attrId() {
+            return attrId;
+        }
+
+        public List<Integer> keyframes() {
+            return keyframes;
+        }
+
+        public List<Object> values() {
+            return values;
+        }
+
+        public List<Object> points() {
+            return points;
+        }
+
+        public List<Object> types() {
+            return types;
+        }
+
+        public List<Object> bezierHandles() {
+            return bezierHandles;
+        }
+
+        public Object rangeMin() {
+            return rangeMin;
+        }
+
+        public Object rangeMax() {
+            return rangeMax;
+        }
+
+        public int orderNumber() {
+            return orderNumber;
+        }
+    }
+
+    public static final class CArrayList<E> extends ArrayList<E> {
+        public CArrayList() {}
+    }
+
+    public static final class AnimationTemplateData {
+        public final List<SelectedAttrRowInfo> rows;
+        public final int start;
+        public final int end;
+
+        public AnimationTemplateData(final List<SelectedAttrRowInfo> rows, final int start, final int end) {
+            this.rows = rows;
+            this.start = start;
+            this.end = end;
         }
     }
 }

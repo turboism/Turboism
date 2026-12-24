@@ -1,17 +1,19 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
+import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Coordinates fail-closed premain bytecode acceleration for Cubism interactive mesh-edit
  * geometry, overlay rendering, soft selection, triangulation, Auto-Mesh, and topology lookups.
  */
-public final class MeshEditAccelerationTransformer implements ClassFileTransformer {
+public final class MeshEditAccelerationTransformer implements TargetedClassFileTransformer {
 
     @FunctionalInterface
     private interface ClassPatcher {
@@ -34,6 +36,14 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
             Map.entry(AutoMeshPolygonMakerPatcher.POLYGON_MAKER_TARGET_INTERNAL, AutoMeshPolygonMakerPatcher::patch),
             Map.entry(SubdivisionUtilsPatcher.SUBDIVISION_UTILS_INTERNAL, SubdivisionUtilsPatcher::patch));
 
+    private static final Set<String> TARGET_INTERNAL_NAMES = buildTargetInternalNames();
+
+    private static Set<String> buildTargetInternalNames() {
+        final Set<String> targets = new LinkedHashSet<>(EXACT_PATCHERS.keySet());
+        targets.addAll(MeshSubdividePatcher.SUPPORTED_INTERNAL_NAMES);
+        return Set.copyOf(targets);
+    }
+
     /** Transformation disposition recorded per target host class. */
     public enum Outcome {
         /** Transformer has not observed any supported host class yet. */
@@ -50,6 +60,11 @@ public final class MeshEditAccelerationTransformer implements ClassFileTransform
 
     /** Constructs the interactive mesh-edit bytecode transformer. */
     public MeshEditAccelerationTransformer() {}
+
+    @Override
+    public Set<String> targetInternalNames() {
+        return TARGET_INTERNAL_NAMES;
+    }
 
     /**
      * Returns the most recent transformation outcome across supported mesh-edit classes.
