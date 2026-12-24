@@ -861,6 +861,62 @@ class Color:
             self.assertIn("turboism", data["modules"])
             self.assertIn("turboism._runtime", data["modules"])
 
+    def test_synthetic_param_name_upgrade_allowed_but_semantic_renames_rejected(self) -> None:
+        synthetic_base = extract_python_module_from_source(
+            "turboism.demo",
+            """class Service:
+    def find(self, arg_0: str, arg_1: int) -> str: ...
+""",
+        )
+        semantic_upgraded = extract_python_module_from_source(
+            "turboism.demo",
+            """class Service:
+    def find(self, model_id: str, max_depth: int) -> str: ...
+""",
+        )
+        # One-way migration from synthetic arg_N -> semantic name is allowed.
+        self.assertEqual(check_python_compatibility(synthetic_base, semantic_upgraded), [])
+
+        # Semantic -> different semantic rename MUST be rejected.
+        semantic_renamed = extract_python_module_from_source(
+            "turboism.demo",
+            """class Service:
+    def find(self, target_id: str, max_depth: int) -> str: ...
+""",
+        )
+        v_sem = check_python_compatibility(semantic_upgraded, semantic_renamed)
+        self.assertEqual(len(v_sem), 1)
+        self.assertEqual(v_sem[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+        self.assertIn("model_id", v_sem[0].message)
+        self.assertIn("target_id", v_sem[0].message)
+
+        # Semantic -> synthetic arg_N revert MUST be rejected.
+        v_revert = check_python_compatibility(semantic_upgraded, synthetic_base)
+        self.assertEqual(len(v_revert), 1)
+        self.assertEqual(v_revert[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+
+        # Synthetic arg_0 -> different synthetic arg_1 MUST be rejected.
+        synthetic_shifted = extract_python_module_from_source(
+            "turboism.demo",
+            """class Service:
+    def find(self, arg_1: str, arg_2: int) -> str: ...
+""",
+        )
+        v_shift = check_python_compatibility(synthetic_base, synthetic_shifted)
+        self.assertEqual(len(v_shift), 1)
+        self.assertEqual(v_shift[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+
+        # Synthetic -> semantic with incompatible type change MUST still be rejected.
+        bad_type_upgrade = extract_python_module_from_source(
+            "turboism.demo",
+            """class Service:
+    def find(self, model_id: int, max_depth: int) -> str: ...
+""",
+        )
+        v_type = check_python_compatibility(synthetic_base, bad_type_upgrade)
+        self.assertEqual(len(v_type), 1)
+        self.assertEqual(v_type[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+
 
 if __name__ == "__main__":
     unittest.main()

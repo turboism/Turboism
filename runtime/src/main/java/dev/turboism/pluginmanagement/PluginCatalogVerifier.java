@@ -176,7 +176,8 @@ public final class PluginCatalogVerifier {
             "embeddedContracts",
             "artifact",
             "hotReload",
-            "runtime");
+            "runtime",
+            "requiresPython");
     private static final Set<String> ARTIFACT_REQUIRED_KEYS =
             Set.of("mediaType", "fileName", "url", "sha256", "descriptorSha256", "size");
     private static final Set<String> ARTIFACT_ALLOWED_KEYS = Set.of(
@@ -790,6 +791,25 @@ public final class PluginCatalogVerifier {
         } else {
             explicitRuntime = null;
         }
+        final Optional<String> requiresPython;
+        if (node.has("requiresPython")) {
+            final String rawReq = requireString(node, "requiresPython", 1, 128, "PLUGIN_CATALOG_SCHEMA_INVALID");
+            final String trimmedReq = rawReq.trim();
+            if (trimmedReq.isEmpty()) {
+                throw reject("PLUGIN_CATALOG_SCHEMA_INVALID", path + ".requiresPython must not be blank");
+            }
+            try {
+                dev.turboism.script.host.PythonVersionSpec.parse(trimmedReq);
+            } catch (IllegalArgumentException badSpec) {
+                throw reject(
+                        "PLUGIN_CATALOG_SCHEMA_INVALID",
+                        path + ".requiresPython is not a valid PEP 440 specifier: " + trimmedReq,
+                        badSpec);
+            }
+            requiresPython = Optional.of(trimmedReq);
+        } else {
+            requiresPython = Optional.empty();
+        }
         final CatalogArtifact artifact = parseArtifact(node.get("artifact"), path + ".artifact");
         if (artifact.size() > MAX_ARTIFACT_BYTES) {
             return new ParsedRelease(version, null, new OversizedArtifact(artifact.fileName(), artifact.size()));
@@ -816,7 +836,8 @@ public final class PluginCatalogVerifier {
                         sourceRevision,
                         artifact,
                         hotReload,
-                        runtime),
+                        runtime,
+                        requiresPython),
                 null);
     }
 
