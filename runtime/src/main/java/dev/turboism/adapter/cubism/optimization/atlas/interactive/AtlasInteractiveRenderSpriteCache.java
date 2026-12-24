@@ -18,6 +18,8 @@ import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.lang.ref.Reference;
+import java.lang.ref.ReferenceQueue;
 import java.lang.ref.SoftReference;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -80,7 +82,8 @@ final class AtlasInteractiveRenderSpriteCache {
     private static final AffineTransform IDENTITY = new AffineTransform();
 
     private final WeakIdentityMap<ArrayList<?>, CompiledEntry> compiledByList = new WeakIdentityMap<>();
-    private final Map<SpriteKey, SoftReference<CachedSprite>> spritesByKey = new LinkedHashMap<>(64, 0.75f, true);
+    private final ReferenceQueue<CachedSprite> spriteRefQueue = new ReferenceQueue<>();
+    private final Map<SpriteKey, SpriteSoftRef> spritesByKey = new LinkedHashMap<>(64, 0.75f, true);
 
     private long totalEstimatedBytes;
 
@@ -195,7 +198,32 @@ final class AtlasInteractiveRenderSpriteCache {
         synchronized (spritesByKey) {
             spritesByKey.clear();
             totalEstimatedBytes = 0L;
+            while (spriteRefQueue.poll() != null) {
+                // Drain queued references so cleared SpriteSoftRef entries release their SpriteKey graphs.
+            }
         }
+    }
+
+    /** Returns the current estimated byte total tracked for cached sprites. */
+    long estimatedBytes() {
+        synchronized (spritesByKey) {
+            return totalEstimatedBytes;
+        }
+    }
+
+    /** Returns the current number of entries in the sprite map. */
+    int cachedSpriteCount() {
+        synchronized (spritesByKey) {
+            return spritesByKey.size();
+        }
+    }
+
+    /** Returns the current number of live compiled overlay entries. */
+    int compiledOverlayCount() {
+        final List<ArrayList<?>> keys = new ArrayList<>();
+        final List<CompiledEntry> values = new ArrayList<>();
+        compiledByList.collectEntries(keys, values);
+        return keys.size();
     }
 
     private CompiledOverlay compiledOverlay(final ArrayList<?> shapes) {
@@ -241,23 +269,16 @@ final class AtlasInteractiveRenderSpriteCache {
 
     private void evictOverlaySprites(final CompiledOverlay overlay) {
         synchronized (spritesByKey) {
-            boolean sawClearedRef = false;
-            final Iterator<Map.Entry<SpriteKey, SoftReference<CachedSprite>>> it =
+            drainClearedSprites();
+            final Iterator<Map.Entry<SpriteKey, SpriteSoftRef>> it =
                     spritesByKey.entrySet().iterator();
             while (it.hasNext()) {
-                final Map.Entry<SpriteKey, SoftReference<CachedSprite>> entry = it.next();
+                final Map.Entry<SpriteKey, SpriteSoftRef> entry = it.next();
                 if (entry.getKey().overlay.equals(overlay)) {
-                    final CachedSprite removed = entry.getValue().get();
+                    final SpriteSoftRef ref = entry.getValue();
                     it.remove();
-                    if (removed != null) {
-                        totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - removed.byteCost);
-                    } else {
-                        sawClearedRef = true;
-                    }
+                    totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - ref.byteCost);
                 }
-            }
-            if (sawClearedRef) {
-                recomputeEstimatedBytes();
             }
         }
     }
@@ -558,11 +579,15 @@ final class AtlasInteractiveRenderSpriteCache {
 
     private CachedSprite lookupSprite(final SpriteKey key) {
         synchronized (spritesByKey) {
-            final SoftReference<CachedSprite> ref = spritesByKey.get(key);
-            final CachedSprite sprite = ref != null ? ref.get() : null;
-            if (sprite == null && ref != null) {
+            drainClearedSprites();
+            final SpriteSoftRef ref = spritesByKey.get(key);
+            if (ref == null) {
+                return null;
+            }
+            final CachedSprite sprite = ref.get();
+            if (sprite == null) {
                 spritesByKey.remove(key);
-                recomputeEstimatedBytes();
+                totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - ref.byteCost);
             }
             return sprite;
         }
@@ -604,43 +629,47 @@ final class AtlasInteractiveRenderSpriteCache {
         final long byteCost = (long) spriteW * spriteH * BYTES_PER_PIXEL;
         final CachedSprite cached = new CachedSprite(image, originX, originY, byteCost);
         synchronized (spritesByKey) {
-            final SoftReference<CachedSprite> prev = spritesByKey.put(key, new SoftReference<>(cached));
+            drainClearedSprites();
+            final SpriteSoftRef prev = spritesByKey.put(key, new SpriteSoftRef(key, cached, spriteRefQueue));
             if (prev != null) {
-                recomputeEstimatedBytes();
-            } else {
-                totalEstimatedBytes += byteCost;
+                totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - prev.byteCost);
             }
+            totalEstimatedBytes += byteCost;
             evictIfNeeded();
         }
         return cached;
     }
 
-    private void evictIfNeeded() {
-        final Iterator<Map.Entry<SpriteKey, SoftReference<CachedSprite>>> it =
-                spritesByKey.entrySet().iterator();
-        while (it.hasNext() && (spritesByKey.size() > MAX_CACHED_SPRITES || totalEstimatedBytes > MAX_CACHE_BYTES)) {
-            final Map.Entry<SpriteKey, SoftReference<CachedSprite>> entry = it.next();
-            final CachedSprite popped = entry.getValue().get();
-            it.remove();
-            if (popped != null) {
-                totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - popped.byteCost);
+    private void drainClearedSprites() {
+        Reference<? extends CachedSprite> ref;
+        while ((ref = spriteRefQueue.poll()) != null) {
+            if (ref instanceof SpriteSoftRef cleared && spritesByKey.remove(cleared.key, cleared)) {
+                totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - cleared.byteCost);
             }
         }
     }
 
-    private void recomputeEstimatedBytes() {
-        long bytes = 0L;
-        final Iterator<Map.Entry<SpriteKey, SoftReference<CachedSprite>>> it =
+    private void evictIfNeeded() {
+        drainClearedSprites();
+        if (spritesByKey.size() <= MAX_CACHED_SPRITES && totalEstimatedBytes <= MAX_CACHE_BYTES) {
+            return;
+        }
+        final Iterator<Map.Entry<SpriteKey, SpriteSoftRef>> purgeIt =
                 spritesByKey.entrySet().iterator();
-        while (it.hasNext()) {
-            final CachedSprite s = it.next().getValue().get();
-            if (s == null) {
-                it.remove();
-            } else {
-                bytes += s.byteCost;
+        while (purgeIt.hasNext()) {
+            final SpriteSoftRef ref = purgeIt.next().getValue();
+            if (ref.get() == null) {
+                purgeIt.remove();
+                totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - ref.byteCost);
             }
         }
-        totalEstimatedBytes = bytes;
+        final Iterator<Map.Entry<SpriteKey, SpriteSoftRef>> it =
+                spritesByKey.entrySet().iterator();
+        while (it.hasNext() && (spritesByKey.size() > MAX_CACHED_SPRITES || totalEstimatedBytes > MAX_CACHE_BYTES)) {
+            final SpriteSoftRef ref = it.next().getValue();
+            it.remove();
+            totalEstimatedBytes = Math.max(0L, totalEstimatedBytes - ref.byteCost);
+        }
     }
 
     private static void blitExactSprite(
@@ -1017,6 +1046,18 @@ final class AtlasInteractiveRenderSpriteCache {
             long m11Bits) {}
 
     private record CachedSprite(BufferedImage image, double originX, double originY, long byteCost) {}
+
+    private static final class SpriteSoftRef extends SoftReference<CachedSprite> {
+        private final SpriteKey key;
+        private final long byteCost;
+
+        private SpriteSoftRef(
+                final SpriteKey key, final CachedSprite sprite, final ReferenceQueue<CachedSprite> queue) {
+            super(sprite, queue);
+            this.key = key;
+            this.byteCost = sprite.byteCost;
+        }
+    }
 
     private record EdgeKey(int ax, int ay, int bx, int by) {
         static EdgeKey of(final float x0, final float y0, final float x1, final float y1) {
