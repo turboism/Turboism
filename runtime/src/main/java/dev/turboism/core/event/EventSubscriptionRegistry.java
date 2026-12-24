@@ -2,6 +2,7 @@ package dev.turboism.core.event;
 
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
@@ -44,6 +45,10 @@ final class EventSubscriptionRegistry {
     private final ConcurrentMap<Class<?>, List<EventSubscription<? extends EventBus.TurboismEvent>>> exactRoutes =
             new ConcurrentHashMap<>();
     private final ConcurrentMap<Class<?>, List<EventSubscription<? extends EventBus.TurboismEvent>>> dispatchPlans =
+            new ConcurrentHashMap<>();
+    private final ConcurrentMap<EventRouteKey, CopyOnWriteArrayList<EventSubscription<PluginCustomEvent>>>
+            customSubscribers = new ConcurrentHashMap<>();
+    private final ConcurrentMap<EventRouteKey, List<EventSubscription<PluginCustomEvent>>> customRoutes =
             new ConcurrentHashMap<>();
 
     /** Adds one route and returns the handle its owner registration closes. */
@@ -95,6 +100,53 @@ final class EventSubscriptionRegistry {
         }
     }
 
+    /** Adds one custom topic route and returns the handle its owner registration closes. */
+    EventSubscription<PluginCustomEvent> registerCustom(
+            final PluginEventOwnerKey owner,
+            final EventRouteKey routeKey,
+            final EventPriority priority,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final boolean deliverWhileEnabling,
+            final boolean permissionFiltered,
+            final Consumer<PluginCustomEvent> listener) {
+        final EventRouteKey key = Objects.requireNonNull(routeKey, "routeKey");
+        final EventSubscription<PluginCustomEvent> subscription = new EventSubscription<>(
+                sequence.incrementAndGet(),
+                Objects.requireNonNull(owner, "owner"),
+                PluginCustomEvent.class,
+                Objects.requireNonNull(priority, "priority"),
+                entrypointOrdinal,
+                methodOrdinal,
+                deliverWhileEnabling,
+                permissionFiltered,
+                Objects.requireNonNull(listener, "listener"));
+        synchronized (subscriptionLock) {
+            final CopyOnWriteArrayList<EventSubscription<PluginCustomEvent>> route =
+                    customSubscribers.computeIfAbsent(key, ignored -> new CopyOnWriteArrayList<>());
+            route.add(subscription);
+            route.sort(SUBSCRIPTION_ORDER);
+            customRoutes.remove(key);
+        }
+        return subscription;
+    }
+
+    /** Deactivates and removes one custom topic route, dropping its topic when the route was the last. */
+    void removeCustom(final EventRouteKey routeKey, final EventSubscription<PluginCustomEvent> subscription) {
+        subscription.deactivate();
+        synchronized (subscriptionLock) {
+            final CopyOnWriteArrayList<EventSubscription<PluginCustomEvent>> route = customSubscribers.get(routeKey);
+            if (route == null) {
+                return;
+            }
+            route.remove(subscription);
+            customRoutes.remove(routeKey);
+            if (route.isEmpty()) {
+                customSubscribers.remove(routeKey, route);
+            }
+        }
+    }
+
     /** Deactivates and removes every route owned by one generation. */
     void removeOwner(final PluginEventOwnerKey owner) {
         synchronized (subscriptionLock) {
@@ -110,8 +162,39 @@ final class EventSubscriptionRegistry {
                     subscribers.remove(type, route);
                 }
             });
+            customSubscribers.forEach((topic, route) -> {
+                route.removeIf(subscription -> {
+                    if (!subscription.owner().equals(owner)) {
+                        return false;
+                    }
+                    subscription.deactivate();
+                    return true;
+                });
+                if (route.isEmpty()) {
+                    customSubscribers.remove(topic, route);
+                }
+            });
             exactRoutes.clear();
             dispatchPlans.clear();
+            customRoutes.clear();
+        }
+    }
+
+    /** Returns the topic routes registered for one custom envelope event topic. */
+    List<EventSubscription<PluginCustomEvent>> customRoute(final EventRouteKey routeKey) {
+        final List<EventSubscription<PluginCustomEvent>> cached = customRoutes.get(routeKey);
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (subscriptionLock) {
+            final List<EventSubscription<PluginCustomEvent>> current = customRoutes.get(routeKey);
+            if (current != null) {
+                return current;
+            }
+            final CopyOnWriteArrayList<EventSubscription<PluginCustomEvent>> route = customSubscribers.get(routeKey);
+            final List<EventSubscription<PluginCustomEvent>> snapshot = route == null ? List.of() : List.copyOf(route);
+            customRoutes.put(routeKey, snapshot);
+            return snapshot;
         }
     }
 

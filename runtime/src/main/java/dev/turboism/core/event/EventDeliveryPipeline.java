@@ -6,6 +6,7 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkSubmission;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -73,6 +74,16 @@ final class EventDeliveryPipeline {
     <T extends EventBus.TurboismEvent> void publishExact(final T event) {
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.exactRoute(event.getClass())) {
             if (publicRoutes.mayReceive(subscription.owner(), event.getClass())) {
+                enqueue(event, subscription, UNRETAINED_SEQUENCE);
+            }
+        }
+    }
+
+    /** Routes one contracted custom envelope event to authorized topic subscribers. */
+    void publishCustom(final PluginCustomEvent event) {
+        final EventRouteKey routeKey = new EventRouteKey(event.providerId(), event.eventId());
+        for (EventSubscription<PluginCustomEvent> subscription : registry.customRoute(routeKey)) {
+            if (publicRoutes.mayReceiveCustom(subscription.owner(), event)) {
                 enqueue(event, subscription, UNRETAINED_SEQUENCE);
             }
         }

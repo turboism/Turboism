@@ -1742,19 +1742,34 @@ def _discover_declared_hooks(target: Any) -> dict[str, Callable[..., Any]]:
     return discovered
 
 
-def _discover_subscribed_events(target: Any) -> list[tuple[Callable[..., Any], str, SdkEnum]]:
+_PLUGIN_CUSTOM_EVENT_TYPE = "dev.turboism.sdk.event.PluginCustomEvent"
+
+
+def _discover_subscribed_events(
+    target: Any,
+) -> list[tuple[Callable[..., Any], str, SdkEnum, tuple[str, str] | None]]:
     """Scans ``target`` for ``@subscribe_event`` methods in deterministic order."""
-    found: list[tuple[Callable[..., Any], str, SdkEnum]] = []
+    found: list[tuple[Callable[..., Any], str, SdkEnum, tuple[str, str] | None]] = []
     for attr_name in dir(target):
         if attr_name.startswith("__"):
             continue
         member = getattr(target, attr_name, None)
         event_type_name = getattr(member, "__turboism_subscribe_event__", None)
-        if callable(member) and event_type_name:
+        custom_topic = getattr(member, "__turboism_subscribe_custom__", None)
+        if callable(member) and (event_type_name or custom_topic):
             priority = getattr(member, "__turboism_subscribe_priority__", None)
             if not isinstance(priority, SdkEnum):
                 priority = SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
-            found.append((member, str(event_type_name), priority))
+            resolved_type = str(event_type_name) if event_type_name else _PLUGIN_CUSTOM_EVENT_TYPE
+            topic_tuple: tuple[str, str] | None = None
+            if (
+                isinstance(custom_topic, tuple)
+                and len(custom_topic) == 2
+                and isinstance(custom_topic[0], str)
+                and isinstance(custom_topic[1], str)
+            ):
+                topic_tuple = (custom_topic[0], custom_topic[1])
+            found.append((member, resolved_type, priority, topic_tuple))
     return found
 
 
@@ -1774,14 +1789,49 @@ def _normalize_event_priority(priority: Any) -> SdkEnum:
 
 
 def subscribe_event(
-    event_type: type[Any] | str,
+    event_type: type[Any] | str | None = None,
     priority: Any = None,
+    *,
+    provider_id: str | None = None,
+    event_id: str | None = None,
 ) -> Callable[[Callable[..., None]], Callable[..., None]]:
-    """Decorator marking a plugin method as an EventBus subscriber with optional ``EventPriority``."""
+    """Decorator marking a plugin method as an EventBus subscriber.
+
+    Supports both typed shared SDK events (``@subscribe_event(SomeEvent, priority=...)``)
+    and contracted custom envelope events (``@subscribe_event(provider_id=..., event_id=..., priority=...)``).
+    """
+    resolved_priority = _normalize_event_priority(priority)
+    if provider_id is not None or event_id is not None:
+        if not isinstance(provider_id, str) or not provider_id.strip():
+            raise ValueError(f"Invalid custom event provider_id: {provider_id!r}")
+        if not isinstance(event_id, str) or not event_id.strip():
+            raise ValueError(f"Invalid custom event event_id: {event_id!r}")
+        if event_type is not None:
+            declared_type = (
+                event_type if isinstance(event_type, str) else getattr(event_type, "__turboism_type__", "")
+            )
+            if declared_type != _PLUGIN_CUSTOM_EVENT_TYPE:
+                raise ValueError(
+                    f"Custom event subscriptions must target {_PLUGIN_CUSTOM_EVENT_TYPE}, got {event_type!r}"
+                )
+        topic = (provider_id.strip(), event_id.strip())
+
+        def custom_decorator(fn: Callable[..., None]) -> Callable[..., None]:
+            """Attach Turboism custom event subscription metadata to the decorated callback function."""
+            fn.__turboism_subscribe_event__ = _PLUGIN_CUSTOM_EVENT_TYPE  # type: ignore[attr-defined]
+            fn.__turboism_subscribe_custom__ = topic  # type: ignore[attr-defined]
+            fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
+            return fn
+
+        return custom_decorator
+
     type_name = event_type if isinstance(event_type, str) else getattr(event_type, "__turboism_type__", "")
     if not type_name:
         raise ValueError(f"Invalid SDK event type: {event_type!r}")
-    resolved_priority = _normalize_event_priority(priority)
+    if type_name == _PLUGIN_CUSTOM_EVENT_TYPE:
+        raise ValueError(
+            "PluginCustomEvent requires provider_id and event_id keyword arguments in @subscribe_event"
+        )
 
     def decorator(fn: Callable[..., None]) -> Callable[..., None]:
         """Attach Turboism event subscription metadata to the decorated callback function."""
@@ -1799,8 +1849,19 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
         return []
     bus = ctx.event_bus()
     registrations: list[Any] = []
-    for member, event_type_name, priority in subscribers:
-        if isinstance(bus, SdkObject):
+    for member, event_type_name, priority, custom_topic in subscribers:
+        if custom_topic is not None:
+            provider_id, event_id = custom_topic
+            if isinstance(bus, SdkObject):
+                reg = _invoke_overload(
+                    "dev.turboism.sdk.event.EventBus",
+                    "subscribeCustom",
+                    bus._handle_id,
+                    (provider_id, event_id, priority, member),
+                )
+            else:
+                reg = bus.subscribe_custom(provider_id, event_id, priority, member)
+        elif isinstance(bus, SdkObject):
             reg = _invoke_overload(
                 "dev.turboism.sdk.event.EventBus",
                 "subscribe",
@@ -2786,7 +2847,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                             for java_name, hook_fn in declared_hooks.items()
                         }
                         subscribed_types = sorted(
-                            {etype for _fn, etype, _prio in _discover_subscribed_events(target)}
+                            {etype for _fn, etype, _prio, _custom in _discover_subscribed_events(target)}
                         )
                     except BaseException:
                         with plugins_lock:
