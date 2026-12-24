@@ -508,6 +508,296 @@ class PaletteFilterHostOperationsTest {
         }
     }
 
+    @Test
+    void transientContainerEventsAndNonCubismWindowsQueueZeroReconciles() throws Exception {
+        final javax.swing.JFrame cubismFrame = onEdt(() -> visibleCubismFrame("CubismMain"));
+        final javax.swing.JFrame otherFrame = onEdt(() -> {
+            final javax.swing.JFrame frame = new javax.swing.JFrame("Other");
+            frame.setSize(200, 150);
+            frame.setVisible(true);
+            return frame;
+        });
+        final javax.swing.JWindow popupWindow = onEdt(() -> {
+            final javax.swing.JWindow window = new javax.swing.JWindow();
+            window.setSize(80, 40);
+            window.setVisible(true);
+            return window;
+        });
+        final javax.swing.CellRendererPane rendererPane = new javax.swing.CellRendererPane();
+        final javax.swing.JComboBox<Object> comboBox = new javax.swing.JComboBox<>(new Object[] {"A", "B"});
+        final JTable table = new JTable();
+        onEdt(() -> {
+            final JPanel content = (JPanel) cubismFrame.getContentPane();
+            content.add(rendererPane);
+            content.add(comboBox);
+            content.add(table);
+            cubismFrame.validate();
+        });
+        final PaletteFilterHostOperations host = new PaletteFilterHostOperations();
+        try {
+            host.onPaletteFilterVisibilityChanged(
+                    "probe",
+                    List.of(
+                            contribution("param", "PARAMETER"),
+                            contribution("def", "DEFORMER"),
+                            contribution("scene", "SCENE"),
+                            contribution("log", "LOG")));
+            host.connect(getClass().getClassLoader());
+            flushEdt();
+
+            final long baselineReconciles = host.reconcileCount();
+            final long baselineScans = host.windowFallbackScanCount();
+
+            onEdt(() -> {
+                final javax.swing.JLayeredPane layeredPane = cubismFrame.getLayeredPane();
+                final javax.swing.JToolTip toolTip = new javax.swing.JToolTip();
+                final javax.swing.JPopupMenu popupMenu = new javax.swing.JPopupMenu();
+                final javax.swing.plaf.basic.BasicComboPopup comboPopup =
+                        new javax.swing.plaf.basic.BasicComboPopup(comboBox);
+
+                final var tooltipEvent = new java.awt.event.ContainerEvent(
+                        layeredPane, java.awt.event.ContainerEvent.COMPONENT_ADDED, toolTip);
+                final var popupEvent = new java.awt.event.ContainerEvent(
+                        layeredPane, java.awt.event.ContainerEvent.COMPONENT_ADDED, popupMenu);
+                final var popupItemEvent = new java.awt.event.ContainerEvent(
+                        popupMenu, java.awt.event.ContainerEvent.COMPONENT_ADDED, new javax.swing.JMenuItem("Copy"));
+                final var rendererEvent = new java.awt.event.ContainerEvent(
+                        rendererPane, java.awt.event.ContainerEvent.COMPONENT_ADDED, new JPanel());
+                final var comboPopupEvent = new java.awt.event.ContainerEvent(
+                        layeredPane, java.awt.event.ContainerEvent.COMPONENT_ADDED, comboPopup);
+                final var comboChildEvent = new java.awt.event.ContainerEvent(
+                        comboBox, java.awt.event.ContainerEvent.COMPONENT_ADDED, new JTextField());
+                final var tableEditorEvent = new java.awt.event.ContainerEvent(
+                        table, java.awt.event.ContainerEvent.COMPONENT_ADDED, new JTextField());
+                final var nonCubismEvent = new java.awt.event.ContainerEvent(
+                        otherFrame.getContentPane(), java.awt.event.ContainerEvent.COMPONENT_ADDED, new JPanel());
+                final var detachedEvent = new java.awt.event.ContainerEvent(
+                        new JPanel(), java.awt.event.ContainerEvent.COMPONENT_ADDED, new JPanel());
+                final var nonCubismWindowOpened =
+                        new java.awt.event.WindowEvent(popupWindow, java.awt.event.WindowEvent.WINDOW_OPENED);
+
+                assertFalse(host.isStructuralDemand(tooltipEvent), "JToolTip must be ignored");
+                assertFalse(host.isStructuralDemand(popupEvent), "JPopupMenu must be ignored");
+                assertFalse(host.isStructuralDemand(popupItemEvent), "JPopupMenu child must be ignored");
+                assertFalse(host.isStructuralDemand(rendererEvent), "CellRendererPane must be ignored");
+                assertFalse(host.isStructuralDemand(comboPopupEvent), "ComboPopup must be ignored");
+                assertFalse(host.isStructuralDemand(comboChildEvent), "JComboBox child must be ignored");
+                assertFalse(host.isStructuralDemand(tableEditorEvent), "JTable cell editor must be ignored");
+                assertFalse(host.isStructuralDemand(nonCubismEvent), "non-Cubism window must be ignored");
+                assertFalse(host.isStructuralDemand(detachedEvent), "detached container must be ignored");
+                assertFalse(host.isStructuralDemand(nonCubismWindowOpened), "non-Cubism WINDOW_OPENED must be ignored");
+
+                host.onStructureEvent(tooltipEvent);
+                host.onStructureEvent(popupEvent);
+                host.onStructureEvent(popupItemEvent);
+                host.onStructureEvent(rendererEvent);
+                host.onStructureEvent(comboPopupEvent);
+                host.onStructureEvent(comboChildEvent);
+                host.onStructureEvent(tableEditorEvent);
+                host.onStructureEvent(nonCubismEvent);
+                host.onStructureEvent(detachedEvent);
+                host.onStructureEvent(nonCubismWindowOpened);
+            });
+            flushEdt();
+
+            assertEquals(baselineReconciles, host.reconcileCount(), "transient events must queue zero reconciles");
+            assertEquals(
+                    baselineScans,
+                    host.windowFallbackScanCount(),
+                    "transient events must trigger zero Window.getWindows() fallback scans");
+        } finally {
+            host.close();
+            onEdt(() -> {
+                popupWindow.dispose();
+                otherFrame.dispose();
+                cubismFrame.dispose();
+            });
+        }
+    }
+
+    @Test
+    void threeBoundPalettesWithOneClosedSkipFallbackScansAndRedundantAttaches() throws Exception {
+        final javax.swing.JFrame cubismFrame = onEdt(() -> visibleCubismFrame("CubismWorkspace"));
+        final java.util.Map<PaletteFilterHostOperations.PaletteKind, JComponent> roots =
+                new java.util.EnumMap<>(PaletteFilterHostOperations.PaletteKind.class);
+
+        final JPanel dockHost = new JPanel(new BorderLayout());
+        final JPanel parameterHost = new JPanel(new BorderLayout());
+        final JPanel parameterContent = new JPanel();
+        final JPanel parameterToolbar = new JPanel();
+        for (String command : List.of(
+                "CMD_PARAMETER_PALETTE_ADD_NEW_PARAMETER",
+                "CMD_PARAMETER_PALETTE_NEW_FOLDER",
+                "CMD_PARAMETER_PALETTE_DELETE_OBJECT")) {
+            final JButton button = new JButton();
+            button.setActionCommand(command);
+            parameterToolbar.add(button);
+        }
+        parameterHost.add(parameterToolbar, BorderLayout.NORTH);
+        parameterHost.add(parameterContent, BorderLayout.CENTER);
+
+        final JPanel deformerHost = new JPanel(new BorderLayout());
+        final JPanel deformerToolbar = new JPanel();
+        deformerToolbar.add(new JButton("native"));
+        final JTable deformerTable = new JTable();
+        deformerHost.add(deformerToolbar, BorderLayout.NORTH);
+        deformerHost.add(new JScrollPane(deformerTable), BorderLayout.CENTER);
+
+        final JPanel sceneHost = new JPanel(new BorderLayout());
+        final JPanel sceneToolbar = new JPanel();
+        sceneToolbar.add(new JButton("native"));
+        final JTable sceneTable = new JTable();
+        sceneHost.add(sceneToolbar, BorderLayout.NORTH);
+        sceneHost.add(new JScrollPane(sceneTable), BorderLayout.CENTER);
+
+        onEdt(() -> {
+            dockHost.add(parameterHost, BorderLayout.WEST);
+            dockHost.add(deformerHost, BorderLayout.CENTER);
+            dockHost.add(sceneHost, BorderLayout.EAST);
+            cubismFrame.getContentPane().add(dockHost, BorderLayout.CENTER);
+            cubismFrame.validate();
+        });
+
+        roots.put(PaletteFilterHostOperations.PaletteKind.PARAMETER, parameterContent);
+        roots.put(PaletteFilterHostOperations.PaletteKind.DEFORMER, deformerHost);
+        roots.put(PaletteFilterHostOperations.PaletteKind.SCENE, sceneHost);
+        // LOG intentionally closed initially (absent from roots).
+
+        final PaletteFilterHostOperations host = new PaletteFilterHostOperations(roots::get);
+        try {
+            final List<PaletteToolbarHostOperations.ButtonContribution> buttons = java.util.Arrays.stream(
+                            PaletteFilterHostOperations.PaletteKind.values())
+                    .map(kind -> new PaletteToolbarHostOperations.ButtonContribution(
+                            new PaletteToolbarContributionDescriptor(
+                                    "plugin-a",
+                                    kind.name().toLowerCase(),
+                                    "action." + kind.name().toLowerCase(),
+                                    kind.name(),
+                                    "icons/test.png",
+                                    kind.name(),
+                                    "start",
+                                    kind.ordinal()),
+                            () -> {}))
+                    .toList();
+            host.setContributions(buttons);
+            host.connect(getClass().getClassLoader());
+            flushEdt();
+
+            assertEquals(1, countNamed(parameterHost, "turboismPaletteToolbarButton"));
+            assertEquals(1, countNamed(deformerHost, "turboismPaletteToolbarButton"));
+            assertEquals(1, countNamed(sceneHost, "turboismPaletteToolbarButton"));
+
+            final long baselineReconciles = host.reconcileCount();
+            final long baselineScans = host.windowFallbackScanCount();
+            final long paramAttaches = host.attachCount(PaletteFilterHostOperations.PaletteKind.PARAMETER);
+            final long deformerAttaches = host.attachCount(PaletteFilterHostOperations.PaletteKind.DEFORMER);
+            final long sceneAttaches = host.attachCount(PaletteFilterHostOperations.PaletteKind.SCENE);
+            final long logAttaches = host.attachCount(PaletteFilterHostOperations.PaletteKind.LOG);
+
+            // Unrelated mutations inside already-bound palettes and transient UI must queue zero reconciles.
+            onEdt(() -> {
+                parameterContent.add(new JPanel());
+                sceneTable.add(new JTextField());
+                final JPanel temp = new JPanel();
+                host.onStructureEvent(new java.awt.event.ContainerEvent(
+                        dockHost, java.awt.event.ContainerEvent.COMPONENT_REMOVED, temp));
+            });
+            flushEdt();
+
+            assertEquals(baselineReconciles, host.reconcileCount(), "unrelated mutations must queue zero reconciles");
+            assertEquals(baselineScans, host.windowFallbackScanCount(), "closed palette must not scan windows");
+            assertEquals(paramAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.PARAMETER));
+            assertEquals(deformerAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.DEFORMER));
+            assertEquals(sceneAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.SCENE));
+            assertEquals(logAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.LOG));
+
+            // Explicit reconcileNow must skip already-bound current palettes with unchanged contributions.
+            host.reconcileNow();
+            flushEdt();
+            assertEquals(paramAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.PARAMETER));
+            assertEquals(deformerAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.DEFORMER));
+            assertEquals(sceneAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.SCENE));
+
+            // Reopening the previously closed LOG palette on the dock host attaches ONLY LOG immediately.
+            final JPanel logRoot = logPaletteRoot();
+            onEdt(() -> {
+                roots.put(PaletteFilterHostOperations.PaletteKind.LOG, logRoot);
+                dockHost.add(logRoot, BorderLayout.SOUTH);
+                cubismFrame.validate();
+            });
+            flushEdt();
+
+            assertEquals(1, countNamed(logRoot, "turboismPaletteToolbarButton"));
+            assertEquals(logAttaches + 1, host.attachCount(PaletteFilterHostOperations.PaletteKind.LOG));
+            assertEquals(paramAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.PARAMETER));
+            assertEquals(deformerAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.DEFORMER));
+            assertEquals(sceneAttaches, host.attachCount(PaletteFilterHostOperations.PaletteKind.SCENE));
+        } finally {
+            host.close();
+            onEdt(cubismFrame::dispose);
+        }
+    }
+
+    @Test
+    void openingNewCubismWindowAndUpdatingContributionsAttachTargetPaletteOnly() throws Exception {
+        final javax.swing.JFrame firstFrame = onEdt(() -> visibleCubismFrame("CubismMain"));
+        final javax.swing.JFrame secondFrame = onEdt(() -> {
+            final javax.swing.JFrame frame = new javax.swing.JFrame("CubismUndocked");
+            frame.getRootPane().putClientProperty("turboism.verticalToolbar.flyoutWindow", Boolean.TRUE);
+            frame.setSize(320, 200);
+            return frame;
+        });
+        final JPanel logRoot = logPaletteRoot();
+        final AtomicReference<JComponent> logHolder = new AtomicReference<>();
+        final PaletteFilterHostOperations host = new PaletteFilterHostOperations(
+                kind -> kind == PaletteFilterHostOperations.PaletteKind.LOG ? logHolder.get() : null);
+        try {
+            host.onPaletteFilterVisibilityChanged("probe", List.of(contribution("log", "LOG")));
+            host.connect(getClass().getClassLoader());
+            flushEdt();
+            assertEquals("root-not-found", host.attachStatus().get(PaletteFilterHostOperations.PaletteKind.LOG));
+
+            // Opening a new Cubism window discovers and attaches the LOG palette on the next EDT pass.
+            onEdt(() -> {
+                secondFrame.getContentPane().add(logRoot, BorderLayout.CENTER);
+                logHolder.set(logRoot);
+                secondFrame.setVisible(true);
+            });
+            flushEdt();
+
+            final JTextField field = findFilterField(logRoot);
+            assertNotNull(field, host.attachStatus().toString());
+            onEdt(() -> field.setText("alpha"));
+
+            // Re-docking LOG from secondFrame to firstFrame preserves filter text and re-attaches.
+            onEdt(() -> {
+                secondFrame.getContentPane().remove(logRoot);
+                firstFrame.getContentPane().add(logRoot, BorderLayout.CENTER);
+                firstFrame.validate();
+            });
+            flushEdt();
+
+            final JTextField redockedField = findFilterField(logRoot);
+            assertNotNull(redockedField, "LOG filter field must remain attached after re-dock");
+            assertEquals("alpha", redockedField.getText(), "filter text must survive re-dock");
+        } finally {
+            host.close();
+            onEdt(() -> {
+                secondFrame.dispose();
+                firstFrame.dispose();
+            });
+        }
+    }
+
+    private static javax.swing.JFrame visibleCubismFrame(final String title) {
+        final javax.swing.JFrame frame = new javax.swing.JFrame(title);
+        frame.getRootPane().putClientProperty("turboism.verticalToolbar.flyoutWindow", Boolean.TRUE);
+        frame.setLayout(new BorderLayout());
+        frame.setSize(640, 480);
+        frame.setVisible(true);
+        return frame;
+    }
+
     private static JPanel logPaletteRoot() {
         final JTextPane source = new JTextPane();
         source.setEditable(false);
