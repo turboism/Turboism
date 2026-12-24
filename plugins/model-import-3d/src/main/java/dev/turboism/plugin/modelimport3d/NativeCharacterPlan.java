@@ -451,7 +451,7 @@ public final class NativeCharacterPlan {
             }
 
             long partSlots = p.positions().size();
-            long meshCacheSlots = (long) partSlots * s.grid();
+            long meshCacheSlots = partSlots * s.grid();
             if (meshCacheSlots > MAX_MESH_CACHE_SLOTS || 24L * partSlots > MAX_MESH_BATCH_SLOTS) {
                 throw new IllegalArgumentException(
                         "Direct mesh interpolation/batch budget exceeded for partition " + p.partitionIndex());

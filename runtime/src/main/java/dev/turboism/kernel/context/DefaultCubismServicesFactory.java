@@ -403,6 +403,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 pluginTasks,
                 permissionChecker);
         dependencies.disposableScope().register(backupCoordinator::close);
+        @SuppressWarnings("deprecation") // Retains deprecated PhysicsEditorService wiring for plugin compatibility
         final CubismContextServices services = new CubismContextServices(
                 facade,
                 new SelectionQueryServiceImpl(
@@ -421,7 +422,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                                 .anyMatch(permission -> CubismFacadeImpl.MODEL_WRITE_PERMISSION.equals(permission.id()))
                         ? ServiceGateInstaller.install(
                                 dev.turboism.sdk.cubism.physics.PhysicsEditorService.class,
-                                physicsEditorCoordinator,
+                                physicsEditorCoordinator.asPhysicsEditorService(),
                                 permissionChecker,
                                 dependencies.disposableScope(),
                                 () -> !scopeClosed.get(),

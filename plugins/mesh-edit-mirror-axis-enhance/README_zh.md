@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mesh-edit-mirror-axis-enhance
-version: 0.68.3
+version: 0.68.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.3` |
+| 版本 | `0.68.4` |
 | 插件 ID | `dev.turboism.plugin.mesh` |
 | 类别 | `modeling` |
 | 标签 | mesh, artmesh, editing |
@@ -43,8 +43,7 @@ interface: embedded
 
 <!-- compatibility:begin -->
 **Cubism Editor 版本支持（自动生成）：** 全部审核版本（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05，共 21 个精确版本）.
-完整功能（审核版本）：5.2.00–5.2.03, 5.3.00–5.3.05。
-- 网格几何读取 仅 5.2.00–5.3.05（更早版本 Cubism 本身无此功能）
+完整功能（审核版本）：5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05。
 完整矩阵: [compatibility matrix](../../compatibility/cubism/plugins_zh.md)
 <!-- compatibility:end -->
 

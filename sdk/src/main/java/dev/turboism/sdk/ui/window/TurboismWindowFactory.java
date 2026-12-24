@@ -4,8 +4,11 @@ import java.awt.Dialog;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.Image;
+import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.net.URL;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import javax.swing.ImageIcon;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
@@ -83,16 +86,100 @@ public final class TurboismWindowFactory {
         return windowIcon;
     }
 
+    private static final String CUBISM_EDITOR_TITLE_MARKER = "Live2D Cubism Editor";
+
+    /**
+     * Resolves the best showing owner window for plugin modal dialogs and prompts,
+     * preferring the showing Cubism Editor frame, then the active showing window's
+     * root showing owner, then any showing frame or showing window.
+     *
+     * <p>Headless-safe: returns {@code null} when
+     * {@link GraphicsEnvironment#isHeadless()} is {@code true}.</p>
+     *
+     * @return the resolved showing owner window, or {@code null} when headless or no showing window exists
+     */
+    public static Window editorOwner() {
+        if (GraphicsEnvironment.isHeadless()) {
+            return null;
+        }
+        return selectEditorOwner(
+                Frame.getFrames(),
+                KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow(),
+                Window.getWindows(),
+                Window::isShowing,
+                Window::isActive,
+                window -> window instanceof Frame,
+                window -> window instanceof Frame frame ? frame.getTitle() : null,
+                Window::getOwner);
+    }
+
+    /**
+     * Package-private headless-safe selection seam used by {@link #editorOwner()} and unit tests.
+     */
+    static <W> W selectEditorOwner(
+            final W[] frames,
+            final W activeWindow,
+            final W[] windows,
+            final Predicate<W> isShowing,
+            final Predicate<W> isActive,
+            final Predicate<W> isFrame,
+            final Function<W, String> titleOf,
+            final Function<W, W> ownerOf) {
+        if (frames != null) {
+            for (W frame : frames) {
+                if (frame != null && isShowing.test(frame)) {
+                    final String title = titleOf.apply(frame);
+                    if (title != null && title.contains(CUBISM_EDITOR_TITLE_MARKER)) {
+                        return frame;
+                    }
+                }
+            }
+        }
+        if (activeWindow != null && isShowing.test(activeWindow)) {
+            return rootShowingOwner(activeWindow, isShowing, ownerOf);
+        }
+        if (windows != null) {
+            for (W window : windows) {
+                if (window != null && isShowing.test(window) && isActive.test(window)) {
+                    return rootShowingOwner(window, isShowing, ownerOf);
+                }
+            }
+            for (W window : windows) {
+                if (window != null && isFrame.test(window) && isShowing.test(window)) {
+                    return window;
+                }
+            }
+            for (int index = windows.length - 1; index >= 0; index--) {
+                final W window = windows[index];
+                if (window != null && isShowing.test(window)) {
+                    return window;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static <W> W rootShowingOwner(final W window, final Predicate<W> isShowing, final Function<W, W> ownerOf) {
+        W current = window;
+        W parent = ownerOf.apply(current);
+        while (parent != null && parent != current && isShowing.test(parent)) {
+            current = parent;
+            parent = ownerOf.apply(current);
+        }
+        return current;
+    }
+
     /**
      * Creates a plugin-owned modeless or modal {@link JDialog} with the
      * Turboism window icon applied.
      *
-     * <p>The owner follows the legacy three-state semantics: a {@link Frame}
-     * owner is used directly, a {@link Dialog} owner is used directly, and
-     * any other owner (including {@code null}) falls back to an ownerless
-     * dialog constructed with a {@code null} frame owner.</p>
+     * <p>When {@code modal} is {@code true} and {@code owner} is {@code null},
+     * the owner is resolved automatically through {@link #editorOwner()} so
+     * modal dialogs remain parented to the Cubism Editor window. For modeless
+     * dialogs with a {@code null} owner, an ownerless top-level dialog is
+     * constructed.</p>
      *
-     * @param owner the dialog owner, or {@code null} for a top-level dialog
+     * @param owner the dialog owner, or {@code null} (auto-resolved for modal dialogs)
      * @param title the dialog title
      * @param modal whether the dialog blocks its owner
      * @return the constructed dialog, or {@code null} in a headless JVM
@@ -101,11 +188,15 @@ public final class TurboismWindowFactory {
         if (GraphicsEnvironment.isHeadless()) {
             return null;
         }
+        final Window resolvedOwner = (owner == null && modal) ? editorOwner() : owner;
         final JDialog dialog;
-        if (owner instanceof Frame) {
-            dialog = new JDialog((Frame) owner, title, modal);
-        } else if (owner instanceof Dialog) {
-            dialog = new JDialog((Dialog) owner, title, modal);
+        if (resolvedOwner instanceof Frame) {
+            dialog = new JDialog((Frame) resolvedOwner, title, modal);
+        } else if (resolvedOwner instanceof Dialog) {
+            dialog = new JDialog((Dialog) resolvedOwner, title, modal);
+        } else if (resolvedOwner != null) {
+            dialog = new JDialog(
+                    resolvedOwner, title, modal ? Dialog.ModalityType.APPLICATION_MODAL : Dialog.ModalityType.MODELESS);
         } else {
             dialog = new JDialog((Frame) null, title, modal);
         }

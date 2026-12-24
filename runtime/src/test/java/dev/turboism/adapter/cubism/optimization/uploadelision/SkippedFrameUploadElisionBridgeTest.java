@@ -67,6 +67,19 @@ class SkippedFrameUploadElisionBridgeTest {
                             public java.nio.FloatBuffer b() { return java.nio.FloatBuffer.wrap(new float[] {1, 2}); }
                         }
                         """,
+                    "com/live2d/graphics3d/mesh/a/c.java", """
+                        package com.live2d.graphics3d.mesh.a;
+                        public class c extends a {
+                            public java.nio.IntBuffer i() { return java.nio.IntBuffer.wrap(new int[] {8}); }
+                            public java.nio.IntBuffer b() { return java.nio.IntBuffer.wrap(new int[] {3, 4}); }
+                        }
+                        """,
+                    "com/live2d/graphics3d/mesh/a/UnknownWrapper.java", """
+                        package com.live2d.graphics3d.mesh.a;
+                        public class UnknownWrapper extends a {
+                            public java.nio.FloatBuffer b() { return java.nio.FloatBuffer.wrap(new float[] {5, 6}); }
+                        }
+                        """,
                     "com/live2d/graphics3d/shader/A.java", """
                         package com.live2d.graphics3d.shader;
                         public class A {
@@ -100,10 +113,14 @@ class SkippedFrameUploadElisionBridgeTest {
         }
 
         @SuppressWarnings("unchecked")
-        boolean consult(final Object targetGl) {
+        boolean consult(final Object targetWrapper, final Object targetGl) {
             return ((BiPredicate<Object, Object>)
                             System.getProperties().get(SkippedFrameUploadElisionBridge.PREDICATE_PROPERTY))
-                    .test(wrapper, targetGl);
+                    .test(targetWrapper, targetGl);
+        }
+
+        boolean consult(final Object targetGl) {
+            return consult(wrapper, targetGl);
         }
 
         boolean consult() {
@@ -269,6 +286,95 @@ class SkippedFrameUploadElisionBridgeTest {
                     sharedChecksField.getInt(host.context),
                     "live shared context should still hit WeakHashMap after lifecycle invalidation");
         }
+    }
+
+    @Test
+    void cachedWrapperResolutionDistinguishesFloatIndexAndUnknownWrappers() throws Exception {
+        try (var host = new Host()) {
+            final Object indexWrapper = host.loader
+                    .loadClass("com.live2d.graphics3d.mesh.a.c")
+                    .getConstructor()
+                    .newInstance();
+            final Object unknownWrapper = host.loader
+                    .loadClass("com.live2d.graphics3d.mesh.a.UnknownWrapper")
+                    .getConstructor()
+                    .newInstance();
+
+            assertFalse(host.consult(host.wrapper, host.gl));
+            host.returned();
+            assertFalse(host.consult(indexWrapper, host.gl));
+            host.returned();
+            SkippedFrameUploadElisionBridge.observeError(host.gl, 0);
+
+            assertTrue(host.consult(host.wrapper, host.gl), "FLOAT wrapper should elide after confirmation");
+            assertTrue(host.consult(indexWrapper, host.gl), "INDEX wrapper should elide after confirmation");
+
+            final Map<String, Long> beforeUnknown = host.bridge.snapshot();
+            assertEquals(2L, beforeUnknown.get("floatCalls"));
+            assertEquals(1L, beforeUnknown.get("floatElided"));
+            assertEquals(2L, beforeUnknown.get("indexCalls"));
+            assertEquals(1L, beforeUnknown.get("indexElided"));
+            assertEquals(0L, beforeUnknown.get("observerFailures"));
+
+            // Unknown wrapper fails closed on first and repeated cached lookups.
+            assertFalse(host.consult(unknownWrapper, host.gl));
+            assertFalse(host.consult(unknownWrapper, host.gl));
+            final Map<String, Long> afterUnknown = host.bridge.snapshot();
+            assertEquals(2L, afterUnknown.get("observerFailures"));
+        }
+    }
+
+    @Test
+    void closedNonSharedGlAndContextBecomeUnreachableWithoutClearAll() throws Exception {
+        try (var host = new Host()) {
+            final ReferenceQueue<Object> glQueue = new ReferenceQueue<>();
+            final ReferenceQueue<Object> ctxQueue = new ReferenceQueue<>();
+            final WeakReference<Object>[] refs = establishTemporaryNonSharedUpload(host, 99L, glQueue, ctxQueue);
+            final WeakReference<Object> weakGl = refs[0];
+            final WeakReference<Object> weakCtx = refs[1];
+
+            boolean glReclaimed = false;
+            boolean ctxReclaimed = false;
+            for (int attempt = 0; attempt < 20; attempt++) {
+                System.gc();
+                if (!glReclaimed && (glQueue.remove(50L) == weakGl || weakGl.get() == null)) {
+                    glReclaimed = true;
+                }
+                if (!ctxReclaimed && (ctxQueue.remove(50L) == weakCtx || weakCtx.get() == null)) {
+                    ctxReclaimed = true;
+                }
+                if (glReclaimed && ctxReclaimed) {
+                    break;
+                }
+            }
+            assertTrue(glReclaimed, "closed GL must become unreachable without invalidateUploads() or close()");
+            assertTrue(ctxReclaimed, "closed GLContext must become unreachable without invalidateUploads() or close()");
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static WeakReference<Object>[] establishTemporaryNonSharedUpload(
+            final Host host,
+            final long handle,
+            final ReferenceQueue<Object> glQueue,
+            final ReferenceQueue<Object> ctxQueue)
+            throws Exception {
+        final Object temporaryGl = host.gl.getClass().getConstructor().newInstance();
+        final Object temporaryContext =
+                temporaryGl.getClass().getField("context").get(temporaryGl);
+        temporaryContext.getClass().getField("handle").setLong(temporaryContext, handle);
+        temporaryContext.getClass().getField("current").set(null, temporaryContext);
+
+        assertFalse(host.consult(temporaryGl));
+        host.returned();
+        SkippedFrameUploadElisionBridge.observeError(temporaryGl, 0);
+        assertTrue(host.consult(temporaryGl));
+
+        // Release the static current-context reference without invalidating or closing the bridge.
+        temporaryContext.getClass().getField("current").set(null, host.context);
+        return new WeakReference[] {
+            new WeakReference<>(temporaryGl, glQueue), new WeakReference<>(temporaryContext, ctxQueue)
+        };
     }
 
     private static WeakReference<Object> observeTemporarySharedContext(

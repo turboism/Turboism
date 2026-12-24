@@ -61,7 +61,7 @@ final class RuntimeSelectionTableDialog extends JDialog {
 
     RuntimeSelectionTableDialog(
             SelectionTableDialogRequest request, SelectionTableFooter footer, UiResourceService resources) {
-        super((Frame) null, request.title(), true);
+        super(TurboismWindowFactory.editorOwner(), request.title(), ModalityType.APPLICATION_MODAL);
         TurboismWindowFactory.style(this);
         Rows data = new Rows(request);
         JTable table = new JTable(data);
@@ -132,7 +132,7 @@ final class RuntimeSelectionTableDialog extends JDialog {
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         setMinimumSize(new Dimension(640, 300));
         setSize(800, 500);
-        setLocationRelativeTo(null);
+        setLocationRelativeTo(getOwner());
         sync.run();
     }
 

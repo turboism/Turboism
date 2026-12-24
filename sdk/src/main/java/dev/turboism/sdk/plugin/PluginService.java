@@ -65,6 +65,7 @@ public enum PluginService {
     RECENT_PREVIEW_CACHE(dev.turboism.sdk.cubism.recentpreview.RecentPreviewCacheService.class),
 
     /** {@link dev.turboism.sdk.cubism.physics.PhysicsEditorService} */
+    @SuppressWarnings("deprecation") // Retained for binary compatibility with deprecated PhysicsEditorService
     PHYSICS_EDITOR(dev.turboism.sdk.cubism.physics.PhysicsEditorService.class),
 
     /** {@link dev.turboism.sdk.cubism.preview.PreviewFrameService} */

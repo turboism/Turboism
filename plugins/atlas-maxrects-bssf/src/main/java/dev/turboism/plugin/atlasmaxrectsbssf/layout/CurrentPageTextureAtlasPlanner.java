@@ -277,11 +277,11 @@ public final class CurrentPageTextureAtlasPlanner {
 
     private record Rect(long x, long y, long width, long height) {
         long right() {
-            return (long) x + width;
+            return x + width;
         }
 
         long bottom() {
-            return (long) y + height;
+            return y + height;
         }
 
         boolean intersects(Rect other) {

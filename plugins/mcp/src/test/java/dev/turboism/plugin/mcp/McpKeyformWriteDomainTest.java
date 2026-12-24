@@ -133,6 +133,87 @@ final class McpKeyformWriteDomainTest {
     }
 
     @Test
+    void adjustArtPathSupportsControlPointsAttributesMirrorAndRejectsDefaultForm() {
+        var f = new Fixture();
+        var out = f.manage(List.of(
+                Map.of(
+                        "action",
+                        "adjust_art_path",
+                        "objectKind",
+                        "art_path",
+                        "objectId",
+                        "artpath",
+                        "coordinates",
+                        Map.of("ParamX", 1),
+                        "controlPoints",
+                        List.of(
+                                Map.of(
+                                        "x",
+                                        10.0,
+                                        "y",
+                                        20.0,
+                                        "width",
+                                        3.5,
+                                        "opacity",
+                                        0.7,
+                                        "color",
+                                        Map.of("r", 0.2, "g", 0.4, "b", 0.6, "a", 0.9),
+                                        "corner",
+                                        true),
+                                Map.of("x", 15.0, "y", 25.0)),
+                        "drawOrder",
+                        710,
+                        "opacity",
+                        0.65),
+                Map.of(
+                        "action",
+                        "adjust_art_path",
+                        "objectKind",
+                        "art_path",
+                        "objectId",
+                        "artpath",
+                        "coordinates",
+                        Map.of("ParamX", -1),
+                        "mirrorXFrom",
+                        Map.of("coordinates", Map.of("ParamX", 1), "axisX", 0.0))));
+        assertEquals(true, out.get("ok"), out.toString());
+        assertEquals(2, out.get("appliedCount"));
+        assertEquals(1, f.writes, "consecutive adjust_art_path edits must coalesce into one SDK batch");
+
+        var posForm = f.artPath.forms().stream()
+                .filter(form -> form.formGuid().equals("ap-pos"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(710, posForm.drawOrder());
+        assertEquals(Optional.of(0.65F), posForm.opacity());
+        assertEquals(10.0F, posForm.controlPoints().get(0).position().x(), 1e-4F);
+        assertEquals(3.5F, posForm.controlPoints().get(0).width(), 1e-4F);
+        assertEquals(0.7F, posForm.controlPoints().get(0).opacity(), 1e-4F);
+        assertTrue(posForm.controlPoints().get(0).corner());
+
+        var negForm = f.artPath.forms().stream()
+                .filter(form -> form.formGuid().equals("ap-neg"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(-10.0F, negForm.controlPoints().get(0).position().x(), 1e-4F);
+        assertEquals(3.5F, negForm.controlPoints().get(0).width(), 1e-4F);
+
+        // Editing the default keyform must be rejected.
+        var defaultRejected = f.manage(List.of(Map.of(
+                "action",
+                "adjust_art_path",
+                "objectKind",
+                "art_path",
+                "objectId",
+                "artpath",
+                "coordinates",
+                Map.of("ParamX", 0),
+                "drawOrder",
+                400)));
+        assertEquals(false, defaultRejected.get("ok"));
+    }
+
+    @Test
     void adjustRotationAndFailureRollbackKeepModelConsistent() {
         var f = new Fixture();
         var ok = f.manage(List.of(Map.of(
@@ -330,11 +411,14 @@ final class McpKeyformWriteDomainTest {
             default -> throw new UnsupportedOperationException(m);
         });
         final Drawable drawable = proxy(Drawable.class, (m, a) -> object(m, a, "mesh"));
+        final ArtPath artPathHandle = proxy(ArtPath.class, (m, a) -> object(m, a, "art_path"));
         final WarpDeformer warpHandle = proxy(WarpDeformer.class, (m, a) -> object(m, a, "warp"));
         final RotationDeformer rotationHandle = proxy(RotationDeformer.class, (m, a) -> object(m, a, "rotation"));
+        ArtPathAuthoringSnapshot artPath = artPath();
         final CubismModel model = proxy(CubismModel.class, (m, a) -> switch (m) {
             case "id" -> new ModelId("model-1");
             case "drawables" -> proxy(Drawables.class, (n, b) -> drawable);
+            case "artPaths" -> proxy(ArtPaths.class, (n, b) -> artPathHandle);
             case "parameters" -> proxy(Parameters.class, (n, b) -> List.of(paramX));
             case "update" -> null;
             case "deformers" ->
@@ -393,6 +477,7 @@ final class McpKeyformWriteDomainTest {
             if (method.equals("authoringSnapshot")) {
                 return switch (kind) {
                     case "mesh" -> mesh;
+                    case "art_path" -> artPath;
                     case "warp" -> warp;
                     default -> rotation;
                 };
@@ -474,6 +559,33 @@ final class McpKeyformWriteDomainTest {
                                                     : f.opacity()))
                                     .toList(),
                             mesh.morphKeys());
+                } else if (kind.equals("art_path")) {
+                    var pts = new HashMap<String, List<ArtPathPoint>>();
+                    var orders = new HashMap<String, Integer>();
+                    var opacities = new HashMap<String, Float>();
+                    for (var edit : (List<ArtPathKeyformValues>) args[1]) {
+                        edit.controlPoints().ifPresent(v -> pts.put(edit.formGuid(), v));
+                        edit.drawOrder().ifPresent(v -> orders.put(edit.formGuid(), v));
+                        edit.opacity().ifPresent(v -> opacities.put(edit.formGuid(), v));
+                    }
+                    artPath = new ArtPathAuthoringSnapshot(
+                            artPath.artPathId(),
+                            artPath.sourceGuid(),
+                            artPath.closed(),
+                            artPath.brushGuid(),
+                            artPath.curveType(),
+                            artPath.axes(),
+                            artPath.cells(),
+                            artPath.forms().stream()
+                                    .map(f -> new ArtPathAuthoringSnapshot.Form(
+                                            f.formGuid(),
+                                            pts.getOrDefault(f.formGuid(), f.controlPoints()),
+                                            orders.getOrDefault(f.formGuid(), f.drawOrder()),
+                                            opacities.containsKey(f.formGuid())
+                                                    ? Optional.of(opacities.get(f.formGuid()))
+                                                    : f.opacity()))
+                                    .toList(),
+                            artPath.morphKeys());
                 } else if (kind.equals("warp")) {
                     var edits = new HashMap<String, List<Point2>>();
                     for (var replacement : (List<WarpKeyformPositions>) args[1]) {
@@ -613,6 +725,33 @@ final class McpKeyformWriteDomainTest {
                 List.of(
                         new RotationAuthoringSnapshot.Form("r0", base),
                         new RotationAuthoringSnapshot.Form("r1", base)));
+    }
+
+    private static ArtPathAuthoringSnapshot artPath() {
+        var pts = List.of(
+                new ArtPathPoint(Optional.of("pt-0"), new Point2(0, 0), 1.0F, 1.0F, ArtPathPoint.DEFAULT_COLOR, false),
+                new ArtPathPoint(Optional.of("pt-1"), new Point2(2, 0), 1.0F, 1.0F, ArtPathPoint.DEFAULT_COLOR, false));
+        var axis = new ArtPathAuthoringSnapshot.Axis(
+                "guid-x", new ParameterId("ParamX"), -1F, 0F, 1F, List.of(-1F, 0F, 1F));
+        var cNeg = new ArtPathAuthoringSnapshot.Cell(
+                "ap-neg", List.of(new ArtPathAuthoringSnapshot.Coordinate("guid-x", -1F)));
+        var cDef = new ArtPathAuthoringSnapshot.Cell(
+                "ap-def", List.of(new ArtPathAuthoringSnapshot.Coordinate("guid-x", 0F)));
+        var cPos = new ArtPathAuthoringSnapshot.Cell(
+                "ap-pos", List.of(new ArtPathAuthoringSnapshot.Coordinate("guid-x", 1F)));
+        return new ArtPathAuthoringSnapshot(
+                new ArtPathId("artpath"),
+                "src-artpath",
+                false,
+                Optional.of("brush-1"),
+                Optional.of("CUBIC"),
+                List.of(axis),
+                List.of(cNeg, cDef, cPos),
+                List.of(
+                        new ArtPathAuthoringSnapshot.Form("ap-neg", pts, 500, Optional.of(1F)),
+                        new ArtPathAuthoringSnapshot.Form("ap-def", pts, 500, Optional.of(1F)),
+                        new ArtPathAuthoringSnapshot.Form("ap-pos", pts, 500, Optional.of(1F))),
+                List.of());
     }
 
     @SuppressWarnings("unchecked")

@@ -305,6 +305,81 @@ class HostSessionTest {
         }
     }
 
+    @Test
+    void modelContentCloseEvictsAtlasInteractiveRenderBridgeOnlyOnSuccessfulModelClose() throws Exception {
+        final HostSession session = new HostSession(() -> Optional.empty());
+        try (dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderArtifactTest
+                        .SyntheticBridgeSession
+                bridge = dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderArtifactTest
+                        .openSyntheticBridge()) {
+            bridge.renderOverlay();
+            assertEquals(1L, bridge.spriteBuilds());
+            assertEquals(0L, bridge.spriteHits());
+            assertEquals(1, bridge.compiledOverlayCount());
+            assertEquals(1, bridge.cachedSpriteCount());
+            assertTrue(bridge.estimatedBytes() > 0L);
+
+            bridge.renderOverlay();
+            assertEquals(1L, bridge.spriteBuilds());
+            assertEquals(1L, bridge.spriteHits());
+
+            // Non-MODEL close must not evict the interactive sprite cache.
+            final ProjectFileOperation closeAnimation = new ProjectFileOperation(
+                    ProjectContentKind.ANIMATION,
+                    ProjectFileOperationType.CLOSE,
+                    Optional.of("animation-a"),
+                    "Scene",
+                    Optional.empty());
+            final ProjectContentSnapshot animationContent = new ProjectContentSnapshot(
+                    "animation-a", "Scene", ProjectContentKind.ANIMATION, Optional.empty(), List.of(), List.of());
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeAnimation), animationContent, true, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertEquals(1, bridge.compiledOverlayCount(), "ANIMATION close must not clear compiledByList");
+            assertEquals(1, bridge.cachedSpriteCount(), "ANIMATION close must not clear spritesByKey");
+            assertTrue(bridge.estimatedBytes() > 0L);
+            bridge.renderOverlay();
+            assertEquals(1L, bridge.spriteBuilds());
+            assertEquals(2L, bridge.spriteHits());
+
+            // Failed MODEL close must not evict the interactive sprite cache.
+            final ProjectFileOperation closeModel = new ProjectFileOperation(
+                    ProjectContentKind.MODEL,
+                    ProjectFileOperationType.CLOSE,
+                    Optional.of("content-a"),
+                    "Model A",
+                    Optional.empty());
+            final ProjectContentSnapshot modelContent = new ProjectContentSnapshot(
+                    "content-a", "Model A", ProjectContentKind.MODEL, Optional.empty(), List.of(), List.of());
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeModel), modelContent, false, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertEquals(1, bridge.compiledOverlayCount(), "failed MODEL close must not clear compiledByList");
+            assertEquals(1, bridge.cachedSpriteCount(), "failed MODEL close must not clear spritesByKey");
+            assertTrue(bridge.estimatedBytes() > 0L);
+            bridge.renderOverlay();
+            assertEquals(1L, bridge.spriteBuilds());
+            assertEquals(3L, bridge.spriteHits());
+
+            // Successful MODEL close clears compiledByList, spritesByKey, and resets totalEstimatedBytes to zero.
+            session.projectFileLifecycle()
+                    .complete(session.projectFileLifecycle().begin(closeModel), modelContent, true, null);
+            session.projectFileLifecycle().awaitIdle();
+
+            assertEquals(0, bridge.compiledOverlayCount(), "successful MODEL close must clear compiledByList");
+            assertEquals(0, bridge.cachedSpriteCount(), "successful MODEL close must clear spritesByKey");
+            assertEquals(0L, bridge.estimatedBytes(), "successful MODEL close must reset totalEstimatedBytes to zero");
+
+            bridge.renderOverlay();
+            assertEquals(2L, bridge.spriteBuilds(), "next render after MODEL close must rebuild cleanly");
+            assertEquals(3L, bridge.spriteHits());
+        } finally {
+            session.close();
+        }
+    }
+
     private static final class ReleasingModelAccess
             implements CubismModelAccess, dev.turboism.adapter.cubism.BorrowedModelRelease {
 

@@ -416,9 +416,14 @@ final class McpRegisteredTool {
     /** Returns the definitions a schema root advertises, or an empty map when it declares none. */
     private static Map<String, Object> definitionsOf(final Object value) {
         if (!(value instanceof Map<?, ?> schema)) return Map.of();
-        return schema.get("$defs") instanceof Map<?, ?> definitions
-                ? Collections.unmodifiableMap(new LinkedHashMap<>((Map<String, Object>) definitions))
-                : Map.of();
+        if (!(schema.get("$defs") instanceof Map<?, ?> definitions)) return Map.of();
+        final Map<String, Object> copy = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> entry : definitions.entrySet()) {
+            if (entry.getKey() instanceof String key) {
+                copy.put(key, entry.getValue());
+            }
+        }
+        return Collections.unmodifiableMap(copy);
     }
 
     private static Map<String, Object> immutableDefinition(final Map<String, Object> value) {

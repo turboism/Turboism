@@ -153,7 +153,7 @@ if ($ProbeAgent) {
         "-Dturboism.home=$turboismHome",
         "-javaagent:$agent=home=$turboismHome;hostClass=dev.turboism.kernel.DoesNotExist;timeoutSeconds=1",
         "-classpath", $agent,
-        "dev.turboism.bootstrap.PreviewAgentProbeMain"
+        "dev.turboism.bootstrap.KernelAgentProbeMain"
     )
     exit (Invoke-LoggedNative `
         -FilePath $java `

@@ -142,54 +142,58 @@ public final class FastPngDecoder {
         int chunkPos = firstIdatPos;
         int chunkRemaining = 0;
 
-        for (int y = 0; y < height; y++) {
-            int filled = 0;
-            while (filled < rawRowLen) {
-                if (inflater.needsInput()) {
-                    while (chunkRemaining == 0) {
-                        if (chunkPos + 12 > len) {
-                            return null;
-                        }
-                        final int cLen = readIntBe(data, chunkPos);
-                        final int cType = readIntBe(data, chunkPos + 4);
-                        if (cType == CHUNK_IDAT) {
-                            if (cLen > 0) {
-                                inflater.setInput(data, chunkPos + 8, cLen);
-                                chunkRemaining = cLen;
+        try {
+            for (int y = 0; y < height; y++) {
+                int filled = 0;
+                while (filled < rawRowLen) {
+                    if (inflater.needsInput()) {
+                        while (chunkRemaining == 0) {
+                            if (chunkPos + 12 > len) {
+                                return null;
+                            }
+                            final int cLen = readIntBe(data, chunkPos);
+                            final int cType = readIntBe(data, chunkPos + 4);
+                            if (cType == CHUNK_IDAT) {
+                                if (cLen > 0) {
+                                    inflater.setInput(data, chunkPos + 8, cLen);
+                                    chunkRemaining = cLen;
+                                }
+                                chunkPos += 12 + cLen;
+                                break;
+                            }
+                            if (cType == CHUNK_IEND) {
+                                return null;
                             }
                             chunkPos += 12 + cLen;
-                            break;
                         }
-                        if (cType == CHUNK_IEND) {
+                        chunkRemaining = 0;
+                    }
+                    final int n = inflater.inflate(cur, filled, rawRowLen - filled);
+                    if (n == 0) {
+                        if (inflater.finished() || inflater.needsDictionary()) {
                             return null;
                         }
-                        chunkPos += 12 + cLen;
+                    } else {
+                        filled += n;
                     }
-                    chunkRemaining = 0;
                 }
-                final int n = inflater.inflate(cur, filled, rawRowLen - filled);
-                if (n == 0) {
-                    if (inflater.finished() || inflater.needsDictionary()) {
-                        return null;
-                    }
-                } else {
-                    filled += n;
+
+                final int filterType = cur[0] & BYTE_MASK;
+                if (!unfilterScanline(filterType, cur, prev, rowBytes, bpp)) {
+                    return null;
                 }
-            }
+                packScanlineToArgb(colorType, cur, dst, y * width, width);
 
-            final int filterType = cur[0] & BYTE_MASK;
-            if (!unfilterScanline(filterType, cur, prev, rowBytes, bpp)) {
-                return null;
+                final byte[] tmp = prev;
+                prev = cur;
+                cur = tmp;
             }
-            packScanlineToArgb(colorType, cur, dst, y * width, width);
-
-            final byte[] tmp = prev;
-            prev = cur;
-            cur = tmp;
+            scratch.curRow = cur;
+            scratch.prevRow = prev;
+            return image;
+        } finally {
+            inflater.reset();
         }
-        scratch.curRow = cur;
-        scratch.prevRow = prev;
-        return image;
     }
 
     private static int bytesPerPixel(final int colorType) {

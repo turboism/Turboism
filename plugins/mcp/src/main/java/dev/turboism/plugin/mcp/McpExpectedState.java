@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * Shared compare-and-swap {@code expectedState} validation and {@code postState} capture for
@@ -20,6 +21,15 @@ import java.util.Objects;
 final class McpExpectedState {
 
     private static final int MAX_ID_LENGTH = 256;
+    private static final Set<String> WAVE1_STATE_KEYS = Set.of(
+            "documentId",
+            "modelId",
+            "historyGeneration",
+            "historyRevision",
+            "historyDocumentBinding",
+            "historyManagerBinding");
+    private static final List<String> WAVE1_CORE_KEYS =
+            List.of("documentId", "modelId", "historyGeneration", "historyRevision");
 
     private McpExpectedState() {}
 
@@ -128,6 +138,89 @@ final class McpExpectedState {
                                 entry("historyRevision", linked(entry("type", "integer"), entry("minimum", 0))))),
                 entry("required", List.of("documentId", "modelId", "historyGeneration", "historyRevision")),
                 entry("additionalProperties", false));
+    }
+
+    /** Parses a strict six-key Wave 1 {@code expectedState} object requiring both history binding IDs. */
+    static Map<String, Object> parseStrictWave1State(final Object raw) {
+        final Map<String, Object> map = McpDomainSupport.requireObject(raw, "expectedState", WAVE1_STATE_KEYS);
+        final Map<String, Object> parsed = new LinkedHashMap<>();
+        parsed.put("documentId", McpDomainSupport.requiredText(map, "documentId"));
+        parsed.put("modelId", McpDomainSupport.requiredText(map, "modelId"));
+        parsed.put("historyGeneration", McpDomainSupport.requiredLong(map, "historyGeneration"));
+        parsed.put("historyRevision", McpDomainSupport.requiredLong(map, "historyRevision"));
+        parsed.put("historyDocumentBinding", McpDomainSupport.requiredText(map, "historyDocumentBinding"));
+        parsed.put("historyManagerBinding", McpDomainSupport.requiredText(map, "historyManagerBinding"));
+        return parsed;
+    }
+
+    /** Matches a strict six-key Wave 1 {@code expectedState} against the active binding map. */
+    static boolean matchesStrictWave1State(final Map<String, Object> expected, final Map<String, Object> actual) {
+        if (!Objects.equals(expected.get("documentId"), actual.get("documentId"))
+                || !Objects.equals(expected.get("modelId"), actual.get("modelId"))
+                || !Objects.equals(expected.get("historyDocumentBinding"), actual.get("historyDocumentBinding"))
+                || !Objects.equals(expected.get("historyManagerBinding"), actual.get("historyManagerBinding"))) {
+            return false;
+        }
+        return longEquals(expected.get("historyGeneration"), actual.get("historyGeneration"))
+                && longEquals(expected.get("historyRevision"), actual.get("historyRevision"));
+    }
+
+    /** Schema for the strict six-key Wave 1 authoring state contract. */
+    static Map<String, Object> strictWave1Schema() {
+        return McpSchemas.strictWave1AuthoringState();
+    }
+
+    /**
+     * Parses a four-required plus two-optional-binding Wave 1 {@code expectedState} object used by
+     * MotionSync and EffectParameterGroups.
+     */
+    static Map<String, Object> parseOptionalBindingWave1State(final Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("expectedState must be an object");
+        }
+        final Map<String, Object> result = new LinkedHashMap<>();
+        for (final Map.Entry<?, ?> entry : map.entrySet()) {
+            if (!(entry.getKey() instanceof String key) || !WAVE1_STATE_KEYS.contains(key)) {
+                throw new IllegalArgumentException("Unknown key in expectedState: " + entry.getKey());
+            }
+            result.put(key, entry.getValue());
+        }
+        if (!result.keySet().containsAll(WAVE1_CORE_KEYS)) {
+            throw new IllegalArgumentException(
+                    "expectedState must include documentId, modelId, historyGeneration, and historyRevision");
+        }
+        return result;
+    }
+
+    /** Matches a four-required plus two-optional-binding Wave 1 {@code expectedState} against the active binding. */
+    static boolean matchesOptionalBindingWave1State(
+            final Map<String, Object> expected, final Map<String, Object> actual) {
+        if (!Objects.equals(expected.get("documentId"), actual.get("documentId"))
+                || !Objects.equals(expected.get("modelId"), actual.get("modelId"))) {
+            return false;
+        }
+        if (!longEquals(expected.get("historyGeneration"), actual.get("historyGeneration"))
+                || !longEquals(expected.get("historyRevision"), actual.get("historyRevision"))) {
+            return false;
+        }
+        if (expected.containsKey("historyDocumentBinding")
+                && !Objects.equals(expected.get("historyDocumentBinding"), actual.get("historyDocumentBinding"))) {
+            return false;
+        }
+        if (expected.containsKey("historyManagerBinding")
+                && !Objects.equals(expected.get("historyManagerBinding"), actual.get("historyManagerBinding"))) {
+            return false;
+        }
+        return true;
+    }
+
+    /** Schema for the four-required plus two-optional-binding Wave 1 authoring state contract. */
+    static Map<String, Object> optionalBindingWave1Schema() {
+        return McpSchemas.optionalBindingWave1AuthoringState();
+    }
+
+    private static boolean longEquals(final Object left, final Object right) {
+        return left instanceof Number l && right instanceof Number r && l.longValue() == r.longValue();
     }
 
     private static String requireId(final Object raw, final String field) {

@@ -180,6 +180,7 @@ public final class EditorEditSessionSelectorContract {
         )
     );
 
+    @SafeVarargs
     private static Set<String> unionAll(final Set<String>... sets) {
         final HashSet<String> values = new HashSet<>();
         for (final Set<String> set : sets) {

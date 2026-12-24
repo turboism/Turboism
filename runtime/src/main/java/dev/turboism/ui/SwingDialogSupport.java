@@ -1,8 +1,7 @@
 package dev.turboism.ui;
 
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.Color;
-import java.awt.Frame;
-import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.util.Locale;
 import java.util.Objects;
@@ -23,30 +22,7 @@ public final class SwingDialogSupport {
 
     /** Returns the most suitable showing owner window for a modal Swing dialog. */
     public static Window activeOwner() {
-        final Window active =
-                KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
-        if (active != null && active.isShowing()) {
-            return active;
-        }
-        final Window[] windows = Window.getWindows();
-        for (Window window : windows) {
-            if (window.isShowing() && window.isActive()) {
-                return window;
-            }
-        }
-        // Keep a stable owner when a dialog opens immediately after another dialog closes.
-        for (Window window : windows) {
-            if (window instanceof Frame frame && frame.isShowing()) {
-                return frame;
-            }
-        }
-        for (int index = windows.length - 1; index >= 0; index--) {
-            final Window window = windows[index];
-            if (window.isShowing()) {
-                return window;
-            }
-        }
-        return null;
+        return TurboismWindowFactory.editorOwner();
     }
 
     /** Parses a #RRGGBB hex string into a Color, or returns null when invalid. */

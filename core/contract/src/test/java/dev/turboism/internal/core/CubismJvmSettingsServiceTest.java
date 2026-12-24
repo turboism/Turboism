@@ -26,7 +26,6 @@ class CubismJvmSettingsServiceTest {
         assertFalse(service.graalVmAvailable());
         assertEquals(MemoryProfile.SYSTEM, service.memoryProfile());
         assertEquals(GcMode.G1, service.gcMode());
-        assertFalse(service.zgc());
         assertFalse(service.reduceAutoBackup());
     }
 
@@ -35,7 +34,6 @@ class CubismJvmSettingsServiceTest {
         assertThrows(IllegalStateException.class, () -> service.save(CubismJvm.BUNDLED));
         assertThrows(IllegalStateException.class, () -> service.saveGraalVmPath("x"));
         assertThrows(IllegalStateException.class, () -> service.saveReduceAutoBackup(true));
-        assertThrows(IllegalStateException.class, () -> service.saveZgc(true));
         assertThrows(IllegalStateException.class, () -> service.saveGcMode(GcMode.ZGC));
         assertThrows(IllegalStateException.class, () -> service.saveMemoryProfile(MemoryProfile.SYSTEM));
         assertThrows(IllegalStateException.class, service::installManagedRuntime);

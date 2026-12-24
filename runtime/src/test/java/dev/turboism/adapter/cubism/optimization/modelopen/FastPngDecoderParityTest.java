@@ -11,6 +11,7 @@ import java.awt.image.DataBufferInt;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.lang.ref.WeakReference;
 import java.util.Random;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
@@ -77,9 +78,98 @@ final class FastPngDecoderParityTest {
         assertNull(FastPngDecoder.tryDecodeToIntArgb(idxOut.toByteArray()));
     }
 
-    private static byte[] buildSyntheticPng(
-            final int width, final int height, final int colorType, final byte[][] rawRows, final int maxIdatChunk)
-            throws IOException {
+    @Test
+    void releasesInputArrayAfterDecodingValidPng() throws Exception {
+        final int width = 32;
+        final int height = 24;
+        final BufferedImage src = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                src.setRGB(x, y, ((x * 7 + y * 5) & 0xFF) << 24 | (x * 8) << 16 | (y * 10) << 8 | ((x ^ y) & 0xFF));
+            }
+        }
+        final int[] expected = src.getRGB(0, 0, width, height, null, 0, width);
+
+        final WeakReference<byte[]> inputRef = decodeValidPngAndReturnWeakRef(src, expected);
+        assertWeakReferenceCleared(inputRef, "Valid PNG input byte[] remained pinned in ThreadLocal Inflater");
+    }
+
+    @Test
+    void releasesInputArrayAfterTruncatedIdatPayload() throws Exception {
+        final WeakReference<byte[]> inputRef = decodeTruncatedIdatAndReturnWeakRef();
+        assertWeakReferenceCleared(inputRef, "Truncated IDAT input byte[] remained pinned in ThreadLocal Inflater");
+    }
+
+    @Test
+    void releasesInputArrayAfterCorruptZlibStream() throws Exception {
+        final WeakReference<byte[]> inputRef = decodeCorruptZlibAndReturnWeakRef();
+        assertWeakReferenceCleared(inputRef, "Corrupt zlib input byte[] remained pinned in ThreadLocal Inflater");
+    }
+
+    private static WeakReference<byte[]> decodeValidPngAndReturnWeakRef(
+            final BufferedImage src, final int[] expectedPixels) throws IOException {
+        final ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertTrue(ImageIO.write(src, "png", out));
+        final byte[] pngBytes = out.toByteArray();
+        final BufferedImage decoded = FastPngDecoder.tryDecodeToIntArgb(pngBytes);
+        assertNotNull(decoded);
+        assertEquals(BufferedImage.TYPE_INT_ARGB, decoded.getType());
+        assertArrayEquals(expectedPixels, ((DataBufferInt) decoded.getRaster().getDataBuffer()).getData());
+        return new WeakReference<>(pngBytes);
+    }
+
+    private static WeakReference<byte[]> decodeTruncatedIdatAndReturnWeakRef() throws IOException {
+        final int width = 16;
+        final int height = 16;
+        final byte[][] rawRows = new byte[height][width * 4];
+        new Random(0x1234_5678).nextBytes(rawRows[0]);
+        for (int y = 1; y < height; y++) {
+            System.arraycopy(rawRows[0], 0, rawRows[y], 0, rawRows[y].length);
+        }
+        final byte[] zbytes = compressPngRows(width, height, rawRows);
+        final byte[] truncatedZlib = new byte[Math.max(1, zbytes.length / 2)];
+        System.arraycopy(zbytes, 0, truncatedZlib, 0, truncatedZlib.length);
+
+        final byte[] pngBytes = wrapPngWithSingleIdat(width, height, 6, truncatedZlib);
+        assertNull(FastPngDecoder.tryDecodeToIntArgb(pngBytes));
+        return new WeakReference<>(pngBytes);
+    }
+
+    private static WeakReference<byte[]> decodeCorruptZlibAndReturnWeakRef() throws IOException {
+        final byte[] corruptZlib = new byte[] {0x78, (byte) 0x9C, (byte) 0xFF, (byte) 0xFF, 0x00, 0x01, 0x02, 0x03};
+        final byte[] pngBytes = wrapPngWithSingleIdat(16, 16, 6, corruptZlib);
+        assertNull(FastPngDecoder.tryDecodeToIntArgb(pngBytes));
+        return new WeakReference<>(pngBytes);
+    }
+
+    private static byte[] wrapPngWithSingleIdat(
+            final int width, final int height, final int colorType, final byte[] idatPayload) throws IOException {
+        final ByteArrayOutputStream png = new ByteArrayOutputStream();
+        png.write(new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});
+        final ByteArrayOutputStream ihdr = new ByteArrayOutputStream();
+        writeIntBe(ihdr, width);
+        writeIntBe(ihdr, height);
+        ihdr.write(8);
+        ihdr.write(colorType);
+        ihdr.write(0);
+        ihdr.write(0);
+        ihdr.write(0);
+        writeChunk(png, "IHDR", ihdr.toByteArray());
+        writeChunk(png, "IDAT", idatPayload);
+        writeChunk(png, "IEND", new byte[0]);
+        return png.toByteArray();
+    }
+
+    private static void assertWeakReferenceCleared(final WeakReference<byte[]> ref, final String message)
+            throws InterruptedException {
+        for (int attempt = 0; attempt < 50 && ref.get() != null; attempt++) {
+            System.gc();
+            Thread.sleep(10L);
+        }
+        assertNull(ref.get(), message);
+    }
+
+    private static byte[] compressPngRows(final int width, final int height, final byte[][] rawRows) {
         final int bpp = rawRows[0].length / width;
         final ByteArrayOutputStream unfiltered = new ByteArrayOutputStream();
         final byte[] zeroPrev = new byte[rawRows[0].length];
@@ -118,7 +208,13 @@ final class FastPngDecoderParityTest {
             }
         }
         deflater.end();
-        final byte[] zbytes = compressed.toByteArray();
+        return compressed.toByteArray();
+    }
+
+    private static byte[] buildSyntheticPng(
+            final int width, final int height, final int colorType, final byte[][] rawRows, final int maxIdatChunk)
+            throws IOException {
+        final byte[] zbytes = compressPngRows(width, height, rawRows);
 
         final ByteArrayOutputStream png = new ByteArrayOutputStream();
         png.write(new byte[] {(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A});

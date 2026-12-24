@@ -21,6 +21,7 @@ import java.util.Objects;
 import java.util.Properties;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -98,6 +99,8 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
 
     private static final String INSTALLED_TWICE_MESSAGE = "atlas interactive render bridge already installed";
     private static final String SLOTS_OCCUPIED_MESSAGE = "atlas interactive render bridge slots occupied";
+
+    private static final AtomicReference<AtlasInteractiveRenderBridge> ACTIVE_BRIDGE = new AtomicReference<>();
 
     private final AtlasInteractiveRenderHostAccess host;
     private final AtlasInteractiveRenderSpriteCache spriteCache = new AtlasInteractiveRenderSpriteCache();
@@ -182,11 +185,13 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         properties.put(STATS_PROPERTY, statsSupplier);
         installedProperties = properties;
         active.set(true);
+        ACTIVE_BRIDGE.set(this);
     }
 
     @Override
     public synchronized void close() {
         active.set(false);
+        ACTIVE_BRIDGE.compareAndSet(this, null);
         if (installedProperties != null) {
             removeIfSame(installedProperties, OVERLAY_RENDER_PROPERTY, overlayRenderCallback);
             removeIfSame(installedProperties, ELIDE_TRAILING_REPAINT_PROPERTY, elideTrailingRepaintCallback);
@@ -220,6 +225,25 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         }
         spriteCache.clear();
         dragStack.remove();
+    }
+
+    /**
+     * Releases cached compiled overlays and pre-rasterized sprites on the active bridge.
+     *
+     * <p>Called when a model document closes so strong {@code SpriteKey} entries do not retain
+     * closed {@code CompiledOverlay} geometry graphs in heap. Any remaining open model rebuilds
+     * its sprites cleanly on the next render pass.</p>
+     */
+    public static void releaseRetainedState() {
+        final AtlasInteractiveRenderBridge bridge = ACTIVE_BRIDGE.get();
+        if (bridge != null) {
+            bridge.spriteCache.clear();
+        }
+    }
+
+    /** Returns the bridge's interactive sprite cache for package-private verification. */
+    AtlasInteractiveRenderSpriteCache spriteCache() {
+        return spriteCache;
     }
 
     /** Returns an immutable snapshot of bridge telemetry counters. */

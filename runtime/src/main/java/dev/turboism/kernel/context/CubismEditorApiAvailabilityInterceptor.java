@@ -81,6 +81,8 @@ final class CubismEditorApiAvailabilityInterceptor {
         }
     };
 
+    @SuppressWarnings(
+            "deprecation") // Retains deprecated PhysicsEditorService capability mapping for plugin compatibility
     private static Map<Class<?>, Set<String>> requiredCapabilities() {
         final Map<Class<?>, Set<String>> required = new LinkedHashMap<>();
         final Set<String> editorRead = Set.of("cubism.editor-model.read");
@@ -191,6 +193,7 @@ final class CubismEditorApiAvailabilityInterceptor {
         Objects.requireNonNull(admittedGeneration, "admittedGeneration");
     }
 
+    @SuppressWarnings("deprecation") // Retains deprecated PhysicsEditorService interception for plugin compatibility
     CubismContextServices intercept(final CubismContextServices services) {
         Objects.requireNonNull(services, "services");
         return new CubismContextServices(

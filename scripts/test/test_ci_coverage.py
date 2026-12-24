@@ -1180,6 +1180,7 @@ scripts/test/test_check_cubism_version_coverage.py
 scripts/test/test_check_doc_language.py
 scripts/test/test_check_golden_snapshots.py
 scripts/test/test_check_remote_hygiene.py
+scripts/test/test_check_suppress_warnings.py
 scripts/test/test_reusable_commit_hygiene.py
 scripts/test/test_check_sdk_cubism_annotations.py
 scripts/test/test_check_throwable_containment.py

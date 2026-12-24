@@ -21,6 +21,7 @@ import dev.turboism.sdk.ui.StatusNotification;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry;
+import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.GraphicsEnvironment;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -172,7 +173,8 @@ public final class FrameAnimationImportPlugin implements CubismPlugin {
     }
 
     private void showDialog(final CubismModel model) {
-        final FrameAnimationDialog dialog = new FrameAnimationDialog(null, localization, preferences);
+        final FrameAnimationDialog dialog =
+                new FrameAnimationDialog(TurboismWindowFactory.editorOwner(), localization, preferences);
         dialog.showDialog((plan, progress) -> executeImport(model, plan, progress));
     }
 

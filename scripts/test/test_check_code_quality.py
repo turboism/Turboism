@@ -1088,6 +1088,47 @@ def case_no_timers_rejects_forbidden_primitives(root: Path) -> None:
             "    Object lane = RuntimeThreads.serialTimer(RuntimeThreads.daemonThreads(\"x\"));\n"
             "}\n",
         ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/DelayedExecutorBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.concurrent.CompletableFuture;\n"
+            "import java.util.concurrent.TimeUnit;\n"
+            "public final class DelayedExecutorBad {\n"
+            "    void defer(Runnable r) { CompletableFuture.delayedExecutor(10, TimeUnit.MILLISECONDS).execute(r); }\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/SingleScheduledFactoryBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.concurrent.Executors;\n"
+            "public final class SingleScheduledFactoryBad {\n"
+            "    Object s = Executors.newSingleThreadScheduledExecutor();\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ScheduledPoolFactoryBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.concurrent.Executors;\n"
+            "public final class ScheduledPoolFactoryBad {\n"
+            "    Object s = Executors.newScheduledThreadPool(2);\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ScheduledPoolCtorBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.concurrent.ScheduledThreadPoolExecutor;\n"
+            "public final class ScheduledPoolCtorBad {\n"
+            "    Object s = new ScheduledThreadPoolExecutor(1);\n"
+            "}\n",
+        ),
+        (
+            "runtime/src/main/java/dev/turboism/sample/ParkNanosBad.java",
+            "package dev.turboism.sample;\n"
+            "import java.util.concurrent.locks.LockSupport;\n"
+            "public final class ParkNanosBad {\n"
+            "    void pause() { LockSupport.parkNanos(1_000_000L); }\n"
+            "}\n",
+        ),
     ]
     for rel_path, content in samples:
         write(root, rel_path, content)
@@ -1138,12 +1179,42 @@ def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
         "scripts/test/timer-guardrail-allowlist.json",
         '{"entries": {"'
         + rel_path
-        + '": {"category": "animation", "rationale": "60fps spinner animation"}}}\n',
+        + '": {"category": "animation", "max_matches": 2, "rationale": "60fps spinner animation"}}}\n',
     )
     allowed = run(root, "no-timers")
-    assert allowed.returncode == 0, f"allowlisted file must pass, got:\n{allowed.stdout}"
+    assert allowed.returncode == 0, f"allowlisted file at exact max_matches must pass, got:\n{allowed.stdout}"
 
-    # Removing the timer without removing the allowlist entry must fail closed as stale.
+    # Adding a second timer call in the allowlisted file must fail with count-exceeded.
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.sample;\n"
+        "import javax.swing.Timer;\n"
+        "public final class AllowlistedAnimation {\n"
+        "    Timer t = new Timer(16, e -> {});\n"
+        "    Timer extra = new Timer(32, e -> {});\n"
+        "}\n",
+    )
+    exceeded = run(root, "no-timers")
+    assert exceeded.returncode == 1, f"exceeding max_matches must fail closed, got:\n{exceeded.stdout}"
+    assert "allowlist count exceeded" in exceeded.stdout
+    assert rel_path in exceeded.stdout
+    assert "L5:new Timer(" in exceeded.stdout
+
+    # Removing a forbidden token without lowering max_matches must fail with stale-count.
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.sample;\n"
+        "import javax.swing.Timer;\n"
+        "public final class AllowlistedAnimation {}\n",
+    )
+    stale_count = run(root, "no-timers")
+    assert stale_count.returncode == 1, f"stale max_matches must fail closed, got:\n{stale_count.stdout}"
+    assert "stale timer-guardrail allowlist max_matches" in stale_count.stdout
+    assert "lower max_matches from 2 to 1" in stale_count.stdout
+
+    # Removing all timers without removing the allowlist entry must fail closed as stale.
     write(
         root,
         rel_path,
@@ -1153,10 +1224,18 @@ def case_no_timers_allowlist_and_stale_entry_rejection(root: Path) -> None:
     assert stale.returncode == 1, f"stale allowlist entry must fail closed, got:\n{stale.stdout}"
     assert "stale timer-guardrail allowlist entry" in stale.stdout
 
-    # Malformed allowlist must fail closed with exit code 2.
-    write(root, "scripts/test/timer-guardrail-allowlist.json", '{"entries": {"bad": {}}}\n')
-    malformed = run(root, "no-timers")
-    assert malformed.returncode == 2, f"malformed allowlist must fail closed with rc=2, got:\n{malformed.stderr}"
+    # Malformed allowlists (missing max_matches, non-positive, or boolean) must fail closed with rc=2.
+    for bad_payload in (
+        '{"entries": {"bad": {}}}\n',
+        '{"entries": {"' + rel_path + '": {"category": "animation", "rationale": "missing count"}}}\n',
+        '{"entries": {"' + rel_path + '": {"category": "animation", "max_matches": 0, "rationale": "zero"}}}\n',
+        '{"entries": {"' + rel_path + '": {"category": "animation", "max_matches": true, "rationale": "bool"}}}\n',
+    ):
+        write(root, "scripts/test/timer-guardrail-allowlist.json", bad_payload)
+        malformed = run(root, "no-timers")
+        assert malformed.returncode == 2, (
+            f"malformed allowlist {bad_payload!r} must fail closed with rc=2, got:\n{malformed.stderr}"
+        )
 
 
 def case_per_module_depth_ratchets(root: Path) -> None:

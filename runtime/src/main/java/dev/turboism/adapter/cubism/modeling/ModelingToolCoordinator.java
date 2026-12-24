@@ -71,22 +71,24 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
             generation = hostGeneration;
             if (SelectorAdmission.authorizesModelingSelection(resolver)) {
                 sessions = new NativeModelingToolSessionResolver(resolver);
-                final Object app = resolver.invokeStatic(APP);
-                final Object callbacks = resolver.invoke(VIEW_LISTENERS, app);
-                if (!(callbacks instanceof java.util.List<?> list)) {
-                    sessions = null;
-                    throw new IllegalStateException("native view-change notifications are unavailable");
+                if (SelectorAdmission.authorizesModelingViewListeners(resolver)) {
+                    final Object app = resolver.invokeStatic(APP);
+                    final Object callbacks = resolver.invoke(VIEW_LISTENERS, app);
+                    if (!(callbacks instanceof java.util.List<?> list)) {
+                        sessions = null;
+                        throw new IllegalStateException("native view-change notifications are unavailable");
+                    }
+                    @SuppressWarnings("unchecked")
+                    final java.util.List<Object> typed = (java.util.List<Object>) list;
+                    viewListeners = typed;
+                    viewCallback = resolver.createBiFunctionalListElementProxy(VIEW_LISTENERS, (previous, next) -> {
+                        if (active != null && active.identity.view() != next) deactivateOnEdt();
+                        if (!reconcileLifetimeOnEdt()) changed();
+                        // Native view notifications ignore the erased callback result.
+                        return null;
+                    });
+                    viewListeners.add(viewCallback);
                 }
-                @SuppressWarnings("unchecked")
-                final java.util.List<Object> typed = (java.util.List<Object>) list;
-                viewListeners = typed;
-                viewCallback = resolver.createBiFunctionalListElementProxy(VIEW_LISTENERS, (previous, next) -> {
-                    if (active != null && active.identity.view() != next) deactivateOnEdt();
-                    if (!reconcileLifetimeOnEdt()) changed();
-                    // Native view notifications ignore the erased callback result.
-                    return null;
-                });
-                viewListeners.add(viewCallback);
             }
             ensureLifetimeListener();
             if (!reconcileLifetimeOnEdt()) changed();
@@ -119,6 +121,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     }
 
     /** Reports whether ordinary mode contains a selected editable ArtMesh or Warp Deformer. */
+    @Override
     public boolean isEligible() {
         return EdtDispatch.call("modeling tool eligibility", () -> {
             if (!isAvailable()) return false;
@@ -166,6 +169,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     }
 
     /** Activates the authorized exact registration, or stops it when already active. */
+    @Override
     public void toggle(String pluginId, long pluginGeneration, String toolId) {
         edt(() -> {
             final Key key = new Key(pluginId, pluginGeneration, toolId);
@@ -240,6 +244,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
     }
 
     /** Checks selection state for an exact registration identity. */
+    @Override
     public boolean isActive(String pluginId, long pluginGeneration, String toolId) {
         return EdtDispatch.call(
                 "modeling tool state",
@@ -270,12 +275,26 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
         });
     }
 
+    /**
+     * Revokes the activation when its app switches to a different current view context.
+     *
+     * @param app native {@code CEAppCtrl} instance
+     * @param nextView newly active {@code CEViewContext}, or {@code null} when cleared
+     */
+    public void viewChanged(Object app, Object nextView) {
+        edtEventually(() -> {
+            if (active != null && active.identity.app() == app && active.identity.view() != nextView) deactivateOnEdt();
+            if (!reconcileLifetimeOnEdt()) changed();
+        });
+    }
+
     /** Queues an EDT reconciliation pass for programmatic selection or session changes. */
     public void requestReconcile() {
         queueReconcile();
     }
 
     /** Subscribes reversible toolbar-state synchronization to serialized coordinator changes. */
+    @Override
     public Registration onStateChanged(Runnable listener) {
         listeners.add(Objects.requireNonNull(listener, "listener"));
         return () -> listeners.remove(listener);

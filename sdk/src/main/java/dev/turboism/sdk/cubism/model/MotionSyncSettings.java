@@ -2,6 +2,9 @@ package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.UserFileHandleState;
+import dev.turboism.sdk.ui.UserFileMode;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -479,6 +482,58 @@ public interface MotionSyncSettings {
                 throw new IllegalArgumentException("settingId must be non-blank");
             }
             Objects.requireNonNull(audioFile, "audioFile");
+            if (!Double.isFinite(framesPerSecond) || framesPerSecond <= 0.0) {
+                throw new IllegalArgumentException("framesPerSecond must be finite and > 0");
+            }
+            if (startFrame < 0) {
+                throw new IllegalArgumentException("startFrame must be >= 0");
+            }
+            Objects.requireNonNull(options, "options");
+            Objects.requireNonNull(target, "target");
+        }
+    }
+
+    /**
+     * Capability-safe request for non-dialog programmatic MotionSync baking using an opaque
+     * {@link UserFileHandle} read grant instead of a raw filesystem {@link Path}.
+     *
+     * @param settingId ID of the MotionSync setting on the active model to bake
+     * @param audioFile active {@link UserFileMode#READ} grant for the audio file to analyze
+     * @param framesPerSecond target timeline FPS (finite, {@code > 0})
+     * @param startFrame first timeline frame for baked keyframes ({@code >= 0})
+     * @param options baking options
+     * @param target optional animation track into which baked keyframes are written
+     */
+    @CubismEditor(from = "5.1.00")
+    record UserFileBakeRequest(
+            String settingId,
+            UserFileHandle audioFile,
+            double framesPerSecond,
+            int startFrame,
+            BakeOptions options,
+            Optional<BakeTarget> target) {
+
+        /**
+         * Validates a capability-safe MotionSync baking request.
+         *
+         * @param settingId ID of the MotionSync setting on the active model to bake
+         * @param audioFile active {@link UserFileMode#READ} grant for the audio file to analyze
+         * @param framesPerSecond target timeline FPS (finite, {@code > 0})
+         * @param startFrame first timeline frame for baked keyframes ({@code >= 0})
+         * @param options baking options
+         * @param target optional animation track into which baked keyframes are written
+         */
+        public UserFileBakeRequest {
+            if (settingId == null || settingId.isBlank()) {
+                throw new IllegalArgumentException("settingId must be non-blank");
+            }
+            Objects.requireNonNull(audioFile, "audioFile");
+            if (audioFile.state() != UserFileHandleState.ACTIVE) {
+                throw new IllegalArgumentException("audioFile grant must be active");
+            }
+            if (audioFile.mode() != UserFileMode.READ) {
+                throw new IllegalArgumentException("audioFile grant mode must be READ");
+            }
             if (!Double.isFinite(framesPerSecond) || framesPerSecond <= 0.0) {
                 throw new IllegalArgumentException("framesPerSecond must be finite and > 0");
             }

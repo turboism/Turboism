@@ -56,9 +56,7 @@ import javax.swing.table.TableCellRenderer;
 import javax.swing.table.TableModel;
 
 /** Runtime-owned physics editor lifecycle, native UI surfaces, and transactional bulk mutation. */
-@SuppressWarnings("deprecation")
-public final class PhysicsEditorCoordinator
-        implements PhysicsEditorService, HostTableSurfaceService, HostPanelSurfaceService, AutoCloseable {
+public final class PhysicsEditorCoordinator implements HostTableSurfaceService, HostPanelSurfaceService, AutoCloseable {
     private static final String INSTALL_MARKER = "turboism.physics.controller";
     private static final String SURFACE_MARKER = "turboism.physics.tableSurface";
     private static final String STATE_MARKER = "turboism.physics.state";
@@ -70,7 +68,10 @@ public final class PhysicsEditorCoordinator
     private final Supplier<java.util.Locale> effectiveLocale;
     private final Supplier<Optional<String>> activeModelIdentity;
     private final boolean ownsPreviewSurfaces;
+
+    @SuppressWarnings("deprecation") // Retains legacy PhysicsEditorContribution state for plugin compatibility
     private PhysicsEditorContribution contribution;
+
     private final List<Controller> controllers = new ArrayList<>();
     private final List<WeakReference<NativePhysicsParameterOverview>> parameterOverviews = new ArrayList<>();
     private final List<WeakReference<NativeTableSurface>> tableSurfaces = new ArrayList<>();
@@ -146,7 +147,30 @@ public final class PhysicsEditorCoordinator
         }
     }
 
-    @Override
+    /**
+     * Exposes the deprecated {@link PhysicsEditorService} view for compatibility with existing
+     * third-party plugins.
+     */
+    @SuppressWarnings("deprecation") // Exposes deprecated PhysicsEditorService view for plugin compatibility
+    public PhysicsEditorService asPhysicsEditorService() {
+        return new PhysicsEditorService() {
+            @Override
+            public Registration contribute(final PhysicsEditorContribution requested) {
+                return PhysicsEditorCoordinator.this.contribute(requested);
+            }
+
+            @Override
+            public boolean isAvailable() {
+                return PhysicsEditorCoordinator.this.isAvailable();
+            }
+        };
+    }
+
+    /**
+     * Registers a legacy Physics Settings contribution. Closing the returned {@link Registration}
+     * withdraws the contribution.
+     */
+    @SuppressWarnings("deprecation") // Implements deprecated PhysicsEditorService.contribute for plugin compatibility
     public Registration contribute(final PhysicsEditorContribution requested) {
         Objects.requireNonNull(requested, "contribution");
         synchronized (lock) {
@@ -210,6 +234,7 @@ public final class PhysicsEditorCoordinator
     public void onPanelConstructed(final Object panel, final PhysicsEditorHostProfile profile) {
         Objects.requireNonNull(panel, "panel");
         Objects.requireNonNull(profile, "profile");
+        @SuppressWarnings("deprecation") // Reads legacy PhysicsEditorContribution for plugin compatibility
         final PhysicsEditorContribution active;
         synchronized (lock) {
             if (closed) return;
@@ -232,6 +257,7 @@ public final class PhysicsEditorCoordinator
      */
     public void onParameterPanelConstructed(final Object panel) {
         Objects.requireNonNull(panel, "panel");
+        @SuppressWarnings("deprecation") // Reads legacy PhysicsEditorContribution for plugin compatibility
         final PhysicsEditorContribution active;
         synchronized (lock) {
             if (closed) return;
@@ -324,8 +350,9 @@ public final class PhysicsEditorCoordinator
         if (ownsPreviewSurfaces) previewSurfaces.close();
     }
 
-    // Contribution clearing is scoped to the exact instance that registered it.
-    @SuppressWarnings("ReferenceEquality")
+    // Contribution clearing is scoped to the exact instance that registered it; retains deprecated contribution
+    // support.
+    @SuppressWarnings({"ReferenceEquality", "deprecation"})
     private void clearContribution(final PhysicsEditorContribution expected) {
         final List<Controller> stale;
         final List<NativePhysicsParameterOverview> staleOverviews;
@@ -346,8 +373,9 @@ public final class PhysicsEditorCoordinator
         });
     }
 
-    // The active contribution is a handle: a replaced instance invalidates the deferred install.
-    @SuppressWarnings("ReferenceEquality")
+    // The active contribution is a handle: a replaced instance invalidates the deferred install; retains deprecated
+    // contribution support.
+    @SuppressWarnings({"ReferenceEquality", "deprecation"})
     private void install(
             final Object panel, final PhysicsEditorHostProfile profile, final PhysicsEditorContribution active) {
         try {
@@ -371,7 +399,8 @@ public final class PhysicsEditorCoordinator
         }
     }
 
-    @SuppressWarnings("ReferenceEquality")
+    // Retains deprecated PhysicsEditorContribution fallback and checks handle identity.
+    @SuppressWarnings({"ReferenceEquality", "deprecation"})
     private void installParameterOverview(final Object panel, final PhysicsEditorContribution active) {
         try {
             final boolean stale;
@@ -874,6 +903,7 @@ public final class PhysicsEditorCoordinator
             this.originalRenderer = header.getDefaultRenderer();
         }
 
+        @SuppressWarnings("deprecation") // Applies legacy PhysicsEditorContribution for plugin compatibility
         private void install(final PhysicsEditorContribution contribution) throws Exception {
             retainOnReopen = contribution.retainEnabledGroupsOnReopen();
             if (contribution.headerSelectAll()) {

@@ -38,8 +38,9 @@ import dev.turboism.sdk.ui.context.ContextMenuRegistry;
 import dev.turboism.sdk.ui.context.ContextMenuSelection;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
-import java.awt.Frame;
+import java.awt.Dialog;
 import java.awt.GraphicsEnvironment;
+import java.awt.Window;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
@@ -355,7 +356,9 @@ final class ExternalPsdEditSessionManager {
     }
 
     private JDialog newExportProgressDialog(final int count) {
-        final JDialog dialog = new JDialog((Frame) null, text("external-psd-edit.progress.title"), true);
+        final Window owner = TurboismWindowFactory.editorOwner();
+        final JDialog dialog =
+                new JDialog(owner, text("external-psd-edit.progress.title"), Dialog.ModalityType.APPLICATION_MODAL);
         TurboismWindowFactory.style(dialog);
         dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         dialog.setResizable(false);
@@ -367,7 +370,7 @@ final class ExternalPsdEditSessionManager {
         content.add(bar, BorderLayout.CENTER);
         dialog.setContentPane(content);
         dialog.pack();
-        dialog.setLocationRelativeTo(null);
+        dialog.setLocationRelativeTo(owner);
         return dialog;
     }
 

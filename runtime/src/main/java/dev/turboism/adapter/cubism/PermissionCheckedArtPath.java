@@ -5,8 +5,12 @@ import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
+import dev.turboism.sdk.cubism.model.ArtPathKeyform;
+import dev.turboism.sdk.cubism.model.ArtPathKeyformValues;
 import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport;
 import dev.turboism.sdk.cubism.model.ParameterBinding;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -294,5 +298,85 @@ final class PermissionCheckedArtPath implements ArtPath {
                 CubismOperation.SET_HIERARCHY_PARENT,
                 delegate.id().value(),
                 () -> delegate.setParent(unwrapped, index));
+    }
+
+    @Override
+    public OrdinaryKeyformWriteSupport ordinaryKeyformWriteSupport() {
+        facade.requireModelRead("artPath.ordinaryKeyformWriteSupport");
+        return delegate.ordinaryKeyformWriteSupport();
+    }
+
+    @Override
+    public ArtPathAuthoringSnapshot authoringSnapshot() {
+        facade.requireModelRead("artPath.authoringSnapshot");
+        return delegate.authoringSnapshot();
+    }
+
+    @Override
+    public ArtPathKeyform ordinaryKeyform(final List<ArtPathAuthoringSnapshot.Coordinate> coordinates) {
+        facade.requireModelRead("artPath.ordinaryKeyform");
+        final ArtPathKeyform target = delegate.ordinaryKeyform(coordinates);
+        return new ArtPathKeyform() {
+            @Override
+            public List<ArtPathAuthoringSnapshot.Coordinate> coordinates() {
+                facade.requireModelRead("artPath.ordinaryKeyform.coordinates");
+                return target.coordinates();
+            }
+
+            @Override
+            public ArtPathAuthoringSnapshot.Form snapshot() {
+                facade.requireModelRead("artPath.ordinaryKeyform.snapshot");
+                return target.snapshot();
+            }
+
+            @Override
+            public boolean defaultKeyform() {
+                facade.requireModelRead("artPath.ordinaryKeyform.defaultKeyform");
+                return target.defaultKeyform();
+            }
+
+            @Override
+            public void setControlPoints(final List<ArtPathPoint> controlPoints) {
+                facade.requireModelWrite("artPath.ordinaryKeyform.setControlPoints");
+                final List<ArtPathPoint> input = List.copyOf(controlPoints);
+                facade.runSemantic(
+                        CubismOperation.SET_ART_PATH_CONTROL_POINTS,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setControlPoints(input));
+            }
+
+            @Override
+            public void setDrawOrder(final int drawOrder) {
+                facade.requireModelWrite("artPath.ordinaryKeyform.setDrawOrder");
+                facade.runSemantic(
+                        CubismOperation.SET_ART_PATH_DRAW_ORDER,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setDrawOrder(drawOrder));
+            }
+
+            @Override
+            public void setOpacity(final float opacity) {
+                facade.requireModelWrite("artPath.ordinaryKeyform.setOpacity");
+                facade.runSemantic(
+                        CubismOperation.SET_ART_PATH_OPACITY,
+                        delegate.id().value(),
+                        delegate::authoringSnapshot,
+                        () -> target.setOpacity(opacity));
+            }
+        };
+    }
+
+    @Override
+    public void setOrdinaryKeyformValues(
+            final ArtPathAuthoringSnapshot expected, final List<ArtPathKeyformValues> edits) {
+        facade.requireModelWrite("artPath.setOrdinaryKeyformValues");
+        final var input = List.copyOf(edits);
+        facade.runSemantic(
+                CubismOperation.SET_ART_PATH_CONTROL_POINTS,
+                delegate.id().value(),
+                delegate::authoringSnapshot,
+                () -> delegate.setOrdinaryKeyformValues(expected, input));
     }
 }
