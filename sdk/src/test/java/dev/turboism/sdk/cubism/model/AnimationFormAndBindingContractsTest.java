@@ -37,6 +37,39 @@ final class AnimationFormAndBindingContractsTest {
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new AnimationFormObjectTrack(" ", "ArtMesh1", AnimationFormScope.GLOBAL, List.of()));
+
+        final AnimationFormEditEffect editEffect = new AnimationFormEditEffect(true, false, true);
+        assertEquals(true, editEffect.applyEditResult());
+        assertEquals(false, editEffect.localFormAnimation());
+        assertEquals(true, editEffect.flattenView());
+
+        final List<AnimationFormPoint> origPoints = new ArrayList<>(List.of(new AnimationFormPoint(0.0, 0.0)));
+        final AnimationFormKeyframe kfWithOrig = new AnimationFormKeyframe(24, List.of(p0), origPoints);
+        origPoints.clear();
+        assertEquals(1, kfWithOrig.originalPoints().size());
+        assertEquals(0.0, kfWithOrig.originalPoints().get(0).x());
+        assertEquals(List.of(), kf.originalPoints());
+
+        final AnimationFormObjectTrack extendedTrack = new AnimationFormObjectTrack(
+                "guid-2",
+                "Warp1",
+                AnimationFormScope.GLOBAL,
+                List.of(kfWithOrig),
+                java.util.Optional.of("parent-1"),
+                java.util.Optional.of(true));
+        assertEquals(java.util.Optional.of("parent-1"), extendedTrack.parentDeformerGuid());
+        assertEquals(java.util.Optional.of(true), extendedTrack.topologyMatched());
+        assertEquals(java.util.Optional.empty(), track.parentDeformerGuid());
+        assertEquals(java.util.Optional.empty(), track.topologyMatched());
+
+        final AnimationFormAnimation minimalForm = () -> List.of(extendedTrack);
+        assertEquals(
+                java.util.Optional.empty(), minimalForm.timeRemappingAttribute("guid-2", AnimationFormScope.GLOBAL));
+        assertEquals(java.util.Optional.of(true), minimalForm.isSameTopology("guid-2", AnimationFormScope.GLOBAL));
+        assertEquals(java.util.Optional.empty(), minimalForm.interpolatedForm("guid-2", AnimationFormScope.GLOBAL, 12));
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> minimalForm.resetKeyframe("guid-2", AnimationFormScope.GLOBAL, 24));
     }
 
     @Test

@@ -607,6 +607,28 @@ final class EditorAnimationTimelineAccess {
             final Object trackSource,
             final Object sceneSource,
             final Object fileContent) {
+        return projectAttribute(
+                core,
+                attribute,
+                effectId,
+                parameterEffect,
+                partOpacityEffect,
+                trackSource,
+                sceneSource,
+                fileContent,
+                false);
+    }
+
+    static AnimationAttribute projectAttribute(
+            final EditorTimelineAccessCore core,
+            final Object attribute,
+            final String effectId,
+            final boolean parameterEffect,
+            final boolean partOpacityEffect,
+            final Object trackSource,
+            final Object sceneSource,
+            final Object fileContent,
+            final boolean invalidateFormAnimationOnMutation) {
         core.requireInstance("cubism.editor-model.attr.class", attribute, "Editor animation attribute is invalid.");
         final String id = core.text(
                 core.resolver.invoke(
@@ -622,7 +644,7 @@ final class EditorAnimationTimelineAccess {
         final boolean editable = core.flag(
                 core.resolver.invoke("cubism.editor-model.attr.editable", attribute),
                 "Editor animation attribute editability");
-        final AnimationAttributeKind kind = attributeKind(attribute);
+        final AnimationAttributeKind kind = attributeKind(core, attribute);
         final Optional<ParameterId> parameterId = parameterEffect
                         && id.startsWith(PARAMETER_ATTRIBUTE_PREFIX)
                         && id.length() > PARAMETER_ATTRIBUTE_PREFIX.length()
@@ -633,7 +655,7 @@ final class EditorAnimationTimelineAccess {
                         && id.length() > PART_OPACITY_ATTRIBUTE_PREFIX.length()
                 ? Optional.of(new PartId(id.substring(PART_OPACITY_ATTRIBUTE_PREFIX.length())))
                 : Optional.empty();
-        final List<AnimationKeyframe> projected = List.copyOf(keyframes(attribute, kind));
+        final List<AnimationKeyframe> projected = List.copyOf(keyframes(core, attribute, kind));
         return new EditorTimelineProjections.ProjectedAttribute(
                 core,
                 attribute,
@@ -649,10 +671,12 @@ final class EditorAnimationTimelineAccess {
                 kind,
                 active,
                 editable,
-                projected);
+                projected,
+                invalidateFormAnimationOnMutation);
     }
 
-    private List<AnimationKeyframe> keyframes(final Object attribute, final AnimationAttributeKind kind) {
+    private static List<AnimationKeyframe> keyframes(
+            final EditorTimelineAccessCore core, final Object attribute, final AnimationAttributeKind kind) {
         final int[] keyFrames = core.rawIntArray(
                 core.resolver.invoke("cubism.editor-model.attr.key-frames", attribute),
                 "Editor animation attribute keyframes");
@@ -663,12 +687,12 @@ final class EditorAnimationTimelineAccess {
                 sequence != null && core.resolver.isInstance("cubism.editor-model.mutable-sequence.class", sequence);
         final List<AnimationKeyframe> keyframes = new ArrayList<>(keyFrames.length);
         for (int frame : keyFrames) {
-            keyframes.add(keyframe(attribute, sequence, mutableSequence, kind, frame));
+            keyframes.add(keyframe(core, attribute, sequence, mutableSequence, kind, frame));
         }
         return keyframes;
     }
 
-    private AnimationAttributeKind attributeKind(final Object attribute) {
+    private static AnimationAttributeKind attributeKind(final EditorTimelineAccessCore core, final Object attribute) {
         if (core.resolver.isInstance("cubism.editor-model.attr-f.class", attribute)) {
             return AnimationAttributeKind.FLOAT;
         }
@@ -681,7 +705,8 @@ final class EditorAnimationTimelineAccess {
         return AnimationAttributeKind.OTHER;
     }
 
-    private AnimationKeyframe keyframe(
+    private static AnimationKeyframe keyframe(
+            final EditorTimelineAccessCore core,
             final Object attribute,
             final Object sequence,
             final boolean mutableSequence,

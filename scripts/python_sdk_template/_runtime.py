@@ -9,6 +9,9 @@ Bridge Protocol v2 Wire Envelopes & Frames:
 - ``{"$p": token, "v": display}``: Session-scoped host-issued ``Path`` token envelope decoded as an immutable ``str`` subclass.
 - ``FUT_DONE`` (host -> worker): Asynchronous completion notification for a pending ``$fut`` handle.
 - ``FUT_CANCEL`` (worker -> host): Request to cancel a pending ``$fut`` handle on the host.
+- ``{"$stream": handle_id, "chunkSize": int}``: Chunked handle-backed proxy for a host ``java.io.InputStream``.
+- ``STREAM_READ`` (worker -> host): Request up to ``n`` bytes from a managed ``$stream`` handle.
+- ``STREAM_CLOSE`` (worker -> host): Idempotently close and release a managed ``$stream`` handle.
 """
 from __future__ import annotations
 
@@ -43,8 +46,10 @@ MAX_PROTOCOL_VERSION = 3
 MAX_FRAME_BYTES = 16 * 1024 * 1024
 ENV_AUTH_TOKEN = "TURBOISM_PYTHON_AUTH_TOKEN"
 _RESERVED_WIRE_TAGS = frozenset(
-    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$p"}
+    {"$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream", "$p"}
 )
+DEFAULT_STREAM_CHUNK_BYTES = 256 * 1024
+MAX_STREAM_CHUNK_BYTES = 4 * 1024 * 1024
 ENV_SANDBOX_MODE = "TURBOISM_PYTHON_SANDBOX_MODE"
 ENV_ALLOWED_WRITE_ROOTS = "TURBOISM_PYTHON_ALLOWED_WRITE_ROOTS"
 _ENV_READ_ONLY_ROOTS = "TURBOISM_PYTHON_READ_ONLY_ROOTS"
@@ -1128,6 +1133,114 @@ class SdkObject:
         return f"<{self.__class__.__name__} handle={self._handle_id}>"
 
 
+class SdkInputStream:
+    """Chunked, lifecycle-managed proxy for a host ``java.io.InputStream`` handle."""
+
+    def __init__(
+        self,
+        handle_id: int,
+        connection: BridgeConnection,
+        *,
+        default_chunk_size: int = DEFAULT_STREAM_CHUNK_BYTES,
+    ) -> None:
+        self._handle_id = int(handle_id)
+        self._conn = connection
+        self._default_chunk_size = max(1, min(int(default_chunk_size), MAX_STREAM_CHUNK_BYTES))
+        self._closed = False
+        self._eof = False
+        self._finalizer: weakref.finalize | None = weakref.finalize(
+            self, connection.enqueue_release, self._handle_id
+        )
+
+    @property
+    def closed(self) -> bool:
+        """Returns ``True`` if this stream has been explicitly closed."""
+        return self._closed
+
+    @staticmethod
+    def _decode_chunk(raw: Any) -> bytes:
+        if raw is None:
+            return b""
+        if isinstance(raw, bytes):
+            return raw
+        if isinstance(raw, (bytearray, memoryview)):
+            return bytes(raw)
+        if isinstance(raw, SharedArrayView):
+            try:
+                return raw.to_bytes()
+            finally:
+                raw.close()
+        if _np is not None and isinstance(raw, _np.ndarray):
+            return raw.tobytes()
+        raise TypeError(f"Unexpected stream chunk wire value: {type(raw).__name__}")
+
+    def _read_single_chunk(self, max_bytes: int) -> bytes:
+        raw = self._conn.stream_read(self._handle_id, max_bytes)
+        chunk = self._decode_chunk(raw)
+        if not chunk:
+            self._eof = True
+        return chunk
+
+    def read(self, size: int | None = -1) -> bytes:
+        """Reads up to ``size`` bytes from the host stream, or all remaining bytes when ``size < 0``."""
+        if self._closed:
+            raise ValueError("I/O operation on closed SdkInputStream.")
+        if size is None or size < 0:
+            return self.read_all_bytes()
+        if size == 0 or self._eof:
+            return b""
+        requested = int(size)
+        if requested <= MAX_STREAM_CHUNK_BYTES:
+            return self._read_single_chunk(requested)
+        chunks: list[bytes] = []
+        remaining = requested
+        while remaining > 0 and not self._eof:
+            step = min(remaining, MAX_STREAM_CHUNK_BYTES)
+            chunk = self._read_single_chunk(step)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            remaining -= len(chunk)
+            if len(chunk) < step:
+                self._eof = True
+                break
+        return b"".join(chunks)
+
+    def read_all_bytes(self) -> bytes:
+        """Reads all remaining bytes from the host stream in bounded chunks until EOF."""
+        if self._closed:
+            raise ValueError("I/O operation on closed SdkInputStream.")
+        if self._eof:
+            return b""
+        chunks: list[bytes] = []
+        while not self._eof:
+            chunk = self._read_single_chunk(self._default_chunk_size)
+            if not chunk:
+                break
+            chunks.append(chunk)
+        return b"".join(chunks)
+
+    def close(self) -> None:
+        """Idempotently closes and releases the underlying host ``InputStream``."""
+        if self._closed:
+            return
+        self._closed = True
+        self._eof = True
+        if self._finalizer is not None:
+            self._finalizer.detach()
+            self._finalizer = None
+        self._conn.stream_close(self._handle_id)
+
+    def __enter__(self) -> SdkInputStream:
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
+        self.close()
+
+    def __repr__(self) -> str:
+        return f"<SdkInputStream handle={self._handle_id} closed={self._closed}>"
+
+
 class SdkFuture(Generic[_T]):
     """Non-blocking handle-backed proxy for an asynchronous Java ``CompletionStage``."""
 
@@ -2142,6 +2255,14 @@ class BridgeConnection:
         """Request cancellation of a pending host-side ``SdkFuture`` handle."""
         return bool(self.request("FUT_CANCEL", {"h": int(handle_id)}))
 
+    def stream_read(self, handle_id: int, max_bytes: int) -> Any:
+        """Read up to ``max_bytes`` from a host-side ``$stream`` handle."""
+        return self.request("STREAM_READ", {"h": int(handle_id), "n": int(max_bytes)})
+
+    def stream_close(self, handle_id: int) -> bool:
+        """Idempotently close and release a host-side ``$stream`` handle."""
+        return bool(self.request("STREAM_CLOSE", {"h": int(handle_id)}))
+
     def _register_or_resolve_future(self, raw: dict[str, Any]) -> SdkFuture[Any]:
         fid = int(raw["$fut"])
         fut: SdkFuture[Any] = SdkFuture(fid, self)
@@ -2194,6 +2315,8 @@ class BridgeConnection:
             return {"$h": val._handle_id, "$t": val.__turboism_type__}
         if isinstance(val, SdkFuture):
             return {"$h": val._handle_id, "$t": "java.util.concurrent.CompletionStage"}
+        if isinstance(val, SdkInputStream):
+            return {"$stream": val._handle_id}
         if isinstance(val, BaseException):
             err_env: dict[str, Any] = {
                 "$err": getattr(val, "java_type", "") or type(val).__name__,
@@ -2252,7 +2375,21 @@ class BridgeConnection:
         if isinstance(val, dict):
             if any(
                 tag in val
-                for tag in ("$cls", "$h", "$r", "$e", "$err", "$map", "$tx_ref", "$fut", "$shm", "$arr", "$cb", "$cbm")
+                for tag in (
+                    "$cls",
+                    "$h",
+                    "$r",
+                    "$e",
+                    "$err",
+                    "$map",
+                    "$tx_ref",
+                    "$fut",
+                    "$stream",
+                    "$shm",
+                    "$arr",
+                    "$cb",
+                    "$cbm",
+                )
             ):
                 return val
             all_plain_str_keys = all(isinstance(k, str) and k not in _RESERVED_WIRE_TAGS for k in val)
@@ -2273,6 +2410,10 @@ class BridgeConnection:
         if isinstance(raw, dict):
             if "$fut" in raw:
                 return self._register_or_resolve_future(raw)
+            if "$stream" in raw:
+                sid = int(raw["$stream"])
+                chunk_size = int(raw.get("chunkSize", DEFAULT_STREAM_CHUNK_BYTES))
+                return SdkInputStream(sid, self, default_chunk_size=chunk_size)
             if "$map" in raw and isinstance(raw["$map"], list):
                 out_map: dict[Any, Any] = {}
                 for pair in raw["$map"]:

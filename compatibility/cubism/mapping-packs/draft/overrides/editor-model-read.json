@@ -34597,6 +34597,271 @@
             "descriptor": "(Lcom/live2d/type/CParamCtrlPointGuid;)V"
           },
           {
+            "semanticName": "cubism.mapping.form_anim.track_model_form_edit",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.track-model.form-edit",
+            "runtime": "getFormEditEffect",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_FormEdit;"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.effect_form_edit_class",
+            "kind": "class",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.effect-form-edit.class",
+            "runtime": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_FormEdit",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_FormEdit"
+            }
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.effect_form_edit_apply_edit_result",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.effect-form-edit.apply-edit-result",
+            "runtime": "isApplyEditResult",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_FormEdit"
+            },
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.effect_form_edit_set_apply_edit_result",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.effect-form-edit.set-apply-edit-result",
+            "runtime": "setApplyEditResult",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_FormEdit"
+            },
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.effect_form_edit_local_form_animation",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.effect-form-edit.local-form-animation",
+            "runtime": "isLocalFormAnimation",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_FormEdit"
+            },
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.effect_form_edit_set_local_form_animation",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.effect-form-edit.set-local-form-animation",
+            "runtime": "setLocalFormAnimation",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_FormEdit"
+            },
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.effect_form_edit_flatten_view",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.effect-form-edit.flatten-view",
+            "runtime": "isFlattenView",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_FormEdit"
+            },
+            "descriptor": "()Z"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.effect_form_edit_set_flatten_view",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.effect-form-edit.set-flatten-view",
+            "runtime": "setFlattenView",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/movie/effect/CMvEffect_FormEdit"
+            },
+            "descriptor": "(Z)V"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.reset_keyframe",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-write",
+            "name": "cubism.editor-model.form-animation-set.reset-keyframe",
+            "runtime": "resetKeyFrame",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationSet"
+            },
+            "descriptor": "(Lcom/live2d/type/CParameterControllableGuid;IZ)V"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.is_same_topology",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.form-animation-set.is-same-topology",
+            "runtime": "isSameTopology$cubism",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationSet"
+            },
+            "descriptor": "(Lcom/live2d/type/CParameterControllableGuid;Z)Ljava/lang/Boolean;"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.key_forms_time_remapping",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.form-key-forms.time-remapping",
+            "runtime": "getAttrTimeRemapping$cubism",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationSet$KeyFormsForObject"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/attr/CMvAttrF;"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.key_forms_parent_deformer_guid",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.form-key-forms.parent-deformer-guid",
+            "runtime": "getParentDeformerGuid",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationSet$KeyFormsForObject"
+            },
+            "descriptor": "()Lcom/live2d/type/CDeformerGuid;"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.key_forms_interpolated_form",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.form-key-forms.interpolated-form",
+            "runtime": "getInterpolatedForm",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationSet$KeyFormsForObject"
+            },
+            "descriptor": "(ILcom/live2d/cubism/doc/model/ACForm;)Lcom/live2d/cubism/doc/model/ACForm;"
+          },
+          {
+            "semanticName": "cubism.mapping.form_anim.frame_original_form",
+            "kind": "method",
+            "owner": "editor-model-animation-timeline-read",
+            "name": "cubism.editor-model.form-frame.original-form",
+            "runtime": "getOriginalForm",
+            "profile": "cubism-5.3.02",
+            "status": "DRAFT",
+            "stability": "experimental",
+            "source": "exact-public-classfile-observation",
+            "verifiedBy": "none",
+            "verifiedAt": null,
+            "confidence": "high",
+            "intermediary": "",
+            "x.verification": {
+              "ownerInternalName": "com/live2d/cubism/doc/animation/formAnimation/FormAnimationSet$FramePosAndForm"
+            },
+            "descriptor": "()Lcom/live2d/cubism/doc/model/ACForm;"
+          },
+          {
             "semanticName": "cubism.mapping.v5_3_02.editor_model.method.art_path_source_color_composition",
             "kind": "method",
             "owner": "editor-model-read",
@@ -35515,7 +35780,7 @@
       {
         "op": "replace",
         "path": "/metadata/selectorCount",
-        "value": 1905
+        "value": 1919
       },
       {
         "op": "replace",

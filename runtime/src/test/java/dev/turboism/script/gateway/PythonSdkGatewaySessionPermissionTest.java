@@ -8,9 +8,19 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.GatewayAdapterSurfaceTestFixtures;
+import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.config.PluginConfigStore;
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
+import dev.turboism.sdk.cubism.edit.DeformerOps;
+import dev.turboism.sdk.cubism.edit.EditSession;
+import dev.turboism.sdk.cubism.edit.EditSessionService;
+import dev.turboism.sdk.cubism.edit.ParameterKeyOps;
+import dev.turboism.sdk.cubism.edit.ParameterStructureOps;
+import dev.turboism.sdk.cubism.edit.PartObjectOps;
+import dev.turboism.sdk.cubism.edit.SelectionOps;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
 import dev.turboism.sdk.cubism.mesh.MeshEditContributionSurface;
@@ -49,10 +59,15 @@ import dev.turboism.sdk.ui.table.HostTableSurface;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.viewcontext.ViewContextMenuRegistry;
 import dev.turboism.test.plugin.FakePluginContext;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -62,6 +77,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
@@ -1793,6 +1809,347 @@ final class PythonSdkGatewaySessionPermissionTest {
         @Override
         public Class<?> resolveSdkClass(final String binaryName) {
             return Object.class;
+        }
+    }
+
+    @Test
+    void editOnlyNarrowedSessionAllowsEditSurfaceAndRejectsModelReadWrite() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final CubismFacade facade = stubService(CubismFacade.class);
+            final EditSessionService editService = stubService(EditSessionService.class);
+            final EditSession editSession = stubService(EditSession.class);
+            final ParameterKeyOps paramKeys = stubService(ParameterKeyOps.class);
+            final ParameterStructureOps paramStructure = stubService(ParameterStructureOps.class);
+            final SelectionOps selectionOps = stubService(SelectionOps.class);
+            final PartObjectOps partOps = stubService(PartObjectOps.class);
+            final DeformerOps deformerOps = stubService(DeformerOps.class);
+            final CubismModel model = stubService(CubismModel.class);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of(
+                            perm(PermissionIds.TURBOISM_CUBISM_EDIT),
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)))
+                    .build();
+
+            final PythonSdkGatewaySession editOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_EDIT),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final long facadeHandle = handles.register(OWNER_ID, facade, CubismFacade.class.getName());
+            final long editServiceHandle = handles.register(OWNER_ID, editService, EditSessionService.class.getName());
+            final long editSessionHandle = handles.register(OWNER_ID, editSession, EditSession.class.getName());
+            final long paramKeysHandle = handles.register(OWNER_ID, paramKeys, ParameterKeyOps.class.getName());
+            final long paramStructureHandle =
+                    handles.register(OWNER_ID, paramStructure, ParameterStructureOps.class.getName());
+            final long selectionHandle = handles.register(OWNER_ID, selectionOps, SelectionOps.class.getName());
+            final long partOpsHandle = handles.register(OWNER_ID, partOps, PartObjectOps.class.getName());
+            final long deformerOpsHandle = handles.register(OWNER_ID, deformerOps, DeformerOps.class.getName());
+            final long modelHandle = handles.register(OWNER_ID, model, CubismModel.class.getName());
+
+            final int editId = dispatcher.registerMethod(CubismFacade.class.getName(), "edit", true);
+            assertEquals("ok:edit", editOnlySession.handleInvoke(editId, facadeHandle, List.of()));
+            assertEquals(
+                    "ok:isEditApproved",
+                    editOnlySession.handleOverload(
+                            EditSessionService.class.getName(), "isEditApproved", editServiceHandle, List.of()));
+            assertEquals(
+                    "ok:open",
+                    editOnlySession.handleOverload(
+                            EditSessionService.class.getName(), "open", editServiceHandle, List.of()));
+            assertEquals(
+                    "ok:isOpen",
+                    editOnlySession.handleOverload(
+                            EditSession.class.getName(), "isOpen", editSessionHandle, List.of()));
+            assertEquals(
+                    "ok:close",
+                    editOnlySession.handleOverload(EditSession.class.getName(), "close", editSessionHandle, List.of()));
+            assertEquals(
+                    "ok:cancel",
+                    editOnlySession.handleOverload(
+                            EditSession.class.getName(), "cancel", editSessionHandle, List.of()));
+            assertEquals(
+                    "ok:setValue",
+                    editOnlySession.handleOverload(
+                            ParameterKeyOps.class.getName(), "setValue", paramKeysHandle, List.of()));
+            assertEquals(
+                    "ok:createParameter",
+                    editOnlySession.handleOverload(
+                            ParameterStructureOps.class.getName(), "createParameter", paramStructureHandle, List.of()));
+            assertEquals(
+                    "ok:select",
+                    editOnlySession.handleOverload(SelectionOps.class.getName(), "select", selectionHandle, List.of()));
+            assertEquals(
+                    "ok:rename",
+                    editOnlySession.handleOverload(PartObjectOps.class.getName(), "rename", partOpsHandle, List.of()));
+            assertEquals(
+                    "ok:setOpacity",
+                    editOnlySession.handleOverload(
+                            DeformerOps.class.getName(), "setOpacity", deformerOpsHandle, List.of()));
+
+            // Unrelated model read/write methods must remain denied
+            final int activeModelId = dispatcher.registerMethod(CubismFacade.class.getName(), "activeModel", true);
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlySession.handleInvoke(activeModelId, facadeHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> editOnlySession.handleOverload(
+                            CubismModel.class.getName(), "parameters", modelHandle, List.of()));
+
+            // Session with model read/write but WITHOUT edit permission must be denied edit surface
+            final String noEditOwner = "exec:no-edit";
+            handles.openBucket(noEditOwner, scope);
+            final PythonSdkGatewaySession noEditSession = new PythonSdkGatewaySession(
+                    noEditOwner,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final long noEditFacadeHandle = handles.register(noEditOwner, facade, CubismFacade.class.getName());
+            final long noEditServiceHandle =
+                    handles.register(noEditOwner, editService, EditSessionService.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noEditSession.handleInvoke(editId, noEditFacadeHandle, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noEditSession.handleOverload(
+                            EditSessionService.class.getName(), "open", noEditServiceHandle, List.of()));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void backupObserveNarrowedSessionAllowsBackupArtifactHandleAndFailsClosedWithoutPermission() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final BackupArtifactHandle artifactHandle = stubService(BackupArtifactHandle.class);
+            final CubismModel model = stubService(CubismModel.class);
+
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of(
+                            perm(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE),
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                            perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)))
+                    .build();
+
+            final PythonSdkGatewaySession backupOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final long handleId = handles.register(OWNER_ID, artifactHandle, BackupArtifactHandle.class.getName());
+            final long modelHandle = handles.register(OWNER_ID, model, CubismModel.class.getName());
+
+            assertEquals(
+                    "ok:artifact",
+                    backupOnlySession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "artifact", handleId, List.of()));
+            assertEquals(
+                    "ok:lastModifiedMillis",
+                    backupOnlySession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "lastModifiedMillis", handleId, List.of()));
+            assertEquals(
+                    "ok:fileName",
+                    backupOnlySession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "fileName", handleId, List.of()));
+            assertEquals(
+                    "ok:sizeBytes",
+                    backupOnlySession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "sizeBytes", handleId, List.of()));
+            assertEquals(
+                    "ok:temporary",
+                    backupOnlySession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "temporary", handleId, List.of()));
+            assertEquals(
+                    "ok:openStream",
+                    backupOnlySession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "openStream", handleId, List.of()));
+            assertEquals(
+                    "ok:discard",
+                    backupOnlySession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "discard", handleId, List.of()));
+
+            // Unrelated model access remains blocked
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> backupOnlySession.handleOverload(
+                            CubismModel.class.getName(), "parameters", modelHandle, List.of()));
+
+            // Without backup.observe permission, all BackupArtifactHandle calls fail closed
+            final String noBackupOwner = "exec:no-backup";
+            handles.openBucket(noBackupOwner, scope);
+            final PythonSdkGatewaySession noBackupSession = new PythonSdkGatewaySession(
+                    noBackupOwner,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final long noBackupHandleId =
+                    handles.register(noBackupOwner, artifactHandle, BackupArtifactHandle.class.getName());
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noBackupSession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "artifact", noBackupHandleId, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noBackupSession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "openStream", noBackupHandleId, List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noBackupSession.handleOverload(
+                            BackupArtifactHandle.class.getName(), "discard", noBackupHandleId, List.of()));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void streamHandleProtocolEnforcesOwnershipBoundsShmAndDeterministicCleanup() throws Exception {
+        final DisposableScope scopeA = new DisposableScope();
+        final DisposableScope scopeB = new DisposableScope();
+        final Path shmDir = Files.createTempDirectory("turboism-stream-shm-test");
+        try (SharedMemoryArena arena = SharedMemoryArena.open(shmDir, 64 * 1024)) {
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket("owner-a", scopeA);
+            handles.openBucket("owner-b", scopeB);
+
+            final PluginContext ctxA = FakePluginContext.builder()
+                    .disposableScope(scopeA)
+                    .permissions(List.of(perm(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE)))
+                    .build();
+            final PluginContext ctxB = FakePluginContext.builder()
+                    .disposableScope(scopeB)
+                    .permissions(List.of(perm(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE)))
+                    .build();
+
+            final PythonSdkGatewaySession sessionA = new PythonSdkGatewaySession(
+                    "owner-a",
+                    ctxA,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE),
+                    handles,
+                    dispatcher,
+                    arena,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            final PythonSdkGatewaySession sessionB = new PythonSdkGatewaySession(
+                    "owner-b",
+                    ctxB,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE),
+                    handles,
+                    dispatcher,
+                    arena,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final AtomicBoolean smallClosed = new AtomicBoolean(false);
+            final InputStream smallStream = new ByteArrayInputStream("hello-stream".getBytes(StandardCharsets.UTF_8)) {
+                @Override
+                public void close() {
+                    smallClosed.set(true);
+                }
+            };
+            final Object wireObj = sessionA.toWire(smallStream);
+            assertTrue(wireObj instanceof Map<?, ?>);
+            final Map<?, ?> wireMap = (Map<?, ?>) wireObj;
+            assertTrue(wireMap.containsKey("$stream"));
+            final long streamId = ((Number) wireMap.get("$stream")).longValue();
+
+            // Cross-owner STREAM_READ and STREAM_CLOSE must be rejected without closing owner-a's stream
+            assertThrows(IllegalArgumentException.class, () -> sessionB.handleStreamRead(streamId, 8));
+            assertThrows(IllegalArgumentException.class, () -> sessionB.handleStreamClose(streamId));
+            assertFalse(smallClosed.get());
+
+            // Bounds validation
+            assertThrows(IllegalArgumentException.class, () -> sessionA.handleStreamRead(streamId, 0));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> sessionA.handleStreamRead(streamId, PythonSdkGatewaySession.MAX_STREAM_CHUNK_BYTES + 1));
+
+            // Inline chunk read -> EOF auto-closes stream
+            final Object firstChunk = sessionA.handleStreamRead(streamId, 5);
+            assertTrue(firstChunk instanceof byte[]);
+            assertEquals("hello", new String((byte[]) firstChunk, StandardCharsets.UTF_8));
+            assertFalse(smallClosed.get());
+
+            final Object secondChunk = sessionA.handleStreamRead(streamId, 16);
+            assertTrue(secondChunk instanceof byte[]);
+            assertEquals("-stream", new String((byte[]) secondChunk, StandardCharsets.UTF_8));
+            assertTrue(smallClosed.get(), "Short read at EOF must auto-close host stream");
+
+            final Object eofChunk = sessionA.handleStreamRead(streamId, 16);
+            assertTrue(eofChunk instanceof byte[] && ((byte[]) eofChunk).length == 0);
+            // Idempotent close after EOF
+            assertFalse(sessionA.handleStreamClose(streamId));
+            // Explicit close then read must fail
+            assertThrows(IllegalStateException.class, () -> sessionA.handleStreamRead(streamId, 8));
+
+            // Large chunk (>= 4096) uses SharedMemoryArena slice
+            final byte[] largePayload = new byte[SharedMemoryArena.INLINE_ARRAY_THRESHOLD_BYTES + 1024];
+            for (int i = 0; i < largePayload.length; i++) {
+                largePayload[i] = (byte) (i & 0xFF);
+            }
+            final AtomicBoolean largeClosed = new AtomicBoolean(false);
+            final InputStream largeStream = new ByteArrayInputStream(largePayload) {
+                @Override
+                public void close() {
+                    largeClosed.set(true);
+                }
+            };
+            final long largeId = ((Number) ((Map<?, ?>) sessionA.toWire(largeStream)).get("$stream")).longValue();
+            final Object shmChunk = sessionA.handleStreamRead(largeId, largePayload.length);
+            assertTrue(shmChunk instanceof Map<?, ?> && ((Map<?, ?>) shmChunk).containsKey("$shm"));
+            assertTrue(sessionA.handleStreamClose(largeId));
+            assertFalse(sessionA.handleStreamClose(largeId));
+            assertTrue(largeClosed.get());
+
+            // Unclosed stream is deterministically closed on DisposableScope.close()
+            final AtomicBoolean leakedClosed = new AtomicBoolean(false);
+            final InputStream leakedStream = new ByteArrayInputStream(new byte[] {1, 2, 3}) {
+                @Override
+                public void close() {
+                    leakedClosed.set(true);
+                }
+            };
+            sessionA.toWire(leakedStream);
+            assertFalse(leakedClosed.get());
+            scopeA.close();
+            assertTrue(leakedClosed.get(), "Scope disposal must close unclosed host InputStream");
+        } finally {
+            scopeA.close();
+            scopeB.close();
+            Files.deleteIfExists(shmDir);
         }
     }
 }

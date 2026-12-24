@@ -27,6 +27,7 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.EdtDispatchException;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.Reader;
 import java.io.StringReader;
@@ -60,6 +61,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -67,6 +69,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 
@@ -116,6 +119,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     /** Maximum operations allowed inside a single deferred-commit transaction batch. */
     public static final int MAX_TRANSACTION_BATCH_OPS = 16_384;
 
+    /** Default chunk size in bytes advertised for {@code $stream} handles. */
+    public static final int DEFAULT_STREAM_CHUNK_BYTES = 256 * 1024;
+
+    /** Hard upper bound in bytes for a single {@code STREAM_READ} request. */
+    public static final int MAX_STREAM_CHUNK_BYTES = 4 * 1024 * 1024;
+
     /** Maximum host-issued {@link Path} tokens retained concurrently in a single gateway session. */
     public static final int MAX_ISSUED_PATH_TOKENS = 4_096;
 
@@ -127,7 +136,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
     private static final Runnable WAKEUP_SENTINEL = () -> {};
     private static final Set<String> RESERVED_WIRE_TAGS = Set.of(
-            "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$p");
+            "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream",
+            "$p");
 
     private final String ownerId;
     private final PluginContext effectiveContext;
@@ -148,6 +158,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final ThreadLocal<HandleCapabilityScope> activeCapabilityScope = new ThreadLocal<>();
     private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
     private final CopyOnWriteArrayList<SyncCallbackTurn> activeSyncTurns = new CopyOnWriteArrayList<>();
+    private final Map<Long, ManagedStream> openStreams = new ConcurrentHashMap<>();
+    private final Map<Long, StreamCloseReason> closedStreams = new ConcurrentHashMap<>();
     private final Object pathTokensLock = new Object();
     private final Map<String, IssuedHostPath> issuedHostPaths = new LinkedHashMap<>(64, 0.75f, false) {
         @Override
@@ -686,6 +698,136 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             return stage.toCompletableFuture().cancel(true);
         }
         throw new IllegalArgumentException("Handle " + futureHandleId + " is not an async CompletionStage future");
+    }
+
+    /**
+     * Reads up to {@code maxBytes} from a managed {@link InputStream} handle owned by this session.
+     *
+     * <p>Chunks at or above {@link SharedMemoryArena#INLINE_ARRAY_THRESHOLD_BYTES} are transferred
+     * through the session shared-memory arena when available; smaller chunks transfer inline.
+     * Reaching EOF returns an empty {@code byte[]} and deterministically closes and releases the
+     * underlying host stream.</p>
+     *
+     * @param streamHandleId registered stream handle ID
+     * @param maxBytes maximum bytes to read (must be in {@code [1, MAX_STREAM_CHUNK_BYTES]})
+     * @return inline {@code byte[]} or {@code $shm} slice descriptor, or empty {@code byte[]} at EOF
+     * @throws Exception if handle validation, size bounds, or stream I/O fail
+     */
+    public Object handleStreamRead(final long streamHandleId, final int maxBytes) throws Exception {
+        if (maxBytes <= 0) {
+            throw new IllegalArgumentException("Stream read size must be positive: " + maxBytes);
+        }
+        if (maxBytes > MAX_STREAM_CHUNK_BYTES) {
+            throw new IllegalArgumentException(
+                    "Stream read size exceeds maximum of " + MAX_STREAM_CHUNK_BYTES + " bytes: " + maxBytes);
+        }
+        final ManagedStream managed = openStreams.get(streamHandleId);
+        if (managed == null) {
+            final StreamCloseReason reason = closedStreams.get(streamHandleId);
+            if (reason == StreamCloseReason.EOF) {
+                return new byte[0];
+            }
+            if (reason == StreamCloseReason.EXPLICIT) {
+                throw new IllegalStateException("SDK stream handle is closed: " + streamHandleId);
+            }
+            throw new IllegalArgumentException("Unknown or cross-owner SDK stream handle: " + streamHandleId);
+        }
+        handles.resolve(ownerId, streamHandleId);
+        final int readLimit = sharedMemory != null ? Math.min(maxBytes, sharedMemory.capacity()) : maxBytes;
+        final byte[] chunk;
+        boolean reachedEof = false;
+        synchronized (managed) {
+            if (managed.isClosed()) {
+                final StreamCloseReason reason = closedStreams.get(streamHandleId);
+                if (reason == StreamCloseReason.EOF) {
+                    return new byte[0];
+                }
+                throw new IllegalStateException("SDK stream handle is closed: " + streamHandleId);
+            }
+            chunk = managed.stream.readNBytes(readLimit);
+            if (chunk.length < readLimit) {
+                reachedEof = true;
+                closedStreams.put(streamHandleId, StreamCloseReason.EOF);
+                openStreams.remove(streamHandleId, managed);
+            }
+        }
+        if (reachedEof) {
+            handles.release(ownerId, streamHandleId);
+            managed.closeQuietly();
+        }
+        if (chunk.length == 0) {
+            return chunk;
+        }
+        return toWire(chunk);
+    }
+
+    /**
+     * Idempotently closes and releases a managed {@link InputStream} handle owned by this session.
+     *
+     * @param streamHandleId registered stream handle ID
+     * @return {@code true} if the stream was open and closed by this call, {@code false} if already closed
+     */
+    public boolean handleStreamClose(final long streamHandleId) {
+        final ManagedStream managed = openStreams.remove(streamHandleId);
+        if (managed != null) {
+            closedStreams.put(streamHandleId, StreamCloseReason.EXPLICIT);
+            handles.release(ownerId, streamHandleId);
+            managed.closeQuietly();
+            return true;
+        }
+        if (closedStreams.containsKey(streamHandleId)) {
+            closedStreams.put(streamHandleId, StreamCloseReason.EXPLICIT);
+            return false;
+        }
+        throw new IllegalArgumentException("Unknown or cross-owner SDK stream handle: " + streamHandleId);
+    }
+
+    private Map<String, Object> registerStreamHandle(final InputStream stream) {
+        final ManagedStream managed = new ManagedStream(stream);
+        final AtomicLong handleIdBox = new AtomicLong(-1L);
+        final long handleId = handles.register(ownerId, stream, InputStream.class.getName(), null, () -> {
+            final long id = handleIdBox.get();
+            if (id >= 0L) {
+                openStreams.remove(id, managed);
+                closedStreams.putIfAbsent(id, StreamCloseReason.EXPLICIT);
+            }
+            managed.closeQuietly();
+        });
+        handleIdBox.set(handleId);
+        openStreams.put(handleId, managed);
+        if (handles.ownerOf(handleId) == null) {
+            openStreams.remove(handleId, managed);
+            managed.closeQuietly();
+        }
+        return Map.of("$stream", handleId, "chunkSize", DEFAULT_STREAM_CHUNK_BYTES);
+    }
+
+    private enum StreamCloseReason {
+        EOF,
+        EXPLICIT
+    }
+
+    private static final class ManagedStream {
+        private final InputStream stream;
+        private final AtomicBoolean closed = new AtomicBoolean(false);
+
+        private ManagedStream(final InputStream stream) {
+            this.stream = Objects.requireNonNull(stream, "stream");
+        }
+
+        private boolean isClosed() {
+            return closed.get();
+        }
+
+        private void closeQuietly() {
+            if (closed.compareAndSet(false, true)) {
+                try {
+                    stream.close();
+                } catch (IOException ignored) {
+                    // Best-effort deterministic close on stream release
+                }
+            }
+        }
     }
 
     /**
@@ -1446,6 +1588,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 return (T) new ByteArrayInputStream(bytes);
             }
             if (wireValue instanceof Map<?, ?> m) {
+                if (m.get("$stream") instanceof Number sid) {
+                    return targetType.cast(handles.resolve(ownerId, sid.longValue()));
+                }
                 if (m.get("$h") instanceof Number hid) {
                     return targetType.cast(handles.resolve(ownerId, hid.longValue()));
                 }
@@ -1765,6 +1910,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
         if (javaValue instanceof CompletionStage<?> stage) {
             return wrapCompletionStage(stage);
+        }
+        if (javaValue instanceof InputStream stream) {
+            return registerStreamHandle(stream);
         }
         if (javaValue instanceof Throwable failure) {
             final Map<String, Object> out = new LinkedHashMap<>(6);

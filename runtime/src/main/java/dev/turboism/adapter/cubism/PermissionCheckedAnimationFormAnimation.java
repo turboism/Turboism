@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
@@ -70,5 +71,35 @@ final class PermissionCheckedAnimationFormAnimation implements AnimationFormAnim
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 objectGuid,
                 () -> delegate.removeKeyframe(objectGuid, scope, frame));
+    }
+
+    @Override
+    public void resetKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
+        facade.requireModelWrite("model.animationForm.resetKeyframe");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                objectGuid,
+                () -> delegate.resetKeyframe(objectGuid, scope, frame));
+    }
+
+    @Override
+    public Optional<AnimationAttribute> timeRemappingAttribute(
+            final String objectGuid, final AnimationFormScope scope) {
+        facade.requireModelRead("model.animationForm.timeRemappingAttribute");
+        return delegate.timeRemappingAttribute(objectGuid, scope)
+                .map(attribute -> new PermissionCheckedAnimationAttribute(facade, attribute));
+    }
+
+    @Override
+    public Optional<Boolean> isSameTopology(final String objectGuid, final AnimationFormScope scope) {
+        facade.requireModelRead("model.animationForm.isSameTopology");
+        return delegate.isSameTopology(objectGuid, scope);
+    }
+
+    @Override
+    public Optional<List<AnimationFormPoint>> interpolatedForm(
+            final String objectGuid, final AnimationFormScope scope, final int frame) {
+        facade.requireModelRead("model.animationForm.interpolatedForm");
+        return delegate.interpolatedForm(objectGuid, scope, frame);
     }
 }

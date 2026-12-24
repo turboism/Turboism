@@ -196,6 +196,37 @@ public interface PhysicsSimulatorService {
     PlaylistCatalog managePlaylists(PlaylistMutationRequest request);
 
     /**
+     * Reads random pose presets and parameter/group settings stored on the active model.
+     *
+     * @return the random pose configuration catalog
+     */
+    default RandomPoseCatalog randomPoseConfig() {
+        return Unavailable.INSTANCE.randomPoseConfig();
+    }
+
+    /**
+     * Updates random pose preset selection, parameter enable flags, and group expansion flags on
+     * the active model.
+     *
+     * @param request the random pose update request
+     * @return the updated random pose configuration catalog
+     */
+    default RandomPoseCatalog updateRandomPoseConfig(final RandomPoseUpdateRequest request) {
+        return Unavailable.INSTANCE.updateRandomPoseConfig(request);
+    }
+
+    /**
+     * Executes random pose randomization on enabled parameters using the requested preset index
+     * (or the active preset when {@code presetIndex} is {@code null}).
+     *
+     * @param presetIndex optional zero-based preset index, or {@code null} for the current preset
+     * @return the parameter IDs that received randomized values
+     */
+    default List<String> executeRandomPose(final Integer presetIndex) {
+        return Unavailable.INSTANCE.executeRandomPose(presetIndex);
+    }
+
+    /**
      * Returns a fail-closed sentinel when no native simulator provider is installed.
      *
      * @return the unavailable
@@ -282,6 +313,14 @@ public interface PhysicsSimulatorService {
         NEXT
     }
 
+    /** Blend mode for a scene entry inside a scene group. */
+    enum SceneGroupBlendMode {
+        /** Overwrites lower-priority scene parameter values. */
+        OVERWRITE,
+        /** Adds parameter deltas onto lower-priority scene values. */
+        ADDITIVE
+    }
+
     /** Mutation operation on Physics Simulator playlists or scene groups. */
     enum PlaylistMutationAction {
         /** Creates a new playlist. */
@@ -305,7 +344,19 @@ public interface PhysicsSimulatorService {
         /** Appends a scene or group item to a playlist. */
         ADD_PLAYLIST_ITEM,
         /** Removes an item from a playlist by index. */
-        REMOVE_PLAYLIST_ITEM
+        REMOVE_PLAYLIST_ITEM,
+        /** Duplicates an existing scene group with a deep copy of its blend items. */
+        DUPLICATE_SCENE_GROUP,
+        /** Appends a scene blend item to a scene group. */
+        ADD_SCENE_GROUP_ITEM,
+        /** Updates blend mode and/or weight of an item inside a scene group. */
+        UPDATE_SCENE_GROUP_ITEM,
+        /** Removes a scene blend item from a scene group by index. */
+        REMOVE_SCENE_GROUP_ITEM,
+        /** Moves a playlist item from {@code itemIndex} to {@code targetIndex}. */
+        REORDER_PLAYLIST_ITEM,
+        /** Moves a scene group blend item from {@code itemIndex} to {@code targetIndex}. */
+        REORDER_SCENE_GROUP_ITEM
     }
 
     /**
@@ -875,25 +926,71 @@ public interface PhysicsSimulatorService {
     }
 
     /**
+     * Blended scene entry inside a simulator scene group.
+     *
+     * @param sceneId the referenced scene GUID
+     * @param sceneName the resolved scene name
+     * @param blendMode the scene blend mode
+     * @param weight the blend weight
+     * @param durationSeconds the resolved scene duration in seconds
+     */
+    record SceneGroupItemEntry(
+            String sceneId, String sceneName, SceneGroupBlendMode blendMode, float weight, float durationSeconds) {
+
+        /**
+         * Normalizes optional labels and validates finite weight.
+         *
+         * @param sceneId the referenced scene GUID
+         * @param sceneName the resolved scene name
+         * @param blendMode the scene blend mode
+         * @param weight the blend weight
+         * @param durationSeconds the resolved scene duration in seconds
+         */
+        public SceneGroupItemEntry {
+            sceneId = sceneId == null ? "" : sceneId;
+            sceneName = sceneName == null ? "" : sceneName;
+            blendMode = blendMode == null ? SceneGroupBlendMode.OVERWRITE : blendMode;
+            if (!Float.isFinite(weight)) {
+                throw new IllegalArgumentException("Scene group item weight must be finite.");
+            }
+        }
+    }
+
+    /**
      * Snapshot of one simulator scene group.
      *
      * @param id the ID
      * @param name the name
-     * @param items the items
+     * @param items the legacy playlist-shaped item projections
+     * @param blendItems the scene group blend items with mode and weight
      */
-    record SceneGroupEntry(String id, String name, List<PlaylistItemEntry> items) {
+    record SceneGroupEntry(
+            String id, String name, List<PlaylistItemEntry> items, List<SceneGroupItemEntry> blendItems) {
 
         /**
-         * Copies items defensively.
+         * Copies item lists defensively.
          *
          * @param id the ID
          * @param name the name
-         * @param items the items
+         * @param items the legacy playlist-shaped item projections
+         * @param blendItems the scene group blend items with mode and weight
          */
         public SceneGroupEntry {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(name, "name");
             items = items == null ? List.of() : List.copyOf(items);
+            blendItems = blendItems == null ? List.of() : List.copyOf(blendItems);
+        }
+
+        /**
+         * Backward-compatible constructor omitting blend item details.
+         *
+         * @param id the ID
+         * @param name the name
+         * @param items the items
+         */
+        public SceneGroupEntry(final String id, final String name, final List<PlaylistItemEntry> items) {
+            this(id, name, items, List.of());
         }
     }
 
@@ -942,9 +1039,20 @@ public interface PhysicsSimulatorService {
      * @param newName the new name
      * @param itemId the item ID
      * @param itemIndex the item index
+     * @param blendMode optional scene group blend mode
+     * @param weight optional scene group blend weight
+     * @param targetIndex optional destination index for reorder operations
      */
     record PlaylistMutationRequest(
-            PlaylistMutationAction action, String targetId, String name, String newName, String itemId, int itemIndex) {
+            PlaylistMutationAction action,
+            String targetId,
+            String name,
+            String newName,
+            String itemId,
+            int itemIndex,
+            SceneGroupBlendMode blendMode,
+            Float weight,
+            Integer targetIndex) {
 
         /**
          * Validates required mutation action and normalizes optional strings.
@@ -955,6 +1063,9 @@ public interface PhysicsSimulatorService {
          * @param newName the new name
          * @param itemId the item ID
          * @param itemIndex the item index
+         * @param blendMode optional scene group blend mode
+         * @param weight optional scene group blend weight
+         * @param targetIndex optional destination index for reorder operations
          */
         public PlaylistMutationRequest {
             Objects.requireNonNull(action, "action");
@@ -962,6 +1073,150 @@ public interface PhysicsSimulatorService {
             name = name == null ? "" : name;
             newName = newName == null ? "" : newName;
             itemId = itemId == null ? "" : itemId;
+            if (weight != null && !Float.isFinite(weight.floatValue())) {
+                throw new IllegalArgumentException("Scene group item weight must be finite.");
+            }
+        }
+
+        /**
+         * Backward-compatible constructor omitting scene group blend and reorder fields.
+         *
+         * @param action the action
+         * @param targetId the target ID
+         * @param name the name
+         * @param newName the new name
+         * @param itemId the item ID
+         * @param itemIndex the item index
+         */
+        public PlaylistMutationRequest(
+                final PlaylistMutationAction action,
+                final String targetId,
+                final String name,
+                final String newName,
+                final String itemId,
+                final int itemIndex) {
+            this(action, targetId, name, newName, itemId, itemIndex, null, null, null);
+        }
+    }
+
+    /**
+     * Enable state of one parameter inside a random pose preset.
+     *
+     * @param parameterId the Cubism parameter ID string
+     * @param enabled whether the parameter is included in random pose execution
+     */
+    record RandomPoseParameterEntry(String parameterId, boolean enabled) {
+
+        /**
+         * Validates non-blank parameter ID.
+         *
+         * @param parameterId the Cubism parameter ID string
+         * @param enabled whether the parameter is included in random pose execution
+         */
+        public RandomPoseParameterEntry {
+            Objects.requireNonNull(parameterId, "parameterId");
+            if (parameterId.isBlank()) {
+                throw new IllegalArgumentException("Random pose parameterId must not be blank.");
+            }
+        }
+    }
+
+    /**
+     * Expansion state of one parameter group inside a random pose preset.
+     *
+     * @param groupId the Cubism parameter group ID string
+     * @param expanded whether the parameter group is expanded in the random pose UI
+     */
+    record RandomPoseGroupEntry(String groupId, boolean expanded) {
+
+        /**
+         * Validates non-blank group ID.
+         *
+         * @param groupId the Cubism parameter group ID string
+         * @param expanded whether the parameter group is expanded in the random pose UI
+         */
+        public RandomPoseGroupEntry {
+            Objects.requireNonNull(groupId, "groupId");
+            if (groupId.isBlank()) {
+                throw new IllegalArgumentException("Random pose groupId must not be blank.");
+            }
+        }
+    }
+
+    /**
+     * Snapshot of one random pose preset inside {@code CRandomPoseSettingManager}.
+     *
+     * @param index the zero-based preset index
+     * @param parameters the parameter enable entries
+     * @param groups the parameter group expansion entries
+     * @param scrollPosition the stored UI scroll position
+     */
+    record RandomPosePresetEntry(
+            int index,
+            List<RandomPoseParameterEntry> parameters,
+            List<RandomPoseGroupEntry> groups,
+            int scrollPosition) {
+
+        /**
+         * Copies parameter and group lists defensively.
+         *
+         * @param index the zero-based preset index
+         * @param parameters the parameter enable entries
+         * @param groups the parameter group expansion entries
+         * @param scrollPosition the stored UI scroll position
+         */
+        public RandomPosePresetEntry {
+            parameters = parameters == null ? List.of() : List.copyOf(parameters);
+            groups = groups == null ? List.of() : List.copyOf(groups);
+        }
+    }
+
+    /**
+     * Snapshot of the model's {@code CRandomPoseSettingManager}.
+     *
+     * @param available whether random pose settings are available on the active model
+     * @param currentIndex the active preset index (or {@code -1} when none is selected)
+     * @param presets the configured presets
+     */
+    record RandomPoseCatalog(boolean available, int currentIndex, List<RandomPosePresetEntry> presets) {
+
+        /**
+         * Copies preset list defensively.
+         *
+         * @param available whether random pose settings are available on the active model
+         * @param currentIndex the active preset index (or {@code -1} when none is selected)
+         * @param presets the configured presets
+         */
+        public RandomPoseCatalog {
+            presets = presets == null ? List.of() : List.copyOf(presets);
+        }
+    }
+
+    /**
+     * Request to update {@code CRandomPoseSettingManager} state.
+     *
+     * @param currentIndex optional new active preset index
+     * @param presetIndex optional target preset index for parameter/group updates (defaults to active preset)
+     * @param parameters optional parameter enable updates to merge into the target preset
+     * @param groups optional group expansion updates to merge into the target preset
+     */
+    record RandomPoseUpdateRequest(
+            Integer currentIndex,
+            Integer presetIndex,
+            List<RandomPoseParameterEntry> parameters,
+            List<RandomPoseGroupEntry> groups) {
+
+        /**
+         * Copies optional update lists defensively.
+         *
+         * @param currentIndex optional new active preset index
+         * @param presetIndex optional target preset index for parameter/group updates
+         * @param parameters optional parameter enable updates to merge into the target preset
+         * @param groups optional group expansion updates to merge into the target preset
+         */
+        public RandomPoseUpdateRequest {
+            parameters = parameters == null ? List.of() : List.copyOf(parameters);
+            groups = groups == null ? List.of() : List.copyOf(groups);
         }
     }
 
@@ -1303,6 +1558,21 @@ public interface PhysicsSimulatorService {
 
         @Override
         public PlaylistCatalog managePlaylists(final PlaylistMutationRequest request) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public RandomPoseCatalog randomPoseConfig() {
+            return new RandomPoseCatalog(false, -1, List.of());
+        }
+
+        @Override
+        public RandomPoseCatalog updateRandomPoseConfig(final RandomPoseUpdateRequest request) {
+            throw new UnsupportedOperationException("Physics simulator service is unavailable.");
+        }
+
+        @Override
+        public List<String> executeRandomPose(final Integer presetIndex) {
             throw new UnsupportedOperationException("Physics simulator service is unavailable.");
         }
     }

@@ -4262,11 +4262,51 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#interpolatedForm(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;I)Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#isSameTopology(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;)Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#removeKeyframe(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;I)V",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
     "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#resetKeyframe(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;I)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationFormAnimation accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationFormAnimation#timeRemappingAttribute(Ljava/lang/String;Ldev/turboism/sdk/cubism/model/AnimationFormScope;)Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
@@ -5107,6 +5147,26 @@
     "endpoint": "",
     "operation": "",
     "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#formEditEffect()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setFormEditEffect(Ldev/turboism/sdk/cubism/model/AnimationFormEditEffect;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
     "supportedVersions": [ ],
@@ -11482,6 +11542,16 @@
     "supportedVersions": [ ],
     "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#executeRandomPose(Ljava/lang/Integer;)Ljava/util/List;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#exportPhysicsJson(Z)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PhysicsJsonExportResult;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -11562,6 +11632,16 @@
     "supportedVersions": [ ],
     "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#randomPoseConfig()Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$RandomPoseCatalog;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#renamePreset(Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PresetKind;Ljava/lang/String;Ljava/lang/String;)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PresetEntry;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -11623,6 +11703,16 @@
     "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#updatePreset(Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$CreatePresetRequest;)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PresetEntry;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (PhysicsSimulatorService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#updateRandomPoseConfig(Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$RandomPoseUpdateRequest;)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$RandomPoseCatalog;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
     "operation": "",
