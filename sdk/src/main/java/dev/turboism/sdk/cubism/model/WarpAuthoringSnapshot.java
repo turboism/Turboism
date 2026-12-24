@@ -154,34 +154,57 @@ public record WarpAuthoringSnapshot(
         }
     }
     /**
-     * Detached native stored control points and optional stored opacity, independent of live slider values.
+     * Detached native stored control points, optional stored opacity, and optional stored colors,
+     * independent of live slider values.
      *
      * @param formGuid the form guid
      * @param controlPoints the control points
      * @param opacity the opacity
+     * @param multiplyColor the stored multiply color, if observed
+     * @param screenColor the stored screen color, if observed
      */
-    public record Form(String formGuid, List<Point2> controlPoints, Optional<Float> opacity) {
+    public record Form(
+            String formGuid,
+            List<Point2> controlPoints,
+            Optional<Float> opacity,
+            Optional<Color> multiplyColor,
+            Optional<Color> screenColor) {
         /**
-         * Compatibility constructor for implementations that do not observe stored opacity.
+         * Compatibility constructor for implementations that do not observe stored opacity or colors.
          *
          * @param formGuid the form guid
          * @param controlPoints the control points
          */
         public Form(String formGuid, List<Point2> controlPoints) {
-            this(formGuid, controlPoints, Optional.empty());
+            this(formGuid, controlPoints, Optional.empty(), Optional.empty(), Optional.empty());
         }
 
         /**
-         * Copies stored control points in native row-major order and validates optional opacity.
+         * Compatibility constructor for implementations that do not observe stored colors.
          *
          * @param formGuid the form guid
          * @param controlPoints the control points
          * @param opacity the opacity
          */
+        public Form(String formGuid, List<Point2> controlPoints, Optional<Float> opacity) {
+            this(formGuid, controlPoints, opacity, Optional.empty(), Optional.empty());
+        }
+
+        /**
+         * Copies stored control points in native row-major order and validates optional opacity and colors.
+         *
+         * @param formGuid the form guid
+         * @param controlPoints the control points
+         * @param opacity the opacity
+         * @param multiplyColor the stored multiply color, if observed
+         * @param screenColor the stored screen color, if observed
+         */
         public Form {
             formGuid = identity(formGuid);
             controlPoints = List.copyOf(controlPoints);
             Objects.requireNonNull(opacity, "opacity").ifPresent(WarpAuthoringSnapshot::finite);
+            Objects.requireNonNull(multiplyColor, "multiplyColor");
+            Objects.requireNonNull(screenColor, "screenColor");
         }
     }
 

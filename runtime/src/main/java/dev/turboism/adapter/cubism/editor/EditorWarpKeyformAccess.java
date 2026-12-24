@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.editor.EditorDeformerKeyformSupport.KeyformEd
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.model.WarpAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.WarpKeyformPositions;
@@ -31,6 +32,7 @@ final class EditorWarpKeyformAccess {
             EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID,
             EditorWarpAuthoringSelectorContract.WRITE_ALIASES,
             EditorWarpAuthoringSelectorContract.OPACITY_WRITE_ALIASES,
+            EditorWarpAuthoringSelectorContract.COLOR_WRITE_ALIASES,
             "cubism.editor-model.warp-source.keyforms",
             (resolver, id, source) -> new EditorWarpAuthoringReadAccess(resolver).read(id, source),
             snapshot -> snapshot.axes().stream()
@@ -40,7 +42,8 @@ final class EditorWarpKeyformAccess {
                     .map(c -> new Cell(c.formGuid(), coordinates(c.coordinates())))
                     .toList(),
             snapshot -> snapshot.forms().stream()
-                    .map(f -> new Form<>(f.formGuid(), f.controlPoints(), f.opacity()))
+                    .map(f -> new Form<>(
+                            f.formGuid(), f.controlPoints(), f.opacity(), f.multiplyColor(), f.screenColor()))
                     .toList(),
             EditorWarpKeyformAccess::sameLayout,
             EditorWarpKeyformAccess::rebuildSnapshot,
@@ -89,6 +92,7 @@ final class EditorWarpKeyformAccess {
                 "keyformPositionsBatch",
                 "Set Warp ordinary keyform controls",
                 false,
+                false,
                 requireTransaction,
                 writer);
     }
@@ -120,6 +124,8 @@ final class EditorWarpKeyformAccess {
             throw new IllegalArgumentException("Warp batch target/control budget exceeded");
         }
         boolean opacityWrite = input.stream().anyMatch(e -> e.opacity().isPresent());
+        boolean colorWrite = input.stream()
+                .anyMatch(e -> e.multiplyColor().isPresent() || e.screenColor().isPresent());
         var valueEdits = input.stream().map(EditorWarpKeyformAccess::toEdit).toList();
         EditorDeformerKeyformSupport.dispatchWrite(
                 CODEC,
@@ -133,6 +139,7 @@ final class EditorWarpKeyformAccess {
                 "keyformValuesBatch",
                 "Set Warp ordinary keyform values",
                 opacityWrite,
+                colorWrite,
                 requireTransaction,
                 writer);
     }
@@ -152,12 +159,22 @@ final class EditorWarpKeyformAccess {
 
     private static KeyformEdit<List<Point2>> toEdit(WarpKeyformPositions edit) {
         return new KeyformEdit<>(
-                coordinates(edit.coordinates()), edit.formGuid(), Optional.of(edit.controlPoints()), Optional.empty());
+                coordinates(edit.coordinates()),
+                edit.formGuid(),
+                Optional.of(edit.controlPoints()),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty());
     }
 
     private static KeyformEdit<List<Point2>> toEdit(WarpKeyformValues edit) {
         return new KeyformEdit<>(
-                coordinates(edit.coordinates()), edit.formGuid(), edit.controlPoints(), edit.opacity());
+                coordinates(edit.coordinates()),
+                edit.formGuid(),
+                edit.controlPoints(),
+                edit.opacity(),
+                edit.multiplyColor(),
+                edit.screenColor());
     }
 
     private static void validateControlPointCount(WarpAuthoringSnapshot before, List<Point2> points) {
@@ -168,7 +185,11 @@ final class EditorWarpKeyformAccess {
     }
 
     private static WarpAuthoringSnapshot rebuildSnapshot(
-            WarpAuthoringSnapshot expected, Map<String, List<Point2>> values, Map<String, Float> opacities) {
+            WarpAuthoringSnapshot expected,
+            Map<String, List<Point2>> values,
+            Map<String, Float> opacities,
+            Map<String, Color> multiplyColors,
+            Map<String, Color> screenColors) {
         return new WarpAuthoringSnapshot(
                 expected.deformerId(),
                 expected.sourceGuid(),
@@ -183,7 +204,13 @@ final class EditorWarpKeyformAccess {
                                 values.getOrDefault(f.formGuid(), f.controlPoints()),
                                 opacities.containsKey(f.formGuid())
                                         ? Optional.of(opacities.get(f.formGuid()))
-                                        : f.opacity()))
+                                        : f.opacity(),
+                                multiplyColors.containsKey(f.formGuid())
+                                        ? Optional.of(multiplyColors.get(f.formGuid()))
+                                        : f.multiplyColor(),
+                                screenColors.containsKey(f.formGuid())
+                                        ? Optional.of(screenColors.get(f.formGuid()))
+                                        : f.screenColor()))
                         .toList());
     }
 

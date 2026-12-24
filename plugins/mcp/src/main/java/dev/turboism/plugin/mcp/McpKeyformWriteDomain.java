@@ -170,8 +170,13 @@ final class McpKeyformWriteDomain {
             var target = fields(value, "kind", "objectId", "snapshotId", "edits");
             String kind = identity(target.get("kind"), 32), objectId = identity(target.get("objectId"), 4096);
             // Warp and Rotation share the deformer ID namespace.
-            if (!seen.add((kind.equals("art_mesh") ? "mesh:" : "deformer:") + objectId))
-                throw new IllegalArgumentException("Duplicate object target");
+            String namespace =
+                    switch (kind) {
+                        case "art_mesh" -> "mesh:";
+                        case "glue" -> "glue:";
+                        default -> "deformer:";
+                    };
+            if (!seen.add(namespace + objectId)) throw new IllegalArgumentException("Duplicate object target");
             var snapshot = snapshots.get(identity(target.get("snapshotId"), 128), session);
             boolean bindingValid = allowHistoryAdvance
                     ? McpDomainSupport.sameScope(snapshot.binding(), current.binding())
@@ -192,6 +197,8 @@ final class McpKeyformWriteDomain {
                         .sum();
             } else if (plan instanceof McpKeyformWritePlan.Rotation r)
                 edits += Math.max(r.values().size(), r.edits().size());
+            else if (plan instanceof McpKeyformWritePlan.Glue g)
+                edits += g.values().size();
             if (edits > McpKeyformWritePlan.MAX_EDITS || points > McpKeyformWritePlan.MAX_POINTS)
                 throw new IllegalArgumentException("Aggregate write budget");
             plans.add(new Target(snapshot, plan));
@@ -224,6 +231,11 @@ final class McpKeyformWriteDomain {
                 actual = object.authoringSnapshot();
                 parentPart = object.parentPartId().map(v -> v.value());
                 parentDeformer = object.parentDeformerId().map(v -> v.value());
+            } else if (target.plan() instanceof McpKeyformWritePlan.Glue g) {
+                var object = now.model().glues().find(g.before().glueId());
+                actual = object.authoringSnapshot();
+                parentPart = Optional.empty();
+                parentDeformer = Optional.empty();
             } else {
                 var object = now.model().deformers().find(new DeformerId(snapshot.objectId()));
                 if (target.plan() instanceof McpKeyformWritePlan.Warp && object instanceof WarpDeformer warp)
@@ -262,6 +274,9 @@ final class McpKeyformWriteDomain {
             var rotation = (RotationDeformer) model.deformers().find(r.before().deformerId());
             if (!r.values().isEmpty()) rotation.setOrdinaryKeyformValues(r.before(), r.values());
             else rotation.setOrdinaryKeyformForms(r.before(), r.edits());
+        } else if (plan instanceof McpKeyformWritePlan.Glue g) {
+            var glue = model.glues().find(g.before().glueId());
+            glue.setOrdinaryKeyformValues(g.before(), g.values());
         }
     }
 
@@ -324,6 +339,16 @@ final class McpKeyformWriteDomain {
                     p.sourceGuid(),
                     "rows",
                     McpAuthoringProjection.artPath(p)));
+        if (value instanceof GlueAuthoringSnapshot g)
+            return McpDigests.canonicalJsonSha256Hex(Map.of(
+                    "kind",
+                    "glue",
+                    "objectId",
+                    g.glueId().value(),
+                    "sourceGuid",
+                    g.sourceGuid(),
+                    "rows",
+                    McpAuthoringProjection.glue(g)));
         throw new IllegalArgumentException("Unsupported snapshot");
     }
 
@@ -443,6 +468,7 @@ final class McpKeyformWriteDomain {
                                 case "adjust_mesh" -> executeMeshAdjustBatch(model, objectKind, objectId, run);
                                 case "adjust_art_path" -> executeArtPathAdjustBatch(model, objectKind, objectId, run);
                                 case "adjust_rotation" -> executeRotationAdjustBatch(model, objectKind, objectId, run);
+                                case "adjust_glue" -> executeGlueAdjustBatch(model, objectKind, objectId, run);
                                 default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
                             }
                             applied[0] += run.size();
@@ -480,7 +506,8 @@ final class McpKeyformWriteDomain {
         return "adjust_warp".equals(action)
                 || "adjust_mesh".equals(action)
                 || "adjust_art_path".equals(action)
-                || "adjust_rotation".equals(action);
+                || "adjust_rotation".equals(action)
+                || "adjust_glue".equals(action);
     }
 
     /** Executes consecutive Warp adjustments on one deformer in a single SDK batch write. */
@@ -501,7 +528,8 @@ final class McpKeyformWriteDomain {
         snap.forms().forEach(f -> formPoints.put(f.formGuid(), f.controlPoints()));
         final String defaultGuid = defaultWarpFormGuid(snap);
         final List<Point2> defaultPoints = formPoints.get(defaultGuid);
-        final Map<String, WarpKeyformPositions> editsByGuid = new LinkedHashMap<>();
+        final Map<String, WarpKeyformValues> valuesByGuid = new LinkedHashMap<>();
+        boolean anyScalar = false;
 
         for (final Map<String, Object> op : run) {
             final Map<String, Float> coordMap = resolveWarpCoordinates(snap, op.get("coordinates"));
@@ -510,16 +538,60 @@ final class McpKeyformWriteDomain {
             if (currentPoints == null) {
                 throw new NoSuchElementException("Warp form not found: " + cell.formGuid());
             }
-            final List<Point2> nextPoints = computeWarpPoints(snap, op, defaultPoints, currentPoints, formPoints);
-            formPoints.put(cell.formGuid(), nextPoints);
-            editsByGuid.put(cell.formGuid(), new WarpKeyformPositions(cell.coordinates(), cell.formGuid(), nextPoints));
+            final Optional<List<Point2>> nextPoints =
+                    computeOptionalWarpPoints(snap, op, defaultPoints, currentPoints, formPoints);
+            final Optional<Float> nextOpacity =
+                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
+            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
+                    ? Optional.of(parseColor(op.get("multiplyColor")))
+                    : Optional.empty();
+            final Optional<Color> nextScreen =
+                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
+            if (nextPoints.isEmpty() && nextOpacity.isEmpty() && nextMultiply.isEmpty() && nextScreen.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "adjust_warp requires controlPoints, transform, mirrorXFrom, controlPointOverrides, controlPointDeltas, opacity, multiplyColor, or screenColor");
+            }
+            nextPoints.ifPresent(points -> formPoints.put(cell.formGuid(), points));
+            if (nextOpacity.isPresent() || nextMultiply.isPresent() || nextScreen.isPresent()) {
+                anyScalar = true;
+            }
+            final WarpKeyformValues prev = valuesByGuid.get(cell.formGuid());
+            if (prev == null) {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new WarpKeyformValues(
+                                cell.coordinates(),
+                                cell.formGuid(),
+                                nextPoints,
+                                nextOpacity,
+                                nextMultiply,
+                                nextScreen));
+            } else {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new WarpKeyformValues(
+                                cell.coordinates(),
+                                cell.formGuid(),
+                                nextPoints.isPresent() ? nextPoints : prev.controlPoints(),
+                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
+                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
+                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
+            }
         }
-        if (!editsByGuid.isEmpty()) {
-            warp.setOrdinaryKeyformPositions(snap, List.copyOf(editsByGuid.values()));
+        if (!valuesByGuid.isEmpty()) {
+            if (anyScalar) {
+                warp.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
+            } else {
+                final List<WarpKeyformPositions> posBatch = valuesByGuid.values().stream()
+                        .map(v -> new WarpKeyformPositions(
+                                v.coordinates(), v.formGuid(), v.controlPoints().orElseThrow()))
+                        .toList();
+                warp.setOrdinaryKeyformPositions(snap, posBatch);
+            }
         }
     }
 
-    private static List<Point2> computeWarpPoints(
+    private static Optional<List<Point2>> computeOptionalWarpPoints(
             final WarpAuthoringSnapshot snap,
             final Map<String, Object> op,
             final List<Point2> defaultPoints,
@@ -530,7 +602,7 @@ final class McpKeyformWriteDomain {
             if (next.size() != currentPoints.size()) {
                 throw new IllegalArgumentException("Wrong control point count");
             }
-            return next;
+            return Optional.of(next);
         }
         if (op.get("mirrorXFrom") instanceof Map<?, ?> rawMirror) {
             final Map<String, Float> srcCoords = resolveWarpCoordinates(snap, rawMirror.get("coordinates"));
@@ -542,7 +614,7 @@ final class McpKeyformWriteDomain {
             final double axisX = rawMirror.get("axisX") instanceof Number n
                     ? n.doubleValue()
                     : McpGeometryTransforms.centerX(defaultPoints != null ? defaultPoints : srcPoints);
-            return McpGeometryTransforms.mirrorWarpX(srcPoints, snap.rows(), snap.columns(), axisX);
+            return Optional.of(McpGeometryTransforms.mirrorWarpX(srcPoints, snap.rows(), snap.columns(), axisX));
         }
         final boolean fromDefault = !Boolean.FALSE.equals(op.get("fromDefault"));
         List<Point2> working = fromDefault && defaultPoints != null ? defaultPoints : currentPoints;
@@ -559,11 +631,7 @@ final class McpKeyformWriteDomain {
                     base, op.get("controlPointOverrides"), op.get("controlPointDeltas"));
             modified = true;
         }
-        if (!modified) {
-            throw new IllegalArgumentException(
-                    "adjust_warp requires controlPoints, transform, mirrorXFrom, controlPointOverrides, or controlPointDeltas");
-        }
-        return working;
+        return modified ? Optional.of(working) : Optional.empty();
     }
 
     /** Executes consecutive ArtMesh adjustments on one drawable in a single SDK batch write. */
@@ -583,7 +651,7 @@ final class McpKeyformWriteDomain {
         final List<Point2> defaultPoints = formPoints.get(defaultGuid);
 
         final Map<String, ArtMeshKeyformValues> valuesByGuid = new LinkedHashMap<>();
-        boolean anyOpacity = false;
+        boolean anyValueOnly = false;
         Optional<Integer> defaultDrawOrder = Optional.empty();
         Optional<Float> defaultOpacity = Optional.empty();
         for (final Map<String, Object> op : run) {
@@ -600,26 +668,42 @@ final class McpKeyformWriteDomain {
                     : Optional.empty();
             final Optional<Float> nextOpacity =
                     op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
-            if (nextPos.isEmpty() && nextOrder.isEmpty() && nextOpacity.isEmpty()) {
+            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
+                    ? Optional.of(parseColor(op.get("multiplyColor")))
+                    : Optional.empty();
+            final Optional<Color> nextScreen =
+                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
+            if (nextPos.isEmpty()
+                    && nextOrder.isEmpty()
+                    && nextOpacity.isEmpty()
+                    && nextMultiply.isEmpty()
+                    && nextScreen.isEmpty()) {
                 throw new IllegalArgumentException(
-                        "adjust_mesh requires positions/deltas/overrides/transform/mirrorXFrom, drawOrder, or opacity");
+                        "adjust_mesh requires positions/deltas/overrides/transform/mirrorXFrom, drawOrder, opacity, multiplyColor, or screenColor");
             }
             if (cell.formGuid().equals(defaultGuid)) {
-                if (nextPos.isPresent()) {
+                if (nextPos.isPresent() || nextMultiply.isPresent() || nextScreen.isPresent()) {
                     throw new UnsupportedOperationException(
-                            "Default keyform vertex positions cannot be edited via adjust_mesh; edit non-default keyforms or use authoring.meshes.replace_geometry");
+                            "Default keyform positions and colors cannot be edited via adjust_mesh; edit non-default keyforms");
                 }
                 if (nextOrder.isPresent()) defaultDrawOrder = nextOrder;
                 if (nextOpacity.isPresent()) defaultOpacity = nextOpacity;
                 continue;
             }
             nextPos.ifPresent(points -> formPoints.put(cell.formGuid(), points));
-            if (nextOpacity.isPresent()) anyOpacity = true;
+            if (nextOpacity.isPresent() || nextMultiply.isPresent() || nextScreen.isPresent()) anyValueOnly = true;
             final ArtMeshKeyformValues prev = valuesByGuid.get(cell.formGuid());
             if (prev == null) {
                 valuesByGuid.put(
                         cell.formGuid(),
-                        new ArtMeshKeyformValues(cell.coordinates(), cell.formGuid(), nextPos, nextOrder, nextOpacity));
+                        new ArtMeshKeyformValues(
+                                cell.coordinates(),
+                                cell.formGuid(),
+                                nextPos,
+                                nextOrder,
+                                nextOpacity,
+                                nextMultiply,
+                                nextScreen));
             } else {
                 valuesByGuid.put(
                         cell.formGuid(),
@@ -628,12 +712,14 @@ final class McpKeyformWriteDomain {
                                 cell.formGuid(),
                                 nextPos.isPresent() ? nextPos : prev.positions(),
                                 nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
-                                nextOpacity.isPresent() ? nextOpacity : prev.opacity()));
+                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
+                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
+                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
             }
         }
         if (!valuesByGuid.isEmpty()) {
             final List<ArtMeshKeyformValues> allValues = List.copyOf(valuesByGuid.values());
-            if (anyOpacity) {
+            if (anyValueOnly) {
                 drawable.setOrdinaryKeyformValues(snap, allValues);
             } else {
                 final List<ArtMeshKeyformPositions> posBatch = new ArrayList<>();
@@ -764,9 +850,18 @@ final class McpKeyformWriteDomain {
                     : Optional.empty();
             final Optional<Float> nextOpacity =
                     op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
-            if (nextPoints.isEmpty() && nextOrder.isEmpty() && nextOpacity.isEmpty()) {
+            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
+                    ? Optional.of(parseColor(op.get("multiplyColor")))
+                    : Optional.empty();
+            final Optional<Color> nextScreen =
+                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
+            if (nextPoints.isEmpty()
+                    && nextOrder.isEmpty()
+                    && nextOpacity.isEmpty()
+                    && nextMultiply.isEmpty()
+                    && nextScreen.isEmpty()) {
                 throw new IllegalArgumentException(
-                        "adjust_art_path requires controlPoints/deltas/overrides/transform/mirrorXFrom, drawOrder, or opacity");
+                        "adjust_art_path requires controlPoints/deltas/overrides/transform/mirrorXFrom, drawOrder, opacity, multiplyColor, or screenColor");
             }
             nextPoints.ifPresent(points -> formPoints.put(cell.formGuid(), points));
             final ArtPathKeyformValues prev = valuesByGuid.get(cell.formGuid());
@@ -774,7 +869,13 @@ final class McpKeyformWriteDomain {
                 valuesByGuid.put(
                         cell.formGuid(),
                         new ArtPathKeyformValues(
-                                cell.coordinates(), cell.formGuid(), nextPoints, nextOrder, nextOpacity));
+                                cell.coordinates(),
+                                cell.formGuid(),
+                                nextPoints,
+                                nextOrder,
+                                nextOpacity,
+                                nextMultiply,
+                                nextScreen));
             } else {
                 valuesByGuid.put(
                         cell.formGuid(),
@@ -783,7 +884,9 @@ final class McpKeyformWriteDomain {
                                 cell.formGuid(),
                                 nextPoints.isPresent() ? nextPoints : prev.controlPoints(),
                                 nextOrder.isPresent() ? nextOrder : prev.drawOrder(),
-                                nextOpacity.isPresent() ? nextOpacity : prev.opacity()));
+                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
+                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
+                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
             }
         }
         if (!valuesByGuid.isEmpty()) {
@@ -928,7 +1031,8 @@ final class McpKeyformWriteDomain {
         final RotationAuthoringSnapshot snap = rotation.authoringSnapshot();
         final Map<String, RotationDeformerForm> currentByGuid = new LinkedHashMap<>();
         snap.forms().forEach(f -> currentByGuid.put(f.formGuid(), f.value()));
-        final Map<String, RotationKeyformForm> editsByGuid = new LinkedHashMap<>();
+        final Map<String, RotationKeyformValues> valuesByGuid = new LinkedHashMap<>();
+        boolean anyScalar = false;
 
         for (final Map<String, Object> op : run) {
             final Map<String, Float> coordMap = resolveRotationCoordinates(snap, op.get("coordinates"));
@@ -937,14 +1041,133 @@ final class McpKeyformWriteDomain {
             if (existingForm == null) {
                 throw new NoSuchElementException("Rotation form not found: " + cell.formGuid());
             }
-            final RotationDeformerForm updated =
-                    McpKeyformWritePlan.applyPartialRotationForm(existingForm, op.get("form"));
-            currentByGuid.put(cell.formGuid(), updated);
-            editsByGuid.put(cell.formGuid(), new RotationKeyformForm(cell.coordinates(), cell.formGuid(), updated));
+            final Optional<RotationDeformerForm> nextForm = op.containsKey("form")
+                    ? Optional.of(McpKeyformWritePlan.applyPartialRotationForm(existingForm, op.get("form")))
+                    : Optional.empty();
+            final Optional<Float> nextOpacity =
+                    op.containsKey("opacity") ? Optional.of(finiteFloat(op.get("opacity"))) : Optional.empty();
+            final Optional<Color> nextMultiply = op.containsKey("multiplyColor")
+                    ? Optional.of(parseColor(op.get("multiplyColor")))
+                    : Optional.empty();
+            final Optional<Color> nextScreen =
+                    op.containsKey("screenColor") ? Optional.of(parseColor(op.get("screenColor"))) : Optional.empty();
+            if (nextForm.isEmpty() && nextOpacity.isEmpty() && nextMultiply.isEmpty() && nextScreen.isEmpty()) {
+                throw new IllegalArgumentException(
+                        "adjust_rotation requires form, opacity, multiplyColor, or screenColor");
+            }
+            nextForm.ifPresent(updated -> currentByGuid.put(cell.formGuid(), updated));
+            if (nextOpacity.isPresent() || nextMultiply.isPresent() || nextScreen.isPresent()) {
+                anyScalar = true;
+            }
+            final RotationKeyformValues prev = valuesByGuid.get(cell.formGuid());
+            if (prev == null) {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new RotationKeyformValues(
+                                cell.coordinates(), cell.formGuid(), nextForm, nextOpacity, nextMultiply, nextScreen));
+            } else {
+                valuesByGuid.put(
+                        cell.formGuid(),
+                        new RotationKeyformValues(
+                                cell.coordinates(),
+                                cell.formGuid(),
+                                nextForm.isPresent() ? nextForm : prev.value(),
+                                nextOpacity.isPresent() ? nextOpacity : prev.opacity(),
+                                nextMultiply.isPresent() ? nextMultiply : prev.multiplyColor(),
+                                nextScreen.isPresent() ? nextScreen : prev.screenColor()));
+            }
         }
-        if (!editsByGuid.isEmpty()) {
-            rotation.setOrdinaryKeyformForms(snap, List.copyOf(editsByGuid.values()));
+        if (!valuesByGuid.isEmpty()) {
+            if (anyScalar) {
+                rotation.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
+            } else {
+                final List<RotationKeyformForm> formBatch = valuesByGuid.values().stream()
+                        .map(v -> new RotationKeyformForm(
+                                v.coordinates(), v.formGuid(), v.value().orElseThrow()))
+                        .toList();
+                rotation.setOrdinaryKeyformForms(snap, formBatch);
+            }
         }
+    }
+
+    /** Executes consecutive Glue adjustments on one Glue in a single SDK batch write. */
+    private static void executeGlueAdjustBatch(
+            final CubismModel model,
+            final String objectKind,
+            final String objectId,
+            final List<Map<String, Object>> run) {
+        if (!"glue".equals(objectKind)) {
+            throw new IllegalArgumentException("adjust_glue requires objectKind=glue");
+        }
+        final Glue glue = model.glues().find(new GlueId(objectId));
+        final GlueAuthoringSnapshot snap = glue.authoringSnapshot();
+        final String defaultGuid = defaultGlueFormGuid(snap);
+        final Map<String, GlueKeyformValues> valuesByGuid = new LinkedHashMap<>();
+
+        for (final Map<String, Object> op : run) {
+            final Map<String, Float> coordMap = resolveGlueCoordinates(snap, op.get("coordinates"));
+            final GlueAuthoringSnapshot.Cell cell = findGlueCell(snap, coordMap);
+            if (cell.formGuid().equals(defaultGuid)) {
+                throw new UnsupportedOperationException(
+                        "Default Glue keyform cannot be edited via adjust_glue; edit non-default keyforms");
+            }
+            if (!op.containsKey("intensity")) {
+                throw new IllegalArgumentException("adjust_glue requires intensity");
+            }
+            final float nextIntensity = finiteFloat(op.get("intensity"));
+            valuesByGuid.put(
+                    cell.formGuid(),
+                    new GlueKeyformValues(cell.coordinates(), cell.formGuid(), Optional.of(nextIntensity)));
+        }
+        if (!valuesByGuid.isEmpty()) {
+            glue.setOrdinaryKeyformValues(snap, List.copyOf(valuesByGuid.values()));
+        }
+    }
+
+    private static String defaultGlueFormGuid(final GlueAuthoringSnapshot snap) {
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        snap.axes().forEach(a -> defaults.put(a.parameterGuid(), a.defaultValue()));
+        for (final GlueAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().size() != defaults.size()) continue;
+            boolean match = true;
+            for (final GlueAuthoringSnapshot.Coordinate c : cell.coordinates()) {
+                final Float def = defaults.get(c.parameterGuid());
+                if (def == null || Math.abs(c.value() - def) > COORD_EPSILON) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return cell.formGuid();
+        }
+        return null;
+    }
+
+    private static Map<String, Float> resolveGlueCoordinates(final GlueAuthoringSnapshot snap, final Object raw) {
+        final Map<String, String> idToGuid = new LinkedHashMap<>();
+        final Map<String, Float> defaults = new LinkedHashMap<>();
+        for (final GlueAuthoringSnapshot.Axis axis : snap.axes()) {
+            idToGuid.put(axis.parameterId().value(), axis.parameterGuid());
+            idToGuid.put(axis.parameterGuid(), axis.parameterGuid());
+            defaults.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        return resolveCoordinates(raw, idToGuid, defaults);
+    }
+
+    private static GlueAuthoringSnapshot.Cell findGlueCell(
+            final GlueAuthoringSnapshot snap, final Map<String, Float> coords) {
+        for (final GlueAuthoringSnapshot.Cell cell : snap.cells()) {
+            if (cell.coordinates().size() != coords.size()) continue;
+            boolean match = true;
+            for (final GlueAuthoringSnapshot.Coordinate c : cell.coordinates()) {
+                final Float target = coords.get(c.parameterGuid());
+                if (target == null || Math.abs(c.value() - target) > COORD_EPSILON) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match) return cell;
+        }
+        throw new NoSuchElementException("No Glue keyform at coordinates: " + coords);
     }
 
     private void executeManageOperation(final CubismModel model, final Map<String, Object> op) {
@@ -2268,17 +2491,20 @@ final class McpKeyformWriteDomain {
             case "art_path" -> ParameterBindingTarget.artPath(new ArtPathId(id));
             case "warp_deformer" -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case "rotation_deformer" -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
+            case "glue" -> ParameterBindingTarget.glue(new GlueId(id));
             default -> throw new IllegalArgumentException("Unsupported objectKind: " + kind);
         };
     }
 
     private static List<ParameterBindingPoint> existingBindingPoints(
             final CubismModel model, final String kind, final String id, final ParameterId paramId) {
-        final List<ParameterBinding> bindings = "art_mesh".equals(kind)
-                ? model.drawables().find(new ArtMeshId(id)).getParameterBindings()
-                : "art_path".equals(kind)
-                        ? model.artPaths().find(new ArtPathId(id)).getParameterBindings()
-                        : model.deformers().find(new DeformerId(id)).getParameterBindings();
+        final List<ParameterBinding> bindings =
+                switch (kind) {
+                    case "art_mesh" -> model.drawables().find(new ArtMeshId(id)).getParameterBindings();
+                    case "art_path" -> model.artPaths().find(new ArtPathId(id)).getParameterBindings();
+                    case "glue" -> model.glues().find(new GlueId(id)).getParameterBindings();
+                    default -> model.deformers().find(new DeformerId(id)).getParameterBindings();
+                };
         for (final ParameterBinding b : bindings) {
             if (b.parameterId().equals(paramId)) {
                 return b.points();

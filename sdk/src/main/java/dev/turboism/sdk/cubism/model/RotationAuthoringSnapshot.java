@@ -146,34 +146,57 @@ public record RotationAuthoringSnapshot(
         }
     }
     /**
-     * Detached native stored rotation values and optional stored opacity, independent of live slider values.
+     * Detached native stored rotation values, optional stored opacity, and optional stored colors,
+     * independent of live slider values.
      *
      * @param formGuid the form guid
      * @param value the value
      * @param opacity the opacity
+     * @param multiplyColor the stored multiply color, if observed
+     * @param screenColor the stored screen color, if observed
      */
-    public record Form(String formGuid, RotationDeformerForm value, Optional<Float> opacity) {
+    public record Form(
+            String formGuid,
+            RotationDeformerForm value,
+            Optional<Float> opacity,
+            Optional<Color> multiplyColor,
+            Optional<Color> screenColor) {
         /**
-         * Compatibility constructor for implementations that do not observe stored opacity.
+         * Compatibility constructor for implementations that do not observe stored opacity or colors.
          *
          * @param formGuid the form guid
          * @param value the value
          */
         public Form(String formGuid, RotationDeformerForm value) {
-            this(formGuid, value, Optional.empty());
+            this(formGuid, value, Optional.empty(), Optional.empty(), Optional.empty());
         }
 
         /**
-         * Validates the stored form identity, rotation values and optional opacity.
+         * Compatibility constructor for implementations that do not observe stored colors.
          *
          * @param formGuid the form guid
          * @param value the value
          * @param opacity the opacity
          */
+        public Form(String formGuid, RotationDeformerForm value, Optional<Float> opacity) {
+            this(formGuid, value, opacity, Optional.empty(), Optional.empty());
+        }
+
+        /**
+         * Validates the stored form identity, rotation values, optional opacity, and optional colors.
+         *
+         * @param formGuid the form guid
+         * @param value the value
+         * @param opacity the opacity
+         * @param multiplyColor the stored multiply color, if observed
+         * @param screenColor the stored screen color, if observed
+         */
         public Form {
             formGuid = identity(formGuid);
             Objects.requireNonNull(value, "value");
             Objects.requireNonNull(opacity, "opacity").ifPresent(RotationAuthoringSnapshot::finite);
+            Objects.requireNonNull(multiplyColor, "multiplyColor");
+            Objects.requireNonNull(screenColor, "screenColor");
         }
     }
 

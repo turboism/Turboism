@@ -1100,8 +1100,8 @@
             "kind": "function",
             "params": [
               {
-                "annotation": "type[Any] | str",
-                "has_default": false,
+                "annotation": "type[Any] | str | None",
+                "has_default": true,
                 "kind": "pos_or_kw",
                 "name": "event_type"
               },
@@ -1110,6 +1110,18 @@
                 "has_default": true,
                 "kind": "pos_or_kw",
                 "name": "priority"
+              },
+              {
+                "annotation": "str | None",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "provider_id"
+              },
+              {
+                "annotation": "str | None",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "event_id"
               }
             ],
             "return_annotation": "Callable[[Callable[..., None]], Callable[..., None]]"
@@ -31596,6 +31608,11 @@
               "has_default": true,
               "order": 0
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
@@ -31605,6 +31622,11 @@
               "annotation": "list[Point2]",
               "has_default": true,
               "order": 1
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -31862,6 +31884,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_opacity": [
               {
                 "is_async": false,
@@ -31887,6 +31924,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "positions"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
                   }
                 ],
                 "return_annotation": "None"
@@ -31970,6 +32022,11 @@
               "has_default": true,
               "order": 1
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
@@ -31979,6 +32036,11 @@
               "annotation": "list[Point2] | None",
               "has_default": true,
               "order": 2
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 6
             }
           },
           "is_dataclass": true,
@@ -32781,10 +32843,20 @@
               "has_default": true,
               "order": 0
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 3
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -32930,6 +33002,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_multiply_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_opacity": [
               {
                 "is_async": false,
@@ -32940,6 +33027,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "opacity"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_screen_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Color",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
                   }
                 ],
                 "return_annotation": "None"
@@ -32980,10 +33082,20 @@
               "has_default": true,
               "order": 1
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 4
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 6
             }
           },
           "is_dataclass": true,
@@ -37863,6 +37975,14 @@
           "fields": {},
           "is_dataclass": false,
           "methods": {
+            "authoring_snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "GlueAuthoringSnapshot"
+              }
+            ],
             "drawable_a": [
               {
                 "is_async": false,
@@ -37895,6 +38015,14 @@
                 "return_annotation": "_sdk_cubism_id.ArtMeshId"
               }
             ],
+            "get_parameter_bindings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ParameterBinding]"
+              }
+            ],
             "id": [
               {
                 "is_async": false,
@@ -37925,6 +38053,29 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ],
+            "ordinary_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[GlueAuthoringSnapshot.Coordinate]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "coordinates"
+                  }
+                ],
+                "return_annotation": "GlueKeyform"
+              }
+            ],
+            "ordinary_keyform_write_support": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OrdinaryKeyformWriteSupport"
               }
             ],
             "parameter_ids": [
@@ -38018,6 +38169,27 @@
                 "return_annotation": "None"
               }
             ],
+            "set_ordinary_keyform_values": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "GlueAuthoringSnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expected"
+                  },
+                  {
+                    "annotation": "list[GlueKeyformValues]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "edits"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_vertex_bindings": [
               {
                 "is_async": false,
@@ -38043,6 +38215,161 @@
             ]
           }
         },
+        "GlueAuthoringSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_FORMS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 9
+            },
+            "axes": {
+              "annotation": "list[GlueAuthoringSnapshot.Axis]",
+              "has_default": true,
+              "order": 6
+            },
+            "bind_vertex_uids": {
+              "annotation": "list[int]",
+              "has_default": true,
+              "order": 4
+            },
+            "cells": {
+              "annotation": "list[GlueAuthoringSnapshot.Cell]",
+              "has_default": true,
+              "order": 7
+            },
+            "drawable_a_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "drawable_b_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "forms": {
+              "annotation": "list[GlueAuthoringSnapshot.Form]",
+              "has_default": true,
+              "order": 8
+            },
+            "glue_id": {
+              "annotation": "GlueId",
+              "has_default": true,
+              "order": 0
+            },
+            "source_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "weights": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 5
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueAuthoringSnapshot.Axis": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "default_value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            },
+            "keys": {
+              "annotation": "list[float]",
+              "has_default": true,
+              "order": 5
+            },
+            "maximum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "minimum": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "parameter_id": {
+              "annotation": "_sdk_cubism_id.ParameterId",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueAuthoringSnapshot.Cell": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[GlueAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 1
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueAuthoringSnapshot.Coordinate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "parameter_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueAuthoringSnapshot.Form": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "intensity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "GlueId": {
           "bases": [
             "SdkRecord"
@@ -38052,6 +38379,78 @@
               "annotation": "str",
               "has_default": true,
               "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "GlueKeyform": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "coordinates": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[GlueAuthoringSnapshot.Coordinate]"
+              }
+            ],
+            "default_keyform": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "set_intensity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "intensity"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "GlueAuthoringSnapshot.Form"
+              }
+            ]
+          }
+        },
+        "GlueKeyformValues": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "coordinates": {
+              "annotation": "list[GlueAuthoringSnapshot.Coordinate]",
+              "has_default": true,
+              "order": 0
+            },
+            "form_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "intensity": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -40812,6 +41211,11 @@
               "has_default": false,
               "order": 2
             },
+            "ART_MESH_VALUES_WITH_COLORS": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 12
+            },
             "ART_MESH_VALUES_WITH_OPACITY": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
@@ -40822,10 +41226,20 @@
               "has_default": false,
               "order": 10
             },
+            "ART_PATH_VALUES_WITH_COLORS": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 15
+            },
             "ART_PATH_VALUES_WITH_OPACITY": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
               "order": 11
+            },
+            "GLUE_VALUES": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 16
             },
             "ROTATION_FORMS": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
@@ -40836,6 +41250,11 @@
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
               "order": 8
+            },
+            "ROTATION_VALUES_WITH_COLORS": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 14
             },
             "ROTATION_VALUES_WITH_OPACITY": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
@@ -40851,6 +41270,11 @@
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
               "has_default": false,
               "order": 5
+            },
+            "WARP_VALUES_WITH_COLORS": {
+              "annotation": "OrdinaryKeyformWriteSupport.Operation",
+              "has_default": false,
+              "order": 13
             },
             "WARP_VALUES_WITH_OPACITY": {
               "annotation": "OrdinaryKeyformWriteSupport.Operation",
@@ -44950,10 +45374,20 @@
               "has_default": true,
               "order": 0
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 3
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 2
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
             },
             "value": {
               "annotation": "RotationDeformerForm",
@@ -45344,10 +45778,20 @@
               "has_default": true,
               "order": 1
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 3
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             },
             "value": {
               "annotation": "RotationDeformerForm | None",
@@ -46087,10 +46531,20 @@
               "has_default": true,
               "order": 0
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 3
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 2
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,
@@ -46638,10 +47092,20 @@
               "has_default": true,
               "order": 1
             },
+            "multiply_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 4
+            },
             "opacity": {
               "annotation": "float | None",
               "has_default": true,
               "order": 3
+            },
+            "screen_color": {
+              "annotation": "Color | None",
+              "has_default": true,
+              "order": 5
             }
           },
           "is_dataclass": true,
@@ -47111,7 +47575,10 @@
         "FloatSequence",
         "Geometry",
         "Glue",
+        "GlueAuthoringSnapshot",
         "GlueId",
+        "GlueKeyform",
+        "GlueKeyformValues",
         "GlueVertexBinding",
         "Glues",
         "GroupSpec",
@@ -57128,6 +57595,27 @@
                 "return_annotation": "None"
               }
             ],
+            "publish_custom": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "dict[str, Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "payload"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "subscribe": [
               {
                 "is_async": false,
@@ -57141,6 +57629,64 @@
                   },
                   {
                     "annotation": "Callable[[EventBus.TurboismEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              }
+            ],
+            "subscribe_custom": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "provider_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "EventPriority",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "priority"
+                  },
+                  {
+                    "annotation": "Callable[[PluginCustomEvent], None]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "_sdk_plugin.Registration"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "provider_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_id"
+                  },
+                  {
+                    "annotation": "Callable[[PluginCustomEvent], None]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "listener"
@@ -57303,6 +57849,66 @@
             ]
           }
         },
+        "PluginCustomEvent": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_PAYLOAD_BYTES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 6
+            },
+            "MAX_PAYLOAD_DEPTH": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4
+            },
+            "MAX_PAYLOAD_ENTRIES": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 5
+            },
+            "contract_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "event_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "payload": {
+              "annotation": "dict[str, Any]",
+              "has_default": true,
+              "order": 3
+            },
+            "provider_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "sanitize_payload": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "dict[str, Any]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "payload"
+                  }
+                ],
+                "return_annotation": "dict[str, Any]"
+              }
+            ]
+          }
+        },
         "TurboismEvent": {
           "bases": [
             "EventBus.TurboismEvent"
@@ -57320,6 +57926,7 @@
         "EventSubscriberHandler",
         "EventSubscriberRegistrar",
         "GeneratedSubscriberCatalog",
+        "PluginCustomEvent",
         "SdkEnum",
         "SdkException",
         "SdkObject",

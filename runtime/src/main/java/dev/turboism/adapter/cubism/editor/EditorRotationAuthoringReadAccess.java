@@ -4,6 +4,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorRotationAuthoringSelectorContract;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot.Axis;
 import dev.turboism.sdk.cubism.model.RotationAuthoringSnapshot.Cell;
@@ -66,6 +67,16 @@ final class EditorRotationAuthoringReadAccess {
                 EditorRotationAuthoringSelectorContract.ADAPTER_SLICE_ID,
                 "cubism.editor-model.read",
                 Set.of("cubism.editor-model.deformer-form.opacity"));
+        final boolean colorReadable = resolver.authorizesFeature(
+                EditorRotationAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                "cubism.editor-model.read",
+                Set.of(
+                        "cubism.editor-model.deformer-form.multiply-color",
+                        "cubism.editor-model.deformer-form.screen-color",
+                        "cubism.editor-model.float-color.red",
+                        "cubism.editor-model.float-color.green",
+                        "cubism.editor-model.float-color.blue",
+                        "cubism.editor-model.float-color.alpha"));
         var forms = new ArrayList<Form>();
         var cells = new ArrayList<Cell>();
         for (Object form : nativeForms) {
@@ -80,7 +91,9 @@ final class EditorRotationAuthoringReadAccess {
                     value(form),
                     opacityReadable
                             ? Optional.of(number(resolver.invoke("cubism.editor-model.deformer-form.opacity", form)))
-                            : Optional.empty()));
+                            : Optional.empty(),
+                    optionalColor(colorReadable, "cubism.editor-model.deformer-form.multiply-color", form),
+                    optionalColor(colorReadable, "cubism.editor-model.deformer-form.screen-color", form)));
             for (Object row : gridRows) {
                 Object access = resolver.invoke("cubism.editor-history.semantic.keyform-on-grid.access-key", row);
                 var coordinates = new ArrayList<Coordinate>();
@@ -99,6 +112,17 @@ final class EditorRotationAuthoringReadAccess {
             }
         }
         return new RotationAuthoringSnapshot(id, sourceGuid, baseAngle, axes, cells, forms);
+    }
+
+    private Optional<Color> optionalColor(boolean readable, String colorAlias, Object form) {
+        if (!readable) return Optional.empty();
+        Object nativeColor = resolver.invoke(colorAlias, form);
+        if (nativeColor == null) return Optional.empty();
+        return Optional.of(new Color(
+                number(resolver.invoke("cubism.editor-model.float-color.red", nativeColor)),
+                number(resolver.invoke("cubism.editor-model.float-color.green", nativeColor)),
+                number(resolver.invoke("cubism.editor-model.float-color.blue", nativeColor)),
+                number(resolver.invoke("cubism.editor-model.float-color.alpha", nativeColor))));
     }
 
     private dev.turboism.sdk.cubism.model.RotationDeformerForm value(Object form) {

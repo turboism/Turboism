@@ -4,8 +4,10 @@ import dev.turboism.core.runtime.ContextClassLoaderScope;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -72,5 +74,30 @@ public final class PluginEventBus implements EventBus {
     public <T extends TurboismEvent> void publish(final T event) {
         permissionChecker.check(PermissionIds.TURBOISM_EVENT_PUBLISH, "event.publish");
         broker.publish(owner, event);
+    }
+
+    @Override
+    public void publishCustom(final String eventId, final Map<String, ?> payload) {
+        permissionChecker.check(PermissionIds.TURBOISM_EVENT_PUBLISH, "event.publish");
+        broker.publishCustom(owner, eventId, payload);
+    }
+
+    @Override
+    public Registration subscribeCustom(
+            final String providerId,
+            final String eventId,
+            final EventPriority priority,
+            final Consumer<PluginCustomEvent> listener) {
+        permissionChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+        final EventPriority effectivePriority = Objects.requireNonNull(priority, "priority");
+        final Consumer<PluginCustomEvent> callback = Objects.requireNonNull(listener, "listener");
+        if (pluginClassLoader == null) {
+            return broker.subscribeCustom(owner, providerId, eventId, effectivePriority, callback);
+        }
+        return broker.subscribeCustom(owner, providerId, eventId, effectivePriority, event -> {
+            try (ContextClassLoaderScope ignored = ContextClassLoaderScope.bind(pluginClassLoader)) {
+                callback.accept(event);
+            }
+        });
     }
 }
