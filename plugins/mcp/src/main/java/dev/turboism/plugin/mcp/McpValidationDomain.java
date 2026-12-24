@@ -31,7 +31,9 @@ final class McpValidationDomain {
     private static final String CHECK_GEOMETRY = "geometry";
     private static final String CHECK_WARP = "warp";
     private static final String CHECK_CONTINUITY = "continuity";
-    private static final List<String> ALL_CHECKS = List.of(CHECK_GEOMETRY, CHECK_WARP, CHECK_CONTINUITY);
+    private static final String CHECK_CONTAINMENT = "containment";
+    private static final List<String> ALL_CHECKS =
+            List.of(CHECK_GEOMETRY, CHECK_WARP, CHECK_CONTINUITY, CHECK_CONTAINMENT);
     private static final List<String> KINDS = List.of("art_mesh", "warp_deformer", "rotation_deformer");
     private static final int MAX_OBJECTS = 64;
     private static final int MAX_FORMS_PER_OBJECT = 32;
@@ -160,6 +162,12 @@ final class McpValidationDomain {
                             maxFindings);
                     findingCount += report.findingCount();
                     appendFindings(findings, CHECK_CONTINUITY, report.findings(), maxFindings);
+                }
+                if (checks.contains(CHECK_CONTAINMENT)) {
+                    final var containment = warp.validateContainment();
+                    final var containmentFindings = McpWarpQuality.projectContainmentFindings(containment);
+                    findingCount += containmentFindings.size();
+                    appendFindings(findings, CHECK_CONTAINMENT, containmentFindings, maxFindings);
                 }
             } else if ("art_mesh".equals(kind)) {
                 final Drawable drawable = model.drawables().find(new ArtMeshId(objectId));
@@ -390,11 +398,21 @@ final class McpValidationDomain {
                 entry("pointIndex", nullable(nonNegativeInteger())),
                 entry("observed", numberSchema()),
                 entry("threshold", numberSchema())));
+        final Map<String, Object> containmentFinding = object(properties(
+                entry("category", constant(CHECK_CONTAINMENT)),
+                entry("code", stringSchema()),
+                entry("severity", stringSchema()),
+                entry("parentDeformerId", stringSchema()),
+                entry("childId", stringSchema()),
+                entry("childKind", stringSchema()),
+                entry("vertexIndex", nonNegativeInteger()),
+                entry("evaluatedPosition", object(properties(entry("x", numberSchema()), entry("y", numberSchema())))),
+                entry("distanceOutside", numberSchema())));
         return object(properties(
                 entry("objectId", stringSchema()),
                 entry("findingCount", nonNegativeInteger()),
                 entry("verdict", enumSchema(List.of("PASS", "FINDINGS", "SKIPPED"))),
                 entry("error", nullable(stringSchema())),
-                entry("findings", array(oneOf(warpFinding, geometryFinding, continuityFinding)))));
+                entry("findings", array(oneOf(warpFinding, geometryFinding, continuityFinding, containmentFinding)))));
     }
 }

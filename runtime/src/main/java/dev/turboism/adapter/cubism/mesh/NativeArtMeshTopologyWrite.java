@@ -2,46 +2,67 @@ package dev.turboism.adapter.cubism.mesh;
 
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.NO_PARAMS;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.call;
+import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.model.NativeAutoMeshOptions;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Bridges ArtMesh topology replacement and native Auto-Mesh generation to the Editor's own
- * editable-mesh and generator extensions.
+ * Bridges ArtMesh topology replacement, native Auto-Mesh generation, contour-fit,
+ * auto-connect triangulation, and mesh reset to the Editor's own editable-mesh and
+ * generator extensions.
  */
 public final class NativeArtMeshTopologyWrite {
 
     private static final String EXTENSIONS = "cubism.editor-model.parameter-controllable-source.extensions";
     private static final String EDITABLE_MESH_EXTENSION_CLASS = "cubism.editor-model.editable-mesh-extension.class";
     private static final String EDITABLE_MESH_EXTENSION_MESH = "cubism.editor-model.editable-mesh-extension.mesh";
+    private static final String SOURCE_POSITIONS = "cubism.editor-model.art-mesh-source.positions";
+    private static final String SOURCE_UVS = "cubism.editor-model.art-mesh-source.uvs";
     private static final String SET_SOURCE_UVS = "cubism.editor-model.art-mesh-source.set-uvs";
 
-    private static final String MESH_GENERATOR_EXTENSION =
-            "com.live2d.cubism.doc.model.extension.meshGenerator.CMeshGeneratorExtension";
-    private static final String KOTLIN_UNIT_CLASS = "kotlin.Unit";
-    private static final String KOTLIN_UNIT_INSTANCE = "INSTANCE";
-    private static final String UPDATED_DIRECTLY_EVENT = "UPDATED_DIRECTLY";
-    private static final String UPDATE_MESH_METHOD = "updateMesh";
-    private static final String GET_MESH_GENERATE_SETTING_METHOD = "getMeshGenerateSetting";
+    private static final String MESH_GENERATOR_EXTENSION = hostSymbol("meshGeneratorExtension.class");
+    private static final String KOTLIN_UNIT_CLASS = hostSymbol("meshGeneratorExtension.kotlinUnitClass");
+    private static final String KOTLIN_UNIT_INSTANCE = hostSymbol("meshGeneratorExtension.kotlinUnitInstance");
+    private static final String UPDATED_DIRECTLY_EVENT = hostSymbol("meshGeneratorExtension.updatedDirectly");
+    private static final String UPDATE_MESH_METHOD = hostSymbol("meshGeneratorExtension.updateMesh");
+    private static final String GET_MESH_GENERATE_SETTING_METHOD = hostSymbol("meshGeneratorExtension.getSetting");
+    private static final String GET_COMPLETE_PACK_METHOD = hostSymbol("meshGeneratorExtension.getCompletePack");
+    private static final String APP_CONTROLLER_CLASS = hostSymbol("appControllerClass");
+    private static final String APP_INSTANCE_GETTER = hostSymbol("appInstanceGetter");
+
+    private static final String SET_OUTER_DENSITY = hostSymbol("meshGenerateSetting.setOuterDensity");
+    private static final String SET_INNER_DENSITY = hostSymbol("meshGenerateSetting.setInnerDensity");
+    private static final String SET_MARGIN = hostSymbol("meshGenerateSetting.setMargin");
+    private static final String SET_INNER_MARGIN = hostSymbol("meshGenerateSetting.setInnerMargin");
+    private static final String SET_MIN_MARGIN = hostSymbol("meshGenerateSetting.setMinMargin");
+    private static final String SET_DENSITY_SCALE = hostSymbol("meshGenerateSetting.setDensityScale");
+    private static final String SET_MIN_BOUNDS_PT = hostSymbol("meshGenerateSetting.setMinBoundsPt");
+    private static final String SET_THRESHOLD_ALPHA = hostSymbol("meshGenerateSetting.setThresholdAlpha");
+
+    private static final String EDITABLE_MESH_AUTO_CONNECT_DEFAULT = hostSymbol("editableMesh.autoConnectDefault");
+    private static final String EDITABLE_MESH_GET_POINTS = hostSymbol("editableMesh.getPoints");
 
     private static final int TRIANGLE_VERTICES = 3;
-    private static final int UPDATE_MESH_ARITY = 2;
+    private static final int UPDATE_MESH_ARITY_51 = 2;
+    private static final int UPDATE_MESH_ARITY_50 = 3;
+    private static final int AUTO_CONNECT_DEFAULT_ARITY = 6;
+    private static final int AUTO_CONNECT_DEFAULT_PROGRESS_MASK = 1 << 2;
+    private static final int MIN_TRIANGLE_VERTICES = 3;
+    private static final int[] QUAD_INDICES = {0, 1, 2, 0, 2, 3};
 
-    private static final String PRESET_LIGHT = "light";
-    private static final String PRESET_STANDARD = "standard";
-    private static final String PRESET_HEAVY = "heavy";
-    private static final String PRESET_DEFORMATION = "deformation";
-
-    private static final MeshPreset LIGHT_SETTINGS = new MeshPreset(80, 80, 14, 14, 5, 1.0F, 15, 0);
-    private static final MeshPreset STANDARD_SETTINGS = new MeshPreset(50, 50, 14, 14, 5, 1.0F, 10, 0);
-    private static final MeshPreset HEAVY_SETTINGS = new MeshPreset(25, 25, 3, 2, 2, 1.0F, 5, 0);
+    /** Tight contour-fit options with no interior grid subdivision. */
+    private static final NativeAutoMeshOptions CONTOUR_FIT_OPTIONS =
+            new NativeAutoMeshOptions(25, 0, 0, 0, 0, 1.0f, 3, 0);
 
     private NativeArtMeshTopologyWrite() {}
 
@@ -78,9 +99,6 @@ public final class NativeArtMeshTopologyWrite {
             NativeAutoMeshWrite.fireTopologyWillChange(source);
             NativeAutoMeshWrite.verifySource(source, false);
             NativeAutoMeshWrite.applyToSource(source, editableMesh, pointsXY, edgePairs);
-            // Apply the caller's UVs in the base position space the fresh mesh carries. The native
-            // source-update action remaps old UVs from its own fresh mesh and cannot know a solver's
-            // new correspondence, so skipping this step leaves old UVs alongside new topology.
             resolver.invoke(SET_SOURCE_UVS, source, uvs.clone());
             verifyAfterReplace(source);
             NativeAutoMeshWrite.publishSourceChange(source, null);
@@ -92,7 +110,8 @@ public final class NativeArtMeshTopologyWrite {
     }
 
     /**
-     * Runs Cubism's native texture-contour Auto-Mesh generator synchronously for one ArtMesh source.
+     * Runs Cubism's native texture-contour Auto-Mesh generator synchronously for one ArtMesh source
+     * using a named preset ({@code "light"}, {@code "standard"}, {@code "heavy"}, or {@code "deformation"}).
      *
      * @return {@code true} when the native generator completed, or {@code false} when the ArtMesh has
      *     no compatible texture input
@@ -103,7 +122,25 @@ public final class NativeArtMeshTopologyWrite {
             final VerifiedMemberResolver resolver, final Object source, final String preset) {
         Objects.requireNonNull(resolver, "resolver");
         Objects.requireNonNull(source, "source");
-        final MeshPreset settings = presetOf(preset);
+        return autoGenerateNativeMesh(resolver, source, NativeAutoMeshOptions.forPreset(preset));
+    }
+
+    /**
+     * Runs Cubism's native texture-contour Auto-Mesh generator synchronously for one ArtMesh source
+     * using explicit {@link NativeAutoMeshOptions}.
+     *
+     * @param resolver verified host member resolver
+     * @param source target native ArtMesh source object
+     * @param options explicit native auto-mesh generation options
+     * @return {@code true} when the native generator completed, or {@code false} when the ArtMesh has
+     *     no compatible texture input
+     * @throws UnsupportedOperationException when the host does not expose {@code CMeshGeneratorExtension}
+     */
+    public static boolean autoGenerateNativeMesh(
+            final VerifiedMemberResolver resolver, final Object source, final NativeAutoMeshOptions options) {
+        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(source, "source");
+        Objects.requireNonNull(options, "options");
         final Object generator = findMeshGeneratorExtension(resolver, source);
         if (generator == null) {
             throw new UnsupportedOperationException("Native Cubism Auto-Mesh generator extension is unavailable.");
@@ -113,14 +150,29 @@ public final class NativeArtMeshTopologyWrite {
             if (nativeSetting == null) {
                 throw new UnsupportedOperationException("Native MeshGenerateSetting is unavailable.");
             }
-            applyPreset(nativeSetting, settings);
+            applyOptions(nativeSetting, options);
             final Method updateMesh = findUpdateMeshMethod(generator.getClass());
-            final Object eventValue = resolveUpdatedDirectlyEvent(updateMesh.getParameterTypes()[0]);
             final AtomicBoolean completed = new AtomicBoolean(false);
-            final Object callback = createCompletionCallback(
-                    updateMesh.getParameterTypes()[1], generator.getClass().getClassLoader(), completed);
+            final int arity = updateMesh.getParameterCount();
+            final Object[] invokeArgs;
+            if (arity == UPDATE_MESH_ARITY_51) {
+                final Object eventValue = resolveUpdatedDirectlyEvent(updateMesh.getParameterTypes()[0]);
+                final Object callback = createCompletionCallback(
+                        updateMesh.getParameterTypes()[1], generator.getClass().getClassLoader(), completed);
+                invokeArgs = new Object[] {eventValue, callback};
+            } else {
+                final Object pack = resolveCompletePack(generator.getClass().getClassLoader());
+                if (pack == null) {
+                    throw new UnsupportedOperationException(
+                            "Native Cubism Auto-Mesh requires CECompletePack on this Cubism version.");
+                }
+                final Object eventValue = resolveUpdatedDirectlyEvent(updateMesh.getParameterTypes()[1]);
+                final Object callback = createCompletionCallback(
+                        updateMesh.getParameterTypes()[2], generator.getClass().getClassLoader(), completed);
+                invokeArgs = new Object[] {pack, eventValue, callback};
+            }
             NativeAutoMeshWrite.fireTopologyWillChange(source);
-            updateMesh.invoke(generator, eventValue, callback);
+            updateMesh.invoke(generator, invokeArgs);
             if (!completed.get()) {
                 return false;
             }
@@ -131,6 +183,132 @@ public final class NativeArtMeshTopologyWrite {
             throw new IllegalStateException("Native Auto-Mesh generation failed: " + failure.getMessage(), failure);
         }
     }
+
+    /**
+     * Fits one ArtMesh source's contour to its bound texture without requiring UI selection.
+     *
+     * @param resolver verified host member resolver
+     * @param source target native ArtMesh source object
+     * @return {@code true} when contour-fit updated the mesh, or {@code false} when the ArtMesh has
+     *     no compatible texture input
+     * @throws UnsupportedOperationException when the host does not expose {@code CMeshGeneratorExtension}
+     */
+    public static boolean fitArtMeshContour(final VerifiedMemberResolver resolver, final Object source) {
+        return autoGenerateNativeMesh(resolver, source, CONTOUR_FIT_OPTIONS);
+    }
+
+    /**
+     * Runs Cubism's native {@code GEditableMesh2.autoConnect} triangulation on one ArtMesh source
+     * without requiring UI selection.
+     *
+     * @param resolver verified host member resolver
+     * @param source target native ArtMesh source object
+     * @return {@code true} when auto-connect triangulated the mesh, or {@code false} when the mesh has
+     *     fewer than three vertices
+     * @throws UnsupportedOperationException when the host does not expose the editable-mesh extension
+     *     or {@code autoConnect$default}
+     */
+    public static boolean autoConnectMesh(final VerifiedMemberResolver resolver, final Object source) {
+        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(source, "source");
+        final Object editableMesh = findEditableMesh(resolver, source);
+        if (editableMesh == null) {
+            throw new UnsupportedOperationException("Native ArtMesh editable-mesh extension is unavailable.");
+        }
+        try {
+            final Object pointsObj = call(editableMesh, EDITABLE_MESH_GET_POINTS, NO_PARAMS);
+            if (pointsObj instanceof Collection<?> points && points.size() < MIN_TRIANGLE_VERTICES) {
+                return false;
+            }
+            final Method autoConnectDefault = findAutoConnectDefaultMethod(editableMesh.getClass());
+            NativeAutoMeshWrite.fireTopologyWillChange(source);
+            NativeAutoMeshWrite.verifySource(source, false);
+            autoConnectDefault.invoke(
+                    null, editableMesh, Boolean.FALSE, Boolean.FALSE, null, AUTO_CONNECT_DEFAULT_PROGRESS_MASK, null);
+            NativeAutoMeshWrite.applyEditableMeshToSource(source, editableMesh);
+            verifyAfterReplace(source);
+            NativeAutoMeshWrite.publishSourceChange(source, null);
+            return true;
+        } catch (NoSuchMethodException absent) {
+            throw new UnsupportedOperationException(
+                    "Native ArtMesh auto-connect triangulation is unavailable: " + absent.getMessage(), absent);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException("Native ArtMesh auto-connect failed: " + failure.getMessage(), failure);
+        }
+    }
+
+    /**
+     * Resets one ArtMesh source back to a four-vertex axis-aligned quad covering its current
+     * position and UV bounds.
+     *
+     * @param resolver verified host member resolver
+     * @param source target native ArtMesh source object
+     * @return {@code true} when reset applied through the native editable-mesh path, or {@code false}
+     *     when the source has no vertices or the native editable-mesh path is unavailable
+     */
+    public static boolean resetMesh(final VerifiedMemberResolver resolver, final Object source) {
+        Objects.requireNonNull(resolver, "resolver");
+        Objects.requireNonNull(source, "source");
+        final QuadGeometry quad = computeResetQuad(resolver, source);
+        if (quad == null) {
+            return false;
+        }
+        return tryReplaceTopology(resolver, source, quad.positions(), quad.uvs(), QUAD_INDICES);
+    }
+
+    /**
+     * Computes the default four-vertex bounding quad for an ArtMesh source's current positions and UVs.
+     *
+     * @param resolver verified host member resolver
+     * @param source target native ArtMesh source object
+     * @return computed bounding quad geometry, or {@code null} when the source has no vertices
+     */
+    public static QuadGeometry computeResetQuad(final VerifiedMemberResolver resolver, final Object source) {
+        final Object rawPos = resolver.invoke(SOURCE_POSITIONS, source);
+        final Object rawUvs = resolver.invoke(SOURCE_UVS, source);
+        if (!(rawPos instanceof float[] positions)
+                || !(rawUvs instanceof float[] uvs)
+                || positions.length < 2
+                || uvs.length < 2) {
+            return null;
+        }
+        float minX = Float.POSITIVE_INFINITY;
+        float maxX = Float.NEGATIVE_INFINITY;
+        float minY = Float.POSITIVE_INFINITY;
+        float maxY = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i + 1 < positions.length; i += 2) {
+            final float x = positions[i];
+            final float y = positions[i + 1];
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+        }
+        float minU = Float.POSITIVE_INFINITY;
+        float maxU = Float.NEGATIVE_INFINITY;
+        float minV = Float.POSITIVE_INFINITY;
+        float maxV = Float.NEGATIVE_INFINITY;
+        for (int i = 0; i + 1 < uvs.length; i += 2) {
+            final float u = uvs[i];
+            final float v = uvs[i + 1];
+            if (u < minU) minU = u;
+            if (u > maxU) maxU = u;
+            if (v < minV) minV = v;
+            if (v > maxV) maxV = v;
+        }
+        final float[] quadPos = {minX, minY, maxX, minY, maxX, maxY, minX, maxY};
+        final float[] quadUvs = {minU, minV, maxU, minV, maxU, maxV, minU, maxV};
+        return new QuadGeometry(quadPos, quadUvs, QUAD_INDICES.clone());
+    }
+
+    /**
+     * Immutable quad geometry produced for mesh reset.
+     *
+     * @param positions interleaved quad vertex XY positions
+     * @param uvs interleaved quad vertex UV coordinates
+     * @param indices triangle vertex indices
+     */
+    public record QuadGeometry(float[] positions, float[] uvs, int[] indices) {}
 
     static int[] uniqueEdges(final int[] triangleIndices, final int vertexCount) {
         final List<int[]> edges = new ArrayList<>();
@@ -203,12 +381,54 @@ public final class NativeArtMeshTopologyWrite {
     }
 
     private static Method findUpdateMeshMethod(final Class<?> generatorClass) throws NoSuchMethodException {
+        Method fallback50 = null;
         for (final Method method : generatorClass.getMethods()) {
-            if (UPDATE_MESH_METHOD.equals(method.getName()) && method.getParameterCount() == UPDATE_MESH_ARITY) {
+            if (!UPDATE_MESH_METHOD.equals(method.getName())) {
+                continue;
+            }
+            if (method.getParameterCount() == UPDATE_MESH_ARITY_51) {
                 return method;
             }
+            if (method.getParameterCount() == UPDATE_MESH_ARITY_50) {
+                fallback50 = method;
+            }
+        }
+        if (fallback50 != null) {
+            return fallback50;
         }
         throw new NoSuchMethodException(generatorClass.getName() + "#" + UPDATE_MESH_METHOD);
+    }
+
+    private static Method findAutoConnectDefaultMethod(final Class<?> meshClass) throws NoSuchMethodException {
+        for (final Method method : meshClass.getMethods()) {
+            if (Modifier.isStatic(method.getModifiers())
+                    && EDITABLE_MESH_AUTO_CONNECT_DEFAULT.equals(method.getName())
+                    && method.getParameterCount() == AUTO_CONNECT_DEFAULT_ARITY) {
+                final Class<?>[] params = method.getParameterTypes();
+                if (params[0].isAssignableFrom(meshClass)
+                        && params[1] == boolean.class
+                        && params[2] == boolean.class
+                        && params[4] == int.class
+                        && params[5] == Object.class) {
+                    return method;
+                }
+            }
+        }
+        throw new NoSuchMethodException(meshClass.getName() + "#" + EDITABLE_MESH_AUTO_CONNECT_DEFAULT);
+    }
+
+    private static Object resolveCompletePack(final ClassLoader loader) {
+        try {
+            final Class<?> appCtrlClass = Class.forName(APP_CONTROLLER_CLASS, false, loader);
+            final Object instance = appCtrlClass.getMethod(APP_INSTANCE_GETTER).invoke(null);
+            if (instance == null) {
+                return null;
+            }
+            return instance.getClass().getMethod(GET_COMPLETE_PACK_METHOD).invoke(instance);
+        } catch (ReflectiveOperationException | RuntimeException ignored) {
+            FatalErrors.rethrowIfFatal(ignored);
+            return null;
+        }
     }
 
     @SuppressWarnings({"unchecked", "rawtypes"})
@@ -236,17 +456,17 @@ public final class NativeArtMeshTopologyWrite {
         });
     }
 
-    private static void applyPreset(final Object nativeSetting, final MeshPreset preset)
+    private static void applyOptions(final Object nativeSetting, final NativeAutoMeshOptions options)
             throws ReflectiveOperationException {
         final Class<?> type = nativeSetting.getClass();
-        type.getMethod("setPolygonOuterDensity", int.class).invoke(nativeSetting, preset.outerDensity());
-        type.getMethod("setPolygonInnerDensity", int.class).invoke(nativeSetting, preset.innerDensity());
-        type.getMethod("setPolygonMargin", int.class).invoke(nativeSetting, preset.margin());
-        type.getMethod("setPolygonInnerMargin", int.class).invoke(nativeSetting, preset.innerMargin());
-        type.getMethod("setPolygonMinMargin", int.class).invoke(nativeSetting, preset.minMargin());
-        type.getMethod("setPolygonDensityScale", float.class).invoke(nativeSetting, preset.densityScale());
-        type.getMethod("setPolygonMinBoundsPt", int.class).invoke(nativeSetting, preset.minBoundsPt());
-        type.getMethod("setThresholdAlpha", int.class).invoke(nativeSetting, preset.thresholdAlpha());
+        type.getMethod(SET_OUTER_DENSITY, int.class).invoke(nativeSetting, options.outerDensity());
+        type.getMethod(SET_INNER_DENSITY, int.class).invoke(nativeSetting, options.innerDensity());
+        type.getMethod(SET_MARGIN, int.class).invoke(nativeSetting, options.margin());
+        type.getMethod(SET_INNER_MARGIN, int.class).invoke(nativeSetting, options.innerMargin());
+        type.getMethod(SET_MIN_MARGIN, int.class).invoke(nativeSetting, options.minMargin());
+        type.getMethod(SET_DENSITY_SCALE, float.class).invoke(nativeSetting, options.densityScale());
+        type.getMethod(SET_MIN_BOUNDS_PT, int.class).invoke(nativeSetting, options.minBoundsPt());
+        type.getMethod(SET_THRESHOLD_ALPHA, int.class).invoke(nativeSetting, options.thresholdAlpha());
     }
 
     private static void verifyAfterReplace(final Object source) throws ReflectiveOperationException {
@@ -259,23 +479,13 @@ public final class NativeArtMeshTopologyWrite {
         }
     }
 
-    static MeshPreset presetOf(final String preset) {
-        final String normalized = Objects.requireNonNull(preset, "preset");
-        return switch (normalized) {
-            case PRESET_LIGHT -> LIGHT_SETTINGS;
-            case PRESET_STANDARD -> STANDARD_SETTINGS;
-            case PRESET_HEAVY, PRESET_DEFORMATION -> HEAVY_SETTINGS;
-            default -> throw new IllegalArgumentException("Unsupported auto-mesh preset: " + normalized);
-        };
+    /**
+     * Resolves a named preset to its {@link NativeAutoMeshOptions}.
+     *
+     * @param preset preset name ({@code "light"}, {@code "standard"}, {@code "heavy"}, or {@code "deformation"})
+     * @return typed options for the preset
+     */
+    static NativeAutoMeshOptions presetOf(final String preset) {
+        return NativeAutoMeshOptions.forPreset(preset);
     }
-
-    record MeshPreset(
-            int outerDensity,
-            int innerDensity,
-            int margin,
-            int innerMargin,
-            int minMargin,
-            float densityScale,
-            int minBoundsPt,
-            int thresholdAlpha) {}
 }

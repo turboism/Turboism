@@ -349,6 +349,59 @@ final class EditorDeformerAndGlueReadViews {
                     .filter(binding -> bindingReads.parameterCombined(model, binding.parameterId()))
                     .toList();
         }
+
+        @Override
+        public boolean hasOriginalShape() {
+            return EditorHostThread.dispatch(
+                    "Check deformer original shape",
+                    () -> NativeDeformerLifecycleBridge.hasOriginalShape(
+                            resolver, current().source()));
+        }
+
+        @Override
+        public void restoreOriginalShape() {
+            final DeformerRef value = current();
+            NativeDeformerLifecycleBridge.restoreOriginalShape(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    modelSource,
+                    model,
+                    value.id(),
+                    value.source());
+        }
+
+        @Override
+        public void updateOriginalShape() {
+            final DeformerRef value = current();
+            NativeDeformerLifecycleBridge.updateOriginalShape(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    modelSource,
+                    model,
+                    value.id(),
+                    value.instance());
+        }
+
+        @Override
+        public void deleteOriginalShape() {
+            final DeformerRef value = current();
+            NativeDeformerLifecycleBridge.deleteOriginalShape(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    modelSource,
+                    model,
+                    value.id(),
+                    value.source());
+        }
     }
 
     private final class EditorWarp extends DeformerView implements WarpDeformer {
@@ -386,6 +439,42 @@ final class EditorDeformerAndGlueReadViews {
         public void replaceGrid(final WarpGrid grid) {
             final DeformerRef value = current();
             writes.replaceWarpGrid(modelSource, value, grid);
+        }
+
+        @Override
+        public void smartExpand() {
+            final DeformerRef value = current();
+            NativeDeformerLifecycleBridge.smartExpand(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    modelSource,
+                    model,
+                    value.id(),
+                    value.source());
+        }
+
+        @Override
+        public void reshape(final int editLevel) {
+            final DeformerRef value = current();
+            NativeDeformerLifecycleBridge.reshape(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    modelSource,
+                    model,
+                    value.id(),
+                    value.instance(),
+                    editLevel);
+        }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.DeformerContainmentReport validateContainment() {
+            return EditorDeformerAndGlueReadViews.this.validateWarpContainment(identity, modelSource, model, this);
         }
 
         @Override
@@ -737,6 +826,25 @@ final class EditorDeformerAndGlueReadViews {
                     (form, property, label, mutation, applied, compensation, restored) -> writes.writeRotationKeyforms(
                             modelSource, current().source(), label, mutation, applied, compensation, restored));
         }
+
+        @Override
+        public ParameterId addRotationParameter(
+                final String parameterName, final ParameterId parameterId, final float maxAngle) {
+            final DeformerRef value = current();
+            return NativeDeformerLifecycleBridge.addRotationParameter(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    modelSource,
+                    model,
+                    value.id(),
+                    value.instance(),
+                    parameterName,
+                    parameterId,
+                    maxAngle);
+        }
     }
 
     private final class EditorGlue implements Glue, EditorNativeObjectRef {
@@ -999,6 +1107,112 @@ final class EditorDeformerAndGlueReadViews {
                     nodeSource,
                     () -> core.requireCurrentDeformerSource(identity, source, model, nodeSource));
         }
+
+        @Override
+        public dev.turboism.sdk.cubism.model.AutoCreateDeformersResult autoCreate(
+                final java.util.Map<ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot> assignments) {
+            return NativeDeformerLifecycleBridge.autoCreate(
+                    resolver,
+                    currentGuard,
+                    authoringCoordinator,
+                    authoringBinding,
+                    identity,
+                    source,
+                    model,
+                    assignments);
+        }
+
+        @Override
+        public List<dev.turboism.sdk.cubism.model.DeformerContainmentReport> validateContainment() {
+            return core.deformerRefs(identity, source, model).stream()
+                    .filter(ref -> ref.kind() == Kind.WARP)
+                    .map(ref -> validateWarpContainment(
+                            identity, source, model, new EditorWarp(identity, source, model, ref)))
+                    .toList();
+        }
+    }
+
+    private dev.turboism.sdk.cubism.model.DeformerContainmentReport validateWarpContainment(
+            final String identity, final Object modelSource, final Object model, final EditorWarp parentWarp) {
+        return EditorHostThread.dispatch("Validate deformer containment", () -> {
+            final dev.turboism.sdk.cubism.model.WarpEvaluationSnapshot parentSnap = parentWarp.evaluationSnapshot();
+            final DeformerId parentId = parentSnap.deformerId();
+            int checkedChildren = 0;
+            int checkedVertices = 0;
+            int outOfBounds = 0;
+            final java.util.List<dev.turboism.sdk.cubism.model.DeformerContainmentViolation> violations =
+                    new java.util.ArrayList<>();
+            final int maxViolations = dev.turboism.sdk.cubism.model.DeformerContainmentValidator.DEFAULT_MAX_VIOLATIONS;
+
+            for (final ObjectRef drawableRef : core.artMeshes(identity, modelSource, model)) {
+                final Optional<DeformerId> childParent =
+                        core.parentDeformerId(identity, modelSource, model, drawableRef.source());
+                if (childParent.isEmpty() || !childParent.get().equals(parentId)) {
+                    continue;
+                }
+                final dev.turboism.sdk.cubism.model.ArtMeshEvaluationSnapshot eval =
+                        new EditorArtMeshEvaluationReadAccess(resolver)
+                                .read(
+                                        new ArtMeshId(drawableRef.id()),
+                                        drawableRef.source(),
+                                        drawableRef.instance(),
+                                        model);
+                if (eval.calculatedForm().isEmpty()) {
+                    continue;
+                }
+                final List<Point2> positions = eval.calculatedForm().get().positions();
+                checkedChildren++;
+                checkedVertices += positions.size();
+                final dev.turboism.sdk.cubism.model.DeformerContainmentReport childReport =
+                        dev.turboism.sdk.cubism.model.DeformerContainmentValidator.validateChildPoints(
+                                parentSnap, "art_mesh", drawableRef.id(), positions, maxViolations);
+                outOfBounds += childReport.outOfBoundsVertexCount();
+                for (final var v : childReport.violations()) {
+                    if (violations.size() < maxViolations) {
+                        violations.add(v);
+                    }
+                }
+            }
+
+            for (final DeformerRef childRef : core.deformerRefs(identity, modelSource, model)) {
+                if (childRef.id().equals(parentId.value())) {
+                    continue;
+                }
+                final Optional<DeformerId> childParent =
+                        core.parentDeformerId(identity, modelSource, model, childRef.source());
+                if (childParent.isEmpty() || !childParent.get().equals(parentId)) {
+                    continue;
+                }
+                final String childKind;
+                final List<Point2> points;
+                if (childRef.kind() == Kind.WARP) {
+                    childKind = "warp_deformer";
+                    points = new EditorWarp(identity, modelSource, model, childRef)
+                            .evaluationSnapshot()
+                            .canvasControlPoints();
+                } else {
+                    childKind = "rotation_deformer";
+                    points = List.of(new EditorRotation(identity, modelSource, model, childRef)
+                            .evaluationSnapshot()
+                            .calculatedForm()
+                            .origin());
+                }
+                checkedChildren++;
+                checkedVertices += points.size();
+                final dev.turboism.sdk.cubism.model.DeformerContainmentReport childReport =
+                        dev.turboism.sdk.cubism.model.DeformerContainmentValidator.validateChildPoints(
+                                parentSnap, childKind, childRef.id(), points, maxViolations);
+                outOfBounds += childReport.outOfBoundsVertexCount();
+                for (final var v : childReport.violations()) {
+                    if (violations.size() < maxViolations) {
+                        violations.add(v);
+                    }
+                }
+            }
+
+            return new dev.turboism.sdk.cubism.model.DeformerContainmentReport(
+                    parentId, checkedChildren, checkedVertices, outOfBounds, List.copyOf(violations));
+        });
     }
 
     private final class EditorWarpDeformers implements WarpDeformers {

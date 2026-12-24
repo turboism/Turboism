@@ -594,6 +594,73 @@ public interface Drawable {
     default boolean autoGenerateMesh(final String preset) {
         throw unavailable("ArtMesh native auto-mesh generation");
     }
+
+    /**
+     * Runs Cubism's native texture-contour Auto-Mesh generator on this ArtMesh using explicit
+     * {@link NativeAutoMeshOptions} covering all eight {@code MeshGenerateSetting} parameters.
+     *
+     * @param options typed native auto-mesh generation options
+     * @return {@code true} when the native generator updated the mesh, or {@code false} when the
+     *     ArtMesh has no compatible texture input
+     * @throws UnsupportedOperationException when the backend does not expose native auto-mesh generation
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean autoGenerateMesh(final NativeAutoMeshOptions options) {
+        throw unavailable("ArtMesh native auto-mesh generation");
+    }
+
+    /**
+     * Scales this ArtMesh's source geometry and all stored keyforms around {@code anchor} inside
+     * one Editor Undo group.
+     *
+     * @param scaleX horizontal scale factor (must be finite and non-zero)
+     * @param scaleY vertical scale factor (must be finite and non-zero)
+     * @param anchor pivot point in model coordinates
+     * @throws IllegalArgumentException when {@code scaleX} or {@code scaleY} is non-finite or zero,
+     *     or {@code anchor} is null
+     * @throws UnsupportedOperationException when the backend does not expose ArtMesh scaling
+     */
+    @CubismEditor(from = "5.0.00")
+    default void resizeWithScale(final float scaleX, final float scaleY, final Point2 anchor) {
+        throw unavailable("ArtMesh resize with scale");
+    }
+
+    /**
+     * Fits this ArtMesh's contour to its bound texture input without requiring UI selection.
+     *
+     * @return {@code true} when the contour-fit updated the mesh, or {@code false} when the
+     *     ArtMesh has no compatible texture input
+     * @throws UnsupportedOperationException when the backend does not expose target-addressed contour fit
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean fitMeshContour() {
+        throw unavailable("ArtMesh contour fit");
+    }
+
+    /**
+     * Runs Cubism's native auto-connect triangulation on this ArtMesh's vertices without
+     * requiring UI selection.
+     *
+     * @return {@code true} when triangulation succeeded, or {@code false} when the mesh has fewer
+     *     than three vertices
+     * @throws UnsupportedOperationException when the backend does not expose target-addressed auto-connect
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean autoConnectMesh() {
+        throw unavailable("ArtMesh auto-connect triangulation");
+    }
+
+    /**
+     * Resets this ArtMesh's mesh topology back to its default quad covering its texture bounds
+     * without requiring UI selection.
+     *
+     * @return {@code true} when the mesh was reset, or {@code false} when no geometry could be reset
+     * @throws UnsupportedOperationException when the backend does not expose target-addressed mesh reset
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean resetMesh() {
+        throw unavailable("ArtMesh mesh reset");
+    }
     /**
      * Returns the Core drawable indexes in this ArtMesh's clipping-mask list.
      *

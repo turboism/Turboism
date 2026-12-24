@@ -1462,6 +1462,12 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public void shiftDrawOrders(final List<dev.turboism.sdk.cubism.model.DrawOrderShift> shifts) {
+            current();
+            objectReadAccess.shiftDrawOrders(identity, source, model, shifts);
+        }
+
+        @Override
         public ReadScope openReadScope() {
             current();
             return objectReadAccess.openReadSnapshotScope();

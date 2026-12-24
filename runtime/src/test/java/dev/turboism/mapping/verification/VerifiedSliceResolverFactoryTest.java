@@ -25,6 +25,7 @@ class VerifiedSliceResolverFactoryTest {
             Map.entry(SliceRegistry.CLIP_MASK, "clipmask"),
             Map.entry(SliceRegistry.CONTROL_APPEARANCE, "ui-control-appearance"),
             Map.entry(SliceRegistry.CORE_PUBLIC_API, "core-model-read"),
+            Map.entry(SliceRegistry.DEFORMER_LIFECYCLE, "deformer-lifecycle"),
             Map.entry(SliceRegistry.EDITOR_COMMAND_ANIMATION, "editor-command-animation"),
             Map.entry(SliceRegistry.EDITOR_COMMAND_EXPORT, "editor-command-export"),
             Map.entry(SliceRegistry.EDITOR_COMMAND_MODELING, "editor-command-modeling"),

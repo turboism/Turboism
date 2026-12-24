@@ -131,7 +131,11 @@ class NativeAutoMeshWriteTest {
         assertEquals(80, NativeArtMeshTopologyWrite.presetOf("light").outerDensity());
         assertEquals(50, NativeArtMeshTopologyWrite.presetOf("standard").outerDensity());
         assertEquals(25, NativeArtMeshTopologyWrite.presetOf("heavy").outerDensity());
-        assertEquals(25, NativeArtMeshTopologyWrite.presetOf("deformation").outerDensity());
+        assertEquals(15, NativeArtMeshTopologyWrite.presetOf("deformation").outerDensity());
+        org.junit.jupiter.api.Assertions.assertNotEquals(
+                NativeArtMeshTopologyWrite.presetOf("heavy"),
+                NativeArtMeshTopologyWrite.presetOf("deformation"),
+                "deformation preset must be distinct from heavy");
         assertThrows(IllegalArgumentException.class, () -> NativeArtMeshTopologyWrite.presetOf("unknown"));
     }
 

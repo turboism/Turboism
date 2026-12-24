@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,8 +37,11 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.AfterEach;
@@ -1612,6 +1616,303 @@ class MemoryLeakMitigationTest {
                 currentCtxField.set(null, null);
                 queue.close();
             }
+        } finally {
+            Files.deleteIfExists(fakeJar);
+        }
+    }
+
+    @Test
+    void prepareVboHandleReusesWeakReferenceClearsQueuedReleaseIdAndAllocatesZeroBytesInSteadyState() throws Exception {
+        final Path fakeJar = Files.createTempFile("memory-leak-vbo-fastpath", ".jar");
+        try {
+            final SyntheticHost host = weaveAndBootBridge(fakeJar);
+            final Class<?> ctxCls = host.load("com/jogamp/opengl/GLContext");
+            final Field currentCtxField = ctxCls.getField("CURRENT");
+            final Object ctx1 = ctxCls.getConstructor(boolean.class).newInstance(true);
+            final Object ctx2 = ctxCls.getConstructor(boolean.class).newInstance(true);
+            final Class<?> glImplCls = host.load("TestGL3");
+            final Object gl1 = glImplCls.getConstructor(ctxCls).newInstance(ctx1);
+            final Object gl2 = glImplCls.getConstructor(ctxCls).newInstance(ctx2);
+            final Object glNullCtx = glImplCls.getConstructor(ctxCls).newInstance((Object) null);
+
+            final Class<?> gl2If = host.load(MemoryLeakMitigationTarget.GL2ES2_OWNER);
+            final Class<?> floatBufCls = host.load(MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER);
+            final Method setGlMethod = floatBufCls.getMethod("a", gl2If);
+            final Method getIntBufMethod = floatBufCls.getMethod("i");
+            final Object vbo = floatBufCls.getConstructor().newInstance();
+
+            final Class<?> entityCls = host.load(MemoryLeakMitigationTarget.G_ENTITY_OWNER);
+            final Class<?> meshCls = host.load("com/live2d/graphics3d/mesh/GMesh2");
+            final Class<?> meshContainerCls = host.load("com/live2d/graphics3d/component/GMeshContainer");
+            final Class<?> meshArgCls = host.load("com/live2d/graphics3d/mesh/a");
+            final Class<?> meshRendererCls = host.load(MemoryLeakMitigationTarget.G_MESH_RENDERER_OWNER);
+            final Object mesh = meshCls.getConstructor().newInstance();
+            meshCls.getField("posBuffer").set(mesh, vbo);
+            final Object entity = entityCls.getConstructor().newInstance();
+            final Object renderer = meshRendererCls
+                    .getConstructor(meshContainerCls)
+                    .newInstance(meshContainerCls.getConstructor(meshArgCls).newInstance(mesh));
+            @SuppressWarnings("unchecked")
+            final List<Object> components =
+                    (List<Object>) entityCls.getMethod("getComponents").invoke(entity);
+            components.add(renderer);
+
+            final MemoryLeakMitigationTarget target = MemoryLeakMitigationTarget.of(ReviewedHostArtifacts.CUBISM_5_3_04)
+                    .orElseThrow();
+            final AtomicInteger vbosReused = new AtomicInteger();
+            final GlDeleteQueue.StatsRecorder countingRecorder = new GlDeleteQueue.StatsRecorder() {
+                @Override
+                public void onVboReused() {
+                    vbosReused.incrementAndGet();
+                }
+
+                @Override
+                public void onVboQueued() {}
+
+                @Override
+                public void onVboDeleted(final int count) {}
+
+                @Override
+                public void onTextureQueued() {}
+
+                @Override
+                public void onContextPruned() {}
+            };
+            final GlDeleteQueue queue = new GlDeleteQueue(host.loader, target, countingRecorder);
+            try {
+                final Field bufferSlotsField = GlDeleteQueue.class.getDeclaredField("bufferSlots");
+                bufferSlotsField.setAccessible(true);
+                final Object bufferSlotsMap = bufferSlotsField.get(queue);
+                final Method mapGet = bufferSlotsMap.getClass().getDeclaredMethod("get", Object.class);
+                mapGet.setAccessible(true);
+
+                // Initial generation on gl1 creates BufferSlot and WeakReference for ctx1.
+                currentCtxField.set(null, ctx1);
+                assertTrue(queue.prepareVboHandle(vbo, gl1));
+                setGlMethod.invoke(vbo, gl1);
+                final int initialId = ((IntBuffer) getIntBufMethod.invoke(vbo)).get(0);
+                assertTrue(initialId > 0);
+
+                final Object slot = mapGet.invoke(bufferSlotsMap, vbo);
+                assertNotNull(slot);
+                final Field ctxRefField = slot.getClass().getDeclaredField("ctxRef");
+                ctxRefField.setAccessible(true);
+                final Field bufferIdField = slot.getClass().getDeclaredField("bufferId");
+                bufferIdField.setAccessible(true);
+                final Field queuedReleaseIdField = slot.getClass().getDeclaredField("queuedReleaseId");
+                queuedReleaseIdField.setAccessible(true);
+
+                @SuppressWarnings("unchecked")
+                final AtomicReference<WeakReference<Object>> slotCtxRef =
+                        (AtomicReference<WeakReference<Object>>) ctxRefField.get(slot);
+                final AtomicInteger slotBufferId = (AtomicInteger) bufferIdField.get(slot);
+                final WeakReference<Object> initialWeakRef = slotCtxRef.get();
+                assertNotNull(initialWeakRef);
+                assertSame(ctx1, initialWeakRef.get());
+                assertEquals(initialId, slotBufferId.get());
+                assertEquals(0, queuedReleaseIdField.getInt(slot));
+
+                // Steady-state VBO reuse allocates zero bytes and preserves WeakReference identity.
+                final com.sun.management.ThreadMXBean allocMx =
+                        (com.sun.management.ThreadMXBean) ManagementFactory.getThreadMXBean();
+                final long tid = Thread.currentThread().getId();
+                for (int i = 0; i < 5_000; i++) {
+                    assertTrue(queue.prepareVboHandle(vbo, gl1));
+                }
+                allocMx.getThreadAllocatedBytes(tid);
+                long minAllocated = Long.MAX_VALUE;
+                for (int pass = 0; pass < 3; pass++) {
+                    final long before = allocMx.getThreadAllocatedBytes(tid);
+                    for (int i = 0; i < 1_000; i++) {
+                        assertTrue(queue.prepareVboHandle(vbo, gl1));
+                    }
+                    minAllocated = Math.min(minAllocated, allocMx.getThreadAllocatedBytes(tid) - before);
+                }
+                assertEquals(0L, minAllocated, "steady-state prepareVboHandle reuse must allocate zero bytes");
+                assertSame(initialWeakRef, slotCtxRef.get());
+                assertEquals(8_000, vbosReused.get());
+
+                // Off-thread entity dispose sets bufferId=0 and queuedReleaseId=initialId;
+                // subsequent reuse must bypass the fast path, clear queuedReleaseId, restore bufferId,
+                // and preserve the existing WeakReference for ctx1.
+                currentCtxField.set(null, null);
+                queue.onEntityDisposing(entity);
+                assertEquals(0, slotBufferId.get());
+                assertEquals(initialId, queuedReleaseIdField.getInt(slot));
+
+                assertTrue(queue.prepareVboHandle(vbo, gl1));
+                assertEquals(initialId, slotBufferId.get());
+                assertEquals(0, queuedReleaseIdField.getInt(slot));
+                assertSame(initialWeakRef, slotCtxRef.get());
+                assertEquals(8_001, vbosReused.get());
+
+                // Null-context GL reuse remains null-safe and does not clear or replace existing ctxRef.
+                setGlMethod.invoke(vbo, glNullCtx);
+                assertTrue(queue.prepareVboHandle(vbo, glNullCtx));
+                assertSame(initialWeakRef, slotCtxRef.get());
+                assertEquals(initialId, slotBufferId.get());
+                assertEquals(0, queuedReleaseIdField.getInt(slot));
+
+                // Switching to a different GL/context replaces the WeakReference with ctx2.
+                currentCtxField.set(null, ctx2);
+                assertTrue(queue.prepareVboHandle(vbo, gl2));
+                setGlMethod.invoke(vbo, gl2);
+                final WeakReference<Object> switchedWeakRef = slotCtxRef.get();
+                assertNotNull(switchedWeakRef);
+                assertNotSame(initialWeakRef, switchedWeakRef);
+                assertSame(ctx2, switchedWeakRef.get());
+            } finally {
+                currentCtxField.set(null, null);
+                queue.close();
+            }
+        } finally {
+            Files.deleteIfExists(fakeJar);
+        }
+    }
+
+    @Test
+    void prepareVboHandleReusesThreadLocalGenBufferScratchAndClearsOnClose() throws Exception {
+        final Path fakeJar = Files.createTempFile("memory-leak-vbo-genscratch", ".jar");
+        try {
+            final SyntheticHost host = weaveAndBootBridge(fakeJar);
+            final Class<?> ctxCls = host.load("com/jogamp/opengl/GLContext");
+            final Field currentCtxField = ctxCls.getField("CURRENT");
+            final Object ctx1 = ctxCls.getConstructor(boolean.class).newInstance(true);
+            final Class<?> glImplCls = host.load("TestGL3");
+            final Object gl1 = glImplCls.getConstructor(ctxCls).newInstance(ctx1);
+            final Class<?> floatBufCls = host.load(MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER);
+            final Method getIntBufMethod = floatBufCls.getMethod("i");
+
+            final MemoryLeakMitigationTarget target = MemoryLeakMitigationTarget.of(ReviewedHostArtifacts.CUBISM_5_3_04)
+                    .orElseThrow();
+            final GlDeleteQueue.StatsRecorder noopRecorder = new GlDeleteQueue.StatsRecorder() {
+                @Override
+                public void onVboReused() {}
+
+                @Override
+                public void onVboQueued() {}
+
+                @Override
+                public void onVboDeleted(final int count) {}
+
+                @Override
+                public void onTextureQueued() {}
+
+                @Override
+                public void onContextPruned() {}
+            };
+            final GlDeleteQueue queue = new GlDeleteQueue(host.loader, target, noopRecorder);
+            try {
+                final Field scratchField = GlDeleteQueue.class.getDeclaredField("genBufferScratch");
+                scratchField.setAccessible(true);
+                @SuppressWarnings("unchecked")
+                final ThreadLocal<int[]> genBufferScratch = (ThreadLocal<int[]>) scratchField.get(queue);
+
+                currentCtxField.set(null, ctx1);
+                final Object vbo1 = floatBufCls.getConstructor().newInstance();
+                assertTrue(queue.prepareVboHandle(vbo1, gl1));
+                final int id1 = ((IntBuffer) getIntBufMethod.invoke(vbo1)).get(0);
+                final int[] firstScratch = genBufferScratch.get();
+                assertNotNull(firstScratch);
+                assertEquals(1, firstScratch.length);
+                assertEquals(id1, firstScratch[0]);
+
+                final Object vbo2 = floatBufCls.getConstructor().newInstance();
+                assertTrue(queue.prepareVboHandle(vbo2, gl1));
+                final int id2 = ((IntBuffer) getIntBufMethod.invoke(vbo2)).get(0);
+                assertTrue(id2 > id1);
+                assertSame(firstScratch, genBufferScratch.get(), "genBufferScratch array must be reused per thread");
+                assertEquals(id2, firstScratch[0]);
+
+                queue.close();
+                final int[] afterCloseScratch = genBufferScratch.get();
+                assertNotSame(firstScratch, afterCloseScratch, "close() must remove thread-local genBufferScratch");
+                assertEquals(0, afterCloseScratch[0]);
+                genBufferScratch.remove();
+            } finally {
+                currentCtxField.set(null, null);
+                queue.close();
+            }
+        } finally {
+            Files.deleteIfExists(fakeJar);
+        }
+    }
+
+    @Test
+    void snapshotCountersRemainAccurateUnderConcurrentVboReuse() throws Exception {
+        final Path fakeJar = Files.createTempFile("memory-leak-concurrent-stats", ".jar");
+        try {
+            final SyntheticHost host = weaveAndBootBridge(fakeJar);
+            final Class<?> ctxCls = host.load("com/jogamp/opengl/GLContext");
+            final Field currentCtxField = ctxCls.getField("CURRENT");
+            final Object ctx1 = ctxCls.getConstructor(boolean.class).newInstance(true);
+            final Class<?> glImplCls = host.load("TestGL3");
+            final Object gl1 = glImplCls.getConstructor(ctxCls).newInstance(ctx1);
+            final Class<?> gl2If = host.load(MemoryLeakMitigationTarget.GL2ES2_OWNER);
+            final Class<?> floatBufCls = host.load(MemoryLeakMitigationTarget.GL_BUFFER_FLOAT_OWNER);
+            final Method setGlMethod = floatBufCls.getMethod("a", gl2If);
+
+            @SuppressWarnings("unchecked")
+            final java.util.function.BiPredicate<Object, Object> prepareVboSlot =
+                    (java.util.function.BiPredicate<Object, Object>)
+                            System.getProperties().get(MemoryLeakMitigationBridge.PREPARE_VBO_SLOT);
+            assertNotNull(prepareVboSlot);
+
+            final int workerCount = 4;
+            final int reusesPerWorker = 2_000;
+            final List<Object> vbos = new ArrayList<>(workerCount);
+            currentCtxField.set(null, ctx1);
+            for (int i = 0; i < workerCount; i++) {
+                final Object vbo = floatBufCls.getConstructor().newInstance();
+                assertTrue(prepareVboSlot.test(vbo, gl1));
+                setGlMethod.invoke(vbo, gl1);
+                vbos.add(vbo);
+            }
+
+            final CountDownLatch startGate = new CountDownLatch(1);
+            final CountDownLatch workersDone = new CountDownLatch(workerCount);
+            final AtomicReference<Throwable> failure = new AtomicReference<>();
+            final List<Thread> workers = new ArrayList<>(workerCount);
+            for (int i = 0; i < workerCount; i++) {
+                final Object workerVbo = vbos.get(i);
+                final Thread worker = new Thread(
+                        () -> {
+                            try {
+                                assertTrue(startGate.await(10L, TimeUnit.SECONDS));
+                                for (int iter = 0; iter < reusesPerWorker; iter++) {
+                                    assertTrue(prepareVboSlot.test(workerVbo, gl1));
+                                }
+                            } catch (final Throwable t) {
+                                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(t);
+                                failure.compareAndSet(null, t);
+                            } finally {
+                                workersDone.countDown();
+                            }
+                        },
+                        "vbo-reuse-worker-" + i);
+                workers.add(worker);
+                worker.start();
+            }
+
+            startGate.countDown();
+            long previousReused = 0L;
+            while (!workersDone.await(1L, TimeUnit.MILLISECONDS)) {
+                final Map<String, Long> snap = activeBridge.snapshot();
+                assertEquals(14, snap.size());
+                final long reused = snap.get("vbosReused");
+                assertTrue(reused >= previousReused, "vbosReused must be monotonically non-decreasing");
+                previousReused = reused;
+            }
+            for (final Thread worker : workers) {
+                worker.join(10_000L);
+                assertFalse(worker.isAlive(), "worker thread did not finish in time");
+            }
+            assertNull(failure.get(), () -> "worker failed: " + failure.get());
+
+            final Map<String, Long> finalSnapshot = activeBridge.snapshot();
+            assertEquals(14, finalSnapshot.size());
+            assertEquals((long) workerCount * reusesPerWorker, finalSnapshot.get("vbosReused"));
+            currentCtxField.set(null, null);
         } finally {
             Files.deleteIfExists(fakeJar);
         }
