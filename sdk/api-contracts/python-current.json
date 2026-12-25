@@ -55679,6 +55679,36 @@
                 "return_annotation": "list[str]"
               }
             ],
+            "apply_from_deform_path": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "SkinningService.DeformPathSkinningRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SkinningService.DeformPathSkinningResult"
+              }
+            ],
+            "apply_multi": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "SkinningService.MultiApplyRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "SkinningService.MultiApplyResult"
+              }
+            ],
             "inspect": [
               {
                 "is_async": false,
@@ -55721,6 +55751,93 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "SkinningService.CurveExtensionElement": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "control_point": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "rotation_deformer_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "t_on_curve": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.DeformPathSkinningRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "additional_art_mesh_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 3
+            },
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "curve_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 1
+            },
+            "edit_level": {
+              "annotation": "int | None",
+              "has_default": true,
+              "order": 2
+            },
+            "options": {
+              "annotation": "SkinningService.SkinningOptions",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.DeformPathSkinningResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "art_mesh_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "created_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 2
+            },
+            "created_rotation_deformer_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "curve_extension": {
+              "annotation": "SkinningService.RotationCurveExtension | None",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "SkinningService.Inspection": {
           "bases": [
             "SdkRecord"
@@ -55745,6 +55862,73 @@
               "annotation": "list[list[str]]",
               "has_default": true,
               "order": 2
+            },
+            "rotation_curve_extensions": {
+              "annotation": "list[SkinningService.RotationCurveExtension]",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.MultiApplyRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "art_mesh_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 0
+            },
+            "options": {
+              "annotation": "SkinningService.SkinningOptions",
+              "has_default": true,
+              "order": 2
+            },
+            "rotation_deformer_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.MultiApplyResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "all_created_glue_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "created_glue_ids_by_art_mesh": {
+              "annotation": "dict[str, list[str]]",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "SkinningService.RotationCurveExtension": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "elements": {
+              "annotation": "list[SkinningService.CurveExtensionElement]",
+              "has_default": true,
+              "order": 1
+            },
+            "root_rotation_deformer_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
             }
           },
           "is_dataclass": true,
@@ -55802,7 +55986,25 @@
         "ApplyRequest": {
           "annotation": null
         },
+        "CurveExtensionElement": {
+          "annotation": null
+        },
+        "DeformPathSkinningRequest": {
+          "annotation": null
+        },
+        "DeformPathSkinningResult": {
+          "annotation": null
+        },
         "Inspection": {
+          "annotation": null
+        },
+        "MultiApplyRequest": {
+          "annotation": null
+        },
+        "MultiApplyResult": {
+          "annotation": null
+        },
+        "RotationCurveExtension": {
           "annotation": null
         },
         "SkinningOptions": {
@@ -55814,7 +56016,13 @@
       },
       "exports": [
         "ApplyRequest",
+        "CurveExtensionElement",
+        "DeformPathSkinningRequest",
+        "DeformPathSkinningResult",
         "Inspection",
+        "MultiApplyRequest",
+        "MultiApplyResult",
+        "RotationCurveExtension",
         "SdkEnum",
         "SdkException",
         "SdkObject",

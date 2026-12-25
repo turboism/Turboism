@@ -1360,6 +1360,26 @@
         "owner": "@value:sortingLayer",
         "memberKind": "field"
       },
+      "nativeSkinningBridge.curveElementDeformerGuid": {
+        "owner": "@value:nativeSkinningBridge.curveExtensionElementClass",
+        "memberKind": "method"
+      },
+      "nativeSkinningBridge.curveElementIsCtrlPt": {
+        "owner": "@value:nativeSkinningBridge.curveExtensionElementClass",
+        "memberKind": "method"
+      },
+      "nativeSkinningBridge.curveElementT": {
+        "owner": "@value:nativeSkinningBridge.curveExtensionElementClass",
+        "memberKind": "method"
+      },
+      "nativeSkinningBridge.deformPathCoreSingleton": {
+        "owner": "@value:nativeSkinningBridge.deformPathCore",
+        "memberKind": "field"
+      },
+      "nativeSkinningBridge.deformPathCreateMethod": {
+        "owner": "@value:nativeSkinningBridge.deformPathCore",
+        "memberKind": "method"
+      },
       "nativeSkinningBridge.instance": {
         "owner": "@value:nativeSkinningBridge.optionsAlgorithmEnum",
         "memberKind": "field"
