@@ -167,6 +167,9 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         if (hostAccess.cubismLog() instanceof CubismLogServiceHost cubismLog) {
             cubismLog.attachEventBroker(eventBroker, scheduler);
         }
+        hostAccess.mirrorRelations().attachEventBroker(eventBroker);
+        hostAccess.physicsEditorCoordinator().attachEventBroker(eventBroker);
+        hostAccess.previewSurfaces().attachEventBroker(eventBroker);
         this.performanceProbe = new RuntimePerformanceProbeService(
                 "runtime.performance", dev.turboism.permissions.PermissionChecker.allowAll(), Clock.systemUTC());
         eventBroker

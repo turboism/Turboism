@@ -39,7 +39,13 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
     private static final String PARTS_APPENDS = "partsAppends";
     private static final String WORKSPACE_APPENDS = "workspaceAppends";
     private static final String DEFORMER_INJECTION_POINT = "deformerInjectionPoint";
+    private static final String PARAMETER_INJECTION_POINT = "parameterInjectionPoint";
     private static final String PARTS_INJECTION_POINT = "partsInjectionPoint";
+    private static final String WORKSPACE_INJECTION_POINT = "workspaceInjectionPoint";
+    private static final String DEFORMER_SOURCE_LOCALS = "deformerSourceLocals";
+    private static final String PARAMETER_SOURCE_LOCALS = "parameterSourceLocals";
+    private static final String PARTS_SOURCE_LOCALS = "partsSourceLocals";
+    private static final String WORKSPACE_SOURCE_LOCALS = "workspaceSourceLocals";
 
     /** Menu class every append binding writes into. */
     private static final String MENU = hostSymbol("objectContextMenuHostProfile.menu");
@@ -73,24 +79,6 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
 
     /** Workspace append method name, identical on every reviewed generation. */
     private static final String WORKSPACE_APPEND_METHOD = hostSymbol("workspaceAppendMethod");
-
-    /** Append point the parameter item is injected at, identical on every reviewed generation. */
-    private static final int PARAMETER_INJECTION_POINT = 3;
-
-    /** Append point the workspace item is injected at, identical on every reviewed generation. */
-    private static final int WORKSPACE_INJECTION_POINT = 1;
-
-    /** Local slots the injected deformer item reads, in order. */
-    private static final int[] DEFORMER_SOURCE_LOCALS = {2, 3};
-
-    /** Local slots the injected parameter item reads, in order. */
-    private static final int[] PARAMETER_SOURCE_LOCALS = {2};
-
-    /** Local slots the injected parts item reads, in order. */
-    private static final int[] PARTS_SOURCE_LOCALS = {5};
-
-    /** Local slots the injected workspace item reads, in order. */
-    private static final int[] WORKSPACE_SOURCE_LOCALS = {1};
 
     /** The four bindings a profile declares, one per menu location. */
     private static final int BINDING_COUNT = 4;
@@ -139,15 +127,15 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
                         ContextMenuBindingSpec.Location.DEFORMER_TAB,
                         count(version, DEFORMER_APPENDS),
                         count(version, DEFORMER_INJECTION_POINT),
-                        DEFORMER_SOURCE_LOCALS),
+                        locals(version, DEFORMER_SOURCE_LOCALS)),
                 append(
                         TargetClassTable.value(TABLE, version, PARAMETER_OWNER),
                         TargetClassTable.value(TABLE, version, PARAMETER_METHOD),
                         TargetClassTable.value(TABLE, version, PARAMETER_APPEND_METHOD),
                         ContextMenuBindingSpec.Location.PARAMETER_TAB,
                         count(version, PARAMETER_APPENDS),
-                        PARAMETER_INJECTION_POINT,
-                        PARAMETER_SOURCE_LOCALS),
+                        count(version, PARAMETER_INJECTION_POINT),
+                        locals(version, PARAMETER_SOURCE_LOCALS)),
                 append(
                         TargetClassTable.value(TABLE, version, PARTS_OWNER),
                         PARTS_METHOD,
@@ -155,7 +143,7 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
                         ContextMenuBindingSpec.Location.PART_TAB,
                         count(version, PARTS_APPENDS),
                         count(version, PARTS_INJECTION_POINT),
-                        PARTS_SOURCE_LOCALS),
+                        locals(version, PARTS_SOURCE_LOCALS)),
                 new ContextMenuBindingSpec(
                         TargetClassTable.value(TABLE, version, WORKSPACE_OWNER),
                         WORKSPACE_METHOD,
@@ -166,8 +154,8 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
                         ContextMenuBindingSpec.Location.WORKSPACE_OBJECT,
                         ContextMenuBindingSpec.Shape.APPEND_POINT,
                         count(version, WORKSPACE_APPENDS),
-                        WORKSPACE_INJECTION_POINT,
-                        WORKSPACE_SOURCE_LOCALS)));
+                        count(version, WORKSPACE_INJECTION_POINT),
+                        locals(version, WORKSPACE_SOURCE_LOCALS))));
         final List<String> declared = TargetClassTable.classes(TABLE, version);
         final List<String> bound = profile.bindings().stream()
                 .map(ContextMenuBindingSpec::operationOwner)
@@ -193,6 +181,30 @@ public record ObjectContextMenuHostProfile(List<ContextMenuBindingSpec> bindings
             throw new IllegalStateException(
                     "object-context-menu table declares '" + id + "' as '" + raw + "' for version " + version, failure);
         }
+    }
+
+    /**
+     * Reads one reviewed comma-separated local-variable slot list, failing closed on malformed entries.
+     */
+    private static int[] locals(final String version, final String id) {
+        final String raw = TargetClassTable.value(TABLE, version, id);
+        final String[] parts = raw.split(",", -1);
+        final int[] slots = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            final String token = parts[i].trim();
+            if (token.isEmpty()) {
+                throw new IllegalStateException(
+                        "object-context-menu table declares '" + id + "' as '" + raw + "' for version " + version);
+            }
+            try {
+                slots[i] = Integer.parseInt(token);
+            } catch (NumberFormatException failure) {
+                throw new IllegalStateException(
+                        "object-context-menu table declares '" + id + "' as '" + raw + "' for version " + version,
+                        failure);
+            }
+        }
+        return slots;
     }
 
     private static ContextMenuBindingSpec append(

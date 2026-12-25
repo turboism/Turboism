@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -11,6 +12,8 @@ import org.objectweb.asm.Opcodes;
 /** Exact-selector transformer for a palette-frame disposal method. */
 public final class FloatingFrameDisposeNativeMethodTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "floating-frame-dispose";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/ui/panel/NativeFloatingFrameDisposeBridge";
 
     private final String ownerInternalName;

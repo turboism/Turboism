@@ -18,11 +18,19 @@ import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.event.CancellableEvent;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
+import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.util.List;
 import java.util.Optional;
@@ -137,6 +145,78 @@ class EventFamilyPermissionContractTest {
     }
 
     @Test
+    void cubismOperationAndModelUpdateBeforeRequireOnlyModelObservePermission() {
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(CubismOperationLifecycleEvent.class));
+        assertEquals(
+                Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(CubismOperationLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(CubismOperationLifecycleEvent.On.class));
+        assertEquals(
+                Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(CubismOperationLifecycleEvent.After.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(ModelUpdateEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(ModelUpdateEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(ModelUpdateEvent.On.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(ModelUpdateEvent.After.class));
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final PluginEventBus observeOnlyBus = new PluginEventBus(
+                    broker, broker.pluginOwner("dev.example.observe-only"), (permissionId, operation) -> {
+                        if (dev.turboism.sdk.permission.PermissionIds.TURBOISM_EVENT_SUBSCRIBE.equals(permissionId)
+                                || PermissionIds.MODEL_OBSERVE.equals(permissionId)) {
+                            return;
+                        }
+                        throw new CubismPermissionException("missing " + permissionId);
+                    });
+            observeOnlyBus.subscribe(CubismOperationLifecycleEvent.Before.class, ignored -> {});
+            observeOnlyBus.subscribe(ModelUpdateEvent.Before.class, ignored -> {});
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void bridgedDomainEventsRequireDomainPermissionsAndRejectPluginForgery() {
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(MirrorConflictEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(MirrorRelationHealthEvent.class));
+        assertEquals(Set.of(PermissionIds.VIEWPORT_READ), requiredPermissions(PreviewFocusEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_WRITE), requiredPermissions(HostPanelSurfaceEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_WRITE), requiredPermissions(HostTableEvent.class));
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("event.bridged-forgery");
+            owner.activate();
+
+            for (final dev.turboism.sdk.event.TurboismEvent event : List.of(
+                    new MirrorConflictEvent("rel-1", "model-1", "L", "R", "conflict"),
+                    new MirrorRelationHealthEvent("rel-1", "model-1", MirrorRelationHealthStatus.HEALTHY, "healthy"),
+                    PreviewFocusEvent.cleared())) {
+                assertFalse(
+                        RuntimeEventContractCatalogAllows.publish(owner, event),
+                        event.getClass().getName());
+            }
+            assertFalse(RuntimeEventContractCatalogAllows.publish(
+                    owner,
+                    new HostPanelSurfaceEvent(
+                            HostPanelSurfaceEvent.Kind.OPENED,
+                            (dev.turboism.sdk.ui.surface.HostPanelSurface) java.lang.reflect.Proxy.newProxyInstance(
+                                    HostPanelSurfaceEvent.class.getClassLoader(),
+                                    new Class<?>[] {dev.turboism.sdk.ui.surface.HostPanelSurface.class},
+                                    (proxy, method, args) -> null))));
+            assertFalse(RuntimeEventContractCatalogAllows.publish(
+                    owner, new HostTableEvent(HostTableEvent.Kind.OPENED, (dev.turboism.sdk.ui.table.HostTableSurface)
+                            java.lang.reflect.Proxy.newProxyInstance(
+                                    HostTableEvent.class.getClassLoader(),
+                                    new Class<?>[] {dev.turboism.sdk.ui.table.HostTableSurface.class},
+                                    (proxy, method, args) -> null))));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void actionAppearanceAndLifecycleOuterAndPhaseRecordsAreAllBlockedFromPluginPublication() {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {
@@ -230,6 +310,8 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE;
         private static final String MODEL_OBSERVE =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE;
+        private static final String MODEL_WRITE = dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_MODEL_WRITE;
+        private static final String VIEWPORT_READ = dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_VIEWPORT_READ;
         private static final String PROJECT_READ =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PROJECT_READ;
         private static final String PROJECT_INTERCEPT =

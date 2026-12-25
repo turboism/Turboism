@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.Label;
@@ -11,6 +12,8 @@ import org.objectweb.asm.Opcodes;
 /** Exact-selector ASM transformer for the canonical Editor parameter-palette operation. */
 public final class ParameterNativeMethodTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "parameter-value";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/adapter/cubism/lifecycle/NativeParameterLifecycleBridge";
 
     private final String ownerInternalName;

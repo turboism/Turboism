@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -16,6 +17,8 @@ import org.objectweb.asm.Type;
 /** Exact-selector transformer for one object context-menu builder. */
 public final class ObjectContextMenuNativeMethodTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "object-context-menu";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String PROPERTY_PREFIX = "turboism.object-context-menu.";
 
     private final String ownerInternalName;
