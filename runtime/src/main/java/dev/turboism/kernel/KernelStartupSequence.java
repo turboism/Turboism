@@ -100,7 +100,8 @@ final class KernelStartupSequence {
         final Path normalizedHostArtifact = Objects.requireNonNull(hostArtifact, "hostArtifact")
                 .toAbsolutePath()
                 .normalize();
-        KernelHostAdmission.requireAdmittedEditorRelease(normalizedHostArtifact, hostResolution);
+        final dev.turboism.internal.core.ShellServices.HostIdentity admittedHostIdentity =
+                KernelHostAdmission.admitEditorHost(normalizedHostArtifact, hostResolution);
         final TurboismHomeLayout layout = TurboismHomeLayout.create(requestedHome);
         final Path home = layout.home();
         LegacyHomeMigration.migrate(home);
@@ -351,7 +352,8 @@ final class KernelStartupSequence {
                     ingress.adapterAccess().parameterLifecycle(),
                     fileChooserHistory,
                     effectiveLocale.get(),
-                    CoreShellRuntime.frameworkAdmission());
+                    CoreShellRuntime.frameworkAdmission(),
+                    Optional.of(admittedHostIdentity));
             // Host-level export-settings policy. It is created before plugin loading so every
             // plugin's contribution registry is reachable from the native dialog, and identity is
             // read from the same live host snapshots the rest of the runtime uses.

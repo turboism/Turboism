@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.CubismJvmSettingsService;
 import dev.turboism.internal.core.CubismJvmSettingsService.CubismJvm;
+import dev.turboism.internal.core.OptimizationSettingsService;
+import dev.turboism.internal.core.ShellServices;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.runtime.RuntimeLogReader;
 import dev.turboism.sdk.runtime.RuntimeSettings;
@@ -458,9 +460,135 @@ class CoreWindowsTest {
         assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_LICENSE));
         assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_THANKS));
         assertTrue(ShellWindowHost.httpLinkAllowed(InfoWindows.ABOUT_EULA));
+        assertTrue(InfoWindows.isAllowedAboutLink(InfoWindows.ABOUT_NEW_ISSUE));
+        assertTrue(InfoWindows.isAllowedAboutLink(InfoWindows.ABOUT_NEW_ISSUE + "?body=hello"));
+        assertFalse(InfoWindows.isAllowedAboutLink("https://evil.example/issues/new?body=hello"));
         assertFalse(ShellWindowHost.httpLinkAllowed("file:///tmp/turboism"));
         assertFalse(ShellWindowHost.httpLinkAllowed("javascript:alert(1)"));
         assertFalse(ShellWindowHost.httpLinkAllowed("not a uri"));
+    }
+
+    @Test
+    void aboutDialogShowsEnvironmentSummaryCopiesRedactedInfoAndFallsBackWhenBrowserFails() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "showing the About dialog requires a display");
+        final ShellServices services = new ShellServices(
+                RuntimeSettingsService.unavailable(),
+                CubismJvmSettingsService.unavailable(),
+                OptimizationSettingsService.unavailable(),
+                dev.turboism.sdk.ui.settings.SettingsContributionSource.empty(),
+                plugins(),
+                ShellServices.FloatingPanelActions.unavailable(),
+                RuntimeLogReader.unavailable(),
+                dev.turboism.internal.core.CoreUpdateService.unavailable(),
+                dev.turboism.internal.core.KeybindingService.unavailable(),
+                dev.turboism.internal.core.GuidePreferences.unavailable(),
+                dev.turboism.internal.core.UpdateNotesService.unavailable(),
+                java.util.Optional.empty(),
+                java.util.Optional.of(new ShellServices.HostIdentity(
+                        "Live2D Cubism Editor", "5.3.02", java.util.Optional.empty(), 503020001)));
+        final ShellDiagnostics diagnostics = new ShellDiagnostics(
+                services,
+                new DiagnosticsRedactor("/home/alice", "alice"),
+                () -> "0.70.19",
+                () -> "0.70.19",
+                () -> "GraalVM 25.0.4");
+        final java.util.List<String> copied = new java.util.ArrayList<>();
+        final java.util.List<String> openedLinks = new java.util.ArrayList<>();
+        final boolean[] allowBrowser = {true};
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final InfoWindows info =
+                    new InfoWindows(host, I18N, RuntimeLogReader.unavailable(), diagnostics, copied::add, url -> {
+                        openedLinks.add(url);
+                        return allowBrowser[0];
+                    });
+            javax.swing.SwingUtilities.invokeAndWait(info::showAbout);
+            javax.swing.SwingUtilities.invokeAndWait(() -> {});
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+                final javax.swing.JLabel cubismLabel = (javax.swing.JLabel) getField(info, "cubismValueLabel");
+                final javax.swing.JLabel javaLabel = (javax.swing.JLabel) getField(info, "javaValueLabel");
+                final javax.swing.JLabel pluginsLabel = (javax.swing.JLabel) getField(info, "pluginsValueLabel");
+                final javax.swing.JButton copyButton = (javax.swing.JButton) getField(info, "copySystemInfoButton");
+                final javax.swing.JButton reportButton = (javax.swing.JButton) getField(info, "reportIssueButton");
+                final javax.swing.JLabel statusLabel = (javax.swing.JLabel) getField(info, "aboutStatusLabel");
+
+                assertEquals("Live2D Cubism Editor 5.3.02 (build 503020001)", cubismLabel.getText());
+                assertEquals("GraalVM 25.0.4", javaLabel.getText());
+                assertEquals("0", pluginsLabel.getText());
+
+                copyButton.doClick();
+                assertEquals(1, copied.size());
+                assertTrue(copied.get(0).contains("Live2D Cubism Editor 5.3.02 (build 503020001)"));
+                assertEquals(I18N.text("about.copy-system-info.success"), statusLabel.getText());
+
+                reportButton.doClick();
+                assertEquals(1, openedLinks.size());
+                assertTrue(openedLinks.get(0).startsWith(InfoWindows.ABOUT_NEW_ISSUE + "?body="));
+                assertTrue(openedLinks.get(0).length() < ShellDiagnostics.MAX_ISSUE_URL_LENGTH);
+                assertEquals(" ", statusLabel.getText());
+
+                allowBrowser[0] = false;
+                reportButton.doClick();
+                assertEquals(2, copied.size());
+                assertTrue(copied.get(1).contains("### Environment"));
+                assertEquals(I18N.text("about.report-issue.fallback-copied"), statusLabel.getText());
+            });
+        }
+        javax.swing.SwingUtilities.invokeAndWait(() -> {});
+    }
+
+    @Test
+    void diagnosticsAndExportKeysExistInAllSupportedLocales() {
+        final java.util.List<String> keys = java.util.List.of(
+                "about.env.turboism",
+                "about.env.cubism",
+                "about.env.os",
+                "about.env.java",
+                "about.env.plugins",
+                "about.env.unavailable",
+                "about.copy-system-info",
+                "about.copy-system-info.tooltip",
+                "about.copy-system-info.success",
+                "about.copy-system-info.failed",
+                "about.report-issue",
+                "about.report-issue.tooltip",
+                "about.report-issue.fallback-copied",
+                "logs.export-diagnostics",
+                "logs.export-diagnostics.tooltip",
+                "logs.export-diagnostics.dialog-title",
+                "logs.export-diagnostics.file-filter",
+                "logs.export-diagnostics.in-progress",
+                "logs.export-diagnostics.success",
+                "logs.export-diagnostics.failed");
+        final java.util.List<String> bundles = java.util.List.of(
+                "/META-INF/turboism/i18n/messages.properties",
+                "/META-INF/turboism/i18n/messages_en.properties",
+                "/META-INF/turboism/i18n/messages_ja.properties",
+                "/META-INF/turboism/i18n/messages_ko.properties",
+                "/META-INF/turboism/i18n/messages_zh_Hans.properties",
+                "/META-INF/turboism/i18n/messages_zh_Hant.properties");
+        for (final String bundlePath : bundles) {
+            final java.util.Properties props = new java.util.Properties();
+            try (java.io.InputStream in = CoreWindowsTest.class.getResourceAsStream(bundlePath)) {
+                assertTrue(in != null, "Missing bundle: " + bundlePath);
+                props.load(new java.io.InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8));
+            } catch (java.io.IOException failure) {
+                throw new AssertionError("Failed to read " + bundlePath, failure);
+            }
+            for (final String key : keys) {
+                final String value = props.getProperty(key);
+                assertTrue(value != null && !value.isBlank(), "Missing key " + key + " in " + bundlePath);
+            }
+        }
+    }
+
+    private static Object getField(final Object target, final String name) {
+        try {
+            final java.lang.reflect.Field field = target.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(target);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
     }
 
     @Test

@@ -1,13 +1,16 @@
 package dev.turboism.kernel;
 
 import dev.turboism.adapter.HostVerificationEvidence;
+import dev.turboism.internal.core.ShellServices;
 import dev.turboism.mapping.verification.CompatibilityResolution;
 import dev.turboism.mapping.verification.CubismEditorReleaseDeclaration;
 import dev.turboism.mapping.verification.CubismEditorReleaseDetector;
+import dev.turboism.mapping.verification.CubismHostIdentity;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Host-artifact admission and verification-evidence assembly for {@link KernelRuntime} startup.
@@ -28,8 +31,17 @@ final class KernelHostAdmission {
      */
     static String requireAdmittedEditorRelease(final Path hostArtifact, final CompatibilityResolution hostResolution)
             throws IOException {
+        return admitEditorHost(hostArtifact, hostResolution).version();
+    }
+
+    /**
+     * Admits the editor artifact and returns its verified read-only host identity so the shell can
+     * report host details without re-probing the JAR.
+     */
+    static ShellServices.HostIdentity admitEditorHost(
+            final Path hostArtifact, final CompatibilityResolution hostResolution) throws IOException {
         if (hostResolution == null) {
-            return requireReviewedEditorRelease(hostArtifact);
+            return toShellIdentity(requireReviewedEditorDeclaration(hostArtifact));
         }
         if (hostResolution.mode() == CompatibilityResolution.Mode.REJECTED) {
             throw new IllegalStateException("Cubism host identity rejected: " + hostResolution.detail());
@@ -37,14 +49,26 @@ final class KernelHostAdmission {
         if (!hostResolution.runtimeAdmitted()) {
             throw new IllegalStateException("Cubism admission resolved no base runtime capability");
         }
+        final CubismHostIdentity identity = hostResolution.identity().orElseThrow();
         if (!dev.turboism.mapping.verification.HostArtifactDigest.cached(hostArtifact)
-                .equals(hostResolution.identity().orElseThrow().artifact())) {
+                .equals(identity.artifact())) {
             throw new IllegalStateException("Cubism host artifact changed since compatibility probing");
         }
         if (hostResolution.mode() == CompatibilityResolution.Mode.COMPATIBLE) {
-            return hostResolution.declaredVersion();
+            return toShellIdentity(identity);
         }
-        return requireReviewedEditorRelease(hostArtifact);
+        requireReviewedEditorRelease(hostArtifact);
+        return toShellIdentity(identity);
+    }
+
+    private static ShellServices.HostIdentity toShellIdentity(final CubismHostIdentity identity) {
+        return new ShellServices.HostIdentity(
+                identity.product(), identity.version(), identity.date(), identity.build());
+    }
+
+    private static ShellServices.HostIdentity toShellIdentity(final CubismEditorReleaseDeclaration declaration) {
+        final Optional<String> date = declaration.date().isBlank() ? Optional.empty() : Optional.of(declaration.date());
+        return new ShellServices.HostIdentity(declaration.product(), declaration.version(), date, declaration.build());
     }
 
     /**
@@ -86,6 +110,11 @@ final class KernelHostAdmission {
 
     /** Package-private exact release/artifact agreement seam for focused admission tests. */
     static String requireReviewedEditorRelease(final Path hostArtifact) throws IOException {
+        return requireReviewedEditorDeclaration(hostArtifact).version();
+    }
+
+    private static CubismEditorReleaseDeclaration requireReviewedEditorDeclaration(final Path hostArtifact)
+            throws IOException {
         final Path normalized = Objects.requireNonNull(hostArtifact, "hostArtifact")
                 .toAbsolutePath()
                 .normalize();
@@ -96,7 +125,8 @@ final class KernelHostAdmission {
                         dev.turboism.mapping.verification.HostArtifactDigest.cached(normalized))
                 .orElseThrow(() -> new IllegalStateException(
                         "Cubism host artifact is not an exact reviewed identity; admission failed closed"));
-        return requireReleaseAgreement(reviewedVersion, declaration.version());
+        requireReleaseAgreement(reviewedVersion, declaration.version());
+        return declaration;
     }
 
     /** Package-private semantic release and exact-artifact agreement seam for focused tests. */

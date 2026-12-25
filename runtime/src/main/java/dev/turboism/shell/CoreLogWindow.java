@@ -1,5 +1,6 @@
 package dev.turboism.shell;
 
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.SubscribableRuntimeLogReader;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
@@ -14,18 +15,29 @@ import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
+import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollBar;
@@ -36,6 +48,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultCaret;
 import javax.swing.text.SimpleAttributeSet;
@@ -59,6 +72,8 @@ final class CoreLogWindow implements AutoCloseable {
     private static final int COPY_FEEDBACK_DURATION_MS = 3_000;
     private static final int BOTTOM_SCROLL_TOLERANCE_PX = 8;
     private static final int LEVEL_COUNT = 6;
+    private static final DateTimeFormatter EXPORT_TIMESTAMP =
+            DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC);
 
     private static final String[] LEVEL_OPTIONS = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
 
@@ -66,7 +81,11 @@ final class CoreLogWindow implements AutoCloseable {
 
     private final PluginLocalization i18n;
     private final RuntimeLogReader logs;
+    private final ShellDiagnostics diagnostics;
     private final Consumer<String> clipboardWriter;
+    private final Supplier<Optional<Path>> exportDestinationChooser;
+    private final ExecutorService exportExecutor;
+    private final boolean ownsExportExecutor;
     private JDialog dialog;
     private JTextPane output;
     private JScrollPane scrollPane;
@@ -75,25 +94,55 @@ final class CoreLogWindow implements AutoCloseable {
     private JComboBox<String> minimumLevel;
     private JLabel matchCountLabel;
     private JButton copyButton;
+    private JButton exportDiagnosticsButton;
     private JLabel copyStatusLabel;
     private String lastRenderedText;
     private int lastTotalEntries = -1;
     private final AtomicBoolean liveRefreshActive = new AtomicBoolean();
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
+    private final AtomicBoolean exportInFlight = new AtomicBoolean();
     private volatile Registration logSubscription;
     private volatile Timer copyFeedbackTimer;
 
     CoreLogWindow(final PluginLocalization i18n, final RuntimeLogReader logs) {
+        this(i18n, logs, ShellDiagnostics.unavailable());
+    }
+
+    CoreLogWindow(final PluginLocalization i18n, final RuntimeLogReader logs, final ShellDiagnostics diagnostics) {
         this(
                 i18n,
                 logs,
-                text -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null));
+                diagnostics,
+                text -> Toolkit.getDefaultToolkit().getSystemClipboard().setContents(new StringSelection(text), null),
+                null,
+                null);
     }
 
     CoreLogWindow(final PluginLocalization i18n, final RuntimeLogReader logs, final Consumer<String> clipboardWriter) {
+        this(i18n, logs, ShellDiagnostics.unavailable(), clipboardWriter, null, null);
+    }
+
+    CoreLogWindow(
+            final PluginLocalization i18n,
+            final RuntimeLogReader logs,
+            final ShellDiagnostics diagnostics,
+            final Consumer<String> clipboardWriter,
+            final Supplier<Optional<Path>> exportDestinationChooser,
+            final ExecutorService exportExecutor) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.logs = Objects.requireNonNull(logs, "logs");
+        this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
         this.clipboardWriter = Objects.requireNonNull(clipboardWriter, "clipboardWriter");
+        this.exportDestinationChooser =
+                exportDestinationChooser != null ? exportDestinationChooser : this::chooseExportDestination;
+        if (exportExecutor != null) {
+            this.exportExecutor = exportExecutor;
+            this.ownsExportExecutor = false;
+        } else {
+            this.exportExecutor =
+                    RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-diagnostics-export"));
+            this.ownsExportExecutor = true;
+        }
     }
 
     void show() {
@@ -111,6 +160,9 @@ final class CoreLogWindow implements AutoCloseable {
         // queue is wedged, exiting, or absent, so unsubscribing synchronously guarantees no
         // further log updates are queued even if the disposal task never runs.
         stopLiveRefresh();
+        if (ownsExportExecutor) {
+            exportExecutor.shutdownNow();
+        }
         final Timer scheduledCopyFeedback = copyFeedbackTimer;
         if (scheduledCopyFeedback != null) scheduledCopyFeedback.stop();
         CoreDialogs.onEdt(() -> {
@@ -125,6 +177,7 @@ final class CoreLogWindow implements AutoCloseable {
             minimumLevel = null;
             matchCountLabel = null;
             copyButton = null;
+            exportDiagnosticsButton = null;
             copyStatusLabel = null;
             lastRenderedText = null;
             lastTotalEntries = -1;
@@ -177,6 +230,10 @@ final class CoreLogWindow implements AutoCloseable {
         copyButton = copy;
         copy.setEnabled(false);
         copy.addActionListener(ignored -> copy());
+        final JButton exportDiagnostics = new JButton(i18n.text("logs.export-diagnostics"));
+        exportDiagnosticsButton = exportDiagnostics;
+        exportDiagnostics.setToolTipText(i18n.text("logs.export-diagnostics.tooltip"));
+        exportDiagnostics.addActionListener(ignored -> exportDiagnostics());
         final JButton refresh = new JButton(i18n.text("common.refresh"));
         refresh.addActionListener(ignored -> refresh(false));
         final JButton close = new JButton(i18n.text("common.close"));
@@ -184,6 +241,7 @@ final class CoreLogWindow implements AutoCloseable {
         final JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, TOOLBAR_GAP, TOOLBAR_GAP));
         buttons.add(openDirectory);
         buttons.add(copy);
+        buttons.add(exportDiagnostics);
         buttons.add(refresh);
         buttons.add(close);
 
@@ -339,6 +397,102 @@ final class CoreLogWindow implements AutoCloseable {
         } catch (IllegalStateException | HeadlessException | SecurityException failure) {
             showCopyFeedback(i18n.text("logs.copy.failed"), true);
         }
+    }
+
+    private void exportDiagnostics() {
+        if (!exportInFlight.compareAndSet(false, true)) {
+            return;
+        }
+        final Optional<Path> chosen;
+        try {
+            chosen = exportDestinationChooser.get();
+        } catch (RuntimeException failure) {
+            exportInFlight.set(false);
+            showPersistentStatus(i18n.text("logs.export-diagnostics.failed"), true, false);
+            return;
+        }
+        if (chosen == null || chosen.isEmpty()) {
+            exportInFlight.set(false);
+            return;
+        }
+        final Path destination = chosen.orElseThrow();
+        if (exportDiagnosticsButton != null) {
+            exportDiagnosticsButton.setEnabled(false);
+        }
+        showPersistentStatus(i18n.text("logs.export-diagnostics.in-progress"), false, true);
+        try {
+            exportExecutor.execute(() -> runExportOnBackground(destination));
+        } catch (RejectedExecutionException rejected) {
+            exportInFlight.set(false);
+            if (exportDiagnosticsButton != null) {
+                exportDiagnosticsButton.setEnabled(true);
+            }
+            showPersistentStatus(i18n.text("logs.export-diagnostics.failed"), true, false);
+        }
+    }
+
+    private void runExportOnBackground(final Path destination) {
+        Path written = null;
+        boolean failed = false;
+        try {
+            written = DiagnosticsBundleExporter.export(destination, diagnostics, logs);
+        } catch (IOException | RuntimeException failure) {
+            failed = true;
+        } finally {
+            exportInFlight.set(false);
+        }
+        final Path resultPath = written;
+        final boolean isFailure = failed;
+        SwingUtilities.invokeLater(() -> {
+            if (exportDiagnosticsButton != null) {
+                exportDiagnosticsButton.setEnabled(true);
+            }
+            if (isFailure || resultPath == null) {
+                showPersistentStatus(i18n.text("logs.export-diagnostics.failed"), true, false);
+            } else {
+                final Path fileName = resultPath.getFileName();
+                final String displayName = fileName != null ? fileName.toString() : resultPath.toString();
+                showPersistentStatus(i18n.format("logs.export-diagnostics.success", displayName), false, false);
+            }
+        });
+    }
+
+    private Optional<Path> chooseExportDestination() {
+        final JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle(i18n.text("logs.export-diagnostics.dialog-title"));
+        chooser.setFileFilter(new FileNameExtensionFilter(i18n.text("logs.export-diagnostics.file-filter"), "zip"));
+        final String suggestedName = "turboism-diagnostics-" + EXPORT_TIMESTAMP.format(Instant.now()) + ".zip";
+        final File defaultDir = logs.snapshot()
+                .directory()
+                .map(Path::getParent)
+                .map(Path::toFile)
+                .filter(File::isDirectory)
+                .orElseGet(() -> chooser.getCurrentDirectory());
+        chooser.setSelectedFile(new File(defaultDir, suggestedName));
+        final int result = chooser.showSaveDialog(dialog);
+        if (result != JFileChooser.APPROVE_OPTION || chooser.getSelectedFile() == null) {
+            return Optional.empty();
+        }
+        return Optional.of(chooser.getSelectedFile().toPath());
+    }
+
+    private void showPersistentStatus(final String message, final boolean error, final boolean muted) {
+        final Timer timer = copyFeedbackTimer;
+        if (timer != null) {
+            timer.stop();
+        }
+        if (copyStatusLabel == null) {
+            return;
+        }
+        final boolean dark = ShellThemeTokens.isDark(copyStatusLabel);
+        if (error) {
+            copyStatusLabel.setForeground(ShellThemeTokens.errorForeground(dark));
+        } else if (muted) {
+            copyStatusLabel.setForeground(ShellThemeTokens.mutedForeground(dark));
+        } else {
+            copyStatusLabel.setForeground(ShellThemeTokens.successForeground(dark));
+        }
+        copyStatusLabel.setText(message);
     }
 
     private void showCopyFeedback(final String message, final boolean error) {

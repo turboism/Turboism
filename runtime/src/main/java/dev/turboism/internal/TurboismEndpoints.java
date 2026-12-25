@@ -17,6 +17,9 @@ public final class TurboismEndpoints {
     public static final String GITHUB_RELEASES_URL = GITHUB_REPO_URL + "/releases";
     public static final String GITHUB_BLOB_MAIN_PREFIX = GITHUB_REPO_URL + "/blob/main/";
     public static final String GITHUB_ISSUES_URL = GITHUB_REPO_URL + "/issues";
+    /** Canonical GitHub new-issue form URL for reporting Turboism issues. */
+    public static final String GITHUB_NEW_ISSUE_URL = GITHUB_ISSUES_URL + "/new";
+
     public static final String GITHUB_LICENSE_URL = GITHUB_BLOB_MAIN_PREFIX + "LICENSE";
     public static final String GITHUB_EULA_URL = GITHUB_BLOB_MAIN_PREFIX + "EULA.md";
     public static final String GITHUB_RAW_CONTENT_PREFIX =

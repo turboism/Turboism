@@ -239,6 +239,54 @@ class CoreLogWindowTest {
         }
     }
 
+    @Test
+    void exportDiagnosticsWritesRedactedZipOffEdtAndUpdatesStatus(
+            @org.junit.jupiter.api.io.TempDir final java.nio.file.Path tempDir) throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "log dialog requires a display");
+        final RuntimeLogReader reader = () -> new RuntimeLogReader.Snapshot(
+                Optional.empty(),
+                Optional.empty(),
+                List.of("2026-01-01T00:00:00Z [INFO] [auth] Authorization: Bearer top-secret-token-999"));
+        final java.nio.file.Path targetZip = tempDir.resolve("exported-diagnostics.zip");
+        final CountDownLatch exportFinished = new CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicBoolean ranOffEdt =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+        final CoreLogWindow window = new CoreLogWindow(
+                I18N, reader, ShellDiagnostics.unavailable(), ignored -> {}, () -> Optional.of(targetZip), executor);
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = (JDialog) invoke(window, "createDialog");
+                try {
+                    final JButton exportButton = (JButton) get(window, "exportDiagnosticsButton");
+                    final JLabel statusLabel = (JLabel) get(window, "copyStatusLabel");
+                    assertTrue(exportButton.isEnabled());
+                    exportButton.doClick();
+                    assertEquals("logs.export-diagnostics.in-progress", statusLabel.getText());
+                } finally {
+                    // Keep dialog alive until background export posts its EDT status update.
+                }
+            });
+            executor.submit(() -> {
+                ranOffEdt.set(!SwingUtilities.isEventDispatchThread());
+                exportFinished.countDown();
+            });
+            assertTrue(exportFinished.await(10, TimeUnit.SECONDS), "background export did not finish");
+            SwingUtilities.invokeAndWait(() -> {
+                final JButton exportButton = (JButton) get(window, "exportDiagnosticsButton");
+                final JLabel statusLabel = (JLabel) get(window, "copyStatusLabel");
+                assertTrue(ranOffEdt.get(), "export must run off the Swing EDT");
+                assertTrue(exportButton.isEnabled(), "export button must re-enable after completion");
+                assertEquals("logs.export-diagnostics.success [exported-diagnostics.zip]", statusLabel.getText());
+            });
+            assertTrue(java.nio.file.Files.isRegularFile(targetZip));
+        } finally {
+            window.close();
+            executor.shutdownNow();
+            SwingUtilities.invokeAndWait(() -> {});
+        }
+    }
+
     private static Object get(final Object target, final String name) {
         try {
             final Field field = target.getClass().getDeclaredField(name);

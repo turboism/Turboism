@@ -111,9 +111,23 @@ class SettingsAndShellContractTest {
                 CubismJvmSettingsService.CubismJvm.GRAALVM,
                 services.cubismJvmSettings().read());
         assertTrue(services.updateNotes().pendingReleaseNotes().isEmpty());
+        assertTrue(services.hostIdentity().isEmpty());
         services.updateNotes().markReleaseNotesSeen("0.70.3");
         assertThrows(NullPointerException.class, () -> new ShellServices(null, plugins));
         assertThrows(NullPointerException.class, () -> new ShellServices(RuntimeSettingsService.unavailable(), null));
+
+        final ShellServices.HostIdentity identity = new ShellServices.HostIdentity(
+                "Live2D Cubism Editor", "5.3.02", java.util.Optional.of("2025/09/10"), 503020001);
+        assertEquals("5.3.02+503020001", identity.label());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ShellServices.HostIdentity(" ", "5.3.02", java.util.Optional.empty(), 1));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ShellServices.HostIdentity("Cubism", "", java.util.Optional.empty(), 1));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new ShellServices.HostIdentity("Cubism", "5.3.02", java.util.Optional.empty(), 0));
     }
 
     @Test
