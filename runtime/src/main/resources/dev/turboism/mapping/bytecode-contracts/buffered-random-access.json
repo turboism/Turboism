@@ -6,8 +6,8 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "writeBytes": {
-      "owner": "*",
-      "method": "*",
+      "owner": "com/live2d/serialize/archiver/RandomAccess$d",
+      "method": "a",
       "descriptor": "([BIIIZ)V",
       "hostSlots": {
         "arg4": 4,

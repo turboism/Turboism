@@ -1276,6 +1276,18 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "event_id"
+              },
+              {
+                "annotation": "str | None",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "failure_boundary"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "no_failure_interception"
               }
             ],
             "return_annotation": "Callable[[Callable[..., None]], Callable[..., None]]"

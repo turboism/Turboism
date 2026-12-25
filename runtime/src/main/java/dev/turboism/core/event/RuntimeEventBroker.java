@@ -451,13 +451,33 @@ public final class RuntimeEventBroker {
             final List<?> entrypoints) {
         final PluginEventOwnerKey key = generations.requireSubscribable(owner);
         final List<EventSubscriberDescriptor> values = List.copyOf(Objects.requireNonNull(descriptors, "descriptors"));
-        values.forEach(descriptor -> publicRoutes.requireSubscription(key, descriptor.eventType()));
+        for (EventSubscriberDescriptor descriptor : values) {
+            if (descriptor.isCustomEvent()) {
+                publicRoutes.requireCustomSubscription(key, descriptor.customProviderId(), descriptor.customEventId());
+            } else {
+                publicRoutes.requireSubscription(key, descriptor.eventType());
+            }
+        }
         final EventFailureInterceptor interceptor = new EventFailureInterceptor(entrypoints);
         failureInterceptors.put(key, interceptor);
         final EventSubscriberInvoker invoker = new EventSubscriberInvoker();
-        return List.copyOf(values.stream()
-                .map(descriptor -> subscribeDescriptor(key, descriptor, invoker))
-                .toList());
+        final List<Registration> registrations = new java.util.ArrayList<>(values.size());
+        try {
+            for (EventSubscriberDescriptor descriptor : values) {
+                registrations.add(subscribeDescriptor(key, descriptor, invoker));
+            }
+            return List.copyOf(registrations);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            for (int index = registrations.size() - 1; index >= 0; index--) {
+                try {
+                    registrations.get(index).close();
+                } catch (Throwable ignored) {
+                    FatalErrors.rethrowIfFatal(ignored);
+                }
+            }
+            throw failure;
+        }
     }
 
     /**
@@ -616,6 +636,24 @@ public final class RuntimeEventBroker {
             final EventSubscriberDescriptor descriptor,
             final EventSubscriberInvoker invoker) {
         RuntimeEventContractCatalog.requireThreadAffinityAllowed(descriptor.eventType(), descriptor.threadAffinity());
+        if (descriptor.isCustomEvent()) {
+            final EventRouteKey routeKey = new EventRouteKey(descriptor.customProviderId(), descriptor.customEventId());
+            final EventSubscription<PluginCustomEvent> subscription;
+            synchronized (generations.require(owner).monitor()) {
+                generations.requireSubscribable(owner);
+                subscription = registry.registerCustom(
+                        owner,
+                        routeKey,
+                        descriptor.priority(),
+                        descriptor.threadAffinity(),
+                        descriptor.entrypointOrdinal(),
+                        descriptor.methodOrdinal(),
+                        true,
+                        true,
+                        event -> invokeSafely(owner, invoker, descriptor, event));
+            }
+            return () -> registry.removeCustom(routeKey, subscription);
+        }
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Registration registration = subscribe(
                 owner,

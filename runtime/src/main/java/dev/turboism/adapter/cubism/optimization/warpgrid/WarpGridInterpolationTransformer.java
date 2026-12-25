@@ -206,7 +206,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
                 ? null
                 : ReviewedMethodShape.resolveExpected(
                         CONTRACT_ID,
-                        "default",
+                        "simpleGridGet01Ex",
                         simpleGridReference,
                         WarpGridInterpolationTarget.SIMPLE_GRID_OWNER,
                         WarpGridInterpolationTarget.SIMPLE_GRID_GET01_EX_METHOD,
@@ -218,7 +218,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
                 ? null
                 : ReviewedMethodShape.resolveExpected(
                         CONTRACT_ID,
-                        "default",
+                        "borderGrid",
                         borderGridReference,
                         WarpGridInterpolationTarget.BORDER_GRID_OWNER,
                         WarpGridInterpolationTarget.BORDER_GRID_METHOD,
@@ -262,6 +262,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
             }
             if (isHelper) {
                 return transformOwnerMethod(
+                        "default",
                         bytes,
                         WarpGridInterpolationTarget.OWNER,
                         WarpGridInterpolationTarget.METHOD,
@@ -270,6 +271,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
             }
             if (isSimpleGrid) {
                 return transformOwnerMethod(
+                        "simpleGridGet01Ex",
                         bytes,
                         WarpGridInterpolationTarget.SIMPLE_GRID_OWNER,
                         WarpGridInterpolationTarget.SIMPLE_GRID_GET01_EX_METHOD,
@@ -277,6 +279,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
                         simpleGridShape);
             }
             return transformOwnerMethod(
+                    "borderGrid",
                     bytes,
                     WarpGridInterpolationTarget.BORDER_GRID_OWNER,
                     WarpGridInterpolationTarget.BORDER_GRID_METHOD,
@@ -291,13 +294,14 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
     }
 
     private byte[] transformOwnerMethod(
+            final String methodKey,
             final byte[] bytes,
             final String owner,
             final String method,
             final String descriptor,
             final List<String> expectedShape) {
         final List<String> actualShape =
-                ReviewedMethodShape.readObserved(CONTRACT_ID, "default", bytes, owner, method, descriptor);
+                ReviewedMethodShape.readObserved(CONTRACT_ID, methodKey, bytes, owner, method, descriptor);
         if (actualShape == null) {
             failure = FAILURE_METHOD_ABSENT;
             return null;
@@ -1322,7 +1326,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
                 mv.visitJumpInsn(Opcodes.IFNULL, fallbackPop);
                 mv.visitTypeInsn(Opcodes.CHECKCAST, METHOD_HANDLE_INTERNAL);
                 final int outSlot = BytecodeContractTable.load(CONTRACT_ID)
-                        .method("default")
+                        .method("borderGrid")
                         .hostSlot("out");
                 mv.visitVarInsn(Opcodes.ALOAD, 0);
                 mv.visitVarInsn(Opcodes.FLOAD, 1);
