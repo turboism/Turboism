@@ -762,6 +762,8 @@ def check_host_table_jar_verification_gate(
     call_inputs = (reusable_triggers.get('workflow_call') or {}).get('inputs') or {}
     assert 'source_sha' in call_inputs and call_inputs['source_sha'].get('required') is True, \
         'host-table-jar-verification.yml must require source_sha input'
+    assert 'require_token' in call_inputs and call_inputs['require_token'].get('default') is True, \
+        'host-table-jar-verification.yml must default require_token to true (fail closed)'
     assert reusable.get('permissions') == {'contents': 'read'}, \
         'host-table-jar-verification.yml must stay read-only'
     verify_job = reusable['jobs'].get('verify')
@@ -779,8 +781,6 @@ def check_host_table_jar_verification_gate(
         'exit 1',
     ):
         assert marker in verify_runs, f'host-table-jar-verification.yml lost {marker}'
-    assert 'skipping 21-JAR host table verification' not in verify_runs, \
-        'host-table-jar-verification.yml must fail closed when CUBISM_HOST_ARTIFACTS_TOKEN is missing'
     assert any(
         step.get('uses', '').startswith('actions/checkout@')
         and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
@@ -798,6 +798,8 @@ def check_host_table_jar_verification_gate(
     assert ci_job.get('secrets') == 'inherit', f'ci.yml {name} must pass secrets: inherit'
     assert (ci_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
         f'ci.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
+    assert (ci_job.get('with') or {}).get('require_token') is False, \
+        f'ci.yml {name} must pass require_token: false so CI skips with notice when unconfigured'
     fork_notice = ci_workflow['jobs'].get('host-table-jar-verification-fork-notice')
     assert fork_notice is not None, 'ci.yml must provide an explicit fork PR notice job'
 
@@ -818,6 +820,8 @@ def check_host_table_jar_verification_gate(
     assert rel_job.get('secrets') == 'inherit', f'release.yml {name} must pass secrets: inherit'
     assert (rel_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
         f'release.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
+    assert (rel_job.get('with') or {}).get('require_token') is True, \
+        f'release.yml {name} must pass require_token: true so release candidates fail closed'
 
 
 def check_channel_topology(document: dict) -> None:

@@ -271,6 +271,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertIn("github.repository == 'turboism/Turboism'", reusable)
         self.assertIn("inputs.source_sha == github.sha", reusable)
         self.assertIn("secrets.CUBISM_HOST_ARTIFACTS_TOKEN", reusable)
+        self.assertIn("require_token:", reusable)
+        self.assertIn("default: true", reusable)
+        self.assertIn("require_token: true", workflow)
         self.assertIn("exit 1", reusable)
 
     def test_protected_publisher_correlates_and_verifies_provider(self):

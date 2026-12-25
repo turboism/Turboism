@@ -121,6 +121,7 @@ jobs:
     secrets: inherit
     with:
       source_sha: ${{ github.sha }}
+      require_token: false
 
   host-table-jar-verification-fork-notice:
     name: Host table JAR verification (fork PR notice)
