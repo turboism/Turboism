@@ -295,4 +295,113 @@ final class McpAnimationExportSchemas {
         props.put("zeroPadDigits", integer(1, 8));
         return object(props, List.of());
     }
+
+    static Map<String, Object> collectedDefinition(final String name) {
+        final boolean plan = name.equals(McpAnimationExportDomain.COLLECTED_PLAN);
+        final boolean execute = name.equals(McpAnimationExportDomain.COLLECTED_EXECUTE);
+        final boolean cancel = name.equals(McpAnimationExportDomain.COLLECTED_CANCEL);
+        final var input = new LinkedHashMap<String, Object>();
+        final var requiredInput = new ArrayList<String>();
+        input.put("operationId", text(128));
+        requiredInput.add("operationId");
+        if (plan || execute) {
+            input.put("grantId", text(128));
+            input.put("overwritePolicy", Map.of("enum", List.of("REJECT_EXISTING", "REPLACE_EXISTING")));
+            requiredInput.add("grantId");
+            requiredInput.add("overwritePolicy");
+        }
+        if (plan) {
+            input.put("format", Map.of("enum", List.of("DIRECTORY", "ZIP")));
+            input.put("options", collectedOptionsSchema());
+            requiredInput.add("format");
+        }
+        if (execute) {
+            input.put("snapshotId", text(128));
+            requiredInput.add("snapshotId");
+        } else if (!plan && !cancel) {
+            input.put(McpJobAwait.PARAM, McpJobAwait.schemaProperty());
+        }
+        final Map<String, Object> success;
+        if (plan) {
+            success = object(Map.of(
+                    "ok",
+                    Map.of("const", true),
+                    "snapshotId",
+                    text(128),
+                    "format",
+                    Map.of("enum", List.of("DIRECTORY", "ZIP")),
+                    "source",
+                    Map.of("type", "object"),
+                    "sourceHash",
+                    text(64),
+                    "executeRequest",
+                    object(Map.of(
+                            "operationId",
+                            text(128),
+                            "snapshotId",
+                            text(128),
+                            "grantId",
+                            text(128),
+                            "overwritePolicy",
+                            Map.of("enum", List.of("REJECT_EXISTING", "REPLACE_EXISTING")))),
+                    "writeAdmission",
+                    Map.of("const", "NOT_CHECKED")));
+        } else {
+            final var output = new LinkedHashMap<String, Object>();
+            output.put("ok", Map.of("type", "boolean"));
+            output.put("operationId", text(128));
+            output.put("phase", Map.of("enum", List.of("QUEUED", "WRITE_PENDING", "WRITING", "TERMINAL")));
+            output.put(
+                    "outcome",
+                    Map.of("enum", List.of("RUNNING", "CANCELLED", "NOT_WRITTEN", "WRITTEN", "OUTCOME_UNKNOWN")));
+            output.put("code", text(128));
+            output.put("nativeStatus", nullable(text(64)));
+            output.put("startedAt", text(64));
+            output.put("completedAt", nullable(text(64)));
+            for (String key : List.of(
+                    "exportAdmitted",
+                    "writeAdmitted",
+                    "cancelRequested",
+                    "sourceStateVerified",
+                    "fileWriteConfirmed")) {
+                output.put(key, Map.of("type", "boolean"));
+            }
+            output.put("resourceSummary", nullable(Map.of("type", "object")));
+            success = object(output);
+        }
+        return Map.of(
+                "name",
+                name,
+                "title",
+                plan
+                        ? "Plan dialog-free collected animation export"
+                        : execute
+                                ? "Execute dialog-free collected animation export"
+                                : cancel
+                                        ? "Request collected animation export cancellation"
+                                        : "Read collected animation export result",
+                "description",
+                "Plans, executes, awaits, or cancels dialog-free collected animation export (self-contained directory package or deterministic ZIP archive) using a same-session WRITE grant.",
+                "inputSchema",
+                object(input, requiredInput),
+                "outputSchema",
+                Map.of("oneOf", List.of(success, object(Map.of("ok", Map.of("const", false), "error", text(128))))),
+                "annotations",
+                Map.of(
+                        "readOnlyHint",
+                        plan || name.equals(McpAnimationExportDomain.COLLECTED_RESULT),
+                        "destructiveHint",
+                        execute,
+                        "idempotentHint",
+                        !plan,
+                        "openWorldHint",
+                        false));
+    }
+
+    private static Map<String, Object> collectedOptionsSchema() {
+        final var props = new LinkedHashMap<String, Object>();
+        props.put("includeUnusedResources", Map.of("type", "boolean"));
+        props.put("failOnMissingResources", Map.of("type", "boolean"));
+        return object(props, List.of());
+    }
 }

@@ -276,7 +276,9 @@ public enum CubismOperation {
     /** Changes ArtPath stroke alignment relative to the spline curve. */
     SET_ART_PATH_LINE_ALIGNMENT("cubism.model.art-path.set-line-alignment"),
     /** Updates the Editor's ArtPath default brush setting. */
-    SET_ART_PATH_DEFAULT_BRUSH_SETTING("cubism.model.art-path.set-default-brush-setting");
+    SET_ART_PATH_DEFAULT_BRUSH_SETTING("cubism.model.art-path.set-default-brush-setting"),
+    /** Renames, relinks, or reorganizes resource entries and groups in an animation document. */
+    MANAGE_ANIMATION_RESOURCES("cubism.animation.document.manage-resources");
 
     private final String id;
 

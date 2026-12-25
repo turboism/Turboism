@@ -120,6 +120,7 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
     private final Map<String, byte[]> icons = new ConcurrentHashMap<>();
     private final AtomicBoolean refreshPending = new AtomicBoolean();
     private final AtomicReference<Registration> board = new AtomicReference<>();
+    private final AtomicReference<Registration> hostReadyRegistration = new AtomicReference<>();
 
     private PluginContext context;
     private PluginLogger logger;
@@ -182,7 +183,18 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
                 actionContext -> actionContext.uiEvent().ifPresent(event -> deletePreview(event.sourceId())));
         dispatchRefresh();
         requestCachedPreviews();
-        scheduleStartupRefreshes();
+        subscribeHostReadiness();
+    }
+
+    private void subscribeHostReadiness() {
+        final Registration previous = hostReadyRegistration.getAndSet(uiHost.onUiHostReady(() -> {
+            if (enabled) {
+                dispatchRefresh();
+            }
+        }));
+        if (previous != null) {
+            previous.close();
+        }
     }
 
     private void requestCachedPreviews() {
@@ -206,28 +218,14 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
         }
     }
 
-    /**
-     * Retries the first few contributions after plugin enable. The host's OpenGL viewport and
-     * menu model can still be materializing when the plugin load wave runs; a failed first
-     * contribution must not leave the board absent until the next file event.
-     */
-    private void scheduleStartupRefreshes() {
-        for (final int delayMillis : new int[] {1_000, 2_500, 5_000}) {
-            final javax.swing.Timer timer = new javax.swing.Timer(delayMillis, event -> {
-                ((javax.swing.Timer) event.getSource()).stop();
-                if (enabled) {
-                    dispatchRefresh();
-                }
-            });
-            timer.setRepeats(false);
-            timer.start();
-        }
-    }
-
     @Override
     public void disable() {
         enabled = false;
         refreshPending.set(false);
+        final Registration readiness = hostReadyRegistration.getAndSet(null);
+        if (readiness != null) {
+            readiness.close();
+        }
         closeBoard();
         previews.clear();
     }

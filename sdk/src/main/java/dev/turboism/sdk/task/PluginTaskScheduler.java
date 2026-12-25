@@ -31,7 +31,12 @@ public interface PluginTaskScheduler {
      * @param request the work, its identity and its timing
      * @return an accepted submission carrying a handle, or a rejected one carrying a
      *     {@link TaskRejectionReason}; never {@code null}
+     * @deprecated Since 0.70.20. Periodic fixed-delay polling is deprecated.
+     *     Use event-driven subscriptions (such as {@link dev.turboism.sdk.event.EventBus},
+     *     host lifecycle hooks, or {@link dev.turboism.sdk.ui.UiHostCapabilityService#onUiHostReady})
+     *     combined with one-shot {@link #submit(PluginTaskRequest)} tasks instead.
      */
+    @Deprecated(since = "0.70.20")
     TaskSubmission scheduleWithFixedDelay(FixedDelayTaskRequest request);
 
     /**
@@ -69,6 +74,7 @@ public interface PluginTaskScheduler {
         }
 
         @Override
+        @Deprecated(since = "0.70.20")
         public TaskSubmission scheduleWithFixedDelay(final FixedDelayTaskRequest request) {
             java.util.Objects.requireNonNull(request, "request");
             return rejected(request.id());

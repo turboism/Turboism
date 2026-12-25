@@ -54,16 +54,29 @@ public record EditorFileCommandRequest(
         }
         final boolean requiresBundle =
                 command == EditorFileCommand.EXPORT_EMBEDDED_MODEL || command == EditorFileCommand.EXPORT_PNG_SEQUENCE;
+        final boolean allowsBundle = requiresBundle || command == EditorFileCommand.EXPORT_COLLECTED_ANIMATION;
         if (requiresBundle && !file.isBundleGrant()) {
             throw new IllegalArgumentException(command + " requires a bundle-scoped write grant");
         }
-        if (!requiresBundle && file.isBundleGrant()) {
+        if (!allowsBundle && file.isBundleGrant()) {
             throw new IllegalArgumentException(
-                    "bundle-scoped write grant is only valid for EXPORT_EMBEDDED_MODEL and EXPORT_PNG_SEQUENCE");
+                    "bundle-scoped write grant is only valid for EXPORT_EMBEDDED_MODEL, EXPORT_PNG_SEQUENCE, and EXPORT_COLLECTED_ANIMATION");
         }
         if (options.isPresent() && !options.get().supports(command)) {
             throw new IllegalArgumentException(
                     "options " + options.get().getClass().getSimpleName() + " are not valid for command " + command);
+        }
+        if (command == EditorFileCommand.EXPORT_COLLECTED_ANIMATION
+                && options.isPresent()
+                && options.get() instanceof EditorCollectedAnimationExportOptions collected) {
+            if (collected.archiveAsZip() && file.isBundleGrant()) {
+                throw new IllegalArgumentException(
+                        "ZIP collected animation export requires a non-bundle file write grant");
+            }
+            if (!collected.archiveAsZip() && !file.isBundleGrant()) {
+                throw new IllegalArgumentException(
+                        "Directory collected animation export requires a bundle-scoped write grant");
+            }
         }
     }
 

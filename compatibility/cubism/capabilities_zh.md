@@ -241,6 +241,7 @@
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 真实边界 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 真实边界 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 真实边界 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `EXPORT_COLLECTED_ANIMATION` | EditorFileCommand | — | 待确认 | — |
 
 ## 已确认版本边界
 
@@ -442,6 +443,7 @@ Cubism Editor 本身缺少相应功能的已确认宿主边界，均经官方更
 | target-classes/`startup-suppression.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`temporary-deform.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`texture-upload-preparation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`ui-host-readiness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`uniform-location-lifecycle.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-alt-mirror.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-deform-edit-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |

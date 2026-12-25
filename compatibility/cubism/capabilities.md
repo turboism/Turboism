@@ -241,6 +241,7 @@ Only commands whose admitted set differs from the full reviewed set are listed. 
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | boundary | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | boundary | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | boundary | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
+| `EXPORT_COLLECTED_ANIMATION` | EditorFileCommand | — | unconfirmed | — |
 
 ## Confirmed version boundaries
 
@@ -442,6 +443,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`startup-suppression.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`temporary-deform.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`texture-upload-preparation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`ui-host-readiness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`uniform-location-lifecycle.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-alt-mirror.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-deform-edit-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |

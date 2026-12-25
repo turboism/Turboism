@@ -47,9 +47,9 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                64,
+                65,
                 tableNames.size(),
-                "Expected 64 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata + ow-model-settings + motion-import)");
+                "Expected 65 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata + ow-model-settings + motion-import + ui-host-readiness)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
         assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
@@ -57,6 +57,7 @@ class HostClassCatalogSnapshotTest {
         assertTrue(tableNames.contains("ow-userdata"), "Expected ow-userdata table");
         assertTrue(tableNames.contains("ow-model-settings"), "Expected ow-model-settings table");
         assertTrue(tableNames.contains("motion-import"), "Expected motion-import table");
+        assertTrue(tableNames.contains("ui-host-readiness"), "Expected ui-host-readiness table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {
@@ -68,7 +69,8 @@ class HostClassCatalogSnapshotTest {
                     && !"ow-motion".equals(name)
                     && !"ow-userdata".equals(name)
                     && !"ow-model-settings".equals(name)
-                    && !"motion-import".equals(name)) {
+                    && !"motion-import".equals(name)
+                    && !"ui-host-readiness".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }
