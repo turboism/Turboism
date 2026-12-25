@@ -1276,6 +1276,18 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "event_id"
+              },
+              {
+                "annotation": "str | None",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "failure_boundary"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "no_failure_interception"
               }
             ],
             "return_annotation": "Callable[[Callable[..., None]], Callable[..., None]]"
@@ -4489,6 +4501,38 @@
                 "return_annotation": "_sdk_cubism_motionsync.MotionSyncService"
               }
             ],
+            "ow_hit_areas": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owhitarea.OwHitAreaService"
+              }
+            ],
+            "ow_model_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owmodelsettings.OwModelSettingsService"
+              }
+            ],
+            "ow_motions": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owmotion.OwMotionService"
+              }
+            ],
+            "ow_user_data": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owuserdata.OwUserDataService"
+              }
+            ],
             "physics_simulator": [
               {
                 "is_async": false,
@@ -5597,6 +5641,10 @@
         "model",
         "modeling",
         "motionsync",
+        "owhitarea",
+        "owmodelsettings",
+        "owmotion",
+        "owuserdata",
         "physics",
         "preview",
         "psd",
@@ -34930,6 +34978,49 @@
             ]
           }
         },
+        "ArtMeshSmoothingSettings": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "DEFAULT_DIVISIONS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3
+            },
+            "MAX_DIVISIONS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4
+            },
+            "divisions": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "use_edge_refine": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "disabled": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ArtMeshSmoothingSettings"
+              }
+            ]
+          }
+        },
         "ArtMeshSourceTriangulation": {
           "bases": [
             "SdkRecord"
@@ -37186,6 +37277,99 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "AutoMeshPreset": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "built_in": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "options": {
+              "annotation": "NativeAutoMeshOptions",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AutoMeshPresetCatalog": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "apply_to": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Drawable",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "drawable"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preset_name"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "default_presets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AutoMeshPreset]"
+              }
+            ],
+            "find": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "name"
+                  }
+                ],
+                "return_annotation": "AutoMeshPreset | None"
+              }
+            ],
+            "presets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AutoMeshPreset]"
+              }
+            ],
+            "user_presets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AutoMeshPreset]"
+              }
+            ]
+          }
+        },
         "AutoYure": {
           "bases": [
             "SdkObject"
@@ -37443,6 +37627,36 @@
                 "return_annotation": "None"
               }
             ],
+            "capture_edit_base_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "clear_edit_base_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "delete_key": [
               {
                 "is_async": false,
@@ -37458,12 +37672,35 @@
                 "return_annotation": "None"
               }
             ],
+            "edit_base_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  }
+                ],
+                "return_annotation": "dict[_sdk_cubism_id.ParameterId, float]"
+              }
+            ],
             "form_draw_orders": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "dict[str, int]"
+              }
+            ],
+            "form_glue_intensities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, float]"
               }
             ],
             "form_multiply_colors": [
@@ -37623,6 +37860,48 @@
                 "return_annotation": "None"
               }
             ],
+            "write_edit_base_parameters": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  },
+                  {
+                    "annotation": "dict[_sdk_cubism_id.ParameterId, float]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "values"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "write_glue_intensity": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "key"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "intensity"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "write_multiply_color": [
               {
                 "is_async": false,
@@ -37743,6 +38022,22 @@
                   }
                 ],
                 "return_annotation": "BlendShapeOperations.Geometry"
+              }
+            ],
+            "attribute_only": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "BlendShapeOperations.Geometry"
+              }
+            ],
+            "is_attribute_only": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ]
           }
@@ -38815,6 +39110,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "AutoFace"
+              }
+            ],
+            "auto_mesh_presets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AutoMeshPresetCatalog"
               }
             ],
             "auto_yure": [
@@ -40839,6 +41142,22 @@
                 "return_annotation": "IntSequence"
               }
             ],
+            "mesh_locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "mesh_snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_mesh.MeshSnapshot"
+              }
+            ],
             "morph_keyform": [
               {
                 "is_async": false,
@@ -41141,6 +41460,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_mesh_locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "locked"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_multiply_color": [
               {
                 "is_async": false,
@@ -41331,6 +41665,36 @@
                 "return_annotation": "None"
               }
             ],
+            "set_smoothing": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ArtMeshSmoothingSettings",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "settings"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_stored_auto_mesh_options": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "NativeAutoMeshOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_target_deformer": [
               {
                 "is_async": false,
@@ -41374,6 +41738,22 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "smoothing": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ArtMeshSmoothingSettings"
+              }
+            ],
+            "stored_auto_mesh_options": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeAutoMeshOptions"
               }
             ],
             "texture_index": [
@@ -51932,6 +52312,7 @@
         "ArtMeshKeyformPositions",
         "ArtMeshKeyformValues",
         "ArtMeshMorphKeyform",
+        "ArtMeshSmoothingSettings",
         "ArtMeshSourceTriangulation",
         "ArtMeshTextureInput",
         "ArtMeshTextureInputs",
@@ -51956,6 +52337,8 @@
         "AutoFaceModelStatus",
         "AutoFaceMotionRequest",
         "AutoFacePartSlot",
+        "AutoMeshPreset",
+        "AutoMeshPresetCatalog",
         "AutoYure",
         "AutoYureBinding",
         "AutoYureConfig",
@@ -53350,6 +53733,1167 @@
         "SdkException",
         "SdkObject",
         "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.owhitarea": {
+      "classes": {
+        "OwHitAreaService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "bind_hit_area_drawable": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id_or_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "new_drawable_id"
+                  }
+                ],
+                "return_annotation": "OwHitAreaService.HitAreaSnapshot"
+              }
+            ],
+            "create_hit_area": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "drawable_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "name"
+                  }
+                ],
+                "return_annotation": "OwHitAreaService.HitAreaSnapshot"
+              }
+            ],
+            "delete_hit_area": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id_or_name"
+                  }
+                ],
+                "return_annotation": "list[OwHitAreaService.HitAreaSnapshot]"
+              }
+            ],
+            "hit_area": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id_or_name"
+                  }
+                ],
+                "return_annotation": "OwHitAreaService.HitAreaSnapshot"
+              }
+            ],
+            "list_available_drawables": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[str]"
+              }
+            ],
+            "list_hit_areas": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[OwHitAreaService.HitAreaSnapshot]"
+              }
+            ],
+            "rename_hit_area": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id_or_name"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "new_name"
+                  }
+                ],
+                "return_annotation": "OwHitAreaService.HitAreaSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwHitAreaService"
+              }
+            ]
+          }
+        },
+        "OwHitAreaService.HitAreaSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "drawable_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "HitAreaSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "HitAreaSnapshot",
+        "OwHitAreaService",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.owmodelsettings": {
+      "classes": {
+        "OwModelSettingsService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "apply_physics_to_model": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "delta_time_seconds"
+                  }
+                ],
+                "return_annotation": "OwModelSettingsService.PhysicsApplyResult"
+              }
+            ],
+            "capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwModelSettingsService.ModelSettingsCapabilities"
+              }
+            ],
+            "read_model_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwModelSettingsService.ModelSettingsSnapshot"
+              }
+            ],
+            "read_physics": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwModelSettingsService.PhysicsSettingsSnapshot"
+              }
+            ],
+            "read_texture_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwModelSettingsService.TextureSettingsSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwModelSettingsService"
+              }
+            ],
+            "update_model_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwModelSettingsService.ModelSettingsUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "OwModelSettingsService.ModelSettingsSnapshot"
+              }
+            ],
+            "update_texture_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwModelSettingsService.TextureSettingsUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "OwModelSettingsService.TextureSettingsSnapshot"
+              }
+            ]
+          }
+        },
+        "OwModelSettingsService.ModelSettingsCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "model_settings_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "part_settings_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "physics_settings_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "texture_settings_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwModelSettingsService.ModelSettingsSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "canvas_height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "canvas_width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "model_file_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "parts": {
+              "annotation": "list[OwModelSettingsService.PartSettingSnapshot]",
+              "has_default": true,
+              "order": 4
+            },
+            "texture_settings_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "textures": {
+              "annotation": "list[OwModelSettingsService.TextureEntrySnapshot]",
+              "has_default": true,
+              "order": 5
+            },
+            "use_old_bezier": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwModelSettingsService.ModelSettingsUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "part_updates": {
+              "annotation": "list[OwModelSettingsService.PartSettingUpdate]",
+              "has_default": true,
+              "order": 2
+            },
+            "reset_parts_opacity": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "use_old_bezier": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwModelSettingsService.PartSettingSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "part_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwModelSettingsService.PartSettingUpdate": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "opacity": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "part_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwModelSettingsService.PhysicsApplyResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "applied": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "delta_time_seconds": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "fps": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwModelSettingsService.PhysicsSettingsSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "file_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "fps": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "loaded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "setting_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "setting_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwModelSettingsService.TextureEntrySnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "file_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwModelSettingsService.TextureSettingsSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "texture_settings_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "textures": {
+              "annotation": "list[OwModelSettingsService.TextureEntrySnapshot]",
+              "has_default": true,
+              "order": 2
+            },
+            "unsupported_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwModelSettingsService.TextureSettingsUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "mipmap_enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "replacement_texture": {
+              "annotation": "_sdk_ui.UserFileHandle",
+              "has_default": true,
+              "order": 2
+            },
+            "texture_index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "ModelSettingsCapabilities": {
+          "annotation": null
+        },
+        "ModelSettingsSnapshot": {
+          "annotation": null
+        },
+        "ModelSettingsUpdateRequest": {
+          "annotation": null
+        },
+        "PartSettingSnapshot": {
+          "annotation": null
+        },
+        "PartSettingUpdate": {
+          "annotation": null
+        },
+        "PhysicsApplyResult": {
+          "annotation": null
+        },
+        "PhysicsSettingsSnapshot": {
+          "annotation": null
+        },
+        "TextureEntrySnapshot": {
+          "annotation": null
+        },
+        "TextureSettingsSnapshot": {
+          "annotation": null
+        },
+        "TextureSettingsUpdateRequest": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "ModelSettingsCapabilities",
+        "ModelSettingsSnapshot",
+        "ModelSettingsUpdateRequest",
+        "OwModelSettingsService",
+        "PartSettingSnapshot",
+        "PartSettingUpdate",
+        "PhysicsApplyResult",
+        "PhysicsSettingsSnapshot",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "TextureEntrySnapshot",
+        "TextureSettingsSnapshot",
+        "TextureSettingsUpdateRequest"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.owmotion": {
+      "classes": {
+        "OwMotionService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "assign_group": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "motion_id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_group_name"
+                  }
+                ],
+                "return_annotation": "OwMotionService.MotionSnapshot"
+              }
+            ],
+            "bind_audio": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "motion_id"
+                  },
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "audio_file"
+                  }
+                ],
+                "return_annotation": "OwMotionService.MotionSnapshot"
+              }
+            ],
+            "clear_audio": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "motion_id"
+                  }
+                ],
+                "return_annotation": "OwMotionService.MotionSnapshot"
+              }
+            ],
+            "delete_motion": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "motion_id"
+                  }
+                ],
+                "return_annotation": "list[OwMotionService.MotionSnapshot]"
+              }
+            ],
+            "import_motion": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  },
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_file"
+                  }
+                ],
+                "return_annotation": "OwMotionService.MotionSnapshot"
+              }
+            ],
+            "list_events": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "motion_id"
+                  }
+                ],
+                "return_annotation": "list[OwMotionService.MotionEventSnapshot]"
+              }
+            ],
+            "list_groups": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[OwMotionService.MotionGroupSnapshot]"
+              }
+            ],
+            "list_motions": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[OwMotionService.MotionSnapshot]"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "group_name"
+                  }
+                ],
+                "return_annotation": "list[OwMotionService.MotionSnapshot]"
+              }
+            ],
+            "motion": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "motion_id"
+                  }
+                ],
+                "return_annotation": "OwMotionService.MotionSnapshot"
+              }
+            ],
+            "preview_play": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "motion_id"
+                  }
+                ],
+                "return_annotation": "OwMotionService.MotionPreviewState"
+              }
+            ],
+            "preview_stop": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwMotionService.MotionPreviewState"
+              }
+            ],
+            "recent_event_messages": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[OwMotionService.EventMessageSnapshot]"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwMotionService"
+              }
+            ],
+            "update_motion_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwMotionService.MotionSettingsUpdateRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "OwMotionService.MotionSnapshot"
+              }
+            ]
+          }
+        },
+        "OwMotionService.EventMessageSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "added_time_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "text": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwMotionService.MotionEventSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "time_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwMotionService.MotionGroupSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "motion_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwMotionService.MotionPreviewState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "active_motion_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "event_messages": {
+              "annotation": "list[OwMotionService.EventMessageSnapshot]",
+              "has_default": true,
+              "order": 3
+            },
+            "motion_events": {
+              "annotation": "list[OwMotionService.MotionEventSnapshot]",
+              "has_default": true,
+              "order": 2
+            },
+            "playing": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwMotionService.MotionSettingsUpdateRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "clear_fade_in_override": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "clear_fade_out_override": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "fade_in_available_in_loop": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "fade_in_override_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "fade_out_override_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "loop": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "motion_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwMotionService.MotionSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "duration_seconds": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 4
+            },
+            "events": {
+              "annotation": "list[OwMotionService.MotionEventSnapshot]",
+              "has_default": true,
+              "order": 12
+            },
+            "fade_in_available_in_loop": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "fade_in_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7
+            },
+            "fade_in_override_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9
+            },
+            "fade_out_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8
+            },
+            "fade_out_override_ms": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 10
+            },
+            "file_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "group_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "loop": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "sound_file_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 11
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "EventMessageSnapshot": {
+          "annotation": null
+        },
+        "MotionEventSnapshot": {
+          "annotation": null
+        },
+        "MotionGroupSnapshot": {
+          "annotation": null
+        },
+        "MotionPreviewState": {
+          "annotation": null
+        },
+        "MotionSettingsUpdateRequest": {
+          "annotation": null
+        },
+        "MotionSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "EventMessageSnapshot",
+        "MotionEventSnapshot",
+        "MotionGroupSnapshot",
+        "MotionPreviewState",
+        "MotionSettingsUpdateRequest",
+        "MotionSnapshot",
+        "OwMotionService",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.owuserdata": {
+      "classes": {
+        "OwUserDataService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "import_user_data": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_file"
+                  }
+                ],
+                "return_annotation": "OwUserDataService.UserDataSnapshot"
+              }
+            ],
+            "list_user_data": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwUserDataService.UserDataSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwUserDataService"
+              }
+            ],
+            "unload_user_data": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwUserDataService.UserDataSnapshot"
+              }
+            ]
+          }
+        },
+        "OwUserDataService.UserDataEntrySnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "target_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "target_type": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwUserDataService.UserDataSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "entries": {
+              "annotation": "list[OwUserDataService.UserDataEntrySnapshot]",
+              "has_default": true,
+              "order": 2
+            },
+            "file_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "loaded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "UserDataEntrySnapshot": {
+          "annotation": null
+        },
+        "UserDataSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "OwUserDataService",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "UserDataEntrySnapshot",
+        "UserDataSnapshot"
       ],
       "functions": {}
     },

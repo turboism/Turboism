@@ -1,0 +1,13 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "ow-model-settings",
+  "records": [ "cubism-5.0.00-ow-model-settings.json", "cubism-5.0.01-ow-model-settings.json", "cubism-5.0.02-ow-model-settings.json", "cubism-5.0.03-ow-model-settings.json", "cubism-5.0.04-ow-model-settings.json", "cubism-5.0.05-ow-model-settings.json", "cubism-5.0.06-ow-model-settings.json", "cubism-5.1.00-ow-model-settings.json", "cubism-5.1.01-ow-model-settings.json", "cubism-5.1.02-ow-model-settings.json", "cubism-5.1.03-ow-model-settings.json", "cubism-5.2.00-ow-model-settings.json", "cubism-5.2.01-ow-model-settings.json", "cubism-5.2.02-ow-model-settings.json", "cubism-5.2.03-ow-model-settings.json", "cubism-5.3.00-ow-model-settings.json", "cubism-5.3.01-ow-model-settings.json", "cubism-5.3.02-ow-model-settings.json", "cubism-5.3.03-ow-model-settings.json", "cubism-5.3.04-ow-model-settings.json", "cubism-5.3.05-ow-model-settings.json" ],
+  "files": [ "dev/turboism/mapping/verification/OwModelSettingsVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}

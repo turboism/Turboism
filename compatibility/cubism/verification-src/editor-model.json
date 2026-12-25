@@ -77560,10 +77560,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.3.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.3.00-5.3.01,5.3.03-",
+          "versions": "5.0.00-5.3.01,5.3.03-",
           "id": "cubism.mapping.v5_3_03.editor_model.method.part_form_set_draw_order"
         },
         {
@@ -83349,6 +83349,1566 @@
           "id": "cubism.mapping.editor_history_semantic.method.deformer_original_shape_backup_available"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.subdivision-extension.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/subdivision/CSubdivisionExtension",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.subdivision_extension_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.subdivision-extension.create",
+        "kind": "constructor",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/subdivision/CSubdivisionExtension",
+        "memberName": "<init>",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.constructor.subdivision_extension_create"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.subdivision-extension.enabled",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/subdivision/CSubdivisionExtension",
+        "memberName": "getEnabled",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.subdivision_extension_enabled"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.subdivision-extension.set-enabled",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/subdivision/CSubdivisionExtension",
+        "memberName": "setEnabled",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.subdivision_extension_set_enabled"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.subdivision-extension.subdivide-div",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/subdivision/CSubdivisionExtension",
+        "memberName": "getSubDivideDiv",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.subdivision_extension_subdivide_div"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.subdivision-extension.set-subdivide-div",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/subdivision/CSubdivisionExtension",
+        "memberName": "setSubDivideDiv",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.subdivision_extension_set_subdivide_div"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.subdivision-extension.use-edge-refine",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/subdivision/CSubdivisionExtension",
+        "memberName": "getUseEdgeRefine",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.subdivision_extension_use_edge_refine"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.subdivision-extension.set-use-edge-refine",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/subdivision/CSubdivisionExtension",
+        "memberName": "setUseEdgeRefine",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.subdivision_extension_set_use_edge_refine"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.editable-mesh-extension.set-locked",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/editableMesh/CEditableMeshExtension",
+        "memberName": "setLocked",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.editable_mesh_extension_set_locked"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generator-extension.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/CMeshGeneratorExtension",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.mesh_generator_extension_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generator-extension.setting",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/CMeshGeneratorExtension",
+        "memberName": "getMeshGenerateSetting",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generator_extension_setting"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.mesh_generate_setting_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.outer-density",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "getPolygonOuterDensity",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_outer_density"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.set-outer-density",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonOuterDensity",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_set_outer_density"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.inner-density",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "getPolygonInnerDensity",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_inner_density"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.set-inner-density",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonInnerDensity",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_set_inner_density"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.margin",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "getPolygonMargin",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_margin"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.set-margin",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonMargin",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_set_margin"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.inner-margin",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "getPolygonInnerMargin",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_inner_margin"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.set-inner-margin",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonInnerMargin",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_set_inner_margin"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.min-margin",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "getPolygonMinMargin",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_min_margin"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.set-min-margin",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonMinMargin",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_set_min_margin"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.density-scale",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "getPolygonDensityScale",
+        "descriptor": "()F",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_density_scale"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.set-density-scale",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonDensityScale",
+        "descriptor": "(F)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_set_density_scale"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.min-bounds-pt",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "getPolygonMinBoundsPt",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_min_bounds_pt"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.set-min-bounds-pt",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setPolygonMinBoundsPt",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_set_min_bounds_pt"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.threshold-alpha",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "getThresholdAlpha",
+        "descriptor": "()I",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_threshold_alpha"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-setting.set-threshold-alpha",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting",
+        "memberName": "setThresholdAlpha",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_setting_set_threshold_alpha"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.mesh_generate_preset_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset.version",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset",
+        "memberName": "a",
+        "descriptor": "()Ljava/lang/Integer;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_version"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset.list",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset",
+        "memberName": "b",
+        "descriptor": "()Ljava/util/ArrayList;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_list"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset.big-object",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset",
+        "memberName": "c",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset$Setting;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_big_object"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset.middle-object",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset",
+        "memberName": "d",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset$Setting;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_middle_object"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset.small-object",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset",
+        "memberName": "e",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset$Setting;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_small_object"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-setting.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset$Setting",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.mesh_generate_preset_setting_class"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-setting.setting",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset$Setting",
+        "memberName": "a",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/extension/meshGenerator/MeshGenerateSetting;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_setting_setting"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-setting.name",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/meshGenerator/ui/MeshGeneratePreset$Setting",
+        "memberName": "toString",
+        "descriptor": "()Ljava/lang/String;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_setting_name"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-store.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/g",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/g;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.06",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.mesh_generate_preset_store_instance_5_0"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-store.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/h",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/h;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-",
+      "mappingId": [
+        {
+          "versions": "5.1.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.mesh_generate_preset_store_instance_5_1"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-store.file",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/g",
+        "memberName": "ap",
+        "descriptor": "()Ljava/io/File;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-5.0.02",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.0.02",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_store_file_5_0_00"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-store.file",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/g",
+        "memberName": "aq",
+        "descriptor": "()Ljava/io/File;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.03-5.0.04",
+      "mappingId": [
+        {
+          "versions": "5.0.03-5.0.04",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_store_file_5_0_03"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-store.file",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/g",
+        "memberName": "ar",
+        "descriptor": "()Ljava/io/File;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.05-5.0.06",
+      "mappingId": [
+        {
+          "versions": "5.0.05-5.0.06",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_store_file_5_0_05"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-store.file",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/h",
+        "memberName": "as",
+        "descriptor": "()Ljava/io/File;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.1.00-5.1.03",
+      "mappingId": [
+        {
+          "versions": "5.1.00-5.1.03",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_store_file_5_1_00"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-store.file",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/h",
+        "memberName": "au",
+        "descriptor": "()Ljava/io/File;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.2.00-5.2.03",
+      "mappingId": [
+        {
+          "versions": "5.2.00-5.2.03",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_store_file_5_2_00"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.mesh-generate-preset-store.file",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/h",
+        "memberName": "aw",
+        "descriptor": "()Ljava/io/File;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.mesh_generate_preset_store_file_5_3_00"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.serialize.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/serialize/UUSerialize",
+        "memberName": "INSTANCE",
+        "descriptor": "Lcom/live2d/serialize/UUSerialize;",
+        "requiredAccessFlags": 9,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.field.serialize_instance"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.serialize.read-xml-file",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/serialize/UUSerialize",
+        "memberName": "readXmlFromFile",
+        "descriptor": "(Ljava/io/File;Ljava/util/HashMap;)Ljava/lang/Object;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_3_03.editor_model.method.serialize_read_xml_file"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target.edit-base-parameter-map",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget",
+        "memberName": "editBaseParameterMap",
+        "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.field.morph_target_edit_base_parameter_map"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target-edit-base-map.current-entries",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap",
+        "memberName": "getCurrentMapEntries",
+        "descriptor": "()Ljava/lang/Iterable;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.morph_target_edit_base_map_current_entries"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target-edit-base-map.setup",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap",
+        "memberName": "setup",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;Lcom/live2d/cubism/doc/model/param/CParameterSet;)Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap$ChangeEditBaseParameterUndo;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.morph_target_edit_base_map_setup"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target-edit-base-map.setup-exe",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap",
+        "memberName": "setup_exe",
+        "descriptor": "(Ljava/lang/Iterable;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.morph_target_edit_base_map_setup_exe"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target-edit-base-map.clear",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap",
+        "memberName": "clear",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.morph_target_edit_base_map_clear"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -85072,7 +86632,54 @@
         2173,
         2174,
         2175,
-        2176
+        2176,
+        2030,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2231,
+        2233,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -86797,7 +88404,54 @@
         2173,
         2174,
         2175,
-        2176
+        2176,
+        2030,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2231,
+        2233,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -88523,7 +90177,54 @@
         2173,
         2174,
         2175,
-        2176
+        2176,
+        2030,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2231,
+        2234,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -90249,7 +91950,54 @@
         2173,
         2174,
         2175,
-        2176
+        2176,
+        2030,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2231,
+        2235,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -92071,7 +93819,54 @@
         2176,
         2177,
         2178,
-        2179
+        2179,
+        2030,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2236,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -93898,7 +95693,54 @@
         2184,
         2185,
         2186,
-        2187
+        2187,
+        2030,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2236,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -95725,7 +97567,54 @@
         2184,
         2185,
         2186,
-        2187
+        2187,
+        2030,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2236,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -97659,7 +99548,54 @@
         2190,
         2191,
         2192,
-        2193
+        2193,
+        2030,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2237,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -99593,7 +101529,54 @@
         2190,
         2191,
         2192,
-        2193
+        2193,
+        2030,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2237,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -101608,7 +103591,53 @@
         2190,
         2191,
         2192,
-        2193
+        2193,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2238,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -103631,7 +105660,53 @@
         2190,
         2191,
         2192,
-        2193
+        2193,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2238,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -105654,7 +107729,53 @@
         2190,
         2191,
         2192,
-        2193
+        2193,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2238,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -107677,7 +109798,53 @@
         2190,
         2191,
         2192,
-        2193
+        2193,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2238,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -109700,7 +111867,53 @@
         2190,
         2191,
         2192,
-        2193
+        2193,
+        2194,
+        2195,
+        2196,
+        2197,
+        2198,
+        2199,
+        2200,
+        2201,
+        2202,
+        2203,
+        2204,
+        2205,
+        2206,
+        2207,
+        2208,
+        2209,
+        2210,
+        2211,
+        2212,
+        2213,
+        2214,
+        2215,
+        2216,
+        2217,
+        2218,
+        2219,
+        2220,
+        2221,
+        2222,
+        2223,
+        2224,
+        2225,
+        2226,
+        2227,
+        2228,
+        2229,
+        2230,
+        2232,
+        2238,
+        2239,
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     }
   ],

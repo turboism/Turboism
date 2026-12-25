@@ -144,7 +144,7 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 null,
                 PermissionChecker.allowAll(),
                 RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(BACKUP_HOST_THREAD_NAME)),
-                Objects.requireNonNull(eventBroker, "eventBroker")::publishRuntime);
+                lifecycleSinkFor(eventBroker));
     }
 
     public AutoBackupCoordinator(
@@ -164,7 +164,19 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 pluginTasks,
                 permissions,
                 RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(BACKUP_HOST_THREAD_NAME)),
-                Objects.requireNonNull(eventBroker, "eventBroker")::publishRuntime);
+                lifecycleSinkFor(eventBroker));
+    }
+
+    private static Consumer<dev.turboism.sdk.event.TurboismEvent> lifecycleSinkFor(
+            final RuntimeEventBroker eventBroker) {
+        final RuntimeEventBroker broker = Objects.requireNonNull(eventBroker, "eventBroker");
+        return event -> {
+            if (event instanceof BackupLifecycleEvent.Before) {
+                broker.publishRuntimeSync(event);
+            } else {
+                broker.publishRuntime(event);
+            }
+        };
     }
 
     AutoBackupCoordinator(

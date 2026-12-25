@@ -382,13 +382,33 @@ public final class RuntimeEventBroker {
             final List<?> entrypoints) {
         final PluginEventOwnerKey key = generations.requireSubscribable(owner);
         final List<EventSubscriberDescriptor> values = List.copyOf(Objects.requireNonNull(descriptors, "descriptors"));
-        values.forEach(descriptor -> publicRoutes.requireSubscription(key, descriptor.eventType()));
+        for (EventSubscriberDescriptor descriptor : values) {
+            if (descriptor.isCustomEvent()) {
+                publicRoutes.requireCustomSubscription(key, descriptor.customProviderId(), descriptor.customEventId());
+            } else {
+                publicRoutes.requireSubscription(key, descriptor.eventType());
+            }
+        }
         final EventFailureInterceptor interceptor = new EventFailureInterceptor(entrypoints);
         failureInterceptors.put(key, interceptor);
         final EventSubscriberInvoker invoker = new EventSubscriberInvoker();
-        return List.copyOf(values.stream()
-                .map(descriptor -> subscribeDescriptor(key, descriptor, invoker))
-                .toList());
+        final List<Registration> registrations = new java.util.ArrayList<>(values.size());
+        try {
+            for (EventSubscriberDescriptor descriptor : values) {
+                registrations.add(subscribeDescriptor(key, descriptor, invoker));
+            }
+            return List.copyOf(registrations);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            for (int index = registrations.size() - 1; index >= 0; index--) {
+                try {
+                    registrations.get(index).close();
+                } catch (Throwable ignored) {
+                    FatalErrors.rethrowIfFatal(ignored);
+                }
+            }
+            throw failure;
+        }
     }
 
     /**
@@ -546,6 +566,23 @@ public final class RuntimeEventBroker {
             final PluginEventOwnerKey owner,
             final EventSubscriberDescriptor descriptor,
             final EventSubscriberInvoker invoker) {
+        if (descriptor.isCustomEvent()) {
+            final EventRouteKey routeKey = new EventRouteKey(descriptor.customProviderId(), descriptor.customEventId());
+            final EventSubscription<PluginCustomEvent> subscription;
+            synchronized (generations.require(owner).monitor()) {
+                generations.requireSubscribable(owner);
+                subscription = registry.registerCustom(
+                        owner,
+                        routeKey,
+                        descriptor.priority(),
+                        descriptor.entrypointOrdinal(),
+                        descriptor.methodOrdinal(),
+                        true,
+                        true,
+                        event -> invokeSafely(owner, invoker, descriptor, event));
+            }
+            return () -> registry.removeCustom(routeKey, subscription);
+        }
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Registration registration = subscribe(
                 owner,
@@ -635,6 +672,44 @@ public final class RuntimeEventBroker {
     /** Publishes a Runtime-owned event from a reviewed Runtime integration point. */
     public <T extends EventBus.TurboismEvent> void publishRuntime(final T event) {
         publishRuntime(event, false);
+    }
+
+    /**
+     * Publishes a Runtime-owned observation synchronously on the caller's thread in deterministic
+     * dispatch order.
+     *
+     * <p>Every authorized active subscriber completes before this method returns. Ordinary
+     * subscriber failures are isolated and diagnosed so later subscribers still run and the host
+     * operation is never aborted; fatal VM errors still propagate. Callbacks that exceed the
+     * slow-delivery threshold are diagnosed once per owner and event type without interrupting the
+     * caller thread.</p>
+     *
+     * @param event Runtime-owned event to deliver synchronously, never {@code null}
+     */
+    public <T extends EventBus.TurboismEvent> void publishRuntimeSync(final T event) {
+        final T value = Objects.requireNonNull(event, "event");
+        final Class<? extends EventBus.TurboismEvent> eventType = value.getClass();
+        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
+            if (!publicRoutes.mayReceive(subscription.owner(), eventType)) {
+                continue;
+            }
+            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+            if (owner == null
+                    || !pipeline.mayDeliver(subscription, eventType)
+                    || !owner.beginSynchronousDeliverySnapshot(subscription)) {
+                continue;
+            }
+            final long startedNanos = System.nanoTime();
+            try {
+                subscription.deliverDispatched(value);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                diagnostics.report(owner.key(), eventType.getName(), DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+            } finally {
+                owner.deliveryFinished();
+                diagnostics.reportSlowDeliveryIfOverrun(owner.key(), eventType, startedNanos);
+            }
+        }
     }
 
     /** Publishes and retains the latest Runtime-owned observation for late subscriber replay. */

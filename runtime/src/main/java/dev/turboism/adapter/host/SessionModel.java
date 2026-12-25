@@ -200,6 +200,38 @@ final class SessionModel implements CubismModel {
     }
 
     @Override
+    public dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog autoMeshPresets() {
+        final dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog catalog =
+                host.current(generation, CubismModel::autoMeshPresets, delegate);
+        return new dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog() {
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> presets() {
+                return host.guarded(generation, catalog::presets);
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> defaultPresets() {
+                return host.guarded(generation, catalog::defaultPresets);
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> userPresets() {
+                return host.guarded(generation, catalog::userPresets);
+            }
+
+            @Override
+            public java.util.Optional<dev.turboism.sdk.cubism.model.AutoMeshPreset> find(final String name) {
+                return host.guarded(generation, () -> catalog.find(name));
+            }
+
+            @Override
+            public void applyTo(final dev.turboism.sdk.cubism.model.Drawable drawable, final String presetName) {
+                host.guardedVoid(generation, () -> catalog.applyTo(drawable, presetName));
+            }
+        };
+    }
+
+    @Override
     public List<dev.turboism.sdk.cubism.model.AnimationDocument> animationDocuments() {
         return host.current(generation, CubismModel::animationDocuments, delegate).stream()
                 .map(document -> (dev.turboism.sdk.cubism.model.AnimationDocument)
@@ -346,6 +378,37 @@ final class SessionModel implements CubismModel {
                     @Override
                     public java.util.Map<String, dev.turboism.sdk.cubism.model.Color> formScreenColors() {
                         return host.current(generation, ignored -> blend.formScreenColors(), delegate);
+                    }
+
+                    @Override
+                    public void writeGlueIntensity(float key, float intensity) {
+                        host.guardedVoid(generation, () -> blend.writeGlueIntensity(key, intensity));
+                    }
+
+                    @Override
+                    public java.util.Map<String, Float> formGlueIntensities() {
+                        return host.current(generation, ignored -> blend.formGlueIntensities(), delegate);
+                    }
+
+                    @Override
+                    public java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> editBaseParameters(float key) {
+                        return host.current(generation, ignored -> blend.editBaseParameters(key), delegate);
+                    }
+
+                    @Override
+                    public void captureEditBaseParameters(float key) {
+                        host.guardedVoid(generation, () -> blend.captureEditBaseParameters(key));
+                    }
+
+                    @Override
+                    public void writeEditBaseParameters(
+                            float key, java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
+                        host.guardedVoid(generation, () -> blend.writeEditBaseParameters(key, values));
+                    }
+
+                    @Override
+                    public void clearEditBaseParameters(float key) {
+                        host.guardedVoid(generation, () -> blend.clearEditBaseParameters(key));
                     }
 
                     @Override

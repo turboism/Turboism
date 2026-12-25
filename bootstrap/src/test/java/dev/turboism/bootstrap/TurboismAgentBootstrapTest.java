@@ -135,6 +135,10 @@ class TurboismAgentBootstrapTest {
         for (final HookContributor contributor : HookManifest.load(TurboismAgentBootstrapTest.class.getClassLoader())) {
             owned.addAll(contributor.runtimeHookIds());
         }
+        // Runtime UI layer event-driven hook owners that withdraw capabilities via
+        // VerifiedMemberResolver.disableCapabilitiesRequiringHook on ABSENT/FAILED/disconnect/close.
+        owned.add(dev.turboism.ui.host.RuntimeEditorUiHostLifecycle.RUNTIME_HOOK_ID);
+        owned.add(dev.turboism.ui.workspace.VerifiedWorkspaceHostProvider.RUNTIME_HOOK_ID);
 
         final Path root = Path.of(System.getProperty("turboism.test.repositoryRoot"));
         final Map<String, Set<String>> recorded = new TreeMap<>();

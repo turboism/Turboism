@@ -317,8 +317,7 @@ final class EditorObjectBindingReadAccess {
             }
             case PART -> {
                 if (!hasPartBindingAliases()) {
-                    throw new UnsupportedOperationException(
-                            "Part parameter bindings require Cubism 5.3+ verified host evidence.");
+                    throw new UnsupportedOperationException("Part parameter bindings require verified host evidence.");
                 }
                 if (scope != null) {
                     core.requireCurrent(identity, model);

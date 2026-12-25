@@ -6,6 +6,7 @@ import dev.turboism.mapping.verification.selector.EditorAnimationSceneOperationS
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAnimationTimelineReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshEvaluationReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtMeshExtensionsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
@@ -572,7 +573,7 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES);
 
     public static final Set<String> REQUIRED_ALIASES = union(
-            SIMPLE_UNDO_50_ALIASES,
+            union(SIMPLE_UNDO_50_ALIASES, EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES),
             union(
                     EditorGlueWeightsSelectorContract.REQUIRED_ALIASES,
                     union(
@@ -2343,6 +2344,10 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.morph-authoring-utils.create-key",
                                 "cubism.editor-model.morph-authoring-utils.instance",
                                 "cubism.editor-model.morph-constraints.entries",
+                                "cubism.editor-model.morph-target-edit-base-map.clear",
+                                "cubism.editor-model.morph-target-edit-base-map.current-entries",
+                                "cubism.editor-model.morph-target-edit-base-map.setup",
+                                "cubism.editor-model.morph-target-edit-base-map.setup-exe",
                                 "cubism.editor-model.morph-target-set.can-add-key",
                                 "cubism.editor-model.morph-target-set.class",
                                 "cubism.editor-model.morph-target-set.constraints",
@@ -2354,6 +2359,7 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.morph-target-utils.instance",
                                 "cubism.editor-model.morph-target.change-parameter",
                                 "cubism.editor-model.morph-target.class",
+                                "cubism.editor-model.morph-target.edit-base-parameter-map",
                                 "cubism.editor-model.morph-target.key-value",
                                 "cubism.editor-model.morph-target.keyform-guid",
                                 "cubism.editor-model.morph-target.owner",
@@ -2519,6 +2525,7 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.part-form.class",
                                 "cubism.editor-model.part-form.create",
                                 "cubism.editor-model.part-form.draw-order",
+                                "cubism.editor-model.part-form.set-draw-order",
                                 "cubism.editor-model.part-guid.create",
                                 "cubism.editor-model.part-handler.add-part-child",
                                 "cubism.editor-model.part-handler.class",
@@ -3183,7 +3190,9 @@ public final class EditorModelVerificationManifest {
                                         EditorArtPathPointBindingSelectorContract.REQUIRED_ALIASES)),
                         union(
                                 EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES,
-                                EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES)));
+                                union(
+                                        EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
+                                        EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES))));
     }
 
     private static Set<String> cubism5_0_01Aliases() {
@@ -4241,6 +4250,7 @@ public final class EditorModelVerificationManifest {
                                                     "cubism.editor-model.parameter-controllable-source.internal-set-parent",
                                                     "cubism.editor-model.parameter-group.guid",
                                                     "cubism.editor-model.part-form.class",
+                                                    "cubism.editor-model.part-form.set-draw-order",
                                                     "cubism.editor-model.part-source.remove-child",
                                                     "cubism.editor-model.part.current-keyform",
                                                     "cubism.editor-model.part.id",

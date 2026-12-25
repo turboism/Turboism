@@ -1246,6 +1246,10 @@
       "modelingSelection.supportedSince": {
         "kind": "literal"
       },
+      "modelingToolLifecycle.viewChangeMethod": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method"
+      },
       "modelingView": {
         "owner": "@value:actionBaseClass",
         "memberKind": "method"
@@ -2351,6 +2355,9 @@
       "deformerInjectionPoint": {
         "kind": "literal"
       },
+      "deformerSourceLocals": {
+        "kind": "literal"
+      },
       "parameterAppendMethod": {
         "owner": "@value:workspaceOwner",
         "memberKind": "method"
@@ -2358,9 +2365,15 @@
       "parameterAppends": {
         "kind": "literal"
       },
+      "parameterInjectionPoint": {
+        "kind": "literal"
+      },
       "parameterMethod": {
         "owner": "@value:workspaceOwner",
         "memberKind": "method"
+      },
+      "parameterSourceLocals": {
+        "kind": "literal"
       },
       "partsAppends": {
         "kind": "literal"
@@ -2368,7 +2381,16 @@
       "partsInjectionPoint": {
         "kind": "literal"
       },
+      "partsSourceLocals": {
+        "kind": "literal"
+      },
       "workspaceAppends": {
+        "kind": "literal"
+      },
+      "workspaceInjectionPoint": {
+        "kind": "literal"
+      },
+      "workspaceSourceLocals": {
         "kind": "literal"
       }
     },
@@ -5719,6 +5741,594 @@
         "memberKind": "method"
       }
     },
+    "ow-hitarea.json": {
+      "coreModelDrawableViewsGetter": {
+        "kind": "literal"
+      },
+      "coreModelFindDrawableMethod": {
+        "kind": "literal"
+      },
+      "drawableViewIdGetter": {
+        "kind": "literal"
+      },
+      "generation": {
+        "kind": "literal"
+      },
+      "hitAreaDrawableGetter": {
+        "owner": "@value:hitAreaSdkClass",
+        "memberKind": "method"
+      },
+      "hitAreaIdGetter": {
+        "owner": "@value:hitAreaBaseClass",
+        "memberKind": "method"
+      },
+      "hitAreaInitMethod": {
+        "owner": "@value:hitAreaBaseClass",
+        "memberKind": "method"
+      },
+      "hitAreaNameGetter": {
+        "owner": "@value:hitAreaBaseClass",
+        "memberKind": "method"
+      },
+      "hitAreaNameSetter": {
+        "owner": "@value:hitAreaBaseClass",
+        "memberKind": "method"
+      },
+      "modelHitAreasGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method"
+      },
+      "modelSdkModelGetter": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelUpdateMethod": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method"
+      },
+      "projectDirtySetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectModelGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      }
+    },
+    "ow-model-settings.json": {
+      "appProjectPhysicsHolderGetter": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "generation": {
+        "kind": "literal"
+      },
+      "modelCanvasHeightGetter": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelCanvasWidthGetter": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelFilePathGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method"
+      },
+      "modelPartsGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method"
+      },
+      "modelResetPartsOpacityMethod": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelSdkForJavaModelGetter": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelSetPartOpacityMethod": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelTexturesGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method"
+      },
+      "modelUpdateMethod": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method"
+      },
+      "modelUpdateMipmapMethod": {
+        "owner": "@value:modelSdkClass",
+        "memberKind": "method"
+      },
+      "modelUseOldBezierGetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method"
+      },
+      "modelUseOldBezierSetter": {
+        "owner": "@value:modelBaseClass",
+        "memberKind": "method"
+      },
+      "partIdGetter": {
+        "owner": "@value:partClass",
+        "memberKind": "method"
+      },
+      "partNameGetter": {
+        "owner": "@value:partClass",
+        "memberKind": "method"
+      },
+      "partOpacityGetter": {
+        "owner": "@value:partClass",
+        "memberKind": "method"
+      },
+      "partOpacitySetter": {
+        "owner": "@value:partClass",
+        "memberKind": "method"
+      },
+      "physicsEntryApplyMethod": {
+        "owner": "@value:physicsEntryClass",
+        "memberKind": "method"
+      },
+      "physicsEntryFileInfoGetter": {
+        "owner": "@value:physicsEntryClass",
+        "memberKind": "method"
+      },
+      "physicsEntryFpsGetter": {
+        "owner": "@value:physicsEntryClass",
+        "memberKind": "method"
+      },
+      "physicsEntrySettingIteratorGetter": {
+        "owner": "@value:physicsEntryClass",
+        "memberKind": "method"
+      },
+      "physicsFileInfoPathGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/physics/b",
+        "memberKind": "method"
+      },
+      "physicsHolderEntryGetter": {
+        "owner": "@value:physicsHolderClass",
+        "memberKind": "method"
+      },
+      "physicsSettingIdGetter": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/application/physics/g",
+        "memberKind": "method"
+      },
+      "projectAppProjectGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectDirtySetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectModelGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "textureFilePathGetter": {
+        "owner": "@value:textureClass",
+        "memberKind": "method"
+      },
+      "textureFilePathSetter": {
+        "owner": "@value:textureClass",
+        "memberKind": "method"
+      },
+      "textureSettingsSupported": {
+        "kind": "literal"
+      },
+      "v1PhysicsFilePathGetter": {
+        "owner": "@value:v1PhysicsClass",
+        "memberKind": "method"
+      },
+      "v1PhysicsSetFpsGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method"
+      },
+      "v1PhysicsSetGetter": {
+        "owner": "@value:v1PhysicsClass",
+        "memberKind": "method"
+      },
+      "v1PhysicsSetSourcesGetter": {
+        "owner": "com/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSourceSet",
+        "memberKind": "method"
+      },
+      "v1ProjectPhysicsGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      }
+    },
+    "ow-motion.json": {
+      "appProjectDeleteMotionMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "appProjectImportMotionMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "appProjectListMotionsMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "appProjectMotionGroupNameMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "appProjectMotionStoreGetter": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "eventMessageAddTimeGetter": {
+        "owner": "@value:eventMessageClass",
+        "memberKind": "method"
+      },
+      "generation": {
+        "kind": "literal"
+      },
+      "hintBoardEntityGetter": {
+        "owner": "@value:hintBoardClass",
+        "memberKind": "method"
+      },
+      "motionEntryBindSoundMethod": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryClearFadeInOverrideMethod": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryClearFadeOutOverrideMethod": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryDurationGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryEventsGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryFadeInLoopGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryFadeInLoopSetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryFadeInOriginalGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryFadeOutOriginalGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryFileGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryFileInfoGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryLoopGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntryLoopSetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntrySdkWrapperGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntrySetFadeInOverrideMethod": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntrySetFadeOutOverrideMethod": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionEntrySettingGetter": {
+        "owner": "@value:motionEntryClass",
+        "memberKind": "method"
+      },
+      "motionFileInfoNameGetter": {
+        "owner": "@value:motionFileInfoClass",
+        "memberKind": "method"
+      },
+      "motionFileInfoPathGetter": {
+        "owner": "@value:motionFileInfoClass",
+        "memberKind": "method"
+      },
+      "motionGroupMotionsGetter": {
+        "owner": "@value:motionGroupClass",
+        "memberKind": "method"
+      },
+      "motionGroupNameGetter": {
+        "owner": "@value:motionGroupClass",
+        "memberKind": "method"
+      },
+      "motionManagerIsFinishedMethod": {
+        "owner": "@value:motionManagerClass",
+        "memberKind": "method"
+      },
+      "motionManagerStopMethod": {
+        "owner": "@value:motionManagerClass",
+        "memberKind": "method"
+      },
+      "motionManagerStopSoundMethod": {
+        "owner": "@value:motionManagerClass",
+        "memberKind": "method"
+      },
+      "motionSettingFadeInOverrideMsGetter": {
+        "owner": "@value:motionSettingClass",
+        "memberKind": "method"
+      },
+      "motionSettingFadeOutOverrideMsGetter": {
+        "owner": "@value:motionSettingClass",
+        "memberKind": "method"
+      },
+      "motionSettingSoundFileGetter": {
+        "owner": "@value:motionSettingClass",
+        "memberKind": "method"
+      },
+      "motionSettingSoundPathGetter": {
+        "owner": "@value:motionSettingClass",
+        "memberKind": "method"
+      },
+      "motionSettingSoundPathSetter": {
+        "owner": "@value:motionSettingClass",
+        "memberKind": "method"
+      },
+      "motionStoreAllMotionsGetter": {
+        "owner": "@value:motionStoreClass",
+        "memberKind": "method"
+      },
+      "motionStoreAssignGroupMethod": {
+        "owner": "@value:motionStoreClass",
+        "memberKind": "method"
+      },
+      "motionStoreGroupOfMotionMethod": {
+        "owner": "@value:motionStoreClass",
+        "memberKind": "method"
+      },
+      "motionStoreGroupsGetter": {
+        "owner": "@value:motionStoreClass",
+        "memberKind": "method"
+      },
+      "previewControllerMotionManagerGetter": {
+        "owner": "@value:previewControllerClass",
+        "memberKind": "method"
+      },
+      "previewControllerStartMotionMethod": {
+        "owner": "@value:previewControllerClass",
+        "memberKind": "method"
+      },
+      "previewWidgetHintBoardGetter": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewWidgetMotionManagerGetter": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "previewWidgetStartMotionMethod": {
+        "owner": "@value:previewWidgetClass",
+        "memberKind": "method"
+      },
+      "projectAppProjectGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectDirtySetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "v1MotionDurationMsGetter": {
+        "owner": "@value:v1MotionClass",
+        "memberKind": "method"
+      },
+      "v1MotionFadeInLoopGetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionFadeInLoopSetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionFadeInOrigGetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionFadeInRewriteGetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionFadeInRewriteSetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionFadeOutOrigGetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionFadeOutRewriteGetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionFadeOutRewriteSetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionFilePathGetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionFilePathSetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionGroupGetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionGroupSetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionInitMethod": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionLoopGetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionLoopSetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionManagerStopMethod": {
+        "owner": "@value:v1MotionManagerClass",
+        "memberKind": "method"
+      },
+      "v1MotionNameGetter": {
+        "owner": "@value:v1MotionClass",
+        "memberKind": "method"
+      },
+      "v1MotionRemoveSoundFileMethod": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionSetSoundFileMethod": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionSetupMethod": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1MotionSoundPathGetter": {
+        "owner": "@value:v1MotionBaseClass",
+        "memberKind": "method"
+      },
+      "v1ProjectAddMotionsMethod": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "v1ProjectMotionsGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      }
+    },
+    "ow-userdata.json": {
+      "appProjectImportUserDataMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "appProjectUnloadUserDataMethod": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "appProjectUserDataHolderGetter": {
+        "owner": "@value:appProjectClass",
+        "memberKind": "method"
+      },
+      "generation": {
+        "kind": "literal"
+      },
+      "projectAppProjectGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "projectDirtySetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "userDataEntryFileGetter": {
+        "owner": "@value:userDataEntryClass",
+        "memberKind": "method"
+      },
+      "userDataEntryListGetter": {
+        "owner": "@value:userDataEntryClass",
+        "memberKind": "method"
+      },
+      "userDataHolderEntryGetter": {
+        "owner": "@value:userDataHolderClass",
+        "memberKind": "method"
+      },
+      "userDataItemTargetIdGetter": {
+        "owner": "@value:userDataItemClass",
+        "memberKind": "method"
+      },
+      "userDataItemTargetTypeGetter": {
+        "owner": "@value:userDataItemClass",
+        "memberKind": "method"
+      },
+      "userDataItemValueGetter": {
+        "owner": "@value:userDataItemClass",
+        "memberKind": "method"
+      },
+      "v1ProjectUserDataGetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "v1ProjectUserDataSetter": {
+        "owner": "@value:projectClass",
+        "memberKind": "method"
+      },
+      "v1UserDataDeleteMethod": {
+        "owner": "@value:v1UserDataClass",
+        "memberKind": "method"
+      },
+      "v1UserDataInitMethod": {
+        "owner": "@value:v1UserDataClass",
+        "memberKind": "method"
+      },
+      "v1UserDataItemIdField": {
+        "owner": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser$b",
+        "memberKind": "field"
+      },
+      "v1UserDataItemTargetField": {
+        "owner": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser$b",
+        "memberKind": "field"
+      },
+      "v1UserDataItemValueField": {
+        "owner": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser$b",
+        "memberKind": "field"
+      },
+      "v1UserDataJsonCompanionField": {
+        "owner": "@value:v1UserDataJsonClass",
+        "memberKind": "field"
+      },
+      "v1UserDataJsonFileGetter": {
+        "owner": "@value:v1UserDataJsonClass",
+        "memberKind": "method"
+      },
+      "v1UserDataJsonGetter": {
+        "owner": "@value:v1UserDataClass",
+        "memberKind": "method"
+      },
+      "v1UserDataJsonLoadMethod": {
+        "owner": "com/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/b/g$a",
+        "memberKind": "method"
+      },
+      "v1UserDataJsonParsedGetter": {
+        "owner": "@value:v1UserDataJsonClass",
+        "memberKind": "method"
+      },
+      "v1UserDataParsedListField": {
+        "owner": "com/live2d/cubism/doc/model/exporter/CUserDataJsonParser$c",
+        "memberKind": "field"
+      }
+    },
     "parameter-point-context-menu.json": {
       "contextSuffix": {
         "kind": "prefix"
@@ -5867,7 +6477,7 @@
         "memberKind": "method"
       },
       "renderSystemMethod": {
-        "owner": "@value:workflowOpenTextureAtlasOwner",
+        "owner": "@value:renderSystemOwner",
         "memberKind": "method"
       },
       "rendererDispatchMethod": {
@@ -5890,7 +6500,7 @@
         "memberKind": "method"
       },
       "workflowAnimationBakingMethod": {
-        "owner": "@value:workflowOpenTextureAtlasOwner",
+        "owner": "@value:workflowAnimationBakingOwner",
         "memberKind": "method"
       },
       "workflowExportRuntimeMethod": {
@@ -5905,7 +6515,7 @@
         "kind": "non_host_descriptor"
       },
       "workflowOpenTextureAtlasMethod": {
-        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_DrawData",
+        "owner": "@value:workflowOpenTextureAtlasOwner",
         "memberKind": "method"
       }
     },

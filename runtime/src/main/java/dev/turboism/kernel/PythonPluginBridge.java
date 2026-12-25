@@ -1,6 +1,7 @@
 package dev.turboism.kernel;
 
 import dev.turboism.adapter.cubism.lifecycle.DynamicHookEntrypoint;
+import dev.turboism.core.event.EventSubscriberDescriptor;
 import dev.turboism.script.host.PythonHostManager;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.event.EventBus;
@@ -11,6 +12,8 @@ import dev.turboism.sdk.plugin.TurboismPlugin;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -48,15 +51,103 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
             final PluginDescriptor descriptor,
             final PythonPluginSpec spec,
             final DisposableScope pluginScope) {
-        final PythonPluginBridge bridge = new PythonPluginBridge(host, descriptor, spec, pluginScope);
+        return new PythonPluginBridge(host, descriptor, spec, pluginScope).asProxy();
+    }
+
+    CubismPlugin asProxy() {
         return (CubismPlugin) Proxy.newProxyInstance(
                 CubismPlugin.class.getClassLoader(),
                 new Class<?>[] {CubismPlugin.class, DynamicHookEntrypoint.class},
-                bridge::invokeProxy);
+                this::invokeProxy);
+    }
+
+    /**
+     * Loads the Python plugin module and discovers declared hooks and {@code @subscribe_event}
+     * metadata before {@link #init(PluginContext)} executes.
+     */
+    void loadAndDiscover(final PluginContext context) throws Exception {
+        final Set<String> permissions = descriptor.permissions().stream()
+                .map(PluginDescriptor.PermissionRef::id)
+                .collect(Collectors.toUnmodifiableSet());
+        this.session = host.loadPlugin(
+                descriptor.id(),
+                spec.entryFile(),
+                spec.entrySymbol(),
+                permissions,
+                context,
+                pluginScope,
+                spec.vendorDir().orElse(null),
+                spec.requiresPython().orElse(null),
+                descriptor);
+    }
+
+    /**
+     * Builds bridged {@link EventSubscriberDescriptor} entries for all {@code @subscribe_event}
+     * handlers discovered during {@link #loadAndDiscover(PluginContext)}.
+     */
+    List<EventSubscriberDescriptor> discoveredEventSubscribers(
+            final Object entrypointProxy, final ClassLoader classLoader) throws ClassNotFoundException {
+        final PythonHostManager.PluginSession active = this.session;
+        if (active == null || active.eventSubscribers().isEmpty()) {
+            return List.of();
+        }
+        final List<PythonHostManager.DiscoveredEventSubscriber> discovered = active.eventSubscribers();
+        final List<EventSubscriberDescriptor> descriptors = new ArrayList<>(discovered.size());
+        for (int methodOrdinal = 0; methodOrdinal < discovered.size(); methodOrdinal++) {
+            final PythonHostManager.DiscoveredEventSubscriber sub = discovered.get(methodOrdinal);
+            if (sub.isCustomEvent()) {
+                descriptors.add(EventSubscriberDescriptor.bridgedCustom(
+                        entrypointProxy,
+                        sub.customProviderId(),
+                        sub.customEventId(),
+                        sub.priority(),
+                        0,
+                        methodOrdinal,
+                        sub.canonicalSignature(),
+                        sub.failureBoundary(),
+                        sub.noFailureInterception(),
+                        event -> active.gatewaySession()
+                                .invokeEventSubscriberCallback(sub.callbackId(), sub.canonicalSignature(), event)));
+            } else {
+                final Class<?> rawType = Class.forName(sub.eventType(), false, classLoader);
+                if (!EventBus.TurboismEvent.class.isAssignableFrom(rawType)) {
+                    throw new IllegalArgumentException(
+                            "Python @subscribe_event target must implement TurboismEvent: " + sub.eventType());
+                }
+                final Class<? extends EventBus.TurboismEvent> eventType =
+                        rawType.asSubclass(EventBus.TurboismEvent.class);
+                descriptors.add(bridgedTypedSubscriber(entrypointProxy, eventType, active, sub, methodOrdinal));
+            }
+        }
+        return List.copyOf(descriptors);
+    }
+
+    private static <T extends EventBus.TurboismEvent> EventSubscriberDescriptor bridgedTypedSubscriber(
+            final Object entrypointProxy,
+            final Class<T> eventType,
+            final PythonHostManager.PluginSession active,
+            final PythonHostManager.DiscoveredEventSubscriber sub,
+            final int methodOrdinal) {
+        return EventSubscriberDescriptor.bridged(
+                entrypointProxy,
+                eventType,
+                sub.priority(),
+                0,
+                methodOrdinal,
+                sub.canonicalSignature(),
+                sub.failureBoundary(),
+                sub.noFailureInterception(),
+                event -> active.gatewaySession()
+                        .invokeEventSubscriberCallback(sub.callbackId(), sub.canonicalSignature(), event));
     }
 
     @Override
     public void init(final PluginContext context) throws Exception {
+        final PythonHostManager.PluginSession preloaded = this.session;
+        if (preloaded != null) {
+            host.runPluginInit(preloaded);
+            return;
+        }
         final Set<String> permissions = descriptor.permissions().stream()
                 .map(PluginDescriptor.PermissionRef::id)
                 .collect(Collectors.toUnmodifiableSet());

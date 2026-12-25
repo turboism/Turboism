@@ -4,9 +4,12 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.AliasId;
 import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.GlueId;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
+import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
@@ -15,7 +18,6 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
@@ -39,6 +41,9 @@ final class McpDomainSupport {
     private static final String ART_PATH = "art_path";
     private static final String WARP_DEFORMER = "warp_deformer";
     private static final String ROTATION_DEFORMER = "rotation_deformer";
+    private static final String GLUE = "glue";
+    private static final String PART = "part";
+    private static final String ALIAS = "alias";
 
     static void addReadTargets(
             final Map<String, Object> output, final Map<String, Object> args, final List<Map<String, Object>> objects) {
@@ -245,6 +250,9 @@ final class McpDomainSupport {
             case ART_PATH -> ParameterBindingTarget.artPath(new ArtPathId(id));
             case WARP_DEFORMER -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
             case ROTATION_DEFORMER -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
+            case GLUE -> ParameterBindingTarget.glue(new GlueId(id));
+            case PART -> ParameterBindingTarget.part(new PartId(id));
+            case ALIAS -> ParameterBindingTarget.alias(new AliasId(id));
             default -> throw new IllegalArgumentException("Unsupported kind: " + map.get("kind"));
         };
     }
@@ -256,7 +264,9 @@ final class McpDomainSupport {
             case ART_PATH -> ART_PATH;
             case WARP_DEFORMER -> WARP_DEFORMER;
             case ROTATION_DEFORMER -> ROTATION_DEFORMER;
-            default -> type.name().toLowerCase(Locale.ROOT);
+            case GLUE -> GLUE;
+            case PART -> PART;
+            case ALIAS -> ALIAS;
         };
     }
 
@@ -335,7 +345,11 @@ final class McpDomainSupport {
         result.put("transactionOutcome", tx.outcome().name());
         result.put("state", context.get().binding());
         if (!tx.successful()) {
-            result.put("error", tx.outcome().name());
+            result.put(
+                    "error",
+                    innerFailure[0] != null
+                            ? errorCode(innerFailure[0], tx.outcome().name())
+                            : tx.outcome().name());
             final String detail = innerFailure[0] != null
                     ? "op[" + currentIndex[0] + "] "
                             + innerFailure[0].getClass().getSimpleName() + ": " + innerFailure[0].getMessage()

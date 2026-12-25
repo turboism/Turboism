@@ -6,9 +6,9 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "render": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "com/live2d/cubism/view/palette/deformer/CDeformerTreeTable/b",
+      "method": "getTreeCellRendererComponent",
+      "descriptor": "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;",
       "hostSlots": {
         "hasFocus": 7
       },

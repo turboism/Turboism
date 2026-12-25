@@ -28,9 +28,9 @@ public final class HistoryLifecycleEvents {
         }
     }
 
-    /** Announces that one history operation is starting. */
+    /** Announces synchronously that one history operation is starting. */
     public void before(final HistoryLifecycleEvent.Kind kind, final Optional<Integer> targetPosition) {
-        publish(new HistoryLifecycleEvent.Before(
+        publishSync(new HistoryLifecycleEvent.Before(
                 Objects.requireNonNull(kind, "kind"), Objects.requireNonNull(targetPosition, "targetPosition")));
     }
 
@@ -52,6 +52,18 @@ public final class HistoryLifecycleEvents {
         }
         try {
             broker.publishRuntime(event);
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private void publishSync(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntimeSync(event);
         } catch (RuntimeException | Error failure) {
             FatalErrors.rethrowIfFatal(failure);
         }

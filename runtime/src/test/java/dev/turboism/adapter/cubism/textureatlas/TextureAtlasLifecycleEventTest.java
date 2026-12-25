@@ -29,27 +29,38 @@ class TextureAtlasLifecycleEventTest {
             final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
             final RuntimeEventBroker.Owner owner = broker.admit("atlas-capture-observer");
             final List<String> phases = new CopyOnWriteArrayList<>();
-            final CountDownLatch completion = new CountDownLatch(6);
+            final CountDownLatch firstCompletion = new CountDownLatch(3);
+            final CountDownLatch secondCompletion = new CountDownLatch(3);
             broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.Before.class, event -> {
                 phases.add("before:" + event.operation());
-                completion.countDown();
+                (event.operation() == TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR
+                                ? firstCompletion
+                                : secondCompletion)
+                        .countDown();
             });
             broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.On.class, event -> {
                 phases.add("on:" + event.operation());
-                completion.countDown();
+                (event.operation() == TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR
+                                ? firstCompletion
+                                : secondCompletion)
+                        .countDown();
             });
             broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.After.class, event -> {
                 phases.add("after:" + event.operation() + ":" + event.succeeded());
-                completion.countDown();
+                (event.operation() == TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR
+                                ? firstCompletion
+                                : secondCompletion)
+                        .countDown();
             });
             owner.activate();
             final TextureAtlasDataModelCapture capture = new TextureAtlasDataModelCapture();
             capture.attachEventBroker(broker);
 
             capture.capture(new Object());
+            assertTrue(firstCompletion.await(2, TimeUnit.SECONDS));
             capture.capture(new Object());
 
-            assertTrue(completion.await(2, TimeUnit.SECONDS));
+            assertTrue(secondCompletion.await(2, TimeUnit.SECONDS));
             assertEquals(
                     List.of(
                             "before:OPEN_EDITOR",

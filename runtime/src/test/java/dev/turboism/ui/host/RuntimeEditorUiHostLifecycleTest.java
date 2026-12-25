@@ -94,4 +94,80 @@ class RuntimeEditorUiHostLifecycleTest {
                 () -> new EditorUiHostSnapshot(
                         EditorUiHostSnapshot.State.ABSENT, 1, Set.of(EditorUiFamily.MENU), Optional.empty()));
     }
+
+    @Test
+    void absentFailedAndCloseImmediatelyWithdrawAllEditorUiCapabilities() {
+        final Set<String> all13EditorUiCapabilities = Set.of(
+                "cubism.editor-ui.bounding-box-overlay-button",
+                "cubism.editor-ui.control-appearance.deformer-control-row",
+                "cubism.editor-ui.control-appearance.deformer-label",
+                "cubism.editor-ui.control-appearance.parameter-folder",
+                "cubism.editor-ui.control-appearance.parameter-label",
+                "cubism.editor-ui.control-appearance.part-folder",
+                "cubism.editor-ui.control-appearance.part-label",
+                "cubism.editor-ui.embedded-panel",
+                "cubism.editor-ui.main-toolbar",
+                "cubism.editor-ui.top-menu",
+                "ui.canvas.hint",
+                "ui.mesh-toolbar.contribute",
+                "ui.status.notify");
+
+        // 1. Transition to ABSENT withdraws all 13 capabilities immediately.
+        final var absentResolver = editorUiResolver(all13EditorUiCapabilities);
+        final RuntimeEditorUiHostLifecycle absentLifecycle = new RuntimeEditorUiHostLifecycle();
+        final long gen1 = absentLifecycle.connecting().generation();
+        absentLifecycle.bindResolver(absentResolver);
+        absentLifecycle.ready(gen1, Set.of(EditorUiFamily.MENU));
+        assertTrue(absentResolver.authorizes("adapter.ui.test", all13EditorUiCapabilities, Set.of("ui.probe")));
+
+        absentLifecycle.absent();
+        assertEquals(all13EditorUiCapabilities, absentResolver.disabledCapabilities());
+        assertFalse(absentResolver.authorizes("adapter.ui.test", all13EditorUiCapabilities, Set.of("ui.probe")));
+
+        // 2. Transition to FAILED withdraws all 13 capabilities immediately.
+        final var failedResolver = editorUiResolver(all13EditorUiCapabilities);
+        final RuntimeEditorUiHostLifecycle failedLifecycle = new RuntimeEditorUiHostLifecycle();
+        final long gen2 = failedLifecycle.connecting().generation();
+        failedLifecycle.bindResolver(failedResolver);
+        failedLifecycle.ready(gen2, Set.of(EditorUiFamily.MAIN_TOOLBAR));
+        assertTrue(failedResolver.authorizes("adapter.ui.test", all13EditorUiCapabilities, Set.of("ui.probe")));
+
+        failedLifecycle.failed(
+                EditorUiHostFailure.host(EditorUiHostFailure.Code.REPLACEMENT_FAILED, "Host UI replacement failed."));
+        assertEquals(all13EditorUiCapabilities, failedResolver.disabledCapabilities());
+        assertFalse(failedResolver.authorizes("adapter.ui.test", all13EditorUiCapabilities, Set.of("ui.probe")));
+
+        // 3. close() withdraws all 13 capabilities immediately, and late bindings withdraw immediately too.
+        final var closedResolver = editorUiResolver(all13EditorUiCapabilities);
+        final List<String> hookIds = new ArrayList<>();
+        final RuntimeEditorUiHostLifecycle closedLifecycle = new RuntimeEditorUiHostLifecycle(hookIds::add);
+        final long gen3 = closedLifecycle.connecting().generation();
+        closedLifecycle.bindResolver(closedResolver);
+        closedLifecycle.ready(gen3, Set.of(EditorUiFamily.DIALOG));
+        closedLifecycle.close();
+
+        assertEquals(List.of(RuntimeEditorUiHostLifecycle.RUNTIME_HOOK_ID), hookIds);
+        assertEquals(all13EditorUiCapabilities, closedResolver.disabledCapabilities());
+        assertFalse(closedResolver.authorizes("adapter.ui.test", all13EditorUiCapabilities, Set.of("ui.probe")));
+
+        final var lateResolver = editorUiResolver(all13EditorUiCapabilities);
+        closedLifecycle.bindResolver(lateResolver);
+        assertEquals(all13EditorUiCapabilities, lateResolver.disabledCapabilities());
+    }
+
+    private static dev.turboism.mapping.verification.VerifiedMemberResolver editorUiResolver(
+            final Set<String> capabilities) {
+        final java.util.Map<String, List<String>> conditions = new java.util.LinkedHashMap<>();
+        for (String capability : capabilities) {
+            conditions.put(capability, List.of("structure", "hook:" + RuntimeEditorUiHostLifecycle.RUNTIME_HOOK_ID));
+        }
+        return dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                "adapter.ui.test",
+                capabilities,
+                conditions,
+                List.of(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                        "ui.probe", String.class.getName().replace('.', '/'))),
+                RuntimeEditorUiHostLifecycleTest.class.getClassLoader());
+    }
 }

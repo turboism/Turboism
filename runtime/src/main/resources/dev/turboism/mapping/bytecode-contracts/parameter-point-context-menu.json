@@ -1,0 +1,47 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "parameter-point-context-menu",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "primaryMenu": {
+      "owner": "@targetTable:parameter-point-context-menu#owner",
+      "method": "@targetTable:parameter-point-context-menu#primaryMethod",
+      "descriptor": "(Lcom/live2d/cubism/view/palette/parameter/ui/ac$b;II)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/palette/parameter/ui/Q$b;II)V"
+        },
+        "5.3.00..5.3.02": {
+          "descriptor": "(Lcom/live2d/cubism/view/palette/parameter/ui/ab$b;II)V"
+        }
+      }
+    },
+    "secondaryMenu": {
+      "owner": "@targetTable:parameter-point-context-menu#owner",
+      "method": "@targetTable:parameter-point-context-menu#secondaryMethod",
+      "descriptor": "(Lcom/live2d/cubism/view/palette/parameter/ui/ac$b;II)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/palette/parameter/ui/Q$b;II)V"
+        },
+        "5.3.00..5.3.02": {
+          "descriptor": "(Lcom/live2d/cubism/view/palette/parameter/ui/ab$b;II)V"
+        }
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "ParameterPointContextMenuNativeMethodTransformer",
+    "description": "Versioned bytecode method-shape contract for ParameterPointContextMenuNativeMethodTransformer."
+  }
+}

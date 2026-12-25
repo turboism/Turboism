@@ -2039,6 +2039,7 @@ def self_test_affected_selector() -> None:
     for host_tooling_python_sdk_path in (
         "scripts/python_sdk_template/_runtime.py",
         "scripts/test/test_generate_python_sdk.py",
+        "scripts/test/test_python_event_subscription.py",
         "scripts/test/test_python_worker_sandbox.py",
         "scripts/test/run_host_tooling_selftest.py",
     ):
