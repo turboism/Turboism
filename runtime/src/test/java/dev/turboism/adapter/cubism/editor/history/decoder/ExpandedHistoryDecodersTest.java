@@ -9,9 +9,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -194,8 +196,11 @@ class ExpandedHistoryDecodersTest {
                 "Add morph target");
         assertEquals(HistoryAction.DetailLevel.FULL, mtAdd.detailLevel());
         assertEquals(HistoryChange.Operation.ADD, mtAdd.changes().get(0).operation());
-        assertEquals("ART_MESH", mtAdd.targets().get(0).type());
+        assertEquals("MORPH_TARGET", mtAdd.targets().get(0).type());
         assertEquals("mesh-9", mtAdd.targets().get(0).id().orElseThrow());
+        assertEquals(
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                NativeHistoryOperations.resolve(mtAdd).operation());
 
         final HistoryEntryDetail mtBase = decodeOk(
                 registry, resolver, new ChangeBaseParamValuesEntry(List.of("p1"), List.of("p1", "p2")), "Base params");
