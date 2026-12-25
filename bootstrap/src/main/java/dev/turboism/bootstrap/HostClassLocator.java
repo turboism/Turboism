@@ -24,12 +24,8 @@ final class HostClassLocator {
         Objects.requireNonNull(hostClassName, "hostClassName");
         Objects.requireNonNull(timeout, "timeout");
         final Optional<LocatedHost> immediate = findLoaded(instrumentation, hostClassName);
-        if (immediate.isPresent()) {
+        if (immediate.isPresent() || timeout.isZero() || timeout.isNegative()) {
             return immediate;
-        }
-        final long timeoutNanos = timeout.toNanos();
-        if (timeoutNanos <= 0L) {
-            return Optional.empty();
         }
         final String hostInternalName = hostClassName.replace('.', '/');
         final Set<String> targetNames = Set.of(hostInternalName);
@@ -48,7 +44,6 @@ final class HostClassLocator {
 
             @Override
             public byte[] transform(
-                    final Module module,
                     final ClassLoader loader,
                     final String className,
                     final Class<?> classBeingRedefined,
@@ -62,6 +57,17 @@ final class HostClassLocator {
                 }
                 return null;
             }
+
+            @Override
+            public byte[] transform(
+                    final Module module,
+                    final ClassLoader loader,
+                    final String className,
+                    final Class<?> classBeingRedefined,
+                    final ProtectionDomain protectionDomain,
+                    final byte[] classfileBuffer) {
+                return transform(loader, className, classBeingRedefined, protectionDomain, classfileBuffer);
+            }
         };
         try {
             instrumentation.addTransformer(observer, false);
@@ -69,19 +75,25 @@ final class HostClassLocator {
             return findLoaded(instrumentation, hostClassName);
         }
         try {
-            final long deadline = System.nanoTime() + timeoutNanos;
-            final Optional<LocatedHost> loadedAfterRegister = findLoaded(instrumentation, hostClassName);
-            if (loadedAfterRegister.isPresent()) {
-                return loadedAfterRegister;
+            final long deadline = System.nanoTime() + timeout.toNanos();
+            final Optional<LocatedHost> afterRegister = findLoaded(instrumentation, hostClassName);
+            if (afterRegister.isPresent()) {
+                return afterRegister;
             }
             final long remainingNanos = deadline - System.nanoTime();
             if (remainingNanos <= 0L) {
                 return Optional.empty();
             }
-            if (!hostClassDefined.await(remainingNanos, TimeUnit.NANOSECONDS)) {
-                return findLoaded(instrumentation, hostClassName);
+            if (hostClassDefined.await(remainingNanos, TimeUnit.NANOSECONDS)) {
+                final ClassLoader loader = observedLoader.get();
+                if (loader != null) {
+                    final Optional<LocatedHost> resolved = resolveFromLoader(hostClassName, loader);
+                    if (resolved.isPresent()) {
+                        return resolved;
+                    }
+                }
             }
-            return resolveObserved(instrumentation, hostClassName, observedLoader.get());
+            return findLoaded(instrumentation, hostClassName);
         } finally {
             try {
                 instrumentation.removeTransformer(observer);
@@ -89,18 +101,6 @@ final class HostClassLocator {
                 // Best-effort cleanup for test stubs.
             }
         }
-    }
-
-    private Optional<LocatedHost> resolveObserved(
-            final Instrumentation instrumentation, final String hostClassName, final ClassLoader observedLoader) {
-        if (observedLoader != null) {
-            try {
-                return Optional.of(toLocatedHost(Class.forName(hostClassName, false, observedLoader)));
-            } catch (ClassNotFoundException | LinkageError ignored) {
-                // Fall back to a single loaded-class scan when the observed loader cannot resolve the class directly.
-            }
-        }
-        return findLoaded(instrumentation, hostClassName);
     }
 
     Optional<LocatedHost> findLoaded(final Instrumentation instrumentation, final String hostClassName) {
@@ -116,12 +116,21 @@ final class HostClassLocator {
         return Optional.empty();
     }
 
-    private static LocatedHost toLocatedHost(final Class<?> loadedClass) {
-        final ClassLoader classLoader = loadedClass.getClassLoader();
+    private static Optional<LocatedHost> resolveFromLoader(final String hostClassName, final ClassLoader loader) {
+        try {
+            final Class<?> hostClass = Class.forName(hostClassName, false, loader);
+            return Optional.of(toLocatedHost(hostClass));
+        } catch (ClassNotFoundException | LinkageError unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    private static LocatedHost toLocatedHost(final Class<?> hostClass) {
+        final ClassLoader classLoader = hostClass.getClassLoader();
         if (classLoader == null) {
             throw new IllegalStateException("Cubism host class was loaded by the bootstrap classloader");
         }
-        return new LocatedHost(loadedClass, classLoader, artifactPath(loadedClass));
+        return new LocatedHost(hostClass, classLoader, artifactPath(hostClass));
     }
 
     private static Path artifactPath(final Class<?> hostClass) {
