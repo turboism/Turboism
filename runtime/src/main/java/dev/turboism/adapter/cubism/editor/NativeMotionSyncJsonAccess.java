@@ -71,18 +71,13 @@ final class NativeMotionSyncJsonAccess {
     }
 
     /**
-     * Parses raw UTF-8 {@code .motionsync3.json} bytes into host {@code CMotionSyncSettingSource}
-     * objects without opening modal UI dialogs.
+     * Validates raw UTF-8 {@code .motionsync3.json} bytes and stages them into a temporary file on
+     * the calling thread so host-thread parsing never performs temp-file I/O on the Swing EDT.
      *
-     * @param profile reviewed host profile
-     * @param hostLoader class loader containing Cubism host classes
      * @param jsonBytes UTF-8 {@code .motionsync3.json} payload
-     * @return parsed list of host {@code CMotionSyncSettingSource} objects
+     * @return path to the newly written temporary {@code .motionsync3.json} file (caller must delete)
      */
-    static List<?> parseJsonBytes(
-            final MotionSyncPresetsOwHostProfile profile, final ClassLoader hostLoader, final byte[] jsonBytes) {
-        Objects.requireNonNull(profile, "profile");
-        Objects.requireNonNull(hostLoader, "hostLoader");
+    static Path stageJsonBytesToTempFile(final byte[] jsonBytes) {
         Objects.requireNonNull(jsonBytes, "jsonBytes");
         if (jsonBytes.length == 0) {
             throw new IllegalArgumentException("MotionSync JSON payload must not be empty.");
@@ -95,16 +90,40 @@ final class NativeMotionSyncJsonAccess {
         try {
             tempFile = Files.createTempFile("turboism-motionsync-import-", ".motionsync3.json");
             Files.write(tempFile, jsonBytes);
-            return parseJsonFile(profile, hostLoader, tempFile);
+            return tempFile;
         } catch (IOException io) {
+            deleteQuietly(tempFile);
             throw new IllegalStateException("Failed to stage standalone .motionsync3.json for parsing.", io);
+        }
+    }
+
+    /**
+     * Parses raw UTF-8 {@code .motionsync3.json} bytes into host {@code CMotionSyncSettingSource}
+     * objects without opening modal UI dialogs.
+     *
+     * @param profile reviewed host profile
+     * @param hostLoader class loader containing Cubism host classes
+     * @param jsonBytes UTF-8 {@code .motionsync3.json} payload
+     * @return parsed list of host {@code CMotionSyncSettingSource} objects
+     */
+    static List<?> parseJsonBytes(
+            final MotionSyncPresetsOwHostProfile profile, final ClassLoader hostLoader, final byte[] jsonBytes) {
+        Objects.requireNonNull(profile, "profile");
+        Objects.requireNonNull(hostLoader, "hostLoader");
+        final Path tempFile = stageJsonBytesToTempFile(jsonBytes);
+        try {
+            return parseJsonFile(profile, hostLoader, tempFile);
         } finally {
-            if (tempFile != null) {
-                try {
-                    Files.deleteIfExists(tempFile);
-                } catch (IOException ignored) {
-                    // Best-effort cleanup of temp staging file.
-                }
+            deleteQuietly(tempFile);
+        }
+    }
+
+    static void deleteQuietly(final Path path) {
+        if (path != null) {
+            try {
+                Files.deleteIfExists(path);
+            } catch (IOException ignored) {
+                // Best-effort cleanup of temp staging file.
             }
         }
     }

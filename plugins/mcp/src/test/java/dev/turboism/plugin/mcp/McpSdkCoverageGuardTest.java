@@ -108,6 +108,9 @@ final class McpSdkCoverageGuardTest {
                                         "set_geometry",
                                         "set_brush",
                                         "delete",
+                                        "bind_point",
+                                        "unbind_point",
+                                        "unbind_all_points",
                                         "create_brush",
                                         "update_brush",
                                         "delete_brush")),
@@ -156,7 +159,8 @@ final class McpSdkCoverageGuardTest {
                                         "append_texture_atlas_pages",
                                         "resize_texture_atlas",
                                         "remove_texture_atlas",
-                                        "remove_raw_image")),
+                                        "remove_raw_image",
+                                        "rebind_artmesh_texture_input")),
                         Map.entry(
                                 McpAutoYureDomain.APPLY,
                                 Set.of(McpAutoYureDomain.OP_APPLY_BINDING, McpAutoYureDomain.OP_REMOVE_BINDING)),
@@ -206,7 +210,10 @@ final class McpSdkCoverageGuardTest {
                                         McpDeformerLifecycleDomain.OP_ORIGINAL_SHAPE_DELETE)),
                         Map.entry(
                                 McpDeformerLifecycleDomain.ADD_ROTATION_PARAMETER,
-                                Set.of(McpDeformerLifecycleDomain.OP_ADD_ROTATION_PARAMETER)));
+                                Set.of(McpDeformerLifecycleDomain.OP_ADD_ROTATION_PARAMETER)),
+                        Map.entry(
+                                McpDeformerLifecycleDomain.DELETE_AND_REFLECT,
+                                Set.of(McpDeformerLifecycleDomain.OP_DELETE_AND_REFLECT)));
                 final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(

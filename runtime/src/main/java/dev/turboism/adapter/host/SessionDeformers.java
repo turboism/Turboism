@@ -308,6 +308,11 @@ abstract class AbstractSessionDeformer<T extends Deformer> implements Deformer {
     public void deleteOriginalShape() {
         host.guardedVoid(generation, delegate::deleteOriginalShape);
     }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult deleteAndReflectToChildren() {
+        return host.guarded(generation, delegate::deleteAndReflectToChildren);
+    }
 }
 
 final class SessionDeformer extends AbstractSessionDeformer<Deformer> {

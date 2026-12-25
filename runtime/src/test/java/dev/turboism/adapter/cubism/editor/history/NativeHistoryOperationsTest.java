@@ -578,8 +578,14 @@ class NativeHistoryOperationsTest {
                 "ART_PATH_BRUSH",
                 Optional.of("Brush1"),
                 Optional.empty(),
-                CubismOperation.MANAGE_DRAWABLES,
-                CubismOperation.MANAGE_DRAWABLES);
+                CubismOperation.CREATE_ART_PATH_BRUSH,
+                CubismOperation.DELETE_ART_PATH_BRUSH);
+        assertAddRemove(
+                "ALIAS",
+                Optional.of("Alias1"),
+                Optional.empty(),
+                CubismOperation.MANAGE_ALIASES,
+                CubismOperation.MANAGE_ALIASES);
         assertAddRemove(
                 "DEFORMER",
                 Optional.of("Def1"),

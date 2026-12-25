@@ -39,6 +39,7 @@ class EditorWritePostconditionAllowlistTest {
     /** Every write that reads its result back, so a missing readback is visible as a site change. */
     private static final Set<String> READBACK_SITES = Set.of(
             "EditorAliasAccess#cubism.alias.write",
+            "EditorArtPathPointBindingAccess#cubism.art-path.point-binding",
             "EditorBackedCubismModelAccess#turboism.cubism.parameter.set-value",
             "EditorBackedCubismModelAccess#turboism.cubism.parameter.update-definition",
             "EditorDefaultKeyformLockAccess#cubism.model.set-default-keyform-locked",
@@ -74,6 +75,7 @@ class EditorWritePostconditionAllowlistTest {
             "NativeDeformPathBridge#cubism.deform-path.update",
             "NativeDeformerLifecycleBridge#cubism.deformer.add-rotation-parameter",
             "NativeDeformerLifecycleBridge#cubism.deformer.auto-create",
+            "NativeDeformerLifecycleBridge#cubism.deformer.delete-and-reflect",
             "NativeDeformerLifecycleBridge#cubism.deformer.delete-original-shape",
             "NativeDeformerLifecycleBridge#cubism.deformer.reshape",
             "NativeDeformerLifecycleBridge#cubism.deformer.restore-original-shape",

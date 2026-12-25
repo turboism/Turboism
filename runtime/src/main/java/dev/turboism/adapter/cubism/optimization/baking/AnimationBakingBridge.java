@@ -523,8 +523,8 @@ public final class AnimationBakingBridge {
                         state.invalidate();
                     }
                 }
-                session.trackLookupCache.remove(key);
-                session.curveLookupCache.remove(key);
+                session.trackLookupCache.remove(modelKey);
+                session.curveLookupCache.remove(modelKey);
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -562,8 +562,7 @@ public final class AnimationBakingBridge {
             return linearResolver.get();
         }
         try {
-            final IdentityKey key = new IdentityKey(scopeKey);
-            final ConcurrentHashMap<Object, Object> scopeCache = session.trackLookupCache.get(key);
+            final ConcurrentHashMap<Object, Object> scopeCache = session.trackLookupCache.get(scopeKey);
             if (scopeCache != null) {
                 final Object cached = scopeCache.get(parameterKey);
                 if (cached != null) {
@@ -575,7 +574,7 @@ public final class AnimationBakingBridge {
             final T resolved = linearResolver.get();
             if (currentActiveSession() == session) {
                 session.trackLookupCache
-                        .computeIfAbsent(key, ignored -> new ConcurrentHashMap<>())
+                        .getOrCreate(scopeKey)
                         .put(parameterKey, resolved == null ? NULL_VALUE_SENTINEL : resolved);
             }
             return resolved;
@@ -605,8 +604,7 @@ public final class AnimationBakingBridge {
             return linearResolver.get();
         }
         try {
-            final IdentityKey key = new IdentityKey(scopeKey);
-            final ConcurrentHashMap<Object, Object> scopeCache = session.curveLookupCache.get(key);
+            final ConcurrentHashMap<Object, Object> scopeCache = session.curveLookupCache.get(scopeKey);
             if (scopeCache != null) {
                 final Object cached = scopeCache.get(trackKey);
                 if (cached != null) {
@@ -618,7 +616,7 @@ public final class AnimationBakingBridge {
             final T resolved = linearResolver.get();
             if (currentActiveSession() == session) {
                 session.curveLookupCache
-                        .computeIfAbsent(key, ignored -> new ConcurrentHashMap<>())
+                        .getOrCreate(scopeKey)
                         .put(trackKey, resolved == null ? NULL_VALUE_SENTINEL : resolved);
             }
             return resolved;
@@ -645,8 +643,7 @@ public final class AnimationBakingBridge {
             return missSentinel;
         }
         try {
-            final ConcurrentHashMap<Object, Object> scopeCache =
-                    session.trackLookupCache.get(new IdentityKey(scopeKey));
+            final ConcurrentHashMap<Object, Object> scopeCache = session.trackLookupCache.get(scopeKey);
             if (scopeCache != null) {
                 final Object cached = scopeCache.get(parameterKey);
                 if (cached != null) {
@@ -678,8 +675,7 @@ public final class AnimationBakingBridge {
             return missSentinel;
         }
         try {
-            final ConcurrentHashMap<Object, Object> scopeCache =
-                    session.curveLookupCache.get(new IdentityKey(scopeKey));
+            final ConcurrentHashMap<Object, Object> scopeCache = session.curveLookupCache.get(scopeKey);
             if (scopeCache != null) {
                 final Object cached = scopeCache.get(trackKey);
                 if (cached != null) {
@@ -709,12 +705,9 @@ public final class AnimationBakingBridge {
             return;
         }
         try {
-            final IdentityKey key = new IdentityKey(scopeKey);
-            ConcurrentHashMap<Object, Object> scopeCache = session.trackLookupCache.get(key);
-            if (scopeCache == null) {
-                scopeCache = session.trackLookupCache.computeIfAbsent(key, ignored -> new ConcurrentHashMap<>());
-            }
-            scopeCache.put(parameterKey, track == null ? NULL_VALUE_SENTINEL : track);
+            session.trackLookupCache
+                    .getOrCreate(scopeKey)
+                    .put(parameterKey, track == null ? NULL_VALUE_SENTINEL : track);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             BRIDGE_FAILURES.increment();
@@ -734,12 +727,9 @@ public final class AnimationBakingBridge {
             return;
         }
         try {
-            final IdentityKey key = new IdentityKey(scopeKey);
-            ConcurrentHashMap<Object, Object> scopeCache = session.curveLookupCache.get(key);
-            if (scopeCache == null) {
-                scopeCache = session.curveLookupCache.computeIfAbsent(key, ignored -> new ConcurrentHashMap<>());
-            }
-            scopeCache.put(trackKey, curveBuilder == null ? NULL_VALUE_SENTINEL : curveBuilder);
+            session.curveLookupCache
+                    .getOrCreate(scopeKey)
+                    .put(trackKey, curveBuilder == null ? NULL_VALUE_SENTINEL : curveBuilder);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             BRIDGE_FAILURES.increment();
@@ -915,6 +905,131 @@ public final class AnimationBakingBridge {
     }
 
     /**
+     * Lock-free, zero-allocation identity-keyed scope cache for small active scope counts with an
+     * overflow {@link ConcurrentHashMap} fallback for sessions exceeding {@link #SMALL_CAPACITY}.
+     */
+    private static final class IdentityScopeCache {
+        private static final int SMALL_CAPACITY = 8;
+        private static final ScopeEntry[] EMPTY_ENTRIES = new ScopeEntry[0];
+
+        private static final class ScopeEntry {
+            final Object scopeKey;
+            final ConcurrentHashMap<Object, Object> values = new ConcurrentHashMap<>();
+
+            ScopeEntry(final Object scopeKey) {
+                this.scopeKey = scopeKey;
+            }
+        }
+
+        private volatile ScopeEntry[] smallEntries = EMPTY_ENTRIES;
+        private volatile ConcurrentHashMap<IdentityKey, ScopeEntry> overflowEntries;
+
+        ConcurrentHashMap<Object, Object> get(final Object scopeKey) {
+            final ScopeEntry[] entries = smallEntries;
+            for (final ScopeEntry entry : entries) {
+                if (entry.scopeKey == scopeKey) {
+                    return entry.values;
+                }
+            }
+            final ConcurrentHashMap<IdentityKey, ScopeEntry> overflow = overflowEntries;
+            if (overflow == null || overflow.isEmpty()) {
+                return null;
+            }
+            final ScopeEntry entry = overflow.get(new IdentityKey(scopeKey));
+            return entry == null ? null : entry.values;
+        }
+
+        ConcurrentHashMap<Object, Object> getOrCreate(final Object scopeKey) {
+            final ConcurrentHashMap<Object, Object> existing = get(scopeKey);
+            if (existing != null) {
+                return existing;
+            }
+            synchronized (this) {
+                final ScopeEntry[] current = smallEntries;
+                for (final ScopeEntry entry : current) {
+                    if (entry.scopeKey == scopeKey) {
+                        return entry.values;
+                    }
+                }
+                ConcurrentHashMap<IdentityKey, ScopeEntry> overflow = overflowEntries;
+                IdentityKey key = null;
+                if (overflow != null) {
+                    key = new IdentityKey(scopeKey);
+                    final ScopeEntry existingOverflow = overflow.get(key);
+                    if (existingOverflow != null) {
+                        return existingOverflow.values;
+                    }
+                }
+                final ScopeEntry created = new ScopeEntry(scopeKey);
+                if (current.length < SMALL_CAPACITY) {
+                    final ScopeEntry[] updated = Arrays.copyOf(current, current.length + 1);
+                    updated[current.length] = created;
+                    smallEntries = updated;
+                } else {
+                    if (key == null) {
+                        key = new IdentityKey(scopeKey);
+                    }
+                    if (overflow == null) {
+                        overflow = new ConcurrentHashMap<>();
+                        overflow.put(key, created);
+                        overflowEntries = overflow;
+                    } else {
+                        overflow.put(key, created);
+                    }
+                }
+                return created.values;
+            }
+        }
+
+        void remove(final Object scopeKey) {
+            synchronized (this) {
+                final ScopeEntry[] current = smallEntries;
+                for (int i = 0; i < current.length; i++) {
+                    if (current[i].scopeKey == scopeKey) {
+                        final ScopeEntry removed = current[i];
+                        final ScopeEntry[] updated;
+                        if (current.length == 1) {
+                            updated = EMPTY_ENTRIES;
+                        } else {
+                            updated = new ScopeEntry[current.length - 1];
+                            System.arraycopy(current, 0, updated, 0, i);
+                            System.arraycopy(current, i + 1, updated, i, current.length - i - 1);
+                        }
+                        smallEntries = updated;
+                        removed.values.clear();
+                        return;
+                    }
+                }
+                final ConcurrentHashMap<IdentityKey, ScopeEntry> overflow = overflowEntries;
+                if (overflow != null && !overflow.isEmpty()) {
+                    final ScopeEntry removed = overflow.remove(new IdentityKey(scopeKey));
+                    if (removed != null) {
+                        removed.values.clear();
+                    }
+                }
+            }
+        }
+
+        void clear() {
+            synchronized (this) {
+                final ScopeEntry[] current = smallEntries;
+                smallEntries = EMPTY_ENTRIES;
+                for (final ScopeEntry entry : current) {
+                    entry.values.clear();
+                }
+                final ConcurrentHashMap<IdentityKey, ScopeEntry> overflow = overflowEntries;
+                if (overflow != null) {
+                    overflowEntries = null;
+                    for (final ScopeEntry entry : overflow.values()) {
+                        entry.values.clear();
+                    }
+                    overflow.clear();
+                }
+            }
+        }
+    }
+
+    /**
      * Session-scoped lock-free concurrent state published on outermost {@link #enterBakeSession}
      * and atomically detached and cleared on outermost {@link #exitBakeSession}, {@link #unpublish},
      * or {@link #resetForTesting}.
@@ -922,10 +1037,8 @@ public final class AnimationBakingBridge {
     private static final class BakeSessionState {
         final Set<IdentityKey> suppressedComponents = ConcurrentHashMap.newKeySet();
         final ConcurrentHashMap<IdentityKey, BakeFrameState> frameStates = new ConcurrentHashMap<>();
-        final ConcurrentHashMap<IdentityKey, ConcurrentHashMap<Object, Object>> trackLookupCache =
-                new ConcurrentHashMap<>();
-        final ConcurrentHashMap<IdentityKey, ConcurrentHashMap<Object, Object>> curveLookupCache =
-                new ConcurrentHashMap<>();
+        final IdentityScopeCache trackLookupCache = new IdentityScopeCache();
+        final IdentityScopeCache curveLookupCache = new IdentityScopeCache();
 
         void clear() {
             suppressedComponents.clear();

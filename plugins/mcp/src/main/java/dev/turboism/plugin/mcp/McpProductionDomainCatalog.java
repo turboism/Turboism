@@ -558,6 +558,7 @@ final class McpProductionDomainCatalog {
                         createArtMeshSchema(state, true),
                         createWarpDeformerSchema(state),
                         createRotationDeformerSchema(state),
+                        createAliasSchema(state),
                         McpSchemas.object(
                                 linked(
                                         entry("operation", enumSchema(List.of("rename"))),
@@ -588,9 +589,12 @@ final class McpProductionDomainCatalog {
                                 linked(
                                         entry("operation", enumSchema(List.of("delete"))),
                                         entry("expectedState", state),
-                                        entry("kind", modelObjectKindSchema()),
+                                        entry("kind", deleteKindSchema()),
                                         entry("id", stringSchema()),
-                                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                                        entry(
+                                                "policy",
+                                                enumSchema(List.of(
+                                                        "reject_referenced", "cascade", "reflect_to_children"))),
                                         entry("confirmDelete", booleanSchema())),
                                 List.of("operation", "expectedState", "kind", "id")))));
     }
@@ -610,7 +614,7 @@ final class McpProductionDomainCatalog {
                         entry("kind", readKindSchema()),
                         entry("deleted", booleanSchema()),
                         entry("target", referenceSchema()),
-                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                        entry("policy", enumSchema(List.of("reject_referenced", "cascade", "reflect_to_children"))),
                         entry("matchedPartCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("reparentedCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("targetParent", referenceSchema())),
@@ -633,7 +637,7 @@ final class McpProductionDomainCatalog {
                         entry("kind", readKindSchema()),
                         entry("deleted", booleanSchema()),
                         entry("target", referenceSchema()),
-                        entry("policy", enumSchema(List.of("reject_referenced", "cascade"))),
+                        entry("policy", enumSchema(List.of("reject_referenced", "cascade", "reflect_to_children"))),
                         entry("matchedPartCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("reparentedCount", linked(entry("type", "integer"), entry("minimum", 0))),
                         entry("targetParent", referenceSchema())),
@@ -764,6 +768,19 @@ final class McpProductionDomainCatalog {
                 List.of("operation", "expectedState", "kind", "name"));
     }
 
+    private static Map<String, Object> createAliasSchema(final Map<String, Object> state) {
+        return McpSchemas.object(
+                linked(
+                        entry("operation", enumSchema(List.of("create"))),
+                        entry("expectedState", state),
+                        entry("kind", enumSchema(List.of("alias"))),
+                        entry("name", stringSchema()),
+                        entry("referenceObject", referenceSchema()),
+                        entry("parent", parentSchema(enumSchema(List.of("part")))),
+                        entry("parentPartId", stringSchema())),
+                List.of("operation", "expectedState", "kind", "name", "referenceObject"));
+    }
+
     private static Map<String, Object> parentSchema(final Map<String, Object> kind) {
         return McpSchemas.object(linked(entry("kind", kind), entry("id", stringSchema())), List.of("kind", "id"));
     }
@@ -772,8 +789,12 @@ final class McpProductionDomainCatalog {
         return enumSchema(List.of("part", "art_mesh", "warp_deformer", "rotation_deformer"));
     }
 
+    private static Map<String, Object> deleteKindSchema() {
+        return enumSchema(List.of("part", "art_mesh", "warp_deformer", "rotation_deformer", "alias"));
+    }
+
     private static Map<String, Object> readKindSchema() {
-        return enumSchema(List.of("part", "art_mesh", "warp_deformer", "rotation_deformer", "glue"));
+        return enumSchema(List.of("part", "art_mesh", "warp_deformer", "rotation_deformer", "glue", "alias"));
     }
 
     private static Map<String, Object> parentKindSchema() {

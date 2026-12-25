@@ -70,6 +70,7 @@ history.entry.fallback.swing.design-layer.reorder-partial
 history.entry.fallback.swing.design-layer.state-partial
 history.entry.fallback.swing.legacy-ui.before-unavailable
 history.entry.fallback.swing.legacy-ui.fields-unavailable
+history.entry.fallback.swing.legacy-ui.opaque-value
 history.entry.fallback.swing.limit
 history.entry.fallback.swing.morph-editor.create-partial
 history.entry.fallback.swing.morph-editor.relocator-partial
@@ -139,6 +140,7 @@ history.property.auto-yure-config
 history.property.base-parameter-map
 history.property.binding
 history.property.brush-guid
+history.property.clipping-masks
 history.property.closed
 history.property.col
 history.property.color-composition
@@ -248,6 +250,7 @@ history.property.track-order
 history.property.track-start
 history.property.translation
 history.property.use-offscreen
+history.property.user-data
 history.property.value
 history.property.vertex-positions
 history.property.vertex-selection
@@ -328,6 +331,7 @@ history.target.swing.bridge
 history.target.swing.compound
 history.target.swing.design-layer
 history.target.swing.legacy-ui
+history.target.swing.manager
 history.target.swing.morph-editor
 history.target.swing.movie-editor
 history.target.swing.movie-track

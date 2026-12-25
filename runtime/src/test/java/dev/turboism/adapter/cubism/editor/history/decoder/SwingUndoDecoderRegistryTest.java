@@ -9,6 +9,7 @@ import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
@@ -67,11 +68,17 @@ final class SwingUndoDecoderRegistryTest {
                 .orElseThrow();
         final Map<String, String> domainIndex = SwingUndoDomainClassifier.domainIndex(resolver);
 
-        // Collect all concrete UndoableEdit class selectors (81 edit subclasses + 1 UndoManager = 82 concrete classes)
+        // Collect all concrete UndoableEdit class selectors (81 edit subclasses + non-edit host classes)
+        final Set<String> nonEditClassAliases = Set.of(
+                EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.ALT_MANAGER_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.TABLE_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.TABLE_CELL_EDITOR_CLASS_ALIAS,
+                EditorSwingHistorySliceLoader.BASE_EDIT_CLASS_ALIAS);
         final Set<String> concreteEditOwners = resolver.verifiedSelectors().stream()
                 .filter(s -> s.kind() == StaticSelector.Kind.CLASS)
-                .filter(s -> !EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS.equals(s.alias()))
-                .filter(s -> !EditorSwingHistorySliceLoader.BASE_EDIT_CLASS_ALIAS.equals(s.alias()))
+                .filter(s -> !nonEditClassAliases.contains(s.alias()))
                 .map(StaticSelector::ownerInternalName)
                 .collect(Collectors.toSet());
 
@@ -541,14 +548,9 @@ final class SwingUndoDecoderRegistryTest {
         assertTrue(movieFull.tier2());
         assertEquals("SWING.MOVIE_EDITOR", movieFull.domain());
         assertEquals("SWING.MOVIE_EDITOR", movieFull.label());
-        assertEquals(HistoryAction.DetailLevel.FULL, movieFull.detail().detailLevel());
+        // TextLayer is a non-scalar host object; formatScalar must not leak Object.toString()
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, movieFull.detail().detailLevel());
         assertEquals("MOVIE_TRACK", movieFull.detail().targets().get(0).type());
-        assertEquals(
-                Optional.of("TextLayerState"),
-                movieFull.detail().changes().get(0).before());
-        assertEquals(
-                Optional.of("TextLayerState"),
-                movieFull.detail().changes().get(0).after());
 
         final Object textTrackPartial =
                 textTrackEditClass.getDeclaredConstructor().newInstance();
@@ -610,7 +612,8 @@ final class SwingUndoDecoderRegistryTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult dlFullResult = registry.decode(resolver, dlFull);
         assertTrue(dlFullResult.tier2());
         assertEquals("SWING.DESIGN_LAYER", dlFullResult.domain());
-        assertEquals(HistoryAction.DetailLevel.FULL, dlFullResult.detail().detailLevel());
+        // Non-scalar design layer state object must not leak Object.toString()
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, dlFullResult.detail().detailLevel());
         assertEquals("DESIGN_LAYER", dlFullResult.detail().targets().get(0).type());
 
         final Object dlPartial = dlClass.getDeclaredConstructor().newInstance();
@@ -714,6 +717,1047 @@ final class SwingUndoDecoderRegistryTest {
             assertEquals(
                     "LEGACY_UI_EDIT", legacyResult.detail().targets().get(0).type());
         }
+    }
+
+    @Test
+    void nestedUndoManagerClassifiesAsSwingManagerAndProjectsBoundedHistoryGroup() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        final StaticSelector managerClassSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS);
+        final StaticSelector managerEditsSel =
+                resolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS);
+
+        assertEquals(
+                SwingUndoDomainClassifier.MANAGER_DOMAIN,
+                SwingUndoDomainClassifier.classifyInternalName(resolver, managerClassSel.ownerInternalName()));
+
+        final Class<?> managerClass = defineUndoManagerWithEditsMethod(
+                loader, managerClassSel.ownerInternalName(), managerEditsSel.memberName());
+
+        // 1) Empty nested UndoManager still projects as a HistoryGroup (never tier1-projected)
+        final Object emptyManager = managerClass.getDeclaredConstructor().newInstance();
+        setField(emptyManager, "f_edits", new ArrayList<>());
+        final SwingUndoDecoderRegistry.SwingDecodeResult emptyResult = registry.decode(resolver, emptyManager);
+        assertTrue(emptyResult.tier2());
+        assertEquals(SwingUndoDomainClassifier.MANAGER_DOMAIN, emptyResult.domain());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, emptyResult.detail().detailLevel());
+        assertTrue(emptyResult.detail().group().isPresent());
+        assertEquals(0, emptyResult.detail().group().orElseThrow().observedChildCount());
+        assertEquals(
+                Optional.of("history.swing.compound-partial"),
+                emptyResult.detail().degradationCode());
+
+        // 2) Populated nested UndoManager projects children recursively
+        final StaticSelector cellClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.class");
+        final StaticSelector cellRowSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.row");
+        final StaticSelector cellColSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.column");
+        final StaticSelector cellBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.before");
+        final StaticSelector cellAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.after");
+        final Class<?> cellClass = defineUndoEditWithFields(
+                loader,
+                cellClassSel.ownerInternalName(),
+                "Cell Edit",
+                List.of(cellRowSel, cellColSel, cellBeforeSel, cellAfterSel));
+        final Object cellEdit = cellClass.getDeclaredConstructor().newInstance();
+        setField(cellEdit, cellRowSel.memberName(), 1);
+        setField(cellEdit, cellColSel.memberName(), 2);
+        setField(cellEdit, cellBeforeSel.memberName(), "A");
+        setField(cellEdit, cellAfterSel.memberName(), "B");
+
+        final Object populatedManager = managerClass.getDeclaredConstructor().newInstance();
+        setField(populatedManager, "f_edits", new ArrayList<>(List.of(cellEdit)));
+        final SwingUndoDecoderRegistry.SwingDecodeResult populatedResult = registry.decode(resolver, populatedManager);
+        assertTrue(populatedResult.tier2());
+        assertEquals(SwingUndoDomainClassifier.MANAGER_DOMAIN, populatedResult.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, populatedResult.detail().detailLevel());
+        assertTrue(populatedResult.detail().group().isPresent());
+        assertEquals(
+                1, populatedResult.detail().group().orElseThrow().children().size());
+        assertEquals(
+                "SWING_TABLE_CELL",
+                populatedResult
+                        .detail()
+                        .group()
+                        .orElseThrow()
+                        .children()
+                        .get(0)
+                        .targets()
+                        .get(0)
+                        .type());
+
+        // 3) Cyclic nested UndoManager terminates safely with depth-or-node-limit
+        final Object cyclicManager = managerClass.getDeclaredConstructor().newInstance();
+        final List<Object> cycleList = new ArrayList<>();
+        cycleList.add(cyclicManager);
+        setField(cyclicManager, "f_edits", cycleList);
+        final SwingUndoDecoderRegistry.SwingDecodeResult cycleResult = registry.decode(resolver, cyclicManager);
+        assertTrue(cycleResult.detail().group().isPresent());
+        assertEquals(
+                Optional.of("history.swing.depth-or-node-limit"),
+                cycleResult.detail().group().orElseThrow().children().get(0).degradationCode());
+    }
+
+    @Test
+    void legacyUiRoleDrivenDecoderAndHostObjectSummariesAvoidMemoryAddressLeaks() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        // 1) jp/live2d/cubism/f/K (Update Canvas): target=Model, before=(int,int), after=(int,int) -> FULL
+        final StaticSelector canvasClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.class");
+        final StaticSelector canvasModelSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-0.target");
+        final StaticSelector canvasBeforeWSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-1.before");
+        final StaticSelector canvasBeforeHSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-2.before");
+        final StaticSelector canvasAfterWSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-3.after");
+        final StaticSelector canvasAfterHSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-k.slot-4.after");
+        final StaticSelector modelNameSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.model.name");
+
+        final Class<?> modelType = defineSimpleBean(
+                loader, modelNameSel.ownerInternalName(), Map.of(modelNameSel.memberName(), "Ljava/lang/String;"));
+        final Object modelInstance = instantiateBean(modelType, Map.of(modelNameSel.memberName(), "MainModel"));
+
+        final Class<?> canvasEditClass = defineUndoEditWithFields(
+                loader,
+                canvasClassSel.ownerInternalName(),
+                "Update Canvas",
+                List.of(canvasModelSel, canvasBeforeWSel, canvasBeforeHSel, canvasAfterWSel, canvasAfterHSel));
+        final Object canvasEdit = canvasEditClass.getDeclaredConstructor().newInstance();
+        setField(canvasEdit, canvasModelSel.memberName(), modelInstance);
+        setField(canvasEdit, canvasBeforeWSel.memberName(), 512);
+        setField(canvasEdit, canvasBeforeHSel.memberName(), 512);
+        setField(canvasEdit, canvasAfterWSel.memberName(), 1024);
+        setField(canvasEdit, canvasAfterHSel.memberName(), 2048);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult canvasResult = registry.decode(resolver, canvasEdit);
+        assertTrue(canvasResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, canvasResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("MainModel"), canvasResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("512, 512"), canvasResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("1024, 2048"),
+                canvasResult.detail().changes().get(0).after());
+
+        // 2) <3-slot legacy-ui classes (jp/live2d/cubism/f/c and jp/live2d/cubism/f/x) must NEVER falsely
+        // report history.swing.legacy-ui.before-unavailable
+        for (final String slug : List.of("jp-live2d-cubism-f-c", "jp-live2d-cubism-f-x")) {
+            final String aliasPrefix = "cubism.editor-swing-history.domain.legacy-ui." + slug;
+            final StaticSelector classSel = resolver.verifiedSelector(aliasPrefix + ".class");
+            final List<StaticSelector> slotSels = resolver.verifiedSelectors().stream()
+                    .filter(s ->
+                            s.kind() == StaticSelector.Kind.FIELD && s.alias().startsWith(aliasPrefix + ".slot-"))
+                    .toList();
+            assertTrue(slotSels.size() < 3, "expected <3 slots for " + slug);
+            final Class<?> editClass = defineUndoEditWithFields(loader, classSel.ownerInternalName(), slug, slotSels);
+            final Object instance = editClass.getDeclaredConstructor().newInstance();
+            final SwingUndoDecoderRegistry.SwingDecodeResult res = registry.decode(resolver, instance);
+            assertTrue(res.tier2());
+            assertNotEquals(
+                    Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_BEFORE_UNAVAILABLE),
+                    res.detail().degradationCode(),
+                    slug + " must never falsely report before-unavailable");
+        }
+
+        // 3) jp/live2d/cubism/a/u$c: target=ID$Param (inherits ID.id), before/after=LDColor -> FULL with rgba(...)
+        final StaticSelector colorClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.class");
+        final StaticSelector colorAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-0.after");
+        final StaticSelector colorBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-1.before");
+        final StaticSelector colorTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-a-u-c.slot-2.target");
+        final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
+        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+
+        defineClassWithFields(loader, idValueSel.ownerInternalName(), "java/lang/Object", List.of(idValueSel));
+        final Class<?> paramIdClass = defineClassWithFields(
+                loader, internalFromDescriptor(colorTargetSel.descriptor()), idValueSel.ownerInternalName(), List.of());
+        final Object paramId = paramIdClass.getDeclaredConstructor().newInstance();
+        final Field idField = paramIdClass.getSuperclass().getDeclaredField(idValueSel.memberName());
+        idField.setAccessible(true);
+        idField.set(paramId, "ParamAngleX");
+
+        final Class<?> colorType = defineFloatGettersBean(
+                loader,
+                redSel.ownerInternalName(),
+                List.of(redSel.memberName(), greenSel.memberName(), blueSel.memberName(), alphaSel.memberName()));
+        final Object beforeColor = instantiateFloatBean(
+                colorType,
+                Map.of(
+                        redSel.memberName(), 1.0f,
+                        greenSel.memberName(), 0.0f,
+                        blueSel.memberName(), 0.0f,
+                        alphaSel.memberName(), 1.0f));
+        final Object afterColor = instantiateFloatBean(
+                colorType,
+                Map.of(
+                        redSel.memberName(), 0.0f,
+                        greenSel.memberName(), 1.0f,
+                        blueSel.memberName(), 0.5f,
+                        alphaSel.memberName(), 1.0f));
+
+        final Class<?> colorEditClass = defineUndoEditWithFields(
+                loader,
+                colorClassSel.ownerInternalName(),
+                "Set Param Color",
+                List.of(colorTargetSel, colorBeforeSel, colorAfterSel));
+        final Object colorEdit = colorEditClass.getDeclaredConstructor().newInstance();
+        setField(colorEdit, colorTargetSel.memberName(), paramId);
+        setField(colorEdit, colorBeforeSel.memberName(), beforeColor);
+        setField(colorEdit, colorAfterSel.memberName(), afterColor);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult colorResult = registry.decode(resolver, colorEdit);
+        assertTrue(colorResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, colorResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("ParamAngleX"),
+                colorResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("rgba(1.0,0.0,0.0,1.0)"),
+                colorResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("rgba(0.0,1.0,0.5,1.0)"),
+                colorResult.detail().changes().get(0).after());
+
+        // 4) BufferedImage and File safe formatting, plus opaque host object honest PARTIAL degradation
+        final java.awt.image.BufferedImage bufferedImage =
+                new java.awt.image.BufferedImage(64, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        assertEquals(Optional.of("image[64x32]"), SwingUndoDecoderSupport.formatValue(resolver, bufferedImage));
+        assertEquals(
+                Optional.of("texture.png"),
+                SwingUndoDecoderSupport.formatValue(resolver, new java.io.File("/tmp/texture.png")));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.formatScalar(new Object()));
+        assertEquals(Optional.empty(), SwingUndoDecoderSupport.formatValue(resolver, new Object()));
+
+        // Opaque value in legacy-ui edit degrades honestly to PARTIAL with opaque-value and zero @hex leaks
+        final StaticSelector opaqueEditClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.class");
+        final List<StaticSelector> opaqueEditSlots = resolver.verifiedSelectors().stream()
+                .filter(s -> s.kind() == StaticSelector.Kind.FIELD
+                        && s.alias()
+                                .startsWith(
+                                        "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.slot-"))
+                .toList();
+        final StaticSelector opaqueSlot = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-cap-h.slot-3.opaque");
+        final Class<?> opaqueEditClass = defineUndoEditWithFields(
+                loader, opaqueEditClassSel.ownerInternalName(), "Opaque Edit", opaqueEditSlots);
+        final Class<?> opaqueFieldType =
+                loader.loadClass(internalFromDescriptor(opaqueSlot.descriptor()).replace('/', '.'));
+        final Object opaqueEdit = opaqueEditClass.getDeclaredConstructor().newInstance();
+        setField(
+                opaqueEdit,
+                opaqueSlot.memberName(),
+                opaqueFieldType.getDeclaredConstructor().newInstance());
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult opaqueResult = registry.decode(resolver, opaqueEdit);
+        assertTrue(opaqueResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, opaqueResult.detail().detailLevel());
+        assertEquals(
+                Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_OPAQUE_VALUE),
+                opaqueResult.detail().degradationCode());
+        assertFalse(opaqueResult.detail().toString().contains("@"), "must not leak Object@hex address");
+    }
+
+    @Test
+    void legacyUiDelegateUnwrappingAndDeclarativeNonReplacementRolesDecodeToFull() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        // Shared summary-backed host stubs
+        final StaticSelector partsLocalNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.parts-data.local-name");
+        final Class<?> partsDataType = defineSimpleBean(
+                loader,
+                partsLocalNameSel.ownerInternalName(),
+                Map.of(partsLocalNameSel.memberName(), "Ljava/lang/String;"));
+        final Object partsData = instantiateBean(partsDataType, Map.of(partsLocalNameSel.memberName(), "PartHead"));
+
+        final StaticSelector baseCreatorNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.base-data-creator.local-name");
+        final Class<?> baseCreatorType = defineSimpleBean(
+                loader,
+                baseCreatorNameSel.ownerInternalName(),
+                Map.of(baseCreatorNameSel.memberName(), "Ljava/lang/String;"));
+        final Object baseCreator =
+                instantiateBean(baseCreatorType, Map.of(baseCreatorNameSel.memberName(), "BaseWarp"));
+
+        final StaticSelector drawCreatorNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.draw-data-creator.local-name");
+        final Class<?> drawCreatorType = defineSimpleBean(
+                loader,
+                drawCreatorNameSel.ownerInternalName(),
+                Map.of(drawCreatorNameSel.memberName(), "Ljava/lang/String;"));
+        final Object drawCreator =
+                instantiateBean(drawCreatorType, Map.of(drawCreatorNameSel.memberName(), "ArtMeshEye"));
+
+        final StaticSelector modelNameSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.model.name");
+        final Class<?> modelType = defineSimpleBean(
+                loader, modelNameSel.ownerInternalName(), Map.of(modelNameSel.memberName(), "Ljava/lang/String;"));
+        final Object modelInstance = instantiateBean(modelType, Map.of(modelNameSel.memberName(), "MainModel"));
+
+        final StaticSelector texMgrCountSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.texture-manager.count");
+        final Class<?> texMgrType =
+                defineIntGettersBean(loader, texMgrCountSel.ownerInternalName(), List.of(texMgrCountSel.memberName()));
+        final Object texMgr = texMgrType.getDeclaredConstructor().newInstance();
+        setField(texMgr, "f_" + texMgrCountSel.memberName(), 4);
+
+        final StaticSelector texImgNameSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.texture-image.name");
+        final StaticSelector texImgWidthSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.texture-image.width");
+        final StaticSelector texImgHeightSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.texture-image.height");
+        final Class<?> texImgType = defineTextureImageBean(
+                loader,
+                texImgNameSel.ownerInternalName(),
+                texImgNameSel.memberName(),
+                texImgWidthSel.memberName(),
+                texImgHeightSel.memberName());
+        final Object texImg = texImgType.getDeclaredConstructor().newInstance();
+        setField(texImg, "f_" + texImgNameSel.memberName(), "Atlas0");
+        setField(texImg, "f_" + texImgWidthSel.memberName(), 2048);
+        setField(texImg, "f_" + texImgHeightSel.memberName(), 2048);
+
+        final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
+        defineClassWithFields(loader, idValueSel.ownerInternalName(), "java/lang/Object", List.of(idValueSel));
+
+        // 1) jp/live2d/cubism/f/c: delegate unwrapping to f/e and f/f, plus cycle, depth, null, and unmapped fallback
+        final StaticSelector fcClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-c.class");
+        final StaticSelector fcDelegateSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-c.slot-0.delegate");
+        final String delegateBaseInternal = internalFromDescriptor(fcDelegateSel.descriptor());
+        defineClassWithFields(loader, delegateBaseInternal, "javax/swing/undo/AbstractUndoableEdit", List.of());
+
+        final Class<?> fcClass = defineClassWithFields(
+                loader, fcClassSel.ownerInternalName(), delegateBaseInternal, List.of(fcDelegateSel));
+
+        final StaticSelector feBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-1.before");
+        final Class<?> baseDataIdClass = defineClassWithFields(
+                loader, internalFromDescriptor(feBeforeSel.descriptor()), idValueSel.ownerInternalName(), List.of());
+        final Object baseDataIdOld = baseDataIdClass.getDeclaredConstructor().newInstance();
+        final Field baseIdField = baseDataIdClass.getSuperclass().getDeclaredField(idValueSel.memberName());
+        baseIdField.setAccessible(true);
+        baseIdField.set(baseDataIdOld, "DeformerOld");
+        final Object baseDataIdNew = baseDataIdClass.getDeclaredConstructor().newInstance();
+        baseIdField.set(baseDataIdNew, "DeformerNew");
+
+        final StaticSelector feClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.class");
+        final List<StaticSelector> feSlots = legacySlots(resolver, "jp-live2d-cubism-f-e");
+        for (final StaticSelector slot : feSlots) {
+            ensureDescriptorTypeDefined(loader, slot.descriptor());
+        }
+        final Class<?> feClass =
+                defineClassWithFields(loader, feClassSel.ownerInternalName(), delegateBaseInternal, feSlots);
+        final Object feEdit = feClass.getDeclaredConstructor().newInstance();
+        setField(
+                feEdit,
+                resolver.verifiedSelector(
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-0.target")
+                        .memberName(),
+                baseCreator);
+        setField(feEdit, feBeforeSel.memberName(), baseDataIdOld);
+        setField(
+                feEdit,
+                resolver.verifiedSelector(
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-e.slot-2.after")
+                        .memberName(),
+                baseDataIdNew);
+
+        final Object fcWrappedFe = fcClass.getDeclaredConstructor().newInstance();
+        setField(fcWrappedFe, fcDelegateSel.memberName(), feEdit);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fcFeResult = registry.decode(resolver, fcWrappedFe);
+        assertTrue(fcFeResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fcFeResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("BaseWarp"), fcFeResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("DeformerOld"), fcFeResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("DeformerNew"), fcFeResult.detail().changes().get(0).after());
+
+        final StaticSelector ffClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.class");
+        final List<StaticSelector> ffSlots = legacySlots(resolver, "jp-live2d-cubism-f-f");
+        for (final StaticSelector slot : ffSlots) {
+            ensureDescriptorTypeDefined(loader, slot.descriptor());
+        }
+        final Class<?> ffClass =
+                defineClassWithFields(loader, ffClassSel.ownerInternalName(), delegateBaseInternal, ffSlots);
+        final Object ffEdit = ffClass.getDeclaredConstructor().newInstance();
+        setField(
+                ffEdit,
+                resolver.verifiedSelector(
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-0.target")
+                        .memberName(),
+                drawCreator);
+        setField(
+                ffEdit,
+                resolver.verifiedSelector(
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-1.before")
+                        .memberName(),
+                baseDataIdOld);
+        setField(
+                ffEdit,
+                resolver.verifiedSelector(
+                                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-f.slot-2.after")
+                        .memberName(),
+                baseDataIdNew);
+        final Object fcWrappedFf = fcClass.getDeclaredConstructor().newInstance();
+        setField(fcWrappedFf, fcDelegateSel.memberName(), ffEdit);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fcFfResult = registry.decode(resolver, fcWrappedFf);
+        assertTrue(fcFfResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fcFfResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("ArtMeshEye"), fcFfResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("DeformerOld"), fcFfResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("DeformerNew"), fcFfResult.detail().changes().get(0).after());
+
+        // f/c null delegate -> PARTIAL with fields-unavailable
+        final Object fcNull = fcClass.getDeclaredConstructor().newInstance();
+        final SwingUndoDecoderRegistry.SwingDecodeResult fcNullResult = registry.decode(resolver, fcNull);
+        assertTrue(fcNullResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, fcNullResult.detail().detailLevel());
+        assertEquals(
+                Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_FIELDS_UNAVAILABLE),
+                fcNullResult.detail().degradationCode());
+
+        // f/c self-cycle -> LABEL_ONLY with depth-or-node-limit
+        final Object fcCycle = fcClass.getDeclaredConstructor().newInstance();
+        setField(fcCycle, fcDelegateSel.memberName(), fcCycle);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fcCycleResult = registry.decode(resolver, fcCycle);
+        assertFalse(fcCycleResult.tier2());
+        assertEquals(
+                HistoryAction.DetailLevel.LABEL_ONLY, fcCycleResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.depth-or-node-limit"),
+                fcCycleResult.detail().degradationCode());
+
+        // f/c depth limit exceeded -> LABEL_ONLY with depth-or-node-limit
+        Object deepChain = feEdit;
+        for (int i = 0; i <= SwingUndoDecoderRegistry.MAX_DEPTH; i++) {
+            final Object wrapper = fcClass.getDeclaredConstructor().newInstance();
+            setField(wrapper, fcDelegateSel.memberName(), deepChain);
+            deepChain = wrapper;
+        }
+        final SwingUndoDecoderRegistry.SwingDecodeResult fcDepthResult = registry.decode(resolver, deepChain);
+        assertFalse(fcDepthResult.tier2());
+        assertEquals(
+                Optional.of("history.swing.depth-or-node-limit"),
+                fcDepthResult.detail().degradationCode());
+
+        // f/c unmapped delegate subclass -> Tier-1 PARTIAL, zero @hex leaks
+        final Class<?> unmappedDelegateClass =
+                defineClassWithFields(loader, delegateBaseInternal + "$Unmapped", delegateBaseInternal, List.of());
+        final Object fcUnmapped = fcClass.getDeclaredConstructor().newInstance();
+        setField(
+                fcUnmapped,
+                fcDelegateSel.memberName(),
+                unmappedDelegateClass.getDeclaredConstructor().newInstance());
+        final SwingUndoDecoderRegistry.SwingDecodeResult fcUnmappedResult = registry.decode(resolver, fcUnmapped);
+        assertFalse(fcUnmappedResult.tier2());
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, fcUnmappedResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.tier1-projected"),
+                fcUnmappedResult.detail().degradationCode());
+        assertFalse(fcUnmappedResult.detail().toString().contains("@"));
+
+        // 2) jp/live2d/cubism/f/s: ADD_FLAG true -> ADD, false -> REMOVE
+        final StaticSelector fsClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-s.class");
+        final Class<?> fsClass = defineUndoEditWithFields(
+                loader, fsClassSel.ownerInternalName(), "BaseData Edit", legacySlots(resolver, "jp-live2d-cubism-f-s"));
+        final Object fsAdd = fsClass.getDeclaredConstructor().newInstance();
+        setField(fsAdd, "a", partsData);
+        setField(fsAdd, "b", baseCreator);
+        setField(fsAdd, "c", 2);
+        setField(fsAdd, "d", true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fsAddResult = registry.decode(resolver, fsAdd);
+        assertTrue(fsAddResult.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, fsAddResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                fsAddResult.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("PartHead"), fsAddResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("BaseWarp"), fsAddResult.detail().targets().get(0).displayName());
+        assertEquals(Optional.of("2"), fsAddResult.detail().changes().get(0).after());
+
+        setField(fsAdd, "d", false);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fsRemoveResult = registry.decode(resolver, fsAdd);
+        assertEquals(HistoryAction.DetailLevel.FULL, fsRemoveResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                fsRemoveResult.detail().changes().get(0).operation());
+        assertEquals(Optional.of("2"), fsRemoveResult.detail().changes().get(0).before());
+
+        // 3) jp/live2d/cubism/f/t: ADD_FLAG true -> ADD, false -> REMOVE
+        final StaticSelector ftClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-t.class");
+        final Class<?> ftClass = defineUndoEditWithFields(
+                loader, ftClassSel.ownerInternalName(), "DrawData Edit", legacySlots(resolver, "jp-live2d-cubism-f-t"));
+        final Object ftEdit = ftClass.getDeclaredConstructor().newInstance();
+        setField(ftEdit, "a", partsData);
+        setField(ftEdit, "b", drawCreator);
+        setField(ftEdit, "c", 1);
+        setField(ftEdit, "d", true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult ftAddResult = registry.decode(resolver, ftEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, ftAddResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                ftAddResult.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("ArtMeshEye"), ftAddResult.detail().targets().get(0).displayName());
+
+        setField(ftEdit, "d", false);
+        final SwingUndoDecoderRegistry.SwingDecodeResult ftRemoveResult = registry.decode(resolver, ftEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, ftRemoveResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                ftRemoveResult.detail().changes().get(0).operation());
+
+        // 4) jp/live2d/cubism/f/u: ADD_FLAG true -> ADD, false -> REMOVE with array count
+        final StaticSelector fuClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-u.class");
+        final StaticSelector fuArraySel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-u.slot-1.count");
+        final Class<?> fuClass = defineUndoEditWithFields(
+                loader,
+                fuClassSel.ownerInternalName(),
+                "SourceImage Edit",
+                legacySlots(resolver, "jp-live2d-cubism-f-u"));
+        final Class<?> fuElemType = loader.loadClass(
+                internalFromDescriptor(fuArraySel.descriptor().substring(1)).replace('/', '.'));
+        final Object fuEdit = fuClass.getDeclaredConstructor().newInstance();
+        setField(fuEdit, "a", modelInstance);
+        setField(fuEdit, "b", java.lang.reflect.Array.newInstance(fuElemType, 2));
+        setField(fuEdit, "c", true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fuAddResult = registry.decode(resolver, fuEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, fuAddResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                fuAddResult.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("items[2]"), fuAddResult.detail().changes().get(0).after());
+
+        setField(fuEdit, "c", false);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fuRemoveResult = registry.decode(resolver, fuEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, fuRemoveResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                fuRemoveResult.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("items[2]"),
+                fuRemoveResult.detail().changes().get(0).before());
+
+        // 5) jp/live2d/cubism/f/v: unconditional ADD_TARGET
+        final StaticSelector fvClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-v.class");
+        final Class<?> fvClass = defineUndoEditWithFields(
+                loader, fvClassSel.ownerInternalName(), "Add PartsData", legacySlots(resolver, "jp-live2d-cubism-f-v"));
+        final Object fvEdit = fvClass.getDeclaredConstructor().newInstance();
+        setField(fvEdit, "a", modelInstance);
+        setField(fvEdit, "b", partsData);
+        setField(fvEdit, "c", 3);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fvResult = registry.decode(resolver, fvEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, fvResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD, fvResult.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("MainModel"), fvResult.detail().targets().get(0).id());
+        assertEquals(Optional.of("PartHead"), fvResult.detail().targets().get(0).displayName());
+        assertEquals(Optional.of("3"), fvResult.detail().changes().get(0).after());
+
+        // 6) jp/live2d/cubism/f/w: ADD_ONLY_FLAG true -> ADD FULL, false or null target -> PARTIAL
+        final StaticSelector fwClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-w.class");
+        final Class<?> fwClass = defineUndoEditWithFields(
+                loader, fwClassSel.ownerInternalName(), "Texture Edit", legacySlots(resolver, "jp-live2d-cubism-f-w"));
+        final Object fwEdit = fwClass.getDeclaredConstructor().newInstance();
+        setField(fwEdit, "a", texMgr);
+        setField(fwEdit, "b", texImg);
+        setField(fwEdit, "c", 0);
+        setField(fwEdit, "d", true);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fwTrueResult = registry.decode(resolver, fwEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, fwTrueResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                fwTrueResult.detail().changes().get(0).operation());
+        assertEquals(
+                Optional.of("textures[4]"),
+                fwTrueResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("Atlas0 (2048x2048)"),
+                fwTrueResult.detail().targets().get(0).displayName());
+
+        setField(fwEdit, "d", false);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fwFalseResult = registry.decode(resolver, fwEdit);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, fwFalseResult.detail().detailLevel());
+        assertEquals(
+                Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_FIELDS_UNAVAILABLE),
+                fwFalseResult.detail().degradationCode());
+
+        setField(fwEdit, "d", true);
+        setField(fwEdit, "b", null);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fwNullTargetResult = registry.decode(resolver, fwEdit);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, fwNullTargetResult.detail().detailLevel());
+        assertEquals(
+                Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_FIELDS_UNAVAILABLE),
+                fwNullTargetResult.detail().degradationCode());
+
+        // 7) jp/live2d/cubism/f/x: unconditional ADD_TARGET
+        final StaticSelector fxClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-x.class");
+        final Class<?> fxClass = defineUndoEditWithFields(
+                loader, fxClassSel.ownerInternalName(), "Add BaseData", legacySlots(resolver, "jp-live2d-cubism-f-x"));
+        final Object fxEdit = fxClass.getDeclaredConstructor().newInstance();
+        setField(fxEdit, "a", partsData);
+        setField(fxEdit, "b", baseCreator);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fxResult = registry.decode(resolver, fxEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, fxResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD, fxResult.detail().changes().get(0).operation());
+        assertEquals(Optional.of("PartHead"), fxResult.detail().targets().get(0).id());
+        assertEquals(Optional.of("BaseWarp"), fxResult.detail().targets().get(0).displayName());
+
+        // 8) jp/live2d/cubism/f/m: RESET_FALSE boolean reset to "false" (unblocked by opaque handle, empty -> PARTIAL)
+        final StaticSelector fmClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.class");
+        final List<StaticSelector> fmSlots = legacySlots(resolver, "jp-live2d-cubism-f-m");
+        final Class<?> fmClass =
+                defineUndoEditWithFields(loader, fmClassSel.ownerInternalName(), "Reset Fill Flag", fmSlots);
+        final Object fmEmpty = fmClass.getDeclaredConstructor().newInstance();
+        final SwingUndoDecoderRegistry.SwingDecodeResult fmEmptyResult = registry.decode(resolver, fmEmpty);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, fmEmptyResult.detail().detailLevel());
+        assertEquals(
+                Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_FIELDS_UNAVAILABLE),
+                fmEmptyResult.detail().degradationCode());
+
+        final StaticSelector fmOpaqueSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.slot-0.opaque");
+        final StaticSelector fmTargetSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-m.slot-2.target");
+        final Object fmPopulated = fmClass.getDeclaredConstructor().newInstance();
+        setField(
+                fmPopulated,
+                "a",
+                loader.loadClass(
+                                internalFromDescriptor(fmOpaqueSel.descriptor()).replace('/', '.'))
+                        .getDeclaredConstructor()
+                        .newInstance());
+        setField(fmPopulated, "b", true);
+        setField(
+                fmPopulated,
+                "c",
+                loader.loadClass(
+                                internalFromDescriptor(fmTargetSel.descriptor()).replace('/', '.'))
+                        .getDeclaredConstructor()
+                        .newInstance());
+        final SwingUndoDecoderRegistry.SwingDecodeResult fmFullResult = registry.decode(resolver, fmPopulated);
+        assertEquals(HistoryAction.DetailLevel.FULL, fmFullResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.SET,
+                fmFullResult.detail().changes().get(0).operation());
+        assertEquals(Optional.of("true"), fmFullResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("false"), fmFullResult.detail().changes().get(0).after());
+
+        // 9) jp/live2d/cubism/f/y: INVOLUTION pivot reversal
+        final StaticSelector fyClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.class");
+        final StaticSelector fyInvolutionSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.slot-0.involution");
+        final StaticSelector fyParamSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.legacy-ui.jp-live2d-cubism-f-y.slot-3.target");
+        final Class<?> paramIdClass = defineClassWithFields(
+                loader, internalFromDescriptor(fyParamSel.descriptor()), idValueSel.ownerInternalName(), List.of());
+        final Object paramId = paramIdClass.getDeclaredConstructor().newInstance();
+        final Field idField = paramIdClass.getSuperclass().getDeclaredField(idValueSel.memberName());
+        idField.setAccessible(true);
+        idField.set(paramId, "ParamAngleX");
+
+        final Class<?> fyClass = defineUndoEditWithFields(
+                loader,
+                fyClassSel.ownerInternalName(),
+                "Reverse Pivots",
+                legacySlots(resolver, "jp-live2d-cubism-f-y"));
+        final Class<?> fyElemType = loader.loadClass(
+                internalFromDescriptor(fyInvolutionSel.descriptor().substring(1))
+                        .replace('/', '.'));
+        final Object fyEdit = fyClass.getDeclaredConstructor().newInstance();
+        setField(fyEdit, "a", java.lang.reflect.Array.newInstance(fyElemType, 3));
+        setField(fyEdit, "b", drawCreator);
+        setField(fyEdit, "d", paramId);
+        final SwingUndoDecoderRegistry.SwingDecodeResult fyResult = registry.decode(resolver, fyEdit);
+        assertEquals(HistoryAction.DetailLevel.FULL, fyResult.detail().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.SET, fyResult.detail().changes().get(0).operation());
+        assertEquals(Optional.of("items[3]"), fyResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("reversed(items[3])"),
+                fyResult.detail().changes().get(0).after());
+        assertEquals(
+                Optional.of("ArtMeshEye"), fyResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("ParamAngleX"), fyResult.detail().targets().get(0).displayName());
+
+        // f/y with all targets null -> PARTIAL with fields-unavailable
+        final Object fyNoTarget = fyClass.getDeclaredConstructor().newInstance();
+        setField(fyNoTarget, "a", java.lang.reflect.Array.newInstance(fyElemType, 3));
+        final SwingUndoDecoderRegistry.SwingDecodeResult fyNoTargetResult = registry.decode(resolver, fyNoTarget);
+        assertEquals(
+                HistoryAction.DetailLevel.PARTIAL, fyNoTargetResult.detail().detailLevel());
+        assertEquals(
+                Optional.of(SwingLegacyUiUndoDecoder.DIAGNOSTIC_FIELDS_UNAVAILABLE),
+                fyNoTargetResult.detail().degradationCode());
+    }
+
+    private static List<StaticSelector> legacySlots(final VerifiedMemberResolver resolver, final String slug) {
+        final String prefix = "cubism.editor-swing-history.domain.legacy-ui." + slug + ".slot-";
+        return resolver.verifiedSelectors().stream()
+                .filter(s -> s.kind() == StaticSelector.Kind.FIELD && s.alias().startsWith(prefix))
+                .toList();
+    }
+
+    private static Class<?> defineIntGettersBean(
+            final DynamicClassLoader loader, final String internalName, final List<String> getters) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        emitDefaultCtor(cw, "java/lang/Object");
+        for (final String methodName : getters) {
+            final String fieldName = "f_" + methodName;
+            cw.visitField(Opcodes.ACC_PUBLIC, fieldName, "I", null, null).visitEnd();
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, "()I", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, fieldName, "I");
+            mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(1, 1);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineTextureImageBean(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String nameGetter,
+            final String widthGetter,
+            final String heightGetter) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        emitDefaultCtor(cw, "java/lang/Object");
+        cw.visitField(Opcodes.ACC_PUBLIC, "f_" + nameGetter, "Ljava/lang/String;", null, null)
+                .visitEnd();
+        final MethodVisitor nameMv = cw.visitMethod(Opcodes.ACC_PUBLIC, nameGetter, "()Ljava/lang/String;", null, null);
+        nameMv.visitCode();
+        nameMv.visitVarInsn(Opcodes.ALOAD, 0);
+        nameMv.visitFieldInsn(Opcodes.GETFIELD, internalName, "f_" + nameGetter, "Ljava/lang/String;");
+        nameMv.visitInsn(Opcodes.ARETURN);
+        nameMv.visitMaxs(1, 1);
+        nameMv.visitEnd();
+        for (final String intGetter : List.of(widthGetter, heightGetter)) {
+            cw.visitField(Opcodes.ACC_PUBLIC, "f_" + intGetter, "I", null, null).visitEnd();
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, intGetter, "()I", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "f_" + intGetter, "I");
+            mv.visitInsn(Opcodes.IRETURN);
+            mv.visitMaxs(1, 1);
+            mv.visitEnd();
+        }
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    @Test
+    void nativeBridgeWrapperUnwrapsToNativeDecoderAndGuardsCyclesAndFallback() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        final StaticSelector bridgeClassSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS);
+        final StaticSelector wrappedFieldSel =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS);
+        final String wrappedInternal = internalFromDescriptor(wrappedFieldSel.descriptor());
+
+        final Class<?> nativeBaseClass =
+                defineSimpleBean(loader, wrappedInternal, Map.of("getName", "Ljava/lang/String;"));
+        final Class<?> bridgeClass = defineUndoEditWithFields(
+                loader, bridgeClassSel.ownerInternalName(), "Native Bridge Edit", List.of(wrappedFieldSel));
+
+        final Object nativeUndoable = instantiateBean(nativeBaseClass, Map.of("getName", "NativeWrappedAction"));
+        final Object bridgeEdit = bridgeClass.getDeclaredConstructor().newInstance();
+        setField(bridgeEdit, wrappedFieldSel.memberName(), nativeUndoable);
+
+        // 1) Without native resolver: falls back cleanly to SWING.BRIDGE PARTIAL and masks raw label
+        final SwingUndoDecoderRegistry.SwingDecodeResult fallback = registry.decode(swingResolver, bridgeEdit);
+        assertFalse(fallback.tier2());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, fallback.domain());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, fallback.label());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, fallback.detail().summary());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, fallback.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.tier1-projected"), fallback.detail().degradationCode());
+
+        // 2) With native resolver + NativeHistoryDecoderRegistry: unwraps, delegates to native decoder, and passes
+        // through sanitized presentationName()
+        final StaticSelector acUndoableClassSel = new StaticSelector(
+                "test.ac-undoable",
+                "cubism.editor-history.semantic.undoable.class",
+                StaticSelector.Kind.CLASS,
+                wrappedInternal,
+                "",
+                "",
+                0,
+                0);
+        final VerifiedMemberResolver nativeResolver = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                Map.of(
+                        dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract.CAPABILITY_ID,
+                        List.of()),
+                List.of(acUndoableClassSel),
+                loader);
+        final SwingUndoDecoderRegistry bridgingRegistry =
+                new SwingUndoDecoderRegistry(new NativeHistoryDecoderRegistry(), () -> Optional.of(nativeResolver));
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult unwrapped = bridgingRegistry.decode(swingResolver, bridgeEdit);
+        assertTrue(unwrapped.tier2(), "bridge wrapper with native resolver must unwrap via native decoder");
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, unwrapped.domain());
+        assertEquals("Native Bridge Edit", unwrapped.label());
+        assertEquals("Native Bridge Edit", unwrapped.detail().summary());
+        assertNotEquals(
+                Optional.of("history.swing.tier1-projected"), unwrapped.detail().degradationCode());
+        assertEquals("DOCUMENT", unwrapped.detail().targets().get(0).type());
+
+        // 2b) Japanese host presentationName is sanitized and preserved for bridge wrappers, while blank falls back
+        // to SWING.BRIDGE
+        final Class<?> jpBridgeClass = defineUndoEditWithFields(
+                loader,
+                bridgeClassSel.ownerInternalName() + "$JpLabelTest",
+                "  \u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4\n",
+                List.of(new StaticSelector(
+                        "jp.wrapped",
+                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                        StaticSelector.Kind.FIELD,
+                        bridgeClassSel.ownerInternalName() + "$JpLabelTest",
+                        wrappedFieldSel.memberName(),
+                        wrappedFieldSel.descriptor(),
+                        0,
+                        0)));
+        final VerifiedMemberResolver jpSwingResolver = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                List.of(
+                        new StaticSelector(
+                                "jp.class",
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS,
+                                StaticSelector.Kind.CLASS,
+                                bridgeClassSel.ownerInternalName() + "$JpLabelTest",
+                                "",
+                                "",
+                                0,
+                                0),
+                        new StaticSelector(
+                                "jp.wrapped",
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                                StaticSelector.Kind.FIELD,
+                                bridgeClassSel.ownerInternalName() + "$JpLabelTest",
+                                wrappedFieldSel.memberName(),
+                                wrappedFieldSel.descriptor(),
+                                0,
+                                0)),
+                loader);
+        final Object jpBridgeEdit = jpBridgeClass.getDeclaredConstructor().newInstance();
+        setField(jpBridgeEdit, wrappedFieldSel.memberName(), nativeUndoable);
+        final SwingUndoDecoderRegistry.SwingDecodeResult jpUnwrapped =
+                bridgingRegistry.decode(jpSwingResolver, jpBridgeEdit);
+        assertTrue(jpUnwrapped.tier2());
+        assertEquals("\u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4", jpUnwrapped.label());
+        assertEquals(
+                "\u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4",
+                jpUnwrapped.detail().summary());
+
+        final Class<?> blankBridgeClass = defineUndoEditWithFields(
+                loader,
+                bridgeClassSel.ownerInternalName() + "$BlankLabelTest",
+                "   ",
+                List.of(new StaticSelector(
+                        "blank.wrapped",
+                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                        StaticSelector.Kind.FIELD,
+                        bridgeClassSel.ownerInternalName() + "$BlankLabelTest",
+                        wrappedFieldSel.memberName(),
+                        wrappedFieldSel.descriptor(),
+                        0,
+                        0)));
+        final VerifiedMemberResolver blankSwingResolver =
+                dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                        "5.3.05",
+                        EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                        Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                        Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                        List.of(
+                                new StaticSelector(
+                                        "blank.class",
+                                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS,
+                                        StaticSelector.Kind.CLASS,
+                                        bridgeClassSel.ownerInternalName() + "$BlankLabelTest",
+                                        "",
+                                        "",
+                                        0,
+                                        0),
+                                new StaticSelector(
+                                        "blank.wrapped",
+                                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                                        StaticSelector.Kind.FIELD,
+                                        bridgeClassSel.ownerInternalName() + "$BlankLabelTest",
+                                        wrappedFieldSel.memberName(),
+                                        wrappedFieldSel.descriptor(),
+                                        0,
+                                        0)),
+                        loader);
+        final Object blankBridgeEdit = blankBridgeClass.getDeclaredConstructor().newInstance();
+        setField(blankBridgeEdit, wrappedFieldSel.memberName(), nativeUndoable);
+        final SwingUndoDecoderRegistry.SwingDecodeResult blankUnwrapped =
+                bridgingRegistry.decode(blankSwingResolver, blankBridgeEdit);
+        assertTrue(blankUnwrapped.tier2());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, blankUnwrapped.label());
+        assertEquals(
+                SwingUndoDomainClassifier.BRIDGE_DOMAIN, blankUnwrapped.detail().summary());
+
+        // 2c) Non-bridge Swing edits continue to mask raw getPresentationName()
+        final javax.swing.undo.UndoableEdit nonBridgeEdit = new javax.swing.undo.AbstractUndoableEdit() {
+            @Override
+            public String getPresentationName() {
+                return "Secret Raw Swing Name";
+            }
+        };
+        final SwingUndoDecoderRegistry.SwingDecodeResult nonBridgeResult =
+                bridgingRegistry.decode(swingResolver, nonBridgeEdit);
+        assertEquals(SwingUndoDomainClassifier.UNKNOWN_DOMAIN, nonBridgeResult.label());
+        assertFalse(nonBridgeResult.label().contains("Secret Raw Swing Name"));
+        assertFalse(nonBridgeResult.detail().summary().contains("Secret Raw Swing Name"));
+
+        // 3) Self-cycle on bridge wrapper field is bounded by DecodeBudget and keeps SWING.BRIDGE label
+        final Class<?> cyclicBridgeClass = defineUndoEditWithFields(
+                loader,
+                bridgeClassSel.ownerInternalName() + "$CycleTest",
+                "Cyclic Bridge",
+                List.of(new StaticSelector(
+                        "cycle.wrapped",
+                        EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                        StaticSelector.Kind.FIELD,
+                        bridgeClassSel.ownerInternalName() + "$CycleTest",
+                        wrappedFieldSel.memberName(),
+                        "Ljava/lang/Object;",
+                        0,
+                        0)));
+        final VerifiedMemberResolver cyclicResolver = dev.turboism.mapping.verification.TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                Map.of(EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ, List.of()),
+                List.of(
+                        new StaticSelector(
+                                "cycle.class",
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS,
+                                StaticSelector.Kind.CLASS,
+                                bridgeClassSel.ownerInternalName() + "$CycleTest",
+                                "",
+                                "",
+                                0,
+                                0),
+                        new StaticSelector(
+                                "cycle.wrapped",
+                                EditorSwingHistorySliceLoader.NATIVE_BRIDGE_WRAPPED_FIELD_ALIAS,
+                                StaticSelector.Kind.FIELD,
+                                bridgeClassSel.ownerInternalName() + "$CycleTest",
+                                wrappedFieldSel.memberName(),
+                                "Ljava/lang/Object;",
+                                0,
+                                0)),
+                loader);
+        final Object cyclicBridge = cyclicBridgeClass.getDeclaredConstructor().newInstance();
+        setField(cyclicBridge, wrappedFieldSel.memberName(), cyclicBridge);
+        final SwingUndoDecoderRegistry.SwingDecodeResult cycleResult =
+                bridgingRegistry.decode(cyclicResolver, cyclicBridge);
+        assertFalse(cycleResult.tier2());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, cycleResult.label());
+        assertEquals(
+                SwingUndoDomainClassifier.BRIDGE_DOMAIN, cycleResult.detail().summary());
+        assertEquals(
+                Optional.of("history.swing.depth-or-node-limit"),
+                cycleResult.detail().degradationCode());
+    }
+
+    private static Class<?> defineUndoManagerWithEditsMethod(
+            final DynamicClassLoader loader, final String internalName, final String editsMethodName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "javax/swing/undo/AbstractUndoableEdit", null);
+        cw.visitField(Opcodes.ACC_PUBLIC, "f_edits", "Ljava/util/List;", null, null)
+                .visitEnd();
+        emitDefaultCtor(cw, "javax/swing/undo/AbstractUndoableEdit");
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, editsMethodName, "()Ljava/util/List;", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "f_edits", "Ljava/util/List;");
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(1, 1);
+        mv.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineClassWithFields(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String superInternalName,
+            final List<StaticSelector> fieldSelectors) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superInternalName, null);
+        for (final StaticSelector fieldSel : fieldSelectors) {
+            cw.visitField(Opcodes.ACC_PUBLIC, fieldSel.memberName(), fieldSel.descriptor(), null, null)
+                    .visitEnd();
+        }
+        emitDefaultCtor(cw, superInternalName);
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
     }
 
     private static String returnDescriptor(final String methodDescriptor) {

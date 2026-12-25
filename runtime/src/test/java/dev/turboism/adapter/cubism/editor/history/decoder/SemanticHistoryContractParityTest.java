@@ -425,6 +425,7 @@ class SemanticHistoryContractParityTest {
         swingDomains.add(SwingUndoDomainClassifier.UNKNOWN_DOMAIN);
         swingDomains.add(SwingUndoDomainClassifier.COMPOUND_DOMAIN);
         swingDomains.add(SwingUndoDomainClassifier.BRIDGE_DOMAIN);
+        swingDomains.add(SwingUndoDomainClassifier.MANAGER_DOMAIN);
 
         final Path swingJson = Path.of("../compatibility/cubism/verification-src/editor-swing-history.json");
         assertTrue(
@@ -439,7 +440,7 @@ class SemanticHistoryContractParityTest {
                 }
             }
         }
-        assertEquals(15, swingDomains.size(), "Expected all 15 SWING.* domains from editor-swing-history.json");
+        assertEquals(16, swingDomains.size(), "Expected all 16 SWING.* domains from editor-swing-history.json");
         for (final String domain : swingDomains) {
             assertTrue(
                     vocabulary.target(domain).isPresent(),
@@ -562,6 +563,41 @@ class SemanticHistoryContractParityTest {
         assertMapped("ART_PATH", "id", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_ID);
         assertMapped("ART_PATH", "brushGuid", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_BRUSH_GUID);
         assertMapped("ART_PATH", "curveType", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_CURVE_TYPE);
+        assertMapped(
+                "ART_PATH", "multiplyColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_MULTIPLY_COLOR);
+        assertMapped("ART_PATH", "screenColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_SCREEN_COLOR);
+        assertMapped(
+                "ART_PATH",
+                "colorComposition",
+                HistoryChange.Operation.SET,
+                CubismOperation.SET_ART_PATH_COLOR_COMPOSITION);
+        assertMapped("ART_PATH", "userData", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_USER_DATA);
+        assertMapped(
+                "ART_PATH", "clippingMasks", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_CLIPPING_MASKS);
+
+        assertMapped("ART_PATH_BRUSH", "name", HistoryChange.Operation.SET, CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertMapped(
+                "ART_PATH_BRUSH",
+                "drawingCurveType",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_ART_PATH_BRUSH);
+        assertMapped(
+                "ART_PATH_BRUSH",
+                "widthCoefficient",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_ART_PATH_BRUSH);
+
+        for (final String aliasProp : List.of(
+                "name",
+                "visible",
+                "locked",
+                "referenceObjectGuid",
+                "useOffscreen",
+                "invertClippingMask",
+                "colorComposition",
+                "alphaComposition")) {
+            assertMapped("ALIAS", aliasProp, HistoryChange.Operation.SET, CubismOperation.UPDATE_ALIAS_PROPERTIES);
+        }
 
         for (final String targetType :
                 List.of("ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART", "GLUE")) {

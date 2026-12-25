@@ -1051,6 +1051,27 @@ final class Moc3HardeningAndWatermarkTest {
         return buildSyntheticMoc3(SyntheticSpec.standardForHardening());
     }
 
+    static byte[] buildMultiMeshMoc3(final float[][] meshUvRects) {
+        final int meshCount = meshUvRects.length;
+        final List<String> meshIds = new ArrayList<>(meshCount);
+        for (int m = 0; m < meshCount; m++) {
+            meshIds.add("Mesh_" + m);
+        }
+        return buildSyntheticMoc3(new SyntheticSpec(
+                List.of("PartRoot"),
+                new int[] {-1},
+                meshIds,
+                new int[meshCount],
+                List.of("ParamAngleX"),
+                List.of(),
+                new int[0],
+                new int[0],
+                false,
+                meshUvRects,
+                null,
+                null));
+    }
+
     static byte[] buildDenseGeometryMoc3(final int meshCount, final int vertsPerMesh) {
         final List<String> meshIds = new ArrayList<>();
         for (int m = 0; m < meshCount; m++) {

@@ -10,6 +10,7 @@ import dev.turboism.mapping.verification.selector.EditorArtMeshMorphSelectorCont
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathBrushCatalogSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathKeyformSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorArtPathPointBindingSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoFaceWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorAutoYureReadSelectorContract;
@@ -540,7 +541,10 @@ public final class EditorModelVerificationManifest {
                                                     EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES),
                                             union(
                                                     EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
-                                                    EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES))))));
+                                                    union(
+                                                            EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES,
+                                                            EditorArtPathPointBindingSelectorContract
+                                                                    .REQUIRED_ALIASES)))))));
 
     /**
      * Declared type-relation selectors shared by every reviewed record: each
@@ -901,12 +905,17 @@ public final class EditorModelVerificationManifest {
                                                             "cubism.editor-model.rotation-form.set-reflect-x",
                                                             "cubism.editor-model.rotation-form.set-reflect-y",
                                                             "cubism.editor-model.complete-pack.update-deformer-palette",
+                                                            "cubism.editor-history.document.class",
                                                             "cubism.editor-history.document.undo-manager",
                                                             "cubism.editor-history.manager.class",
                                                             "cubism.editor-history.manager.entries",
                                                             "cubism.editor-history.manager.position",
                                                             "cubism.editor-history.manager.can-undo",
                                                             "cubism.editor-history.manager.can-redo",
+                                                            "cubism.editor-history.manager.add-edit",
+                                                            "cubism.editor-history.manager.undo",
+                                                            "cubism.editor-history.manager.redo",
+                                                            "cubism.editor-history.manager.clear",
                                                             "cubism.editor-history.manager.undo-state-listener",
                                                             "cubism.editor-history.manager.undo-state-listener-remove",
                                                             "cubism.editor-history.undo-state-listener.class",
@@ -976,6 +985,7 @@ public final class EditorModelVerificationManifest {
                                                             "cubism.editor-history.semantic.add-remove.layer-input.class",
                                                             "cubism.editor-history.semantic.add-remove.layer-input.guid",
                                                             "cubism.editor-history.semantic.add-remove.marker-attr.class",
+                                                            "cubism.editor-history.semantic.add-remove.marker-attr.item",
                                                             "cubism.editor-history.semantic.add-remove.model-image-group.class",
                                                             "cubism.editor-history.semantic.add-remove.model-image-group.item",
                                                             "cubism.editor-history.semantic.add-remove.model-image-input.class",
@@ -1005,21 +1015,46 @@ public final class EditorModelVerificationManifest {
                                                             "cubism.editor-history.semantic.auto-face-slider.class",
                                                             "cubism.editor-history.semantic.auto-yure-manager.class",
                                                             "cubism.editor-history.semantic.auto-yure-manager.deformer",
+                                                            "cubism.editor-history.semantic.auto-yure-manager.parameter",
+                                                            "cubism.editor-history.semantic.auto-yure-manager.redo-status",
+                                                            "cubism.editor-history.semantic.auto-yure-manager.undo-status",
+                                                            "cubism.editor-history.semantic.auto-yure-status-config.enabled",
+                                                            "cubism.editor-history.semantic.auto-yure-status-config.entries",
+                                                            "cubism.editor-history.semantic.auto-yure-status-config.flip",
+                                                            "cubism.editor-history.semantic.auto-yure-status-config.root-direction",
+                                                            "cubism.editor-history.semantic.auto-yure-status-config.sync-left-right",
                                                             "cubism.editor-history.semantic.auto-yure-status.class",
                                                             "cubism.editor-history.semantic.auto-yure-status.parameter",
+                                                            "cubism.editor-history.semantic.auto-yure-status.redo-config",
+                                                            "cubism.editor-history.semantic.auto-yure-status.target-extensions",
+                                                            "cubism.editor-history.semantic.auto-yure-status.undo-config",
                                                             "cubism.editor-history.semantic.custom-empty-undo.class",
                                                             "cubism.editor-history.semantic.custom-empty-undo.custom-id",
+                                                            "cubism.editor-history.semantic.deformer-original-shape.backup-auto-refresh",
+                                                            "cubism.editor-history.semantic.deformer-original-shape.backup-available",
+                                                            "cubism.editor-history.semantic.deformer-original-shape.backup-creation-method",
+                                                            "cubism.editor-history.semantic.deformer-original-shape.backup-positions",
                                                             "cubism.editor-history.semantic.deformer-original-shape.class",
                                                             "cubism.editor-history.semantic.deformer-original-shape.deformer",
+                                                            "cubism.editor-history.semantic.deformer-original-shape.redo-backup",
+                                                            "cubism.editor-history.semantic.deformer-original-shape.undo-backup",
                                                             "cubism.editor-history.semantic.editor-extension-add-remove.class",
                                                             "cubism.editor-history.semantic.editor-extension-add-remove.extension",
                                                             "cubism.editor-history.semantic.editor-extension-add-remove.is-add",
                                                             "cubism.editor-history.semantic.extension.guid",
                                                             "cubism.editor-history.semantic.form-animation-all.class",
+                                                            "cubism.editor-history.semantic.form-animation-all.post-frames",
+                                                            "cubism.editor-history.semantic.form-animation-all.post-local-frames",
+                                                            "cubism.editor-history.semantic.form-animation-all.prev-frames",
+                                                            "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
                                                             "cubism.editor-history.semantic.form-animation.class",
                                                             "cubism.editor-history.semantic.form-animation.frame-pos",
                                                             "cubism.editor-history.semantic.form-animation.is-local",
+                                                            "cubism.editor-history.semantic.form-animation.post-frames",
+                                                            "cubism.editor-history.semantic.form-animation.prev-frames",
+                                                            "cubism.editor-history.semantic.form-animation.selected-guids",
                                                             "cubism.editor-history.semantic.lambda-undo.class",
+                                                            "cubism.editor-history.semantic.lambda-undo.target-data",
                                                             "cubism.editor-history.semantic.local-simple-undo.class",
                                                             "cubism.editor-history.semantic.morph-target-add.class",
                                                             "cubism.editor-history.semantic.morph-target-add.is-add",
@@ -1030,9 +1065,12 @@ public final class EditorModelVerificationManifest {
                                                             "cubism.editor-history.semantic.morph-target-param.class",
                                                             "cubism.editor-history.semantic.morph-target-param.new-value",
                                                             "cubism.editor-history.semantic.morph-target-param.old-value",
+                                                            "cubism.editor-history.semantic.param-ctrl-element.element",
+                                                            "cubism.editor-history.semantic.param-ctrl-element.get-guid",
                                                             "cubism.editor-history.semantic.param-ctrl-element.is-add",
                                                             "cubism.editor-history.semantic.param-ctrl-marker.class",
                                                             "cubism.editor-history.semantic.param-ctrl-point.class",
+                                                            "cubism.editor-model.mv-param-ctrl-group.head-guid",
                                                             "cubism.editor-history.semantic.part-membership.handler.child",
                                                             "cubism.editor-history.semantic.part-membership.handler.class",
                                                             "cubism.editor-history.semantic.part-membership.handler.index",
@@ -1608,18 +1646,23 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.selected-attr-row-info.order-number",
                                 "cubism.editor-command.canvas.edit-mode",
                                 "cubism.editor-command.canvas.is-editing",
+                                "cubism.editor-history.document.class",
                                 "cubism.editor-history.document.undo-manager",
                                 "cubism.editor-history.edit-mode.begin",
                                 "cubism.editor-history.entry.class",
                                 "cubism.editor-history.entry.presentation-name",
                                 "cubism.editor-history.entry.significant",
+                                "cubism.editor-history.manager.add-edit",
                                 "cubism.editor-history.manager.can-redo",
                                 "cubism.editor-history.manager.can-undo",
                                 "cubism.editor-history.manager.class",
+                                "cubism.editor-history.manager.clear",
                                 "cubism.editor-history.manager.entries",
                                 "cubism.editor-history.manager.move-to",
                                 "cubism.editor-history.manager.position",
+                                "cubism.editor-history.manager.redo",
                                 "cubism.editor-history.manager.revert",
+                                "cubism.editor-history.manager.undo",
                                 "cubism.editor-history.manager.undo-state-listener",
                                 "cubism.editor-history.manager.undo-state-listener-remove",
                                 "cubism.editor-history.semantic.add-remove.class",
@@ -1702,10 +1745,18 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-history.semantic.editor-extension-add-remove.is-add",
                                 "cubism.editor-history.semantic.extension.guid",
                                 "cubism.editor-history.semantic.form-animation-all.class",
+                                "cubism.editor-history.semantic.form-animation-all.post-frames",
+                                "cubism.editor-history.semantic.form-animation-all.post-local-frames",
+                                "cubism.editor-history.semantic.form-animation-all.prev-frames",
+                                "cubism.editor-history.semantic.form-animation-all.prev-local-frames",
                                 "cubism.editor-history.semantic.form-animation.class",
                                 "cubism.editor-history.semantic.form-animation.frame-pos",
                                 "cubism.editor-history.semantic.form-animation.is-local",
+                                "cubism.editor-history.semantic.form-animation.post-frames",
+                                "cubism.editor-history.semantic.form-animation.prev-frames",
+                                "cubism.editor-history.semantic.form-animation.selected-guids",
                                 "cubism.editor-history.semantic.lambda-undo.class",
+                                "cubism.editor-history.semantic.lambda-undo.target-data",
                                 "cubism.editor-history.semantic.local-simple-undo.class",
                                 "cubism.editor-history.semantic.morph-target-add.class",
                                 "cubism.editor-history.semantic.morph-target-add.is-add",
@@ -2639,14 +2690,18 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.texture-input-extension.current-texture-input-data",
                                 "cubism.editor-model.texture-input-extension.inputs",
                                 "cubism.editor-model.texture-input-extension.model-image-input",
+                                "cubism.editor-model.texture-input-extension.remove-input",
                                 "cubism.editor-model.texture-input-extension.set-current-input",
+                                "cubism.editor-model.texture-input-extension.texture-atlas-input",
                                 "cubism.editor-model.texture-input-extension.texture-inputs",
+                                "cubism.editor-model.texture-input-extension.update-art-mesh-source-uvs",
                                 "cubism.editor-model.texture-input-model-image.cached-image",
                                 "cubism.editor-model.texture-input-model-image.class",
                                 "cubism.editor-model.texture-input-model-image.create",
                                 "cubism.editor-model.texture-input-model-image.model-image",
                                 "cubism.editor-model.texture-input-model-image.model-image-guid",
                                 "cubism.editor-model.texture-input-texture-atlas-region.class",
+                                "cubism.editor-model.texture-input-texture-atlas-region.create",
                                 "cubism.editor-model.texture-input-texture-atlas-region.texture-atlas-guid",
                                 "cubism.editor-model.texture-input.cached-image",
                                 "cubism.editor-model.texture-manager.all-model-images",
@@ -2656,6 +2711,7 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.texture-manager.raw-images",
                                 "cubism.editor-model.texture-manager.texture-atlases",
                                 "cubism.editor-model.texture-state.model-image",
+                                "cubism.editor-model.texture-state.texture-atlas",
                                 "cubism.editor-model.texture-undo.force-redo",
                                 "cubism.editor-model.texture-undo.layer-input.create",
                                 "cubism.editor-model.texture-undo.raw-image.create",
@@ -3122,7 +3178,9 @@ public final class EditorModelVerificationManifest {
                 union(
                         union(
                                 EditorArtPathSelectorContract.REQUIRED_ALIASES,
-                                EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES),
+                                union(
+                                        EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES,
+                                        EditorArtPathPointBindingSelectorContract.REQUIRED_ALIASES)),
                         union(
                                 EditorArtPathBrushCatalogSelectorContract.DETAIL_READ_ALIASES,
                                 EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES)));
@@ -3164,6 +3222,9 @@ public final class EditorModelVerificationManifest {
                         "cubism.editor-history.semantic.add-remove.auto-deformer-node.class",
                         "cubism.editor-history.semantic.auto-yure-manager.class",
                         "cubism.editor-history.semantic.auto-yure-manager.deformer",
+                        "cubism.editor-history.semantic.auto-yure-manager.parameter",
+                        "cubism.editor-history.semantic.auto-yure-manager.redo-status",
+                        "cubism.editor-history.semantic.auto-yure-manager.undo-status",
                         "cubism.editor-model.auto-yure-config-extension.add-config",
                         "cubism.editor-model.auto-yure-config-extension.class",
                         "cubism.editor-model.auto-yure-config-extension.create",
@@ -3261,10 +3322,21 @@ public final class EditorModelVerificationManifest {
                         cubism5_1_00Aliases(),
                         Set.of(
                                 "cubism.editor-history.semantic.auto-yure-manager.class",
-                                "cubism.editor-history.semantic.auto-yure-manager.deformer")),
+                                "cubism.editor-history.semantic.auto-yure-manager.deformer",
+                                "cubism.editor-history.semantic.auto-yure-manager.parameter",
+                                "cubism.editor-history.semantic.auto-yure-manager.redo-status",
+                                "cubism.editor-history.semantic.auto-yure-manager.undo-status")),
                 Set.of(
+                        "cubism.editor-history.semantic.auto-yure-status-config.enabled",
+                        "cubism.editor-history.semantic.auto-yure-status-config.entries",
+                        "cubism.editor-history.semantic.auto-yure-status-config.flip",
+                        "cubism.editor-history.semantic.auto-yure-status-config.root-direction",
+                        "cubism.editor-history.semantic.auto-yure-status-config.sync-left-right",
                         "cubism.editor-history.semantic.auto-yure-status.class",
-                        "cubism.editor-history.semantic.auto-yure-status.parameter"));
+                        "cubism.editor-history.semantic.auto-yure-status.parameter",
+                        "cubism.editor-history.semantic.auto-yure-status.redo-config",
+                        "cubism.editor-history.semantic.auto-yure-status.target-extensions",
+                        "cubism.editor-history.semantic.auto-yure-status.undo-config"));
     }
 
     private static Set<String> cubism5_1_02Aliases() {
@@ -3280,15 +3352,28 @@ public final class EditorModelVerificationManifest {
                 cubism5_1_02Aliases(),
                 Set.of(
                         "cubism.editor-history.semantic.add-remove.marker-attr.class",
+                        "cubism.editor-history.semantic.add-remove.marker-attr.item",
                         "cubism.editor-history.semantic.add-remove.param-ctrl-group.class",
                         "cubism.editor-history.semantic.add-remove.param-ctrl-group.item",
                         "cubism.editor-history.semantic.auto-yure-manager.class",
                         "cubism.editor-history.semantic.auto-yure-manager.deformer",
+                        "cubism.editor-history.semantic.auto-yure-manager.parameter",
+                        "cubism.editor-history.semantic.auto-yure-manager.redo-status",
+                        "cubism.editor-history.semantic.auto-yure-manager.undo-status",
+                        "cubism.editor-history.semantic.deformer-original-shape.backup-auto-refresh",
+                        "cubism.editor-history.semantic.deformer-original-shape.backup-available",
+                        "cubism.editor-history.semantic.deformer-original-shape.backup-creation-method",
+                        "cubism.editor-history.semantic.deformer-original-shape.backup-positions",
                         "cubism.editor-history.semantic.deformer-original-shape.class",
                         "cubism.editor-history.semantic.deformer-original-shape.deformer",
+                        "cubism.editor-history.semantic.deformer-original-shape.redo-backup",
+                        "cubism.editor-history.semantic.deformer-original-shape.undo-backup",
+                        "cubism.editor-history.semantic.param-ctrl-element.element",
+                        "cubism.editor-history.semantic.param-ctrl-element.get-guid",
                         "cubism.editor-history.semantic.param-ctrl-element.is-add",
                         "cubism.editor-history.semantic.param-ctrl-marker.class",
                         "cubism.editor-history.semantic.param-ctrl-point.class",
+                        "cubism.editor-model.mv-param-ctrl-group.head-guid",
                         "cubism.editor-model.app-controller.view-change-listeners",
                         "cubism.editor-model.art-mesh-param-ctrl-point.class",
                         "cubism.editor-model.art-mesh-param-ctrl-point.create",
@@ -3614,6 +3699,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorTextureSelectorContract.REGISTER_BIND_REQUIRED_ALIASES);
         values.addAll(EditorTextureSelectorContract.DECODE_ORACLE_ALIASES);
         values.addAll(EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES);
+        values.addAll(EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES);
         values.addAll(EditorSourceTriangulationSelectorContract.NEW_ALIASES);
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
@@ -3671,6 +3757,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorTextureSelectorContract.REGISTER_BIND_REQUIRED_ALIASES);
         values.addAll(EditorTextureSelectorContract.DECODE_ORACLE_ALIASES);
         values.addAll(EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES);
+        values.addAll(EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES);
         values.addAll(EditorSourceTriangulationSelectorContract.NEW_ALIASES);
         values.addAll(EditorRenderPixelsSelectorContract.NEW_ALIASES);
         values.addAll(EditorMocExportSelectorContract.NEW_ALIASES);
@@ -4081,7 +4168,9 @@ public final class EditorModelVerificationManifest {
                                     EditorTextureSelectorContract.DECODE_ORACLE_ALIASES),
                             union(
                                     union(
-                                            EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES,
+                                            union(
+                                                    EditorTextureSelectorContract.TEXTURE_INPUT_OBSERVE_ALIASES,
+                                                    EditorTextureSelectorContract.REBIND_REQUIRED_ALIASES),
                                             EditorSourceTriangulationSelectorContract.NEW_ALIASES),
                                     union(
                                             union(

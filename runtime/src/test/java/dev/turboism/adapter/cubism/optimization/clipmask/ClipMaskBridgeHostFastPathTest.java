@@ -106,11 +106,99 @@ final class ClipMaskBridgeHostFastPathTest {
         assertTrue(release().test(renderSystem));
         assertNull(call("leaseField"));
 
-        // The frame boundary returns every held lease to the pool exactly once.
+        // The frame boundary returns every held lease to the pool exactly once while keeping
+        // live renderers in the cross-frame weak cache until close() or GC.
         frame().run();
         assertEquals(1, count("poolReleases"));
         assertEquals(1L, dedupe.snapshot().get("frames"));
-        assertEquals(0L, dedupe.snapshot().get("cachedRenderers"));
+        assertEquals(2L, dedupe.snapshot().get("cachedRenderers"));
+    }
+
+    @Test
+    void steadyStateMultiFrameReusesCachedClippingWithoutComponentWalks() throws Exception {
+        final Object renderSystem = call("renderSystem");
+        final Object rendererA = call("renderer", 0);
+        final Object rendererB = call("renderer", 1);
+
+        // Frame 1 resolves both renderers once via findClipping().
+        pass(renderSystem, rendererA);
+        assertTrue(entry().test(renderSystem, rendererB));
+        assertTrue(release().test(renderSystem));
+        frame().run();
+        assertEquals(2, count("clipWalks"), "frame 1 walks each renderer's component list once");
+        assertEquals(1L, dedupe.snapshot().get("dedupeHits"));
+        assertEquals(2L, dedupe.snapshot().get("cachedRenderers"));
+
+        // Frames 2 and 3 reuse the cross-frame weak cache with zero additional component walks.
+        for (int frameIndex = 2; frameIndex <= 3; frameIndex++) {
+            pass(renderSystem, rendererA);
+            assertTrue(entry().test(renderSystem, rendererB));
+            assertTrue(release().test(renderSystem));
+            frame().run();
+            assertEquals(2, count("clipWalks"), "steady-state frame " + frameIndex + " must not re-walk components");
+            assertEquals((long) frameIndex, dedupe.snapshot().get("dedupeHits"));
+        }
+
+        dedupe.close();
+        assertEquals(0L, dedupe.snapshot().get("cachedRenderers"), "close() must clear the cross-frame cache");
+    }
+
+    @Test
+    void crossFrameIsRemoveToggleReplacementAndLateAdditionTakeEffectImmediately() throws Exception {
+        final Object renderSystem = call("renderSystem");
+        final Object rendererA = call("renderer", 0);
+        final Object rendererB = call("renderer", 1);
+        final Object rendererC = call("renderer", 2);
+
+        // Frame 1: cache rendererA.
+        pass(renderSystem, rendererA);
+        frame().run();
+        assertEquals(1, count("clipWalks"));
+
+        // Frame 2: mark rendererA's GClipping as removed -> immediate fallback detects removal.
+        call("setRemove", 0, true);
+        assertFalse(entry().test(renderSystem, rendererA));
+        assertEquals(2, count("clipWalks"), "isRemove=true must fall back to findClipping()");
+        // Second consult in the same frame memoizes removed state without re-walking.
+        assertFalse(entry().test(renderSystem, rendererA));
+        assertEquals(2, count("clipWalks"));
+        frame().run();
+
+        // Frame 3: clear remove flag -> next frame immediately resumes clipping and deduping.
+        call("setRemove", 0, false);
+        pass(renderSystem, rendererA);
+        assertEquals(2, count("clipWalks"), "clearing isRemove on the same GClipping avoids re-walk");
+        assertTrue(entry().test(renderSystem, rendererB));
+        assertEquals(1L, dedupe.snapshot().get("dedupeHits"));
+        frame().run();
+
+        // Frame 4: replace rendererA's GClipping (marking old removed) with a new GClipping using only mask 0.
+        call("replaceClippingWithSingleMask", 0, 0);
+        pass(renderSystem, rendererA);
+        assertFalse(
+                entry().test(renderSystem, rendererB),
+                "rendererB still has 2 masks and must not dedupe against rendererA's replaced 1-mask clipping");
+        assertTrue(
+                entry().test(renderSystem, rendererC),
+                "rendererC shares the replaced 1-mask set and must dedupe immediately");
+        assertEquals(2L, dedupe.snapshot().get("dedupeHits"));
+
+        // Unclipped renderer is memoized only for the current frame, not across frames.
+        final Object unclipped = call("newUnclippedRenderer");
+        final int walksBeforeUnclipped = count("clipWalks");
+        assertFalse(entry().test(renderSystem, unclipped));
+        assertEquals(walksBeforeUnclipped + 1, count("clipWalks"));
+        assertFalse(entry().test(renderSystem, unclipped));
+        assertEquals(walksBeforeUnclipped + 1, count("clipWalks"), "NO_CLIP is memoized within the current frame");
+        frame().run();
+
+        // Frame 5: attaching a GClipping to the previously unclipped renderer takes effect immediately.
+        call("attachClippingWithSingleMask", unclipped, 0);
+        pass(renderSystem, rendererC);
+        assertTrue(
+                entry().test(renderSystem, unclipped), "newly attached GClipping must be discovered on the next frame");
+        assertEquals(3L, dedupe.snapshot().get("dedupeHits"));
+        frame().run();
     }
 
     @Test
@@ -707,6 +795,7 @@ final class ClipMaskBridgeHostFastPathTest {
                 public final class Components implements Iterable<Object> {
                     private final List<Object> items = new ArrayList<>();
                     public Components add(Object item) { items.add(item); return this; }
+                    public Components clear() { items.clear(); return this; }
                     public Iterator<Object> iterator() { return items.iterator(); }
                 }
                 """);
@@ -951,6 +1040,44 @@ final class ClipMaskBridgeHostFastPathTest {
                         for (final Object component : renderers[index].entity.components) {
                             ((GClipping) component).masks.remove(masks.get(1));
                         }
+                    }
+
+                    public void setRemove(int index, boolean removed) {
+                        for (final Object component : renderers[index].entity.components) {
+                            if (component instanceof GClipping clipping) {
+                                clipping.remove = removed;
+                            }
+                        }
+                    }
+
+                    public void replaceClippingWithSingleMask(int index, int maskIndex) {
+                        final GEntity entity = renderers[index].entity;
+                        for (final Object component : entity.components) {
+                            if (component instanceof GClipping oldClipping) {
+                                oldClipping.remove = true;
+                            }
+                        }
+                        entity.components.clear();
+                        final GClipping replacement = new GClipping();
+                        replacement.masks = new ArrayList<>();
+                        replacement.masks.add(masks.get(maskIndex));
+                        entity.components.add(replacement);
+                    }
+
+                    public Object newUnclippedRenderer() {
+                        final AGRenderer renderer = new AGRenderer();
+                        final GEntity entity = new GEntity();
+                        renderer.entity = entity;
+                        renderer.material = new GMaterial();
+                        return renderer;
+                    }
+
+                    public void attachClippingWithSingleMask(Object rendererObj, int maskIndex) {
+                        final AGRenderer renderer = (AGRenderer) rendererObj;
+                        final GClipping clipping = new GClipping();
+                        clipping.masks = new ArrayList<>();
+                        clipping.masks.add(masks.get(maskIndex));
+                        renderer.entity.components.add(clipping);
                     }
 
                     public void pan(float pixels) {

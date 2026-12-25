@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
-import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.formatScalar;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.formatValue;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
@@ -16,23 +16,23 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
-import java.lang.reflect.Array;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.WeakHashMap;
 
 /**
- * Data-driven read-only Tier-2 decoder covering all 41 legacy-ui Swing {@code UndoableEdit}
- * classes using only verified class and field selectors from {@code editor-swing-history.json}.
+ * Metadata-driven read-only Tier-2 decoder covering all 41 legacy-ui Swing {@code UndoableEdit}
+ * classes using verified class, field-role, and summary selectors from
+ * {@code editor-swing-history.json}.
  *
- * <p>Zero host class or field symbols are hardcoded here: the class-to-field-aliases table is
+ * <p>Zero host class, method, or field symbols are hardcoded here: the class-to-slot-role table is
  * derived dynamically from {@link VerifiedMemberResolver#verifiedSelectors()} and authorized per
  * edit class before reading.</p>
  */
@@ -42,10 +42,51 @@ final class SwingLegacyUiUndoDecoder {
     private static final String CLASS_SUFFIX = ".class";
     private static final String FIELD_MARKER = ".slot-";
 
+    static final String DIAGNOSTIC_BEFORE_UNAVAILABLE = "history.swing.legacy-ui.before-unavailable";
+    static final String DIAGNOSTIC_FIELDS_UNAVAILABLE = "history.swing.legacy-ui.fields-unavailable";
+    static final String DIAGNOSTIC_OPAQUE_VALUE = "history.swing.legacy-ui.opaque-value";
+
     private static final Map<VerifiedMemberResolver, Map<String, LegacyEditDescriptor>> CACHE = new WeakHashMap<>();
 
+    enum SlotRole {
+        TARGET,
+        BEFORE,
+        AFTER,
+        COUNT,
+        FLAG,
+        DELEGATE,
+        ADD_FLAG,
+        ADD_ONLY_FLAG,
+        ADD_TARGET,
+        RESET_FALSE,
+        INVOLUTION,
+        OPAQUE;
+
+        static SlotRole fromToken(final String token) {
+            if (token == null || token.isBlank()) {
+                return OPAQUE;
+            }
+            return switch (token.toLowerCase(Locale.ROOT)) {
+                case "target" -> TARGET;
+                case "before" -> BEFORE;
+                case "after" -> AFTER;
+                case "count" -> COUNT;
+                case "flag" -> FLAG;
+                case "delegate" -> DELEGATE;
+                case "add-flag" -> ADD_FLAG;
+                case "add-only-flag" -> ADD_ONLY_FLAG;
+                case "add-target" -> ADD_TARGET;
+                case "reset-false" -> RESET_FALSE;
+                case "involution" -> INVOLUTION;
+                default -> OPAQUE;
+            };
+        }
+    }
+
+    private record LegacySlot(int order, String alias, SlotRole role) {}
+
     private record LegacyEditDescriptor(
-            String classAlias, String slug, List<String> fieldAliases, Set<String> requiredAliases) {}
+            String classAlias, String slug, List<LegacySlot> slots, Set<String> requiredAliases) {}
 
     static Set<String> declaredTargetTypes() {
         return Set.of("LEGACY_UI_EDIT");
@@ -56,19 +97,37 @@ final class SwingLegacyUiUndoDecoder {
     }
 
     static Set<String> declaredDiagnosticCodes() {
-        return Set.of("history.swing.legacy-ui.before-unavailable", "history.swing.legacy-ui.fields-unavailable");
+        return Set.of(DIAGNOSTIC_BEFORE_UNAVAILABLE, DIAGNOSTIC_FIELDS_UNAVAILABLE, DIAGNOSTIC_OPAQUE_VALUE);
     }
 
     void registerExactRoutes(
             final VerifiedMemberResolver resolver, final SwingUndoDecoderRegistry.Tier2RouteRegistrar registrar) {
         for (final LegacyEditDescriptor descriptor : descriptorIndex(resolver).values()) {
-            if (!descriptor.fieldAliases().isEmpty()) {
+            if (!descriptor.slots().isEmpty()) {
                 registrar.register(
                         descriptor.classAlias(),
                         descriptor.requiredAliases(),
                         (r, edit, label) -> Optional.of(decodeDescriptor(r, edit, label, descriptor)));
             }
         }
+    }
+
+    Optional<Object> readDelegate(final VerifiedMemberResolver resolver, final Object edit) {
+        final Class<?> editClass = edit.getClass();
+        if (editClass.getClassLoader() != resolver.hostClassLoader()) {
+            return Optional.empty();
+        }
+        final String internalName = editClass.getName().replace('.', '/');
+        final LegacyEditDescriptor descriptor = descriptorIndex(resolver).get(internalName);
+        if (descriptor == null || descriptor.slots().isEmpty() || !authorized(resolver, descriptor.requiredAliases())) {
+            return Optional.empty();
+        }
+        for (final LegacySlot slot : descriptor.slots()) {
+            if (slot.role() == SlotRole.DELEGATE) {
+                return readField(resolver, slot.alias(), edit);
+            }
+        }
+        return Optional.empty();
     }
 
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
@@ -78,9 +137,7 @@ final class SwingLegacyUiUndoDecoder {
         }
         final String internalName = editClass.getName().replace('.', '/');
         final LegacyEditDescriptor descriptor = descriptorIndex(resolver).get(internalName);
-        if (descriptor == null
-                || descriptor.fieldAliases().isEmpty()
-                || !authorized(resolver, descriptor.requiredAliases())) {
+        if (descriptor == null || descriptor.slots().isEmpty() || !authorized(resolver, descriptor.requiredAliases())) {
             return Optional.empty();
         }
         return Optional.of(decodeDescriptor(resolver, edit, label, descriptor));
@@ -92,60 +149,268 @@ final class SwingLegacyUiUndoDecoder {
             final String label,
             final LegacyEditDescriptor descriptor) {
 
-        final List<Optional<Object>> values =
-                new ArrayList<>(descriptor.fieldAliases().size());
-        for (final String fieldAlias : descriptor.fieldAliases()) {
-            values.add(readField(resolver, fieldAlias, edit));
-        }
+        final List<String> targetValues = new ArrayList<>();
+        final List<String> beforeValues = new ArrayList<>();
+        final List<String> afterValues = new ArrayList<>();
+        final List<String> auxiliaryValues = new ArrayList<>();
+        final List<String> addTargetValues = new ArrayList<>();
+        final List<String> involutionValues = new ArrayList<>();
 
-        final Optional<String> targetId = values.get(0)
-                .flatMap(SwingLegacyUiUndoDecoder::formatValue)
-                .or(() -> optionalText(descriptor.slug(), MAX_ID_LENGTH));
-        final HistoryTarget target = new HistoryTarget("LEGACY_UI_EDIT", targetId, Optional.empty());
+        int declaredTarget = 0;
+        int declaredBefore = 0;
+        int declaredAfter = 0;
+        int declaredAddFlag = 0;
+        int declaredAddOnlyFlag = 0;
+        int declaredAddTarget = 0;
+        int declaredResetFalse = 0;
+        int declaredInvolution = 0;
+        Optional<Boolean> addFlagValue = Optional.empty();
+        Optional<Boolean> addOnlyFlagValue = Optional.empty();
+        Optional<String> resetFalseBefore = Optional.empty();
+        boolean sawOpaqueValue = false;
+        boolean sawNonNullReference = false;
 
-        final List<HistoryChange> fullChanges = new ArrayList<>();
-        if (values.size() >= 3) {
-            final Optional<String> before = values.get(1).flatMap(SwingLegacyUiUndoDecoder::formatValue);
-            final Optional<String> after = values.get(2).flatMap(SwingLegacyUiUndoDecoder::formatValue);
-            if (before.isPresent() && after.isPresent()) {
-                fullChanges.add(HistoryChange.set(0, "legacyUiState", before.orElseThrow(), after.orElseThrow()));
+        for (final LegacySlot slot : descriptor.slots()) {
+            final Optional<Object> raw = readField(resolver, slot.alias(), edit);
+            switch (slot.role()) {
+                case TARGET -> {
+                    declaredTarget++;
+                    if (raw.isPresent()) {
+                        sawNonNullReference = true;
+                        final Optional<String> formatted = formatValue(resolver, raw.orElseThrow());
+                        if (formatted.isPresent()) {
+                            targetValues.add(formatted.orElseThrow());
+                        } else {
+                            sawOpaqueValue = true;
+                        }
+                    }
+                }
+                case BEFORE -> {
+                    declaredBefore++;
+                    if (raw.isPresent()) {
+                        final Optional<String> formatted = formatValue(resolver, raw.orElseThrow());
+                        if (formatted.isPresent()) {
+                            beforeValues.add(formatted.orElseThrow());
+                        } else {
+                            sawOpaqueValue = true;
+                        }
+                    }
+                }
+                case AFTER -> {
+                    declaredAfter++;
+                    if (raw.isPresent()) {
+                        final Optional<String> formatted = formatValue(resolver, raw.orElseThrow());
+                        if (formatted.isPresent()) {
+                            afterValues.add(formatted.orElseThrow());
+                        } else {
+                            sawOpaqueValue = true;
+                        }
+                    }
+                }
+                case COUNT, FLAG -> {
+                    if (raw.isPresent()) {
+                        final Optional<String> formatted = formatValue(resolver, raw.orElseThrow());
+                        if (formatted.isPresent()) {
+                            auxiliaryValues.add(formatted.orElseThrow());
+                        } else {
+                            sawOpaqueValue = true;
+                        }
+                    }
+                }
+                case ADD_FLAG -> {
+                    declaredAddFlag++;
+                    if (raw.isPresent() && raw.orElseThrow() instanceof Boolean flag) {
+                        addFlagValue = Optional.of(flag);
+                    } else if (raw.isPresent()) {
+                        sawOpaqueValue = true;
+                    }
+                }
+                case ADD_ONLY_FLAG -> {
+                    declaredAddOnlyFlag++;
+                    if (raw.isPresent() && raw.orElseThrow() instanceof Boolean flag) {
+                        addOnlyFlagValue = Optional.of(flag);
+                    } else if (raw.isPresent()) {
+                        sawOpaqueValue = true;
+                    }
+                }
+                case ADD_TARGET -> {
+                    declaredAddTarget++;
+                    if (raw.isPresent()) {
+                        sawNonNullReference = true;
+                        final Optional<String> formatted = formatValue(resolver, raw.orElseThrow());
+                        if (formatted.isPresent()) {
+                            targetValues.add(formatted.orElseThrow());
+                            addTargetValues.add(formatted.orElseThrow());
+                        } else {
+                            sawOpaqueValue = true;
+                        }
+                    }
+                }
+                case RESET_FALSE -> {
+                    declaredResetFalse++;
+                    if (raw.isPresent() && raw.orElseThrow() instanceof Boolean flag) {
+                        resetFalseBefore = Optional.of(String.valueOf(flag));
+                    } else if (raw.isPresent()) {
+                        sawOpaqueValue = true;
+                    }
+                }
+                case INVOLUTION -> {
+                    declaredInvolution++;
+                    if (raw.isPresent()) {
+                        sawNonNullReference = true;
+                        final Optional<String> formatted = formatValue(resolver, raw.orElseThrow());
+                        if (formatted.isPresent()) {
+                            involutionValues.add(formatted.orElseThrow());
+                        } else {
+                            sawOpaqueValue = true;
+                        }
+                    }
+                }
+                case DELEGATE, OPAQUE -> {
+                    if (raw.isPresent()) {
+                        sawNonNullReference = true;
+                        sawOpaqueValue = true;
+                    }
+                }
             }
         }
-        if (!fullChanges.isEmpty()) {
+
+        final Optional<String> targetId = !targetValues.isEmpty()
+                ? Optional.of(targetValues.get(0))
+                : optionalText(descriptor.slug(), MAX_ID_LENGTH);
+        final Optional<String> targetDisplayName =
+                targetValues.size() > 1 ? Optional.of(targetValues.get(1)) : Optional.empty();
+        final HistoryTarget target = new HistoryTarget("LEGACY_UI_EDIT", targetId, targetDisplayName);
+
+        final boolean hasBeforeAfterRoles = declaredBefore > 0 && declaredAfter > 0;
+        final Optional<String> beforeText = declaredBefore > 0 && beforeValues.size() == declaredBefore
+                ? Optional.of(String.join(", ", beforeValues))
+                : Optional.empty();
+        final Optional<String> afterText = declaredAfter > 0 && afterValues.size() == declaredAfter
+                ? Optional.of(String.join(", ", afterValues))
+                : Optional.empty();
+
+        if (hasBeforeAfterRoles && beforeText.isPresent() && afterText.isPresent()) {
             return new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
-                    List.copyOf(fullChanges),
+                    List.of(HistoryChange.set(0, "legacyUiState", beforeText.orElseThrow(), afterText.orElseThrow())),
                     Optional.empty(),
                     Optional.empty());
         }
 
-        final List<HistoryChange> partialChanges = new ArrayList<>();
-        for (int i = 0; i < values.size(); i++) {
-            final Optional<String> formatted = values.get(i).flatMap(SwingLegacyUiUndoDecoder::formatValue);
-            if (formatted.isPresent()) {
-                partialChanges.add(new HistoryChange(
-                        HistoryChange.Operation.SET,
-                        Optional.of(0),
-                        Optional.of("legacyUiState"),
-                        Optional.empty(),
-                        formatted,
-                        OBJECT_CONTEXT));
-                break;
-            }
-        }
-        if (!partialChanges.isEmpty()) {
+        final Optional<String> auxSummary =
+                !auxiliaryValues.isEmpty() ? Optional.of(String.join(", ", auxiliaryValues)) : Optional.empty();
+
+        if (declaredAddFlag > 0
+                && addFlagValue.isPresent()
+                && declaredTarget > 0
+                && targetValues.size() == declaredTarget
+                && !sawOpaqueValue) {
+            final HistoryChange.Operation operation =
+                    addFlagValue.orElseThrow() ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE;
+            final Optional<String> changeBefore =
+                    operation == HistoryChange.Operation.REMOVE ? auxSummary : Optional.empty();
+            final Optional<String> changeAfter =
+                    operation == HistoryChange.Operation.ADD ? auxSummary : Optional.empty();
             return new HistoryEntryDetail(
                     summary(label),
-                    HistoryAction.DetailLevel.PARTIAL,
+                    HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
-                    List.copyOf(partialChanges),
+                    List.of(new HistoryChange(
+                            operation,
+                            Optional.of(0),
+                            Optional.of("legacyUiState"),
+                            changeBefore,
+                            changeAfter,
+                            OBJECT_CONTEXT)),
                     Optional.empty(),
-                    Optional.of("history.swing.legacy-ui.before-unavailable"));
+                    Optional.empty());
         }
+
+        if (declaredAddOnlyFlag > 0
+                && addOnlyFlagValue.filter(Boolean::booleanValue).isPresent()
+                && declaredTarget > 0
+                && targetValues.size() == declaredTarget
+                && !sawOpaqueValue) {
+            return new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(new HistoryChange(
+                            HistoryChange.Operation.ADD,
+                            Optional.of(0),
+                            Optional.of("legacyUiState"),
+                            Optional.empty(),
+                            auxSummary,
+                            OBJECT_CONTEXT)),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        if (declaredAddTarget > 0 && addTargetValues.size() == declaredAddTarget && !sawOpaqueValue) {
+            return new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(new HistoryChange(
+                            HistoryChange.Operation.ADD,
+                            Optional.of(0),
+                            Optional.of("legacyUiState"),
+                            Optional.empty(),
+                            auxSummary,
+                            OBJECT_CONTEXT)),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        if (declaredResetFalse > 0 && resetFalseBefore.isPresent() && sawNonNullReference) {
+            return new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(HistoryChange.set(0, "legacyUiState", resetFalseBefore.orElseThrow(), "false")),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        if (declaredInvolution > 0
+                && involutionValues.size() == declaredInvolution
+                && !targetValues.isEmpty()
+                && !sawOpaqueValue) {
+            final String countText = String.join(", ", involutionValues);
+            return new HistoryEntryDetail(
+                    summary(label),
+                    HistoryAction.DetailLevel.FULL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(target),
+                    List.of(HistoryChange.set(0, "legacyUiState", countText, "reversed(" + countText + ")")),
+                    Optional.empty(),
+                    Optional.empty());
+        }
+
+        final Optional<String> partialAfter = afterText
+                .or(() -> auxSummary)
+                .or(() -> !involutionValues.isEmpty()
+                        ? Optional.of(String.join(", ", involutionValues))
+                        : Optional.empty())
+                .or(() -> beforeText);
+
+        final String diagnosticCode;
+        if (sawOpaqueValue) {
+            diagnosticCode = DIAGNOSTIC_OPAQUE_VALUE;
+        } else if (hasBeforeAfterRoles && afterText.isPresent() && beforeText.isEmpty()) {
+            diagnosticCode = DIAGNOSTIC_BEFORE_UNAVAILABLE;
+        } else {
+            diagnosticCode = DIAGNOSTIC_FIELDS_UNAVAILABLE;
+        }
+
         return new HistoryEntryDetail(
                 summary(label),
                 HistoryAction.DetailLevel.PARTIAL,
@@ -156,26 +421,10 @@ final class SwingLegacyUiUndoDecoder {
                         Optional.of(0),
                         Optional.of("legacyUiState"),
                         Optional.empty(),
-                        Optional.empty(),
+                        partialAfter,
                         OBJECT_CONTEXT)),
                 Optional.empty(),
-                Optional.of("history.swing.legacy-ui.fields-unavailable"));
-    }
-
-    private static Optional<String> formatValue(final Object value) {
-        if (value == null) {
-            return Optional.empty();
-        }
-        if (value.getClass().isArray()) {
-            return Optional.of("array[" + Array.getLength(value) + "]");
-        }
-        if (value instanceof Collection<?> collection) {
-            return Optional.of("collection[" + collection.size() + "]");
-        }
-        if (value instanceof Map<?, ?> map) {
-            return Optional.of("map[" + map.size() + "]");
-        }
-        return formatScalar(value);
+                Optional.of(diagnosticCode));
     }
 
     private static Map<String, LegacyEditDescriptor> descriptorIndex(final VerifiedMemberResolver resolver) {
@@ -187,7 +436,7 @@ final class SwingLegacyUiUndoDecoder {
         }
         final Map<String, String> classAliasByOwner = new HashMap<>();
         final Map<String, String> slugByOwner = new HashMap<>();
-        final Map<String, List<String>> fieldAliasesByOwner = new HashMap<>();
+        final Map<String, List<LegacySlot>> slotsByOwner = new HashMap<>();
 
         for (final StaticSelector selector : resolver.verifiedSelectors()) {
             final String alias = selector.alias();
@@ -199,25 +448,27 @@ final class SwingLegacyUiUndoDecoder {
                 classAliasByOwner.put(selector.ownerInternalName(), alias);
                 slugByOwner.put(selector.ownerInternalName(), slug);
             } else if (selector.kind() == StaticSelector.Kind.FIELD && alias.contains(FIELD_MARKER)) {
-                fieldAliasesByOwner
+                slotsByOwner
                         .computeIfAbsent(selector.ownerInternalName(), ignored -> new ArrayList<>())
-                        .add(alias);
+                        .add(parseSlot(alias));
             }
         }
 
         final Map<String, LegacyEditDescriptor> built = new HashMap<>();
         for (final Map.Entry<String, String> entry : classAliasByOwner.entrySet()) {
             final String owner = entry.getKey();
-            final List<String> fields = fieldAliasesByOwner.getOrDefault(owner, List.of());
-            fields.sort(Comparator.comparingInt(SwingLegacyUiUndoDecoder::fieldOrder));
-            final List<String> immutableFields = List.copyOf(fields);
-            final Set<String> required = new LinkedHashSet<>(immutableFields.size() + 1);
+            final List<LegacySlot> slots = slotsByOwner.getOrDefault(owner, List.of());
+            slots.sort(Comparator.comparingInt(LegacySlot::order));
+            final List<LegacySlot> immutableSlots = List.copyOf(slots);
+            final Set<String> required = new LinkedHashSet<>(immutableSlots.size() + 1);
             required.add(entry.getValue());
-            required.addAll(immutableFields);
+            for (final LegacySlot slot : immutableSlots) {
+                required.add(slot.alias());
+            }
             built.put(
                     owner,
                     new LegacyEditDescriptor(
-                            entry.getValue(), slugByOwner.get(owner), immutableFields, Set.copyOf(required)));
+                            entry.getValue(), slugByOwner.get(owner), immutableSlots, Set.copyOf(required)));
         }
         final Map<String, LegacyEditDescriptor> immutable = Map.copyOf(built);
         synchronized (CACHE) {
@@ -226,15 +477,21 @@ final class SwingLegacyUiUndoDecoder {
         return immutable;
     }
 
-    private static int fieldOrder(final String alias) {
+    private static LegacySlot parseSlot(final String alias) {
         final int idx = alias.lastIndexOf(FIELD_MARKER);
         if (idx < 0) {
-            return Integer.MAX_VALUE;
+            return new LegacySlot(Integer.MAX_VALUE, alias, SlotRole.OPAQUE);
         }
+        final String tail = alias.substring(idx + FIELD_MARKER.length());
+        final int dot = tail.indexOf('.');
+        final String orderText = dot >= 0 ? tail.substring(0, dot) : tail;
+        final String roleText = dot >= 0 ? tail.substring(dot + 1) : "";
+        int order;
         try {
-            return Integer.parseInt(alias.substring(idx + FIELD_MARKER.length()));
+            order = Integer.parseInt(orderText);
         } catch (NumberFormatException ignored) {
-            return Integer.MAX_VALUE;
+            order = Integer.MAX_VALUE;
         }
+        return new LegacySlot(order, alias, SlotRole.fromToken(roleText));
     }
 }

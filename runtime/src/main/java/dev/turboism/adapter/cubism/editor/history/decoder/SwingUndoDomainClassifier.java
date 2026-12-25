@@ -24,6 +24,8 @@ public final class SwingUndoDomainClassifier {
     public static final String COMPOUND_DOMAIN = "SWING.COMPOUND";
     /** Domain token for native-to-Swing bridge wrapper edits. */
     public static final String BRIDGE_DOMAIN = "SWING.BRIDGE";
+    /** Domain token for nested Swing {@code UndoManager} edits. */
+    public static final String MANAGER_DOMAIN = "SWING.MANAGER";
 
     private static final String FAMILY_PREFIX = EditorSwingHistorySliceLoader.DOMAIN_ALIAS_PREFIX.substring(
             0, EditorSwingHistorySliceLoader.DOMAIN_ALIAS_PREFIX.indexOf("domain."));
@@ -115,6 +117,9 @@ public final class SwingUndoDomainClassifier {
         }
         if (EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS.equals(alias)) {
             return BRIDGE_DOMAIN;
+        }
+        if (EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS.equals(alias)) {
+            return MANAGER_DOMAIN;
         }
         if (alias.startsWith(FAMILY_PREFIX)) {
             final String rest = alias.substring(FAMILY_PREFIX.length());

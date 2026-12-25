@@ -19,7 +19,7 @@
   }, {
     "type": "ALIAS",
     "category": "CORE",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.alias"
   }, {
     "type": "SCENE",
@@ -372,6 +372,11 @@
     "operations": [ ],
     "i18nKey": "history.target.swing.legacy-ui"
   }, {
+    "type": "SWING.MANAGER",
+    "category": "SWING_TIER1",
+    "operations": [ ],
+    "i18nKey": "history.target.swing.manager"
+  }, {
     "type": "SWING.MORPH_EDITOR",
     "category": "SWING_TIER1",
     "operations": [ ],
@@ -633,6 +638,11 @@
     "operations": [ "SET" ],
     "i18nKey": "history.property.alpha-composition"
   }, {
+    "name": "clippingMasks",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.clipping-masks"
+  }, {
     "name": "closed",
     "category": "CORE",
     "operations": [ "SET" ],
@@ -792,6 +802,11 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.use-offscreen"
+  }, {
+    "name": "userData",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.user-data"
   }, {
     "name": "widthCoefficient",
     "category": "CORE",
@@ -1469,6 +1484,12 @@
     "code": "history.swing.legacy-ui.fields-unavailable",
     "category": "SWING",
     "i18nKey": "history.entry.fallback.swing.legacy-ui.fields-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.swing.legacy-ui.opaque-value",
+    "category": "SWING",
+    "i18nKey": "history.entry.fallback.swing.legacy-ui.opaque-value",
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   }, {

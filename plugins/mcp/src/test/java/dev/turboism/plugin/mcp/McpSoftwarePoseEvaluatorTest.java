@@ -914,6 +914,84 @@ final class McpSoftwarePoseEvaluatorTest {
                         compiled49Ns / 1e6, uncompiled49Ns / 1e6, compiled9Ns / 1e6, uncompiled9Ns / 1e6));
     }
 
+    @Test
+    void captureSnapshotOpensReadScopeAndRespectsRequestedBindingParameterIds() {
+        final int paramCount = 100;
+        final AtomicInteger totalBindingReads = new AtomicInteger();
+        final List<String> readBindingIds = new ArrayList<>();
+        final List<Parameter> params = new ArrayList<>(paramCount);
+        for (int i = 0; i < paramCount; i++) {
+            final String id = "P" + i;
+            final String guid = "guid-p" + i;
+            params.add(proxy(Parameter.class, (m, a) -> switch (m) {
+                case "id" -> new ParameterId(id);
+                case "guid" -> guid;
+                case "getMinimumValue" -> -1f;
+                case "getMaximumValue" -> 1f;
+                case "getDefaultValue" -> 0f;
+                case "getValue" -> 0f;
+                case "repeat" -> Optional.of(false);
+                case "keyValues" -> floats(-1f, 0f, 1f);
+                case "getParameterBindings" -> {
+                    totalBindingReads.incrementAndGet();
+                    readBindingIds.add(id);
+                    yield List.of(new ParameterBinding(
+                            ParameterBindingTarget.artMesh(new ArtMeshId("mesh-0")),
+                            new ParameterId(id),
+                            ParameterBindingFamily.KEYFORM_GRID,
+                            List.of(
+                                    new ParameterBindingPoint(new ParameterBindingPointId(id + ":0"), -1f),
+                                    new ParameterBindingPoint(new ParameterBindingPointId(id + ":1"), 1f))));
+                }
+                default -> throw new UnsupportedOperationException(m);
+            }));
+        }
+
+        final var axis0 =
+                new ArtMeshAuthoringSnapshot.Axis("guid-p0", new ParameterId("P0"), -1f, 0f, 1f, List.of(-1f, 1f));
+        final var forms = List.of(
+                new ArtMeshAuthoringSnapshot.Form("f0", quad(100f, 100f, 300f, 300f), 500, Optional.of(1f)),
+                new ArtMeshAuthoringSnapshot.Form("f1", quad(500f, 100f, 700f, 300f), 500, Optional.of(1f)));
+        final var cells = List.of(
+                new ArtMeshAuthoringSnapshot.Cell(
+                        "f0", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-p0", -1f))),
+                new ArtMeshAuthoringSnapshot.Cell(
+                        "f1", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-p0", 1f))));
+        final var mesh = mockQuadArtMesh("mesh-0", null, List.of(axis0), cells, forms, 0xff224466, List.of());
+
+        final var env = new TestEnv(params, List.of(), List.of(mesh));
+
+        // 1. Full binding capture (3-arg legacy overload) reads all 100 parameters.
+        final var fullSnap = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null);
+        assertEquals(paramCount, totalBindingReads.get());
+
+        // 2. Empty set (pose_grid path) invokes getParameterBindings() 0 times and produces bit-exact evaluation.
+        totalBindingReads.set(0);
+        readBindingIds.clear();
+        final var poseGridSnap = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null, Set.of());
+        assertEquals(0, totalBindingReads.get());
+        assertRenderMeshesBitExact(
+                McpSoftwarePoseEvaluator.evaluatePose(fullSnap, Map.of("P0", 0.5f)),
+                McpSoftwarePoseEvaluator.evaluatePose(poseGridSnap, Map.of("P0", 0.5f)));
+
+        // 3. Targeted 2-axis set (interpolation path) invokes getParameterBindings() only for requested axes.
+        totalBindingReads.set(0);
+        readBindingIds.clear();
+        final var interpSnap =
+                McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null, Set.of("P0", "P1"));
+        assertEquals(2, totalBindingReads.get());
+        assertEquals(List.of("P0", "P1"), readBindingIds);
+        assertTrue(interpSnap.parametersById().get("P0").bindingsKnown());
+        assertTrue(interpSnap.parametersById().get("P1").bindingsKnown());
+        assertFalse(interpSnap.parametersById().get("P2").bindingsKnown());
+        assertEquals(
+                fullSnap.parametersById().get("P0").bindings(),
+                interpSnap.parametersById().get("P0").bindings());
+        assertEquals(
+                fullSnap.parametersById().get("P1").bindings(),
+                interpSnap.parametersById().get("P1").bindings());
+    }
+
     private static List<Map<String, Float>> gridPoses(int side) {
         List<Map<String, Float>> poses = new ArrayList<>(side * side);
         for (int xi = 0; xi < side; xi++) {
