@@ -117,8 +117,70 @@ class CubismEditorApiAvailabilityInterceptorTest {
         version.set(Optional.of("5.1.01"));
         assertTrue(api.isEditApproved(null));
         version.set(Optional.of("5.0.06"));
+        assertTrue(api.isEditApproved(null));
+        version.set(Optional.of("4.2.04"));
         assertThrows(CubismEditorApiUnavailableException.class, () -> api.isEditApproved(null));
-        assertEquals(2, calls.get());
+        assertEquals(3, calls.get());
+    }
+
+    @Test
+    void cubismFacadeEditIsAdmittedAcrossCubism50xWithInProcessEditCapability() throws Exception {
+        final AtomicReference<Optional<String>> version = new AtomicReference<>(Optional.of("5.0.00"));
+        final AtomicReference<Set<String>> capabilities = new AtomicReference<>(
+                Set.of("cubism.editor-model.read", "cubism.editor-model.edit.session.edit-begin"));
+        final AtomicInteger editCalls = new AtomicInteger();
+        final AtomicInteger approvalCalls = new AtomicInteger();
+        final var editServiceDelegate = new dev.turboism.sdk.cubism.edit.EditSessionService() {
+            @Override
+            public boolean isEditApproved(final dev.turboism.sdk.plugin.PluginContext context) {
+                approvalCalls.incrementAndGet();
+                return true;
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.edit.EditSession open(
+                    final dev.turboism.sdk.plugin.PluginContext context,
+                    final dev.turboism.sdk.cubism.id.DocumentId document,
+                    final dev.turboism.sdk.cubism.edit.EditSessionOptions options) {
+                throw new UnsupportedOperationException();
+            }
+        };
+        final var facadeDelegate = (dev.turboism.sdk.cubism.CubismFacade) Proxy.newProxyInstance(
+                getClass().getClassLoader(),
+                new Class<?>[] {dev.turboism.sdk.cubism.CubismFacade.class},
+                (proxy, method, args) -> {
+                    if ("edit".equals(method.getName())) {
+                        editCalls.incrementAndGet();
+                        return editServiceDelegate;
+                    }
+                    throw new AssertionError("Unexpected delegate call: " + method);
+                });
+        final var facade = new CubismEditorApiAvailabilityInterceptor(version::get, capabilities::get)
+                .wrapForTesting(facadeDelegate, dev.turboism.sdk.cubism.CubismFacade.class);
+
+        final List<String> fiveZeroVersions =
+                List.of("5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06");
+        for (final String v : fiveZeroVersions) {
+            version.set(Optional.of(v));
+            final var service = facade.edit();
+            assertNotNull(service);
+            assertTrue(service.isEditApproved(null));
+        }
+        assertEquals(fiveZeroVersions.size(), editCalls.get());
+        assertEquals(fiveZeroVersions.size(), approvalCalls.get());
+
+        // Without the in-process edit-begin capability, the returned EditSessionService fails closed.
+        version.set(Optional.of("5.0.00"));
+        capabilities.set(Set.of("cubism.editor-model.read"));
+        final var restrictedService = facade.edit();
+        assertThrows(CubismEditorApiUnavailableException.class, () -> restrictedService.isEditApproved(null));
+
+        // Versions outside 5.0.00–5.3.99 remain rejected at CubismFacade#edit().
+        capabilities.set(Set.of("cubism.editor-model.read", "cubism.editor-model.edit.session.edit-begin"));
+        version.set(Optional.of("4.2.04"));
+        assertThrows(CubismEditorApiUnavailableException.class, facade::edit);
+        version.set(Optional.of("5.4.00"));
+        assertThrows(CubismEditorApiUnavailableException.class, facade::edit);
     }
 
     @Test

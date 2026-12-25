@@ -80,47 +80,10 @@ Only surfaces whose `@CubismEditor` resolves to a strict subset of the reviewed 
 
 | API | Kind | Versions |
 |---|---|---|
-| `dev.turboism.sdk.cubism.CubismFacade#edit()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorCreateYureRequest#EditorCreateYureRequest()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest#EditorDisplayMultiPasteShapeDialogRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest#EditorParamControllerDisplaySettingsRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest#EditorParameterGroupSettingRequest()` | method | 5.1.02–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.CancelSource` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.DeformerOps` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditAlphaBlend` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditArtMeshData#EditArtMeshData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditArtPathData#EditArtPathData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditCancelledException` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditColorBlend` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditDeformerAttachMode` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditGlueData#EditGlueData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditLabelColor#EditLabelColor()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditLabelColorType` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectData` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectKind` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectNode#EditObjectNode()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditObjectSnapshot#EditObjectSnapshot()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterGroupNode#EditParameterGroupNode()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterKeyCondition#EditParameterKeyCondition()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterNode#EditParameterNode()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditParameterStructureEntry` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditPartData#EditPartData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditRectangle#EditRectangle()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditRotationDeformerData#EditRotationDeformerData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSession` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionCloseOutcome` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionCloseResult#EditSessionCloseResult()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionException` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionOpenResult#EditSessionOpenResult()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionOptions#EditSessionOptions()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionService` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditSessionState` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditUnavailableException` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.EditWarpDeformerData#EditWarpDeformerData()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.ParameterKeyOps` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.ParameterStructureOps` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.PartObjectOps` | type | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.edit.SelectionOps` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Alias` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot#AliasAuthoringSnapshot()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AliasId#AliasId()` | method | 5.3.00–5.3.05 |
@@ -346,7 +309,6 @@ Proven host boundaries where Cubism Editor itself lacks the feature, verified ag
 | `dev.turboism.sdk.cubism.model.AutoYureBinding` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto sway (Yure) was introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.model.AutoYureConfig` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto sway (Yure) was introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.model.YureDeformConfig` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | Auto sway (Yure) was introduced in Cubism 5.1.00. |
-| `dev.turboism.sdk.cubism.CubismFacade#edit` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) | External application edit API was introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition (blend modes) was introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.model.Part#setMaskIds` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Part clipping masks (offscreen drawing) were introduced in Cubism 5.3.00. |
 | `command:HIDE_OR_RESTORE_PALETTE` | 5.0.00–5.0.02 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) | Command added in Cubism 5.0.03 (replacing 5.0.00–5.0.02 CMD_HIDE_PALETTE). |

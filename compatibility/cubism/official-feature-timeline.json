@@ -87,9 +87,6 @@
     "EditorParameterizedCommand.EXTERNAL_APP_SETTING"
    ],
    "relatedSdkApis": [
-    "dev.turboism.sdk.cubism.CubismFacade#edit()",
-    "dev.turboism.sdk.cubism.edit.EditSessionService",
-    "dev.turboism.sdk.cubism.edit.EditSession",
     "dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest"
    ],
    "notes": "Introduced in 5.1.00; package com/live2d/cubism/doc/webSocket/ is completely absent from 5.0.00–5.0.06 jars."

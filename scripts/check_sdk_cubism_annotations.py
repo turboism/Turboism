@@ -65,8 +65,8 @@ VERIFICATION_SRC_DIR = Path("compatibility/cubism/verification-src")
 # Pure name mappings (never version data) linking restrictive SDK type/method
 # families to their backing boundary or verification capability ids.
 SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("dev.turboism.sdk.cubism.edit.", ("cubism.integration.edit-api-bridge.dispatch",)),
-    ("dev.turboism.sdk.cubism.CubismFacade#edit", ("cubism.integration.edit-api-bridge.dispatch",)),
+    ("dev.turboism.sdk.cubism.edit.", ("cubism.editor-model.edit.session.edit-begin",)),
+    ("dev.turboism.sdk.cubism.CubismFacade#edit", ("cubism.editor-model.edit.session.edit-begin",)),
     (
         "dev.turboism.sdk.cubism.export.",
         (

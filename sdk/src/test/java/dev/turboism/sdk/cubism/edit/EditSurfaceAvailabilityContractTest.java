@@ -21,9 +21,9 @@ import org.junit.jupiter.api.Test;
  * Availability-pinning contract for the external-application editing surface.
  *
  * <p>{@code @CubismEditor} treats an undeclared type or method as available on every reviewed
- * editor version. The whole {@code dev.turboism.sdk.cubism.edit} package is admitted only on the
- * reviewed 5.1.00+/5.3.x contract range — the versions whose records carry the
- * {@code cubism.integration.edit-api-bridge.dispatch} capability — so every public top-level
+ * editor version. The whole {@code dev.turboism.sdk.cubism.edit} package is admitted on the
+ * reviewed 5.0.00+/5.3.x contract range — the versions whose records carry the in-process
+ * {@code cubism.editor-model.edit.session.edit-begin} capability — so every public top-level
  * type must carry that bound; the 5.4 native protocol must not silently inherit this
  * integration.
  * Nested types are covered transitively: they must either carry the bound themselves or
@@ -71,7 +71,7 @@ final class EditSurfaceAvailabilityContractTest {
         assertNotNull(annotation);
         assertArrayEquals(new String[0], annotation.value());
         assertArrayEquals(new String[0], annotation.exclude());
-        assertEquals("5.1.00", annotation.from());
+        assertEquals("5.0.00", annotation.from());
         assertEquals("5.3.99", annotation.to());
     }
 
