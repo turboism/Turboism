@@ -4,7 +4,9 @@ import java.lang.reflect.AccessibleObject;
 import java.lang.reflect.Field;
 import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Single entry point for locating and opening host members that are not public.
@@ -42,7 +44,85 @@ public final class ReflectAccess {
 
     private static final Class<?>[] NO_PARAMETER_TYPES = new Class<?>[0];
 
+    private static final ClassValue<List<Class<?>>> HIERARCHY = new ClassValue<>() {
+        @Override
+        protected List<Class<?>> computeValue(final Class<?> type) {
+            final List<Class<?>> chain = new ArrayList<>();
+            for (Class<?> current = type; current != null; current = current.getSuperclass()) {
+                chain.add(current);
+            }
+            return List.copyOf(chain);
+        }
+    };
+
+    private static final ClassValue<List<Field>> DECLARED_FIELDS_UP = new ClassValue<>() {
+        @Override
+        protected List<Field> computeValue(final Class<?> type) {
+            final List<Field> fields = new ArrayList<>();
+            for (final Class<?> current : HIERARCHY.get(type)) {
+                if (current == Object.class) {
+                    continue;
+                }
+                fields.addAll(Arrays.asList(current.getDeclaredFields()));
+            }
+            return List.copyOf(fields);
+        }
+    };
+
+    private static final ClassValue<List<Method>> DECLARED_METHODS_UP = new ClassValue<>() {
+        @Override
+        protected List<Method> computeValue(final Class<?> type) {
+            final List<Method> methods = new ArrayList<>();
+            for (final Class<?> current : HIERARCHY.get(type)) {
+                methods.addAll(Arrays.asList(current.getDeclaredMethods()));
+            }
+            return List.copyOf(methods);
+        }
+    };
+
     private ReflectAccess() {}
+
+    /**
+     * Returns the immutable superclass chain starting at {@code type} and walking up via
+     * {@link Class#getSuperclass()}.
+     *
+     * <p>The result is cached per class via {@link ClassValue} so unloaded class loaders are never
+     * retained.</p>
+     *
+     * @param type the starting class; {@code null} yields an empty list
+     * @return immutable list containing {@code type} followed by each superclass
+     */
+    public static List<Class<?>> hierarchy(final Class<?> type) {
+        return type == null ? List.of() : HIERARCHY.get(type);
+    }
+
+    /**
+     * Returns all fields declared on {@code type} and its non-{@link Object} superclasses in
+     * subclass-first order.
+     *
+     * <p>No access policy is applied to the returned {@link Field} instances; callers retain their
+     * own {@link #open(AccessibleObject)} or {@link Field#trySetAccessible()} handling. The list is
+     * cached per class via {@link ClassValue}.</p>
+     *
+     * @param type the starting class; {@code null} yields an empty list
+     * @return immutable list of declared fields across the class hierarchy
+     */
+    public static List<Field> declaredFieldsUp(final Class<?> type) {
+        return type == null ? List.of() : DECLARED_FIELDS_UP.get(type);
+    }
+
+    /**
+     * Returns all methods declared on {@code type} and its superclasses in subclass-first order.
+     *
+     * <p>No access policy is applied to the returned {@link Method} instances. The list is cached
+     * per class via {@link ClassValue}.</p>
+     *
+     * @param type the starting class; {@code null} yields an empty list
+     * @return immutable list of declared methods across the class hierarchy
+     */
+    public static List<Method> declaredMethodsUp(final Class<?> type) {
+        return type == null ? List.of() : DECLARED_METHODS_UP.get(type);
+    }
 
     /**
      * Makes {@code member} accessible and returns it.

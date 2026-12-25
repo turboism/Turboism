@@ -105,11 +105,13 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * Registers a runtime-internal demand listener notified after each subscription is added.
+     * Registers a runtime-internal demand listener notified after each typed subscription is added,
+     * unregistered via {@link Registration#close()}, or removed when its owner begins closing.
      * Listeners receive the subscribed (possibly root/supertype) event type and decide whether
-     * the subscription creates observation demand — for example the selection observer parks
-     * itself while no subscription can receive its event. Listener failures are diagnosed as
-     * subscriber failures and never abort registration.
+     * observation demand changed — for example the selection and performance observers park
+     * themselves while no subscription can receive their events. Notifications always run outside
+     * {@code subscriptionLock} and owner monitors. Listener failures are diagnosed as subscriber
+     * failures and never abort registration or cleanup.
      */
     public void addSubscriptionDemandListener(final Consumer<Class<?>> listener) {
         subscriptionDemandListeners.add(Objects.requireNonNull(listener, "listener"));
@@ -269,7 +271,11 @@ public final class RuntimeEventBroker {
             replayRetained(subscription);
         }
         notifySubscriptionDemand(type);
-        return () -> registry.remove(type, subscription);
+        return () -> {
+            if (registry.remove(type, subscription)) {
+                notifySubscriptionDemand(type);
+            }
+        };
     }
 
     private void notifySubscriptionDemand(final Class<?> subscribedType) {
@@ -603,7 +609,9 @@ public final class RuntimeEventBroker {
 
     private void beginClosing(final PluginEventOwnerKey owner) {
         if (generations.beginClosing(owner)) {
-            registry.removeOwner(owner);
+            for (Class<? extends EventBus.TurboismEvent> removedType : registry.removeOwner(owner)) {
+                notifySubscriptionDemand(removedType);
+            }
         }
     }
 

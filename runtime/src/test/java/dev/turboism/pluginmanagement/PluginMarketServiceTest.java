@@ -1304,4 +1304,207 @@ class PluginMarketServiceTest {
                     betaSnapshot.statuses().get("dev.turboism.plugin.preview").type());
         }
     }
+
+    @Test
+    void compatibleReleasesAreSortedNewestToOldestAndExcludeIncompatibleOrYanked() throws Exception {
+        final String apiRange = "[0.1.0,2.0.0)";
+        final CatalogRelease v100 = createRelease("1.0.0", "5.3.04", apiRange);
+        final CatalogRelease v120 = createRelease("1.2.0", "5.3.04", apiRange);
+        final CatalogRelease v110 = createRelease("1.1.0", "5.3.04", apiRange);
+        final CatalogRelease incompat = createRelease("2.0.0", "5.0.00", apiRange);
+        final CatalogRelease yanked = new CatalogRelease(
+                "1.3.0",
+                "stable",
+                "yanked",
+                Instant.parse("2026-10-15T10:00:00Z"),
+                "workflow",
+                List.of("test"),
+                apiRange,
+                true,
+                List.of("5.3.04"),
+                List.of("windows-x64"),
+                List.of(),
+                List.of(),
+                "https://github.com/turboism/test/releases/tag/v1.3.0",
+                Optional.empty(),
+                v120.artifact(),
+                true);
+        final CatalogPlugin multi = new CatalogPlugin(
+                "dev.turboism.multi",
+                "multi",
+                "Multi",
+                "Multi version plugin",
+                "official",
+                "Author",
+                "MIT",
+                "https://github.com/turboism/test",
+                "https://github.com/turboism/test/issues",
+                Map.of(),
+                List.of(v100, incompat, v120, yanked, v110));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        () -> Optional.of("5.3.04"),
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final PluginMarketStatus status = market.resolveStatus(multi);
+            assertEquals(
+                    List.of("1.2.0", "1.1.0", "1.0.0"),
+                    status.compatibleReleases().stream()
+                            .map(CatalogRelease::version)
+                            .toList());
+        }
+    }
+
+    @Test
+    void installOrUpdateBlocksDowngradeByDefaultAndDetectsBrokenDependents() throws Exception {
+        final String baseId = "required.plugin";
+        final String depId = "dev.turboism.dependent";
+        installPluginJar(home, baseId, "1.5.0");
+
+        // Install a real dependent plugin JAR declaring a required dependency on required.plugin [1.0.0,2.0.0).
+        final Path pluginsDir = Files.createDirectories(home.resolve("plugins"));
+        Files.write(
+                pluginsDir.resolve(depId + ".jar"),
+                PluginManagementPackageFixture.detailedPluginJarBytes(depId, "1.0.0"));
+
+        final List<PluginInfo> installed = List.of(
+                new PluginInfo(
+                        baseId,
+                        "Required Base",
+                        "1.5.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "core",
+                        List.of()),
+                new PluginInfo(
+                        depId,
+                        "Dependent",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "workflow",
+                        List.of()));
+
+        final CatalogRelease v090 = createRelease("0.9.0", "5.3.04", "[0.1.0,2.0.0)");
+        final CatalogPlugin basePlugin = new CatalogPlugin(
+                baseId,
+                "required-base",
+                "Required Base",
+                "Base plugin",
+                "official",
+                "Author",
+                "MIT",
+                "https://github.com/turboism/test",
+                "https://github.com/turboism/test/issues",
+                Map.of(),
+                List.of(v090));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, () -> installed);
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        () -> Optional.of("5.3.04"),
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final var rejected = market.installOrUpdate(basePlugin, v090)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertFalse(rejected.accepted());
+            assertEquals("PLUGIN_DOWNGRADE_NOT_ALLOWED", rejected.code());
+
+            final List<String> broken = market.checkRollbackDependents(baseId, "0.9.0")
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertEquals(1, broken.size());
+            assertTrue(broken.get(0).contains("Dependent"));
+            assertTrue(broken.get(0).contains("[1.0.0,2.0.0)"));
+        }
+    }
+
+    @Test
+    void loadReadmeFetchesAndCachesRemoteMarkdownAndHandlesOfflineGracefully() throws Exception {
+        final AtomicInteger hits = new AtomicInteger();
+        final String markdown = "# Remote Plugin\n\nFetched from directory.";
+        final PluginCatalogClient remoteClient = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI,
+                PluginCatalogClient.SIGNATURE_URI,
+                java.time.Duration.ofSeconds(5),
+                uri -> {
+                    hits.incrementAndGet();
+                    if (uri.toString().endsWith("/README.md")) {
+                        return new java.net.HttpURLConnection(uri.toURL()) {
+                            @Override
+                            public void disconnect() {}
+
+                            @Override
+                            public boolean usingProxy() {
+                                return false;
+                            }
+
+                            @Override
+                            public void connect() {}
+
+                            @Override
+                            public int getResponseCode() {
+                                return 200;
+                            }
+
+                            @Override
+                            public java.io.InputStream getInputStream() {
+                                return new java.io.ByteArrayInputStream(
+                                        markdown.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            }
+                        };
+                    }
+                    throw new java.io.IOException("Simulated offline");
+                });
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        remoteClient,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final Optional<String> first = market.loadReadme(7L, "dev.turboism.remote", "1.0.0", Locale.ENGLISH)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertEquals(Optional.of(markdown), first);
+            assertEquals(1, hits.get());
+
+            // Second call must hit in-memory LRU cache without another network request.
+            final Optional<String> second = market.loadReadme(7L, "dev.turboism.remote", "1.0.0", Locale.ENGLISH)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertEquals(Optional.of(markdown), second);
+            assertEquals(1, hits.get());
+
+            // Offline / IO error for a different locale returns empty cleanly without throwing.
+            final Optional<String> offline = market.loadReadme(7L, "dev.turboism.remote", "1.0.0", Locale.JAPANESE)
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertTrue(offline.isEmpty(), "Offline network error must return empty cleanly");
+        }
+    }
 }

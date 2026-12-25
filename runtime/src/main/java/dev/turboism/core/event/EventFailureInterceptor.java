@@ -104,14 +104,6 @@ final class EventFailureInterceptor {
                 + ":" + method.getReturnType().getName();
     }
 
-    private static String requireText(final String value, final String name) {
-        final String text = Objects.requireNonNull(value, name);
-        if (text.isBlank()) {
-            throw new IllegalArgumentException(name + " must not be blank");
-        }
-        return text;
-    }
-
     private record AdviceHandler(
             Object entrypoint, Method method, List<Class<? extends Throwable>> handled, boolean acceptsContext) {
         private boolean handles(final Throwable failure) {

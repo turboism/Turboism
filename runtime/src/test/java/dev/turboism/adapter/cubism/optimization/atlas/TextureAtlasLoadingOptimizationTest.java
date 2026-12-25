@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -8,12 +9,23 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.awt.EventQueue;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -77,6 +89,279 @@ class TextureAtlasLoadingOptimizationTest {
         assertNull(TextureAtlasMeshSolverTransformer.progressType(meshOpsBytes(progress, true)));
         assertNull(TextureAtlasMeshSolverTransformer.transform(meshOpsBytes(progress, true)));
         assertNull(TextureAtlasMeshSolverTransformer.progressType(meshOpsBytes("com/example/Progress", false)));
+    }
+
+    @Test
+    void extractOutlinesAndPointsPreservesFixedEdgeOrderAndHandlesEmptyAndAutoOnlyMeshes(@TempDir final Path tempDir)
+            throws Exception {
+        try (URLClassLoader loader = compileSyntheticMeshHost(tempDir, false)) {
+            final Class<?> meshClass = loader.loadClass("com.live2d.graphics3d.editableMesh.GEditableMesh2");
+            final Class<?> pointClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MPoint2");
+            final Class<?> edgeClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge");
+            final Class<?> edgeTypeClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge$EdgeType");
+            final Object autoType = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+            final Object normalType = edgeTypeClass.getField("NORMAL").get(null);
+            final Object lockedType = edgeTypeClass.getField("LOCKED").get(null);
+            final Object userTriType =
+                    edgeTypeClass.getField("USER_TRIANGULATION").get(null);
+            final Object notInitType = edgeTypeClass.getField("NOT_INITIALIZED").get(null);
+
+            final Object mesh = meshClass.getConstructor().newInstance();
+            @SuppressWarnings("unchecked")
+            final List<Object> points =
+                    (List<Object>) meshClass.getMethod("getPoints").invoke(mesh);
+            @SuppressWarnings("unchecked")
+            final List<Object> edges =
+                    (List<Object>) meshClass.getMethod("getEdges").invoke(mesh);
+            final var pointCtor = pointClass.getConstructor(float.class, float.class);
+            final var edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+
+            points.add(pointCtor.newInstance(0.0f, 0.0f));
+            points.add(pointCtor.newInstance(10.0f, 0.0f));
+            points.add(pointCtor.newInstance(10.0f, 10.0f));
+            points.add(pointCtor.newInstance(0.0f, 10.0f));
+
+            edges.add(edgeCtor.newInstance(0, 1, lockedType));
+            edges.add(edgeCtor.newInstance(0, 2, autoType));
+            edges.add(edgeCtor.newInstance(1, 2, normalType));
+            edges.add(edgeCtor.newInstance(2, 3, userTriType));
+            edges.add(edgeCtor.newInstance(1, 3, autoType));
+            edges.add(edgeCtor.newInstance(3, 0, notInitType));
+
+            final TextureAtlasMeshFastOps.OutlineSnapshot snapshot;
+            try {
+                snapshot = TextureAtlasMeshFastOps.extractOutlinesAndPoints(mesh);
+            } catch (Throwable failure) {
+                throw new AssertionError("extractOutlinesAndPoints failed", failure);
+            }
+            assertSame(points, snapshot.points());
+            assertArrayEquals(new int[] {0, 1, 2, 3}, snapshot.fixedEdgeU());
+            assertArrayEquals(new int[] {1, 2, 3, 0}, snapshot.fixedEdgeV());
+            assertArrayEquals(new float[] {0f, 0f, 10f, 0f, 10f, 10f, 0f, 10f}, snapshot.positionsXY());
+            assertEquals(1, snapshot.contours().size());
+            final List<int[]> publicOutlines = TextureAtlasMeshFastOps.extractOutlines(mesh);
+            assertNotNull(publicOutlines);
+            assertEquals(1, publicOutlines.size());
+            assertArrayEquals(snapshot.contours().get(0), publicOutlines.get(0));
+
+            // All-AUTO_TRIANGULATION edges yield empty contours and empty fixed-edge arrays.
+            edges.clear();
+            edges.add(edgeCtor.newInstance(0, 1, autoType));
+            edges.add(edgeCtor.newInstance(1, 2, autoType));
+            final TextureAtlasMeshFastOps.OutlineSnapshot autoOnly;
+            try {
+                autoOnly = TextureAtlasMeshFastOps.extractOutlinesAndPoints(mesh);
+            } catch (Throwable failure) {
+                throw new AssertionError("extractOutlinesAndPoints failed on auto-only mesh", failure);
+            }
+            assertSame(points, autoOnly.points());
+            assertTrue(autoOnly.contours().isEmpty());
+            assertEquals(0, autoOnly.fixedEdgeU().length);
+            assertEquals(0, autoOnly.fixedEdgeV().length);
+
+            // Open non-auto edges yield empty contours while preserving fixed-edge order.
+            edges.clear();
+            edges.add(edgeCtor.newInstance(2, 3, normalType));
+            edges.add(edgeCtor.newInstance(0, 1, lockedType));
+            final TextureAtlasMeshFastOps.OutlineSnapshot openChain;
+            try {
+                openChain = TextureAtlasMeshFastOps.extractOutlinesAndPoints(mesh);
+            } catch (Throwable failure) {
+                throw new AssertionError("extractOutlinesAndPoints failed on open-chain mesh", failure);
+            }
+            assertTrue(openChain.contours().isEmpty());
+            assertArrayEquals(new int[] {2, 0}, openChain.fixedEdgeU());
+            assertArrayEquals(new int[] {3, 1}, openChain.fixedEdgeV());
+        }
+    }
+
+    @Test
+    void meshFastOpsExactHandlesCoverIncidentTablePriorityUpgradeAndApplyPrepared(@TempDir final Path tempDir)
+            throws Exception {
+        try (URLClassLoader loader = compileSyntheticMeshHost(tempDir, false)) {
+            final Class<?> meshClass = loader.loadClass("com.live2d.graphics3d.editableMesh.GEditableMesh2");
+            final Class<?> pointClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MPoint2");
+            final Class<?> edgeClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge");
+            final Class<?> edgeTypeClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge$EdgeType");
+            final Object autoType = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+            final Object lockedType = edgeTypeClass.getField("LOCKED").get(null);
+            final Object notInitType = edgeTypeClass.getField("NOT_INITIALIZED").get(null);
+
+            final Object mesh = meshClass.getConstructor().newInstance();
+            @SuppressWarnings("unchecked")
+            final List<Object> points =
+                    (List<Object>) meshClass.getMethod("getPoints").invoke(mesh);
+            @SuppressWarnings("unchecked")
+            final List<Object> edges =
+                    (List<Object>) meshClass.getMethod("getEdges").invoke(mesh);
+            final var pointCtor = pointClass.getConstructor(float.class, float.class);
+            final var edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+
+            points.add(pointCtor.newInstance(0.0f, 0.0f));
+            points.add(pointCtor.newInstance(10.0f, 0.0f));
+            points.add(pointCtor.newInstance(5.0f, 10.0f));
+            points.add(pointCtor.newInstance(15.0f, 10.0f));
+
+            final Object lowPriorityEdge = edgeCtor.newInstance(0, 1, notInitType);
+            final Object lockedEdge = edgeCtor.newInstance(1, 2, lockedType);
+            final Object staleAutoEdge = edgeCtor.newInstance(0, 3, autoType);
+            edges.add(lowPriorityEdge);
+            edges.add(lockedEdge);
+            edges.add(staleAutoEdge);
+
+            final int[][] incident =
+                    TextureAtlasMeshFastOps.buildIncidentEdgeTable(points, List.of(lowPriorityEdge, lockedEdge));
+            assertArrayEquals(new int[] {0}, incident[0]);
+            assertArrayEquals(new int[] {0, 1}, incident[1]);
+            assertArrayEquals(new int[] {1}, incident[2]);
+            assertArrayEquals(new int[0], incident[3]);
+
+            assertTrue(TextureAtlasMeshFastOps.mergeTrianglesAfterClear(mesh, new int[][] {{0, 1, 2}}));
+            final Method getType = edgeClass.getMethod("getType");
+            final Method getIndex1 = edgeClass.getMethod("getIndex1");
+            final Method getIndex2 = edgeClass.getMethod("getIndex2");
+            assertEquals(3, edges.size());
+            assertSame(autoType, getType.invoke(edges.get(0)), "NOT_INITIALIZED edge must upgrade to AUTO");
+            assertSame(lockedType, getType.invoke(edges.get(1)), "LOCKED edge must preserve priority");
+            assertEquals(0, getIndex1.invoke(edges.get(2)));
+            assertEquals(2, getIndex2.invoke(edges.get(2)));
+            assertSame(autoType, getType.invoke(edges.get(2)));
+
+            final Field versionField = meshClass.getDeclaredField("_edge_edit_version");
+            versionField.setAccessible(true);
+            assertEquals(3, versionField.getInt(mesh));
+
+            final int[] cached = {0, 1, 2};
+            assertTrue(TextureAtlasMeshFastOps.applyPrepared(mesh, cached, new int[] {0, 1, 1, 2, 0, 2}, 3));
+            assertSame(cached, meshClass.getMethod("getCached_indices$core").invoke(mesh));
+            assertEquals(6, versionField.getInt(mesh));
+        }
+    }
+
+    @Test
+    void hostBindingFailureFallsBackCleanly(@TempDir final Path tempDir) throws Exception {
+        try (URLClassLoader brokenLoader = compileSyntheticMeshHost(tempDir, true)) {
+            final Class<?> brokenMeshClass =
+                    brokenLoader.loadClass("com.live2d.graphics3d.editableMesh.GEditableMesh2");
+            final Object brokenMesh = brokenMeshClass.getConstructor().newInstance();
+
+            assertNull(TextureAtlasMeshFastOps.extractOutlines(brokenMesh));
+            assertFalse(TextureAtlasMeshFastOps.mergeTrianglesAfterClear(brokenMesh, new int[0][]));
+            assertFalse(TextureAtlasMeshFastOps.applyPrepared(brokenMesh, new int[0], new int[0], 0));
+
+            final var runCheck = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasLoadingOptimizationTest.class,
+                            "verifyUnreviewedPreloadFallback",
+                            MethodType.methodType(void.class, Object.class));
+            EventQueue.invokeAndWait(() -> {
+                try {
+                    TextureAtlasLoading.run(brokenMesh, runCheck);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static void verifyUnreviewedPreloadFallback(final Object brokenMesh) {
+        TextureAtlasParallelMeshes.preload(Map.of("img", List.of(brokenMesh)), brokenMesh.getClass());
+        assertFalse(TextureAtlasLoading.meshBatch().isPrepared(brokenMesh));
+        assertFalse(TextureAtlasParallelMeshes.tryApplyPrepared(brokenMesh));
+    }
+
+    private static URLClassLoader compileSyntheticMeshHost(final Path root, final boolean wrongEdgeIndexSignature)
+            throws Exception {
+        final Path srcDir = root.resolve(wrongEdgeIndexSignature ? "broken-src" : "valid-src");
+        final Path outDir = root.resolve(wrongEdgeIndexSignature ? "broken-classes" : "valid-classes");
+        final Path pkgDir = srcDir.resolve("com/live2d/graphics3d/editableMesh");
+        Files.createDirectories(pkgDir);
+        Files.createDirectories(outDir);
+
+        final String pointSrc = """
+                package com.live2d.graphics3d.editableMesh;
+                public final class MPoint2 {
+                    private final float x;
+                    private final float y;
+                    public MPoint2(float x, float y) { this.x = x; this.y = y; }
+                    public float getX() { return x; }
+                    public float getY() { return y; }
+                }
+                """;
+        final String indexReturnType = wrongEdgeIndexSignature ? "long" : "int";
+        final String edgePriorityMethod = OptimizationHostNames.EDGE_PRIORITY_METHOD;
+        final String companionSimpleName = OptimizationHostNames.COMPANION_CLASS.substring(1);
+        final String cwPatchMethod = OptimizationHostNames.CW_PATCH_METHOD;
+        final String edgeSrc = """
+                package com.live2d.graphics3d.editableMesh;
+                public final class MEdge {
+                    public enum EdgeType {
+                        NOT_INITIALIZED((byte) 0),
+                        AUTO_TRIANGULATION((byte) 1),
+                        USER_TRIANGULATION((byte) 2),
+                        NORMAL((byte) 3),
+                        LOCKED((byte) 4);
+                        private final byte priority;
+                        EdgeType(byte priority) { this.priority = priority; }
+                        public byte %s() { return priority; }
+                    }
+                    private final int index1;
+                    private final int index2;
+                    private final EdgeType type;
+                    public MEdge(int index1, int index2, EdgeType type) {
+                        this.index1 = index1;
+                        this.index2 = index2;
+                        this.type = type;
+                    }
+                    public %s getIndex1() { return index1; }
+                    public int getIndex2() { return index2; }
+                    public EdgeType getType() { return type; }
+                }
+                """.formatted(edgePriorityMethod, indexReturnType);
+        final String meshSrc =
+                """
+                package com.live2d.graphics3d.editableMesh;
+                import java.util.ArrayList;
+                import java.util.List;
+                public final class GEditableMesh2 {
+                    public static final class %s {
+                        public boolean %s() { return false; }
+                    }
+                    public static final %s Companion = new %s();
+                    private final List<MPoint2> _points = new ArrayList<>();
+                    private final List<MEdge> _edges = new ArrayList<>();
+                    private int _edge_edit_version;
+                    private int[] cachedIndices;
+                    public List<MPoint2> getPoints() { return _points; }
+                    public List<MEdge> getEdges() { return _edges; }
+                    public void clearAutoTriangulation() {
+                        _edges.removeIf(e -> e.getType() == MEdge.EdgeType.AUTO_TRIANGULATION);
+                    }
+                    public void setCached_indices$core(int[] indices) { this.cachedIndices = indices; }
+                    public int[] getCached_indices$core() { return cachedIndices; }
+                }
+                """.formatted(companionSimpleName, cwPatchMethod, companionSimpleName, companionSimpleName);
+        final Path pointFile = pkgDir.resolve("MPoint2.java");
+        final Path edgeFile = pkgDir.resolve("MEdge.java");
+        final Path meshFile = pkgDir.resolve("GEditableMesh2.java");
+        Files.writeString(pointFile, pointSrc);
+        Files.writeString(edgeFile, edgeSrc);
+        Files.writeString(meshFile, meshSrc);
+
+        final JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        assertNotNull(compiler, "System JavaCompiler must be available");
+        final int rc = compiler.run(
+                null,
+                null,
+                null,
+                "-d",
+                outDir.toString(),
+                pointFile.toString(),
+                edgeFile.toString(),
+                meshFile.toString());
+        assertEquals(0, rc, "Synthetic host compilation failed");
+        return new URLClassLoader(new URL[] {outDir.toUri().toURL()}, ClassLoader.getPlatformClassLoader());
     }
 
     private static List<String> methodCalls(final byte[] bytes) {
