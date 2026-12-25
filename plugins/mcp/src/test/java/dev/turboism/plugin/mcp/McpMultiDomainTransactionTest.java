@@ -46,6 +46,8 @@ final class McpMultiDomainTransactionTest {
             McpModelTemplateDomain.APPLY,
             McpPoseGridDomain.SCAN,
             McpSkinningDomain.APPLY,
+            McpSkinningDomain.APPLY_FROM_DEFORM_PATH,
+            McpSkinningDomain.APPLY_MULTI,
             McpAnimationDomain.READ,
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,

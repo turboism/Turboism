@@ -12582,6 +12582,26 @@
     "supportedVersions": [ ],
     "reason": "Domain service (SkinningService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.skinning.SkinningService#applyFromDeformPath(Ldev/turboism/sdk/cubism/skinning/SkinningService$DeformPathSkinningRequest;)Ldev/turboism/sdk/cubism/skinning/SkinningService$DeformPathSkinningResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (SkinningService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.skinning.SkinningService#applyMulti(Ldev/turboism/sdk/cubism/skinning/SkinningService$MultiApplyRequest;)Ldev/turboism/sdk/cubism/skinning/SkinningService$MultiApplyResult;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "EXTERNAL_SIDE_EFFECT",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ ],
+    "reason": "Domain service (SkinningService) consumed internally by dedicated MCP domain adapters with bounded schemas and state preconditions."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.skinning.SkinningService#inspect()Ldev/turboism/sdk/cubism/skinning/SkinningService$Inspection;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",

@@ -10,6 +10,8 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import java.util.ArrayList;
 import java.util.List;
@@ -82,9 +84,25 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 registry.decode(resolver, new SimpleUndoDouble(ext), "Deform path edit");
         assertDecodedOperation(simpleResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
 
-        final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, ext);
+        final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, true, ext);
         final NativeHistoryDecodeResult addResult = registry.decode(resolver, addExt, "Add deform path");
         assertDecodedOperation(addResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, addResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                addResult.detail().orElseThrow().changes().get(0).operation());
+
+        final GenericExtensionDouble genericExt = new GenericExtensionDouble(new HostGuid("ext-guid-42"));
+        final AddRemoveExtensionDouble removeGeneric = new AddRemoveExtensionDouble(owner, false, genericExt);
+        final NativeHistoryDecodeResult genericResult = registry.decode(resolver, removeGeneric, "Remove extension");
+        assertDecodedOperation(genericResult, CubismOperation.UPDATE_MODEL_SETTINGS, "EXTENSION", "ext-guid-42");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                genericResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.REMOVE,
+                genericResult.detail().orElseThrow().changes().get(0).operation());
     }
 
     @Test
@@ -105,13 +123,27 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
         final AddMorphTargetUndoDouble addMorph = new AddMorphTargetUndoDouble(owner, true);
         final NativeHistoryDecodeResult addResult = registry.decode(resolver, addMorph, "Add blend shape");
-        assertDecodedOperation(addResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "BLEND_SHAPE_BINDING", "Mesh1");
+        assertDecodedOperation(addResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "MORPH_TARGET", "Mesh1");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, addResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                addResult.detail().orElseThrow().changes().get(0).operation());
 
-        final ChangeMorphTargetParamUndoDouble changeParam = new ChangeMorphTargetParamUndoDouble(morphTarget);
+        final ChangeMorphTargetParamUndoDouble changeParam =
+                new ChangeMorphTargetParamUndoDouble(morphTarget, 0.25f, 0.75f);
         final NativeHistoryDecodeResult changeResult =
                 registry.decode(resolver, changeParam, "Change blend shape parameter");
-        assertDecodedOperation(
-                changeResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "BLEND_SHAPE_BINDING", "Mesh1");
+        assertDecodedOperation(changeResult, CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM, "MORPH_TARGET", "Mesh1");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                changeResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                Optional.of("0.25"),
+                changeResult.detail().orElseThrow().changes().get(0).before());
+        assertEquals(
+                Optional.of("0.75"),
+                changeResult.detail().orElseThrow().changes().get(0).after());
     }
 
     @Test
@@ -124,13 +156,18 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 registry.decode(resolver, new SimpleUndoDouble(ext), "AutoYure edit");
         assertDecodedOperation(simpleResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "MeshHair");
 
-        final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, ext);
+        final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, true, ext);
         final NativeHistoryDecodeResult addResult = registry.decode(resolver, addExt, "Add AutoYure");
         assertDecodedOperation(addResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "MeshHair");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, addResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                addResult.detail().orElseThrow().changes().get(0).operation());
 
-        final AutoYureUndoableDouble yureUndoable = new AutoYureUndoableDouble(List.of(ext));
+        final AutoYureUndoableDouble yureUndoable = new AutoYureUndoableDouble(new HostGuid("ParamHairGuid"));
         final NativeHistoryDecodeResult yureResult = registry.decode(resolver, yureUndoable, "Edit AutoYure");
-        assertDecodedOperation(yureResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "MeshHair");
+        assertDecodedOperation(yureResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "ParamHairGuid");
     }
 
     @Test
@@ -143,9 +180,14 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 registry.decode(resolver, new SimpleUndoDouble(ext), "Rotate3D edit");
         assertDecodedOperation(simpleResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "ROTATE_3D", "DeformerHead");
 
-        final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, ext);
+        final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, true, ext);
         final NativeHistoryDecodeResult addResult = registry.decode(resolver, addExt, "Add Rotate3D");
         assertDecodedOperation(addResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "ROTATE_3D", "DeformerHead");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL, addResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                addResult.detail().orElseThrow().changes().get(0).operation());
     }
 
     @Test
@@ -175,10 +217,16 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         assertDecodedOperation(
                 trackBasicResult, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-guid-1");
 
-        final AddRemoveTrackDouble addTrack = new AddRemoveTrackDouble(track);
+        final AddRemoveTrackDouble addTrack = new AddRemoveTrackDouble(true, track);
         final NativeHistoryDecodeResult addTrackResult = registry.decode(resolver, addTrack, "Add track");
         assertDecodedOperation(
                 addTrackResult, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-guid-1");
+        assertEquals(
+                HistoryAction.DetailLevel.FULL,
+                addTrackResult.detail().orElseThrow().detailLevel());
+        assertEquals(
+                HistoryChange.Operation.ADD,
+                addTrackResult.detail().orElseThrow().changes().get(0).operation());
 
         final AttrDouble attr = new AttrDouble(new HostGuid("attr-guid-1"), new HostId("ParamAngleX"), "Angle X");
         final NativeHistoryDecodeResult attrResult =
@@ -187,15 +235,25 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 attrResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "ANIMATION_ATTRIBUTE", "ParamAngleX");
 
         final ControllableSourceDouble mesh = new ControllableSourceDouble(new HostId("MeshFace"), "Face");
-        final FormAnimationUndoDouble formUndo = new FormAnimationUndoDouble(List.of(mesh));
+        final FormAnimationUndoDouble formUndo = new FormAnimationUndoDouble(12, true, List.of(mesh));
         final NativeHistoryDecodeResult formResult = registry.decode(resolver, formUndo, "Form animation");
-        assertDecodedOperation(
-                formResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "ANIMATION_ATTRIBUTE", "MeshFace");
+        assertDecodedOperation(formResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "FORM_ANIMATION", "MeshFace");
+        assertEquals(
+                Optional.of("local"),
+                formResult.detail().orElseThrow().targets().get(0).displayName());
+        assertEquals(
+                Optional.of("12"),
+                formResult.detail().orElseThrow().changes().get(0).after());
 
         final FormAnimationUndoAllDouble formAll = new FormAnimationUndoAllDouble();
         final NativeHistoryDecodeResult formAllResult = registry.decode(resolver, formAll, "Form animation all frames");
-        assertDecodedOperation(
-                formAllResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "ANIMATION_ATTRIBUTE", "form-animation");
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, formAllResult.outcome());
+        final HistoryEntryDetail formAllDetail = formAllResult.detail().orElseThrow();
+        assertEquals("FORM_ANIMATION", formAllDetail.targets().get(0).type());
+        assertEquals(Optional.of("allFrames"), formAllDetail.targets().get(0).displayName());
+        assertEquals(
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
+                NativeHistoryOperations.resolve(formAllDetail).operation());
     }
 
     @Test
@@ -212,7 +270,7 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, autoYure.outcome());
 
         final NativeHistoryDecodeResult yureUndoable = registry.decode(
-                olderResolver, new AutoYureUndoableDouble(List.of(new AutoYureExtensionDouble(owner))), "YureUndoable");
+                olderResolver, new AutoYureUndoableDouble(new HostGuid("ParamHairGuid")), "YureUndoable");
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, yureUndoable.outcome());
 
         final NativeHistoryDecodeResult rotate3d =
@@ -367,20 +425,33 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         internal(EffectParameterGroupsDouble.class)),
                 // Deform Paths & Extension add/remove
                 StaticSelector.classSelector(
+                        "cubism.editor-history.semantic.add-remove.class", internal(BaseAddOrRemoveDouble.class)),
+                method(
+                        "cubism.editor-history.semantic.add-remove.owner",
+                        BaseAddOrRemoveDouble.class,
+                        "getOwner",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.add-remove.index",
+                        BaseAddOrRemoveDouble.class,
+                        "getIndex",
+                        "()I"),
+                method("cubism.editor-history.semantic.add-remove.is-add", BaseAddOrRemoveDouble.class, "isAdd", "()Z"),
+                StaticSelector.classSelector(
                         "cubism.editor-model.controller-extension.class", internal(ControllerExtensionDouble.class)),
                 StaticSelector.classSelector(
-                        "cubism.editor-history.semantic.add-remove-extension.class",
+                        "cubism.editor-history.semantic.add-remove.extension.class",
                         internal(AddRemoveExtensionDouble.class)),
-                field(
-                        "cubism.editor-history.semantic.add-remove-extension.source",
+                method(
+                        "cubism.editor-history.semantic.add-remove.extension.item",
                         AddRemoveExtensionDouble.class,
-                        "source",
-                        "Ljava/lang/Object;"),
-                field(
-                        "cubism.editor-history.semantic.add-remove-extension.item",
-                        AddRemoveExtensionDouble.class,
-                        "item",
-                        "Ljava/lang/Object;"),
+                        "getItem",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.extension.guid",
+                        GenericExtensionDouble.class,
+                        "getGuid",
+                        hostGuidDesc),
                 // BlendShape
                 StaticSelector.classSelector(
                         "cubism.editor-model.morph-target-set.class", internal(MorphTargetSetDouble.class)),
@@ -397,38 +468,48 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         "getOwner",
                         "()Ljava/lang/Object;"),
                 StaticSelector.classSelector(
-                        "cubism.editor-history.semantic.add-morph-target.class",
+                        "cubism.editor-history.semantic.morph-target-add.class",
                         internal(AddMorphTargetUndoDouble.class)),
-                field(
-                        "cubism.editor-history.semantic.add-morph-target.obj",
+                method(
+                        "cubism.editor-history.semantic.morph-target-add.obj",
                         AddMorphTargetUndoDouble.class,
-                        "obj",
-                        "Ljava/lang/Object;"),
-                field(
-                        "cubism.editor-history.semantic.add-morph-target.is-add",
+                        "getObj",
+                        "()Ljava/lang/Object;"),
+                method(
+                        "cubism.editor-history.semantic.morph-target-add.is-add",
                         AddMorphTargetUndoDouble.class,
                         "isAdd",
-                        "Z"),
+                        "()Z"),
                 StaticSelector.classSelector(
-                        "cubism.editor-history.semantic.change-morph-target-param.class",
+                        "cubism.editor-history.semantic.morph-target-param.class",
                         internal(ChangeMorphTargetParamUndoDouble.class)),
-                field(
-                        "cubism.editor-history.semantic.change-morph-target-param.morph-target",
+                method(
+                        "cubism.editor-history.semantic.morph-target-param.old-value",
                         ChangeMorphTargetParamUndoDouble.class,
-                        "morphTarget",
-                        "Ljava/lang/Object;"),
+                        "getOldKeyValue",
+                        "()Ljava/lang/Float;"),
+                method(
+                        "cubism.editor-history.semantic.morph-target-param.new-value",
+                        ChangeMorphTargetParamUndoDouble.class,
+                        "getNewKeyValue",
+                        "()Ljava/lang/Float;"),
+                method(
+                        "cubism.editor-history.semantic.morph-target-param.morph-target",
+                        ChangeMorphTargetParamUndoDouble.class,
+                        "getMorphTarget",
+                        "()Ljava/lang/Object;"),
                 // AutoYure
                 StaticSelector.classSelector(
                         "cubism.editor-model.auto-yure-config-extension.class",
                         internal(AutoYureExtensionDouble.class)),
                 StaticSelector.classSelector(
-                        "cubism.editor-history.semantic.auto-yure-undoable.class",
+                        "cubism.editor-history.semantic.auto-yure-status.class",
                         internal(AutoYureUndoableDouble.class)),
-                field(
-                        "cubism.editor-history.semantic.auto-yure-undoable.target-extensions",
+                method(
+                        "cubism.editor-history.semantic.auto-yure-status.parameter",
                         AutoYureUndoableDouble.class,
-                        "targetExtensions",
-                        "Ljava/util/List;"),
+                        "getTargetParameter",
+                        hostGuidDesc),
                 // Rotate3D
                 StaticSelector.classSelector(
                         "cubism.editor-model.rotate-3d-extension.class", internal(Rotate3DExtensionDouble.class)),
@@ -470,22 +551,31 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         "original",
                         "Ljava/lang/Object;"),
                 StaticSelector.classSelector(
-                        "cubism.editor-history.semantic.add-remove-track.class", internal(AddRemoveTrackDouble.class)),
-                field(
-                        "cubism.editor-history.semantic.add-remove-track.child",
+                        "cubism.editor-history.semantic.add-remove.track.class", internal(AddRemoveTrackDouble.class)),
+                method(
+                        "cubism.editor-history.semantic.add-remove.track.item",
                         AddRemoveTrackDouble.class,
-                        "child",
-                        "Ljava/lang/Object;"),
+                        "getChild",
+                        "()Ljava/lang/Object;"),
                 StaticSelector.classSelector(
-                        "cubism.editor-history.semantic.form-animation-undo.class",
-                        internal(FormAnimationUndoDouble.class)),
-                field(
-                        "cubism.editor-history.semantic.form-animation-undo.selected-objects",
+                        "cubism.editor-history.semantic.form-animation.class", internal(FormAnimationUndoDouble.class)),
+                method(
+                        "cubism.editor-history.semantic.form-animation.frame-pos",
                         FormAnimationUndoDouble.class,
-                        "selectedObjects",
-                        "Ljava/util/List;"),
+                        "getFramePos",
+                        "()I"),
+                method(
+                        "cubism.editor-history.semantic.form-animation.is-local",
+                        FormAnimationUndoDouble.class,
+                        "isLocalFormAnimation",
+                        "()Z"),
+                method(
+                        "cubism.editor-history.semantic.form-animation.selected-objects",
+                        FormAnimationUndoDouble.class,
+                        "getSelectedObjects",
+                        "()Ljava/util/List;"),
                 StaticSelector.classSelector(
-                        "cubism.editor-history.semantic.form-animation-undo-all.class",
+                        "cubism.editor-history.semantic.form-animation-all.class",
                         internal(FormAnimationUndoAllDouble.class)));
     }
 
@@ -648,13 +738,52 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         }
     }
 
-    public static final class AddRemoveExtensionDouble {
-        public final Object source;
-        public final Object item;
+    public abstract static class BaseAddOrRemoveDouble {
+        private final Object owner;
+        private final int index;
+        private final boolean add;
 
-        AddRemoveExtensionDouble(final Object source, final Object item) {
-            this.source = source;
+        BaseAddOrRemoveDouble(final Object owner, final int index, final boolean add) {
+            this.owner = owner;
+            this.index = index;
+            this.add = add;
+        }
+
+        public Object getOwner() {
+            return owner;
+        }
+
+        public int getIndex() {
+            return index;
+        }
+
+        public boolean isAdd() {
+            return add;
+        }
+    }
+
+    public static final class GenericExtensionDouble {
+        private final HostGuid guid;
+
+        GenericExtensionDouble(final HostGuid guid) {
+            this.guid = guid;
+        }
+
+        public HostGuid getGuid() {
+            return guid;
+        }
+    }
+
+    public static final class AddRemoveExtensionDouble extends BaseAddOrRemoveDouble {
+        private final Object item;
+
+        AddRemoveExtensionDouble(final Object source, final boolean add, final Object item) {
+            super(source, 0, add);
             this.item = item;
+        }
+
+        public Object getItem() {
+            return item;
         }
     }
 
@@ -683,20 +812,44 @@ final class Cubism5AndAnimationHistoryDecoderTest {
     }
 
     public static final class AddMorphTargetUndoDouble {
-        public final Object obj;
-        public final boolean isAdd;
+        private final Object obj;
+        private final boolean add;
 
-        AddMorphTargetUndoDouble(final Object obj, final boolean isAdd) {
+        AddMorphTargetUndoDouble(final Object obj, final boolean add) {
             this.obj = obj;
-            this.isAdd = isAdd;
+            this.add = add;
+        }
+
+        public Object getObj() {
+            return obj;
+        }
+
+        public boolean isAdd() {
+            return add;
         }
     }
 
     public static final class ChangeMorphTargetParamUndoDouble {
-        public final Object morphTarget;
+        private final Object morphTarget;
+        private final Float oldKeyValue;
+        private final Float newKeyValue;
 
-        ChangeMorphTargetParamUndoDouble(final Object morphTarget) {
+        ChangeMorphTargetParamUndoDouble(final Object morphTarget, final Float oldKeyValue, final Float newKeyValue) {
             this.morphTarget = morphTarget;
+            this.oldKeyValue = oldKeyValue;
+            this.newKeyValue = newKeyValue;
+        }
+
+        public Object getMorphTarget() {
+            return morphTarget;
+        }
+
+        public Float getOldKeyValue() {
+            return oldKeyValue;
+        }
+
+        public Float getNewKeyValue() {
+            return newKeyValue;
         }
     }
 
@@ -707,10 +860,14 @@ final class Cubism5AndAnimationHistoryDecoderTest {
     }
 
     public static final class AutoYureUndoableDouble {
-        public final List<?> targetExtensions;
+        private final HostGuid targetParameter;
 
-        AutoYureUndoableDouble(final List<?> targetExtensions) {
-            this.targetExtensions = targetExtensions;
+        AutoYureUndoableDouble(final HostGuid targetParameter) {
+            this.targetParameter = targetParameter;
+        }
+
+        public HostGuid getTargetParameter() {
+            return targetParameter;
         }
     }
 
@@ -784,11 +941,16 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         }
     }
 
-    public static final class AddRemoveTrackDouble {
-        public final Object child;
+    public static final class AddRemoveTrackDouble extends BaseAddOrRemoveDouble {
+        private final Object child;
 
-        AddRemoveTrackDouble(final Object child) {
+        AddRemoveTrackDouble(final boolean add, final Object child) {
+            super(new Object(), 0, add);
             this.child = child;
+        }
+
+        public Object getChild() {
+            return child;
         }
     }
 
@@ -817,10 +979,26 @@ final class Cubism5AndAnimationHistoryDecoderTest {
     }
 
     public static final class FormAnimationUndoDouble {
-        public final List<?> selectedObjects;
+        private final int framePos;
+        private final boolean local;
+        private final List<?> selectedObjects;
 
-        FormAnimationUndoDouble(final List<?> selectedObjects) {
+        FormAnimationUndoDouble(final int framePos, final boolean local, final List<?> selectedObjects) {
+            this.framePos = framePos;
+            this.local = local;
             this.selectedObjects = selectedObjects;
+        }
+
+        public int getFramePos() {
+            return framePos;
+        }
+
+        public boolean isLocalFormAnimation() {
+            return local;
+        }
+
+        public List<?> getSelectedObjects() {
+            return selectedObjects;
         }
     }
 

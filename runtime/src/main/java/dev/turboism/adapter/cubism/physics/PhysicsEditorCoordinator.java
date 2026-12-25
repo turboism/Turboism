@@ -20,6 +20,8 @@ import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.awt.Graphics;
+import java.awt.event.HierarchyEvent;
+import java.awt.event.HierarchyListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.beans.PropertyChangeEvent;
@@ -440,7 +442,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         final List<NativeTableSurface> live = new ArrayList<>();
         for (final WeakReference<NativeTableSurface> reference : tableSurfaces) {
             final NativeTableSurface surface = reference.get();
-            if (surface != null && !surface.closed) live.add(surface);
+            if (surface != null && !surface.closed && !surface.closing) live.add(surface);
         }
         return live;
     }
@@ -464,11 +466,15 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             final NativeTableSurface surface = new NativeTableSurface(table, outer, profile);
             table.putClientProperty(SURFACE_MARKER, surface);
             surface.ensureRowListening();
+            surface.installDisposalListener();
             final boolean discard;
             synchronized (lock) {
                 discard = closed;
                 if (!discard) {
-                    tableSurfaces.removeIf(reference -> reference.get() == null);
+                    tableSurfaces.removeIf(reference -> {
+                        final NativeTableSurface referent = reference.get();
+                        return referent == null || referent.closed;
+                    });
                     tableSurfaces.add(new WeakReference<>(surface));
                 }
             }
@@ -485,6 +491,41 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             FatalErrors.rethrowIfFatal(failure);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(
                     "physics-editor", "Physics table surface registration failed safely", failure);
+        }
+    }
+
+    private void disposeTableSurface(final NativeTableSurface surface) {
+        final boolean shouldDispatch;
+        synchronized (lock) {
+            if (surface.closed || surface.closing) {
+                return;
+            }
+            surface.closing = true;
+            shouldDispatch = !closed;
+        }
+        try {
+            if (shouldDispatch) {
+                final HostTableEvent event = new HostTableEvent(HostTableEvent.Kind.CLOSED, surface);
+                for (final TableSubscription subscription : tableSubscriptions) {
+                    if (subscription.tableId().equals(surface.tableId())) {
+                        try {
+                            subscription.listener().accept(event);
+                        } catch (Throwable failure) {
+                            FatalErrors.rethrowIfFatal(failure);
+                            dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                                    "physics-editor", "Physics table surface close listener failed safely", failure);
+                        }
+                    }
+                }
+            }
+        } finally {
+            surface.close();
+            synchronized (lock) {
+                tableSurfaces.removeIf(reference -> {
+                    final NativeTableSurface referent = reference.get();
+                    return referent == null || referent == surface || referent.closed;
+                });
+            }
         }
     }
 
@@ -550,9 +591,14 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         private final TableCellRenderer originalRenderer;
         private final Map<Integer, ColumnHeaderControl> headerControls = new HashMap<>();
         private final List<Consumer<List<HostTableRow>>> rowListeners = new CopyOnWriteArrayList<>();
+        private final HierarchyListener disposalListener = this::handleHierarchyChanged;
         private TableModel model;
         private ListSelectionModel selectionModel;
         private boolean listenerInstalled;
+        private boolean disposalListenerInstalled;
+        private boolean everDisplayable;
+        private boolean disposalCheckPending;
+        private volatile boolean closing;
         private volatile boolean closed;
 
         private NativeTableSurface(final JTable table, final Object outer, final PhysicsEditorHostProfile profile) {
@@ -755,6 +801,48 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             attachSelectionModel(table.getSelectionModel());
         }
 
+        private void installDisposalListener() {
+            if (closed || disposalListenerInstalled) return;
+            disposalListenerInstalled = true;
+            everDisplayable = table.isDisplayable();
+            table.addHierarchyListener(disposalListener);
+        }
+
+        private void handleHierarchyChanged(final HierarchyEvent event) {
+            if (closed || closing) return;
+            final long flags = event.getChangeFlags();
+            if ((flags & (HierarchyEvent.DISPLAYABILITY_CHANGED | HierarchyEvent.PARENT_CHANGED)) == 0L) {
+                return;
+            }
+            if (table.isDisplayable()) {
+                everDisplayable = true;
+                return;
+            }
+            final boolean lostDisplayability =
+                    (flags & HierarchyEvent.DISPLAYABILITY_CHANGED) != 0L && everDisplayable && !table.isDisplayable();
+            final boolean detachedFromParent =
+                    (flags & HierarchyEvent.PARENT_CHANGED) != 0L && table.getParent() == null;
+            if (lostDisplayability || detachedFromParent) {
+                scheduleDisposalCheckOnEdt();
+            }
+        }
+
+        private void scheduleDisposalCheckOnEdt() {
+            if (closed || closing || disposalCheckPending) return;
+            disposalCheckPending = true;
+            SwingUtilities.invokeLater(() -> {
+                disposalCheckPending = false;
+                if (closed || closing) return;
+                if (table.isDisplayable()) {
+                    everDisplayable = true;
+                    return;
+                }
+                if (everDisplayable || table.getParent() == null) {
+                    disposeTableSurface(this);
+                }
+            });
+        }
+
         private void attachModel(final TableModel next) {
             if (model != null) model.removeTableModelListener(this);
             model = next;
@@ -797,6 +885,11 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         private void close() {
             if (closed) return;
             closed = true;
+            closing = true;
+            if (disposalListenerInstalled) {
+                table.removeHierarchyListener(disposalListener);
+                disposalListenerInstalled = false;
+            }
             if (listenerInstalled) {
                 table.removePropertyChangeListener("model", this);
                 table.removePropertyChangeListener("selectionModel", this);
@@ -808,6 +901,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 headerControls.clear();
                 header.removeMouseListener(this);
                 header.setDefaultRenderer(originalRenderer);
+                header.putClientProperty(STATE_MARKER, null);
             }
             rowListeners.clear();
             table.putClientProperty(SURFACE_MARKER, null);

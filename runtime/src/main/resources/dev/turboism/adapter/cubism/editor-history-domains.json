@@ -208,38 +208,6 @@
     "attribute": "attribute"
   },
   "undoEntries": {
-    "addRemoveExtension": {
-      "classAlias": "cubism.editor-history.semantic.add-remove-extension.class",
-      "sourceAlias": "cubism.editor-history.semantic.add-remove-extension.source",
-      "itemAlias": "cubism.editor-history.semantic.add-remove-extension.item"
-    },
-    "addMorphTarget": {
-      "classAlias": "cubism.editor-history.semantic.add-morph-target.class",
-      "objAlias": "cubism.editor-history.semantic.add-morph-target.obj",
-      "isAddAlias": "cubism.editor-history.semantic.add-morph-target.is-add"
-    },
-    "changeMorphTargetParam": {
-      "classAlias": "cubism.editor-history.semantic.change-morph-target-param.class",
-      "morphTargetAlias": "cubism.editor-history.semantic.change-morph-target-param.morph-target",
-      "ownerAlias": "cubism.editor-model.morph-target.owner"
-    },
-    "autoYureUndoable": {
-      "classAlias": "cubism.editor-history.semantic.auto-yure-undoable.class",
-      "targetExtensionsAlias": "cubism.editor-history.semantic.auto-yure-undoable.target-extensions",
-      "extensionClassAlias": "cubism.editor-model.auto-yure-config-extension.class",
-      "ownerAlias": "cubism.editor-model.editable-mesh-extension.owner"
-    },
-    "addRemoveTrack": {
-      "classAlias": "cubism.editor-history.semantic.add-remove-track.class",
-      "childAlias": "cubism.editor-history.semantic.add-remove-track.child"
-    },
-    "formAnimationUndo": {
-      "classAlias": "cubism.editor-history.semantic.form-animation-undo.class",
-      "selectedObjectsAlias": "cubism.editor-history.semantic.form-animation-undo.selected-objects"
-    },
-    "formAnimationUndoAll": {
-      "classAlias": "cubism.editor-history.semantic.form-animation-undo-all.class"
-    },
     "sceneBasicData": {
       "classAlias": "cubism.editor-history.semantic.scene-basic-data.class",
       "originalAlias": "cubism.editor-history.semantic.scene-basic-data.original"

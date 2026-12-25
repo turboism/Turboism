@@ -22,6 +22,10 @@ import dev.turboism.sdk.ui.surface.HostPanelSurfaceService;
 import dev.turboism.sdk.ui.surface.PhysicsSimulatorParameterState;
 import dev.turboism.sdk.ui.surface.SectionTone;
 import dev.turboism.sdk.ui.surface.SlotPosition;
+import dev.turboism.sdk.ui.table.HeaderCheckState;
+import dev.turboism.sdk.ui.table.HostTableEvent;
+import dev.turboism.sdk.ui.table.HostTableSurface;
+import dev.turboism.sdk.ui.table.HostTableSurfaceService;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Color;
 import java.awt.Component;
@@ -48,6 +52,7 @@ import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.LookAndFeel;
 import javax.swing.SwingUtilities;
@@ -500,22 +505,373 @@ class PhysicsEditorCoordinatorTest {
     }
 
     @Test
-    void parameterPanelClassesDeclareZeroSwingTimers() throws ClassNotFoundException {
-        assertNoSwingTimerFields(NativePhysicsParameterPanelSurface.class);
-        assertNoSwingTimerFields(NativePhysicsParameterOverview.class);
-        assertNoSwingTimerFields(
-                Class.forName("dev.turboism.adapter.cubism.editor.NativePhysicsParameterSurfaceSupport"));
+    void tableSurfaceEmitsClosedOncePerDisposedDialogBeforeDroppingAndReplaysOnlyLiveSurfaces() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final List<HostTableEvent> events = new ArrayList<>();
+        final AtomicBoolean surfacePresentDuringClosed = new AtomicBoolean();
+        final Field tableSurfacesField = PhysicsEditorCoordinator.class.getDeclaredField("tableSurfaces");
+        tableSurfacesField.setAccessible(true);
+
+        final var subscription = coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> {
+            events.add(event);
+            if (event.kind() == HostTableEvent.Kind.CLOSED) {
+                try {
+                    final List<?> raw = (List<?>) tableSurfacesField.get(coordinator);
+                    final boolean found = raw.stream()
+                            .anyMatch(ref -> ref instanceof java.lang.ref.WeakReference<?> weak
+                                    && weak.get() == event.surface());
+                    surfacePresentDuringClosed.set(found);
+                } catch (IllegalAccessException failure) {
+                    throw new RuntimeException(failure);
+                }
+            }
+        });
+
+        final int rounds = 4;
+        for (int round = 0; round < rounds; round++) {
+            final int roundIndex = round;
+            surfacePresentDuringClosed.set(false);
+            final Outer outer = new Outer(true, false);
+            final Panel panel = onEdt(() -> new Panel(outer));
+            final var originalRenderer =
+                    onEdt(() -> panel.table.getTableHeader().getDefaultRenderer());
+
+            // Mimic Cubism: constructor hook fires before the panel is mounted into the dialog and shown.
+            onEdt(() -> coordinator.onPanelConstructed(panel, PROFILE));
+            flushEdt();
+
+            final HostTableSurface opened = events.get(events.size() - 1).surface();
+            assertEquals(
+                    HostTableEvent.Kind.OPENED, events.get(events.size() - 1).kind());
+            opened.setColumnHeaderCheckBox(0, HeaderCheckState.INDETERMINATE, () -> {});
+            flushEdt();
+
+            // Verify a new subscriber sees at most one live surface while this dialog is open.
+            final List<HostTableEvent> midReplay = new ArrayList<>();
+            final var midSub =
+                    coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, midReplay::add);
+            assertEquals(1, midReplay.size(), "only the single currently open dialog surface should be replayed");
+            assertEquals(HostTableEvent.Kind.OPENED, midReplay.get(0).kind());
+            assertEquals(opened, midReplay.get(0).surface());
+            midSub.close();
+
+            final JFrame dialog = onEdt(() -> {
+                final JFrame frame = new JFrame("physics-dialog-" + roundIndex);
+                frame.getContentPane().add(new JScrollPane(panel.table));
+                frame.pack();
+                return frame;
+            });
+            flushEdt();
+
+            try {
+                onEdt(dialog::dispose);
+                flushEdt();
+                // Disposing again must be a no-op (at-most-once CLOSED).
+                onEdt(dialog::dispose);
+                flushEdt();
+            } finally {
+                onEdt(dialog::dispose);
+            }
+
+            assertTrue(
+                    surfacePresentDuringClosed.get(),
+                    "Kind.CLOSED must be delivered before the surface is dropped from tableSurfaces");
+            assertEquals(
+                    HostTableEvent.Kind.CLOSED, events.get(events.size() - 1).kind());
+            assertEquals(opened, events.get(events.size() - 1).surface());
+            assertEquals((round + 1) * 2, events.size(), "each open/close round must emit exactly OPENED then CLOSED");
+
+            // After close, listeners, markers, renderer, and live set are all cleaned up.
+            assertEquals(0, panel.table.getHierarchyListeners().length, "HierarchyListener must be removed on close");
+            assertNull(
+                    panel.table.getClientProperty("turboism.physics.tableSurface"),
+                    "SURFACE_MARKER must be cleared on close");
+            assertEquals(
+                    originalRenderer,
+                    panel.table.getTableHeader().getDefaultRenderer(),
+                    "native header renderer must be restored on close");
+            assertTrue(
+                    ((List<?>) tableSurfacesField.get(coordinator)).isEmpty(),
+                    "disposed surface must be removed from tableSurfaces");
+
+            // A subscriber registered after disposal must receive zero OPENED replays.
+            final List<HostTableEvent> lateReplay = new ArrayList<>();
+            final var lateSub =
+                    coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, lateReplay::add);
+            assertTrue(lateReplay.isEmpty(), "late subscriber must not receive OPENED for closed dialogs");
+            lateSub.close();
+        }
+
+        subscription.close();
+        coordinator.close();
     }
 
-    private static void assertNoSwingTimerFields(final Class<?> type) {
+    @Test
+    void tableSurfaceDetectsDirectParentDetachmentWithoutWindow() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final List<HostTableEvent.Kind> kinds = new ArrayList<>();
+        final var subscription = coordinator.subscribeTables(
+                HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> kinds.add(event.kind()));
+
+        final Outer outer = new Outer(true, false);
+        final Panel panel = onEdt(() -> new Panel(outer));
+        final JPanel container = onEdt(() -> {
+            final JPanel host = new JPanel();
+            host.add(panel.table);
+            return host;
+        });
+
+        onEdt(() -> coordinator.onPanelConstructed(panel, PROFILE));
+        flushEdt();
+        assertEquals(List.of(HostTableEvent.Kind.OPENED), kinds);
+
+        onEdt(() -> container.remove(panel.table));
+        flushEdt();
+
+        assertEquals(List.of(HostTableEvent.Kind.OPENED, HostTableEvent.Kind.CLOSED), kinds);
+        assertEquals(0, panel.table.getHierarchyListeners().length);
+        assertNull(panel.table.getClientProperty("turboism.physics.tableSurface"));
+
+        subscription.close();
+        coordinator.close();
+    }
+
+    @Test
+    void tableSurfaceIgnoresTransientReparentingInSameEdtTurn() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final List<HostTableEvent.Kind> kinds = new ArrayList<>();
+        final var subscription = coordinator.subscribeTables(
+                HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> kinds.add(event.kind()));
+
+        final Outer outer = new Outer(true, false);
+        final Panel panel = onEdt(() -> new Panel(outer));
+        final JFrame frame1 = onEdt(() -> {
+            final JFrame frame = new JFrame("reparent-1");
+            frame.getContentPane().add(panel.table);
+            frame.pack();
+            return frame;
+        });
+        final JFrame frame2 = onEdt(() -> {
+            final JFrame frame = new JFrame("reparent-2");
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onPanelConstructed(panel, PROFILE));
+            flushEdt();
+            assertEquals(List.of(HostTableEvent.Kind.OPENED), kinds);
+
+            // Move the JTable between displayable frames in a single EDT turn.
+            onEdt(() -> {
+                frame1.getContentPane().remove(panel.table);
+                frame2.getContentPane().add(panel.table);
+                frame2.pack();
+            });
+            flushEdt();
+            assertEquals(
+                    List.of(HostTableEvent.Kind.OPENED),
+                    kinds,
+                    "transient reparenting within the same EDT turn must not emit a spurious CLOSED");
+
+            // Disposing the original (now empty) frame must not close the reparented table's surface.
+            onEdt(frame1::dispose);
+            flushEdt();
+            assertEquals(List.of(HostTableEvent.Kind.OPENED), kinds);
+
+            // Disposing the new host frame closes the surface cleanly.
+            onEdt(frame2::dispose);
+            flushEdt();
+            assertEquals(List.of(HostTableEvent.Kind.OPENED, HostTableEvent.Kind.CLOSED), kinds);
+        } finally {
+            onEdt(() -> {
+                frame1.dispose();
+                frame2.dispose();
+            });
+        }
+
+        subscription.close();
+        coordinator.close();
+    }
+
+    @Test
+    void reattachingSameJTableAfterDisposalEmitsFreshOpened() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final List<HostTableEvent> events = new ArrayList<>();
+        final var subscription =
+                coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, events::add);
+
+        final Outer outer = new Outer(true, false);
+        final Panel reusedPanel = onEdt(() -> new Panel(outer));
+
+        final JFrame firstDialog = onEdt(() -> {
+            final JFrame frame = new JFrame("reused-1");
+            frame.getContentPane().add(new JScrollPane(reusedPanel.table));
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onPanelConstructed(reusedPanel, PROFILE));
+            flushEdt();
+            assertEquals(1, events.size());
+            assertEquals(HostTableEvent.Kind.OPENED, events.get(0).kind());
+
+            onEdt(firstDialog::dispose);
+            flushEdt();
+            assertEquals(2, events.size());
+            assertEquals(HostTableEvent.Kind.CLOSED, events.get(1).kind());
+            assertEquals(events.get(0).surface(), events.get(1).surface());
+        } finally {
+            onEdt(firstDialog::dispose);
+        }
+
+        final JFrame secondDialog = onEdt(() -> {
+            final JFrame frame = new JFrame("reused-2");
+            frame.getContentPane().add(new JScrollPane(reusedPanel.table));
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onPanelConstructed(reusedPanel, PROFILE));
+            flushEdt();
+            assertEquals(3, events.size(), "re-attaching the same JTable must emit a fresh OPENED");
+            assertEquals(HostTableEvent.Kind.OPENED, events.get(2).kind());
+            assertNotEquals(events.get(0).surface(), events.get(2).surface());
+
+            onEdt(secondDialog::dispose);
+            flushEdt();
+            assertEquals(4, events.size());
+            assertEquals(HostTableEvent.Kind.CLOSED, events.get(3).kind());
+            assertEquals(events.get(2).surface(), events.get(3).surface());
+        } finally {
+            onEdt(secondDialog::dispose);
+        }
+
+        subscription.close();
+        coordinator.close();
+    }
+
+    @Test
+    void tableSurfaceDisposalDoesNotDisturbLegacyRetainedByModel() throws Exception {
+        final AtomicReference<String> activeModel = new AtomicReference<>("model-A");
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator(
+                new dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry(),
+                () -> java.util.Locale.ENGLISH,
+                () -> java.util.Optional.ofNullable(activeModel.get()));
+        coordinator.contribute(new PhysicsEditorContribution(true, true));
+
+        final AtomicInteger closedCount = new AtomicInteger();
+        final var subscription = coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> {
+            if (event.kind() == HostTableEvent.Kind.CLOSED) {
+                closedCount.incrementAndGet();
+            }
+        });
+
+        final Outer modelA = new Outer(true, true);
+        final Panel firstPanel = onEdt(() -> new Panel(modelA));
+        final JFrame firstDialog = onEdt(() -> {
+            final JFrame frame = new JFrame("retained-1");
+            frame.getContentPane().add(new JScrollPane(firstPanel.table));
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onPanelConstructed(firstPanel, PROFILE));
+            flushEdt();
+
+            onEdt(() -> {
+                modelA.sources.get(0).setEnable(false);
+                firstPanel.table.getModel().setValueAt(false, 0, 0);
+            });
+            flushEdt();
+
+            onEdt(firstDialog::dispose);
+            flushEdt();
+            assertEquals(1, closedCount.get(), "disposing dialog must emit CLOSED for table surface");
+        } finally {
+            onEdt(firstDialog::dispose);
+        }
+
+        // Reopen with host flags reset: retainedByModel must still restore model A's disabled group.
+        modelA.sources.forEach(source -> source.setEnable(true));
+        final Panel reopenedPanel = onEdt(() -> new Panel(modelA));
+        onEdt(() -> coordinator.onPanelConstructed(reopenedPanel, PROFILE));
+        flushEdt();
+
+        assertEquals(
+                List.of(false, true),
+                modelA.values(),
+                "table surface disposal must not disturb legacy retainedByModel state");
+
+        subscription.close();
+        coordinator.close();
+    }
+
+    @Test
+    void tableSurfaceCloseListenerFailureDoesNotBlockOtherSubscribersOrCleanup() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final AtomicInteger secondSubscriberClosed = new AtomicInteger();
+        final var failingSub = coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> {
+            if (event.kind() == HostTableEvent.Kind.CLOSED) {
+                throw new IllegalStateException("simulated plugin failure on CLOSED");
+            }
+        });
+        final var healthySub = coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> {
+            if (event.kind() == HostTableEvent.Kind.CLOSED) {
+                secondSubscriberClosed.incrementAndGet();
+            }
+        });
+
+        final Outer outer = new Outer(true, false);
+        final Panel panel = onEdt(() -> new Panel(outer));
+        final JFrame dialog = onEdt(() -> {
+            final JFrame frame = new JFrame("failing-listener");
+            frame.getContentPane().add(new JScrollPane(panel.table));
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onPanelConstructed(panel, PROFILE));
+            flushEdt();
+            onEdt(dialog::dispose);
+            flushEdt();
+        } finally {
+            onEdt(dialog::dispose);
+        }
+
+        assertEquals(1, secondSubscriberClosed.get(), "healthy subscriber must still receive CLOSED");
+        assertEquals(0, panel.table.getHierarchyListeners().length, "HierarchyListener must still be detached");
+        assertNull(panel.table.getClientProperty("turboism.physics.tableSurface"), "SURFACE_MARKER must be cleared");
+
+        failingSub.close();
+        healthySub.close();
+        coordinator.close();
+    }
+
+    @Test
+    void parameterPanelClassesDeclareZeroSwingTimers() throws ClassNotFoundException {
+        assertNoTimerFields(PhysicsEditorCoordinator.class);
+        assertNoTimerFields(NativePhysicsParameterPanelSurface.class);
+        assertNoTimerFields(NativePhysicsParameterOverview.class);
+        assertNoTimerFields(Class.forName("dev.turboism.adapter.cubism.editor.NativePhysicsParameterSurfaceSupport"));
+    }
+
+    private static void assertNoTimerFields(final Class<?> type) {
         for (final Field field : type.getDeclaredFields()) {
             assertNotEquals(
                     Timer.class,
                     field.getType(),
                     type.getName() + " must not hold a javax.swing.Timer field: " + field.getName());
+            assertNotEquals(
+                    java.util.Timer.class,
+                    field.getType(),
+                    type.getName() + " must not hold a java.util.Timer field: " + field.getName());
+            assertNotEquals(
+                    java.util.concurrent.ScheduledExecutorService.class,
+                    field.getType(),
+                    type.getName() + " must not hold a ScheduledExecutorService field: " + field.getName());
         }
         for (final Class<?> nested : type.getDeclaredClasses()) {
-            assertNoSwingTimerFields(nested);
+            assertNoTimerFields(nested);
         }
     }
 
