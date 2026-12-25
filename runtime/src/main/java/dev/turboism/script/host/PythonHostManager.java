@@ -142,7 +142,7 @@ public final class PythonHostManager implements AutoCloseable {
     private final Map<Long, PendingCallback> pendingCallbacks = new ConcurrentHashMap<>();
     private final AtomicLong callbackReqCounter = new AtomicLong(1L);
     private final Map<Long, PythonSdkGatewaySession> sessionsByContextHandle = new ConcurrentHashMap<>();
-    private final Map<String, PythonSdkGatewaySession> sessionsByOwner = new ConcurrentHashMap<>();
+    private final Map<String, BoundGatewaySession> sessionsByOwner = new ConcurrentHashMap<>();
     private final Map<String, PluginSession> pluginSessionsByKey = new ConcurrentHashMap<>();
     private final Map<WorkerSession, PluginSession> pluginSessionsByWorker = new ConcurrentHashMap<>();
     private final Set<WorkerSession> dedicatedScriptWorkers = ConcurrentHashMap.newKeySet();
@@ -363,10 +363,11 @@ public final class PythonHostManager implements AutoCloseable {
         }
 
         final long ctxHandle = gatewaySession.rootContextHandleId();
-        sessionsByOwner.put(ownerId, gatewaySession);
+        final BoundGatewaySession boundSession = new BoundGatewaySession(worker, gatewaySession);
+        sessionsByOwner.put(ownerId, boundSession);
         sessionsByContextHandle.put(ctxHandle, gatewaySession);
         executionScope.register(() -> {
-            sessionsByOwner.remove(ownerId);
+            sessionsByOwner.remove(ownerId, boundSession);
             sessionsByContextHandle.remove(ctxHandle);
             gatewaySession.close();
         });
@@ -588,7 +589,7 @@ public final class PythonHostManager implements AutoCloseable {
         final long ctxHandle = gatewaySession.rootContextHandleId();
         final PluginSession session =
                 new PluginSession(pluginId, pluginKey, ownerId, ctxHandle, worker, pluginScope, gatewaySession);
-        sessionsByOwner.put(ownerId, gatewaySession);
+        sessionsByOwner.put(ownerId, new BoundGatewaySession(worker, gatewaySession));
         sessionsByContextHandle.put(ctxHandle, gatewaySession);
         pluginSessionsByKey.put(pluginKey, session);
         pluginSessionsByWorker.put(worker, session);
@@ -986,6 +987,11 @@ public final class PythonHostManager implements AutoCloseable {
         /** Package-private accessor for verifying confirmed OS sandbox backend in tests. */
         String workerOsSandboxBackend() {
             return worker.osSandboxBackend;
+        }
+
+        /** Package-private accessor for verifying worker-bound gateway resolution in tests. */
+        WorkerSession workerSession() {
+            return worker;
         }
     }
 
@@ -1696,9 +1702,21 @@ public final class PythonHostManager implements AutoCloseable {
     private void handleIncomingFrame(final WorkerSession worker, final Map<?, ?> frame) {
         final String type = String.valueOf(frame.get("t"));
         if ("PL_RES".equals(type)) {
-            final long reqId = ((Number) frame.get("id")).longValue();
-            final PendingLifecycleCall pending = pendingLifecycleCalls.remove(reqId);
+            final Object rawId = frame.get("id");
+            if (!(rawId instanceof Number idNum)) {
+                diagnostics.accept("PYTHON_IPC_MALFORMED_FRAME: type=PL_RES workerGen=" + worker.generationId);
+                return;
+            }
+            final long reqId = idNum.longValue();
+            final PendingLifecycleCall pending = pendingLifecycleCalls.get(reqId);
             if (pending == null) {
+                return;
+            }
+            if (pending.worker != worker) {
+                diagnostics.accept("PYTHON_IPC_OWNERSHIP_VIOLATION: type=PL_RES workerGen=" + worker.generationId);
+                return;
+            }
+            if (!pendingLifecycleCalls.remove(reqId, pending)) {
                 return;
             }
             if (Boolean.TRUE.equals(frame.get("ok"))) {
@@ -1713,13 +1731,25 @@ public final class PythonHostManager implements AutoCloseable {
             return;
         }
         if ("DONE".equals(type)) {
-            final String execId = String.valueOf(frame.get("execId"));
-            final PendingCancel cancelled = pendingCancels.remove(execId);
-            if (cancelled != null) {
+            final Object rawExecId = frame.get("execId");
+            if (!(rawExecId instanceof String execId) || execId.isEmpty()) {
+                diagnostics.accept("PYTHON_IPC_MALFORMED_FRAME: type=DONE workerGen=" + worker.generationId);
+                return;
+            }
+            final ActiveExecution exec = executions.get(execId);
+            if (exec != null && exec.worker != worker) {
+                diagnostics.accept("PYTHON_IPC_OWNERSHIP_VIOLATION: type=DONE workerGen=" + worker.generationId);
+                return;
+            }
+            final PendingCancel cancelled = pendingCancels.get(execId);
+            if (cancelled != null && cancelled.worker != worker) {
+                diagnostics.accept("PYTHON_IPC_OWNERSHIP_VIOLATION: type=DONE workerGen=" + worker.generationId);
+                return;
+            }
+            if (cancelled != null && pendingCancels.remove(execId, cancelled)) {
                 cancelled.cancelTimer();
             }
-            final ActiveExecution exec = executions.remove(execId);
-            if (exec == null) {
+            if (exec == null || !executions.remove(execId, exec)) {
                 resetSharedMemoryIfFullyIdle(worker);
                 return;
             }
@@ -1739,18 +1769,28 @@ public final class PythonHostManager implements AutoCloseable {
         }
         if ("CBR".equals(type)) {
             final Object rawId = frame.get("id");
-            if (rawId instanceof Number idNum) {
-                final PendingCallback pending = pendingCallbacks.remove(idNum.longValue());
-                if (pending != null) {
-                    if (Boolean.TRUE.equals(frame.get("ok"))) {
-                        pending.future.complete(frame.get("v"));
-                    } else {
-                        final String msg =
-                                frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Python callback failed";
-                        pending.future.completeExceptionally(
-                                new IllegalStateException("Python callback failed: " + msg));
-                    }
-                }
+            if (!(rawId instanceof Number idNum)) {
+                diagnostics.accept("PYTHON_IPC_MALFORMED_FRAME: type=CBR workerGen=" + worker.generationId);
+                return;
+            }
+            final long id = idNum.longValue();
+            final PendingCallback pending = pendingCallbacks.get(id);
+            if (pending == null) {
+                return;
+            }
+            if (pending.worker != worker) {
+                diagnostics.accept("PYTHON_IPC_OWNERSHIP_VIOLATION: type=CBR workerGen=" + worker.generationId);
+                return;
+            }
+            if (!pendingCallbacks.remove(id, pending)) {
+                return;
+            }
+            if (Boolean.TRUE.equals(frame.get("ok"))) {
+                pending.future.complete(frame.get("v"));
+            } else {
+                final String msg =
+                        frame.get("msg") != null ? String.valueOf(frame.get("msg")) : "Python callback failed";
+                pending.future.completeExceptionally(new IllegalStateException("Python callback failed: " + msg));
             }
             return;
         }
@@ -1760,7 +1800,12 @@ public final class PythonHostManager implements AutoCloseable {
                 || "FUT_CANCEL".equals(type)
                 || "STREAM_READ".equals(type)
                 || "STREAM_CLOSE".equals(type)) {
-            final long reqId = ((Number) frame.get("id")).longValue();
+            final Object rawId = frame.get("id");
+            if (!(rawId instanceof Number idNum)) {
+                diagnostics.accept("PYTHON_IPC_MALFORMED_FRAME: type=" + type + " workerGen=" + worker.generationId);
+                return;
+            }
+            final long reqId = idNum.longValue();
             final Runnable rpcTask = () -> dispatchRpcCall(worker, type, reqId, frame);
             if (tryDispatchToSyncCallbackTurn(worker, frame, reqId, rpcTask)) {
                 return;
@@ -1830,7 +1875,7 @@ public final class PythonHostManager implements AutoCloseable {
                     && worker.lastShmAckedReqId.get() >= worker.lastShmWriteReqId.get()) {
                 worker.sharedMemory.resetIfBelowThreshold(worker.sharedMemory.capacity() / SHM_LOW_WATER_DIVISOR);
             }
-            session = resolveGatewaySession(frame);
+            session = resolveGatewaySession(worker, frame);
             if (session == null) {
                 sendRpcError(
                         worker,
@@ -1892,20 +1937,30 @@ public final class PythonHostManager implements AutoCloseable {
         }
     }
 
-    PythonSdkGatewaySession resolveGatewaySession(final Map<?, ?> frame) {
+    PythonSdkGatewaySession resolveGatewaySession(final WorkerSession worker, final Map<?, ?> frame) {
+        if (worker == null || frame == null) {
+            return null;
+        }
         final Object rawOwner = frame.get("owner");
         if (!(rawOwner instanceof String owner) || owner.isEmpty()) {
             return null;
         }
-        final PythonSdkGatewaySession byOwner = sessionsByOwner.get(owner);
-        if (byOwner == null) {
+        final BoundGatewaySession bound = sessionsByOwner.get(owner);
+        if (bound == null) {
+            return null;
+        }
+        if (bound.worker() != worker) {
+            diagnostics.accept(
+                    "PYTHON_IPC_OWNERSHIP_VIOLATION: type=" + frame.get("t") + " workerGen=" + worker.generationId);
             return null;
         }
         final Object rawCtx = frame.get("ctx");
-        if (rawCtx instanceof Number ctxNum && byOwner.rootContextHandleId() != ctxNum.longValue()) {
+        if (!(rawCtx instanceof Number ctxNum) || bound.session().rootContextHandleId() != ctxNum.longValue()) {
+            diagnostics.accept(
+                    "PYTHON_IPC_CONTEXT_MISMATCH: type=" + frame.get("t") + " workerGen=" + worker.generationId);
             return null;
         }
-        return byOwner;
+        return bound.session();
     }
 
     private void processPiggybackedReleases(final String ownerId, final Object rawRel) {
@@ -2506,6 +2561,8 @@ public final class PythonHostManager implements AutoCloseable {
             CompletableFuture<Object> future,
             PythonSdkGatewaySession.InlineRpcAcceptor inlineRpcAcceptor) {}
 
+    private record BoundGatewaySession(WorkerSession worker, PythonSdkGatewaySession session) {}
+
     private record PendingLifecycleCall(WorkerSession worker, CompletableFuture<Map<?, ?>> future) {}
 
     private record ActiveExecution(
@@ -2561,7 +2618,7 @@ public final class PythonHostManager implements AutoCloseable {
         }
     }
 
-    private final class WorkerSession {
+    final class WorkerSession {
         private final long generationId;
         private final Process process;
         private final SocketChannel channel;

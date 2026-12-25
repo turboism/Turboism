@@ -4,29 +4,24 @@ import static dev.turboism.plugin.mcp.McpDomainSupport.messageOf;
 import static dev.turboism.plugin.mcp.McpDomainSupport.optionalBoolean;
 import static dev.turboism.plugin.mcp.McpDomainSupport.requiredText;
 import static dev.turboism.plugin.mcp.McpDomainSupport.wave1Error;
-import static dev.turboism.plugin.mcp.McpExpectedState.matchesStrictWave1State;
-import static dev.turboism.plugin.mcp.McpExpectedState.parseStrictWave1State;
 import static dev.turboism.plugin.mcp.McpExpectedState.strictWave1Schema;
 import static dev.turboism.plugin.mcp.McpSchemas.*;
-import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import dev.turboism.sdk.cubism.model.AutoFace;
 import dev.turboism.sdk.cubism.model.AutoFaceDeformerRequest;
 import dev.turboism.sdk.cubism.model.AutoFaceModelStatus;
 import dev.turboism.sdk.cubism.model.AutoFaceMotionRequest;
 import dev.turboism.sdk.cubism.model.AutoFacePartSlot;
-import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -119,32 +114,20 @@ final class McpAutoFaceDomain {
     }
 
     private Map<String, Object> status(final Map<String, Object> args) {
-        try {
-            if (!STATUS_KEYS.containsAll(args.keySet())) {
-                throw new IllegalArgumentException("Unknown argument in auto_face.status");
-            }
-            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            final AutoFaceModelStatus modelStatus = active.model().autoFace().modelStatus();
-            final Map<String, Object> output = new LinkedHashMap<>();
-            output.put("ok", true);
-            output.put("state", active.binding());
-            putStatusFields(output, modelStatus);
-            return envelope(Collections.unmodifiableMap(output));
-        } catch (RuntimeException failure) {
-            return error(failure);
-        }
+        return McpExtensionToolSupport.read(
+                args,
+                STATUS_KEYS,
+                "auto_face.status",
+                contextSupplier,
+                (model, output) -> putStatusFields(output, model.autoFace().modelStatus()),
+                McpAutoFaceDomain::error);
     }
 
     private Map<String, Object> apply(final Map<String, Object> args) {
         try {
-            if (!APPLY_KEYS.containsAll(args.keySet())) {
-                throw new IllegalArgumentException("Unknown argument in auto_face.apply");
-            }
-            final Map<String, Object> expectedState = parseStrictWave1State(args.get("expectedState"));
-            final String operation = requiredText(args, "operation");
-            if (!OPERATIONS.contains(operation)) {
-                throw new IllegalArgumentException("operation must be one of " + String.join(", ", OPERATIONS));
-            }
+            final var header =
+                    McpExtensionToolSupport.parseApplyHeader(args, APPLY_KEYS, "auto_face.apply", OPERATIONS);
+            final String operation = header.operation();
 
             final AutoFaceDeformerRequest deformerRequest;
             final AutoFaceMotionRequest motionRequest;
@@ -157,14 +140,15 @@ final class McpAutoFaceDomain {
                     throw new IllegalArgumentException(
                             "Only expectedState, operation, and partAssignments are allowed for generate_deformers");
                 }
-                deformerRequest = new AutoFaceDeformerRequest(parsePartAssignments(args.get("partAssignments")));
+                deformerRequest = new AutoFaceDeformerRequest(
+                        parseSlotAssignments(args.get("partAssignments"), "partAssignments", "partId", PartId::new));
                 motionRequest = null;
             } else {
                 if (args.containsKey("partAssignments") && args.get("partAssignments") != null) {
                     throw new IllegalArgumentException("partAssignments must not be supplied for generate_motion");
                 }
-                final Map<AutoFacePartSlot, DeformerId> deformers =
-                        parseDeformerAssignments(args.get("deformerAssignments"));
+                final Map<AutoFacePartSlot, DeformerId> deformers = parseSlotAssignments(
+                        args.get("deformerAssignments"), "deformerAssignments", "deformerId", DeformerId::new);
                 final ParameterId xParam = new ParameterId(requiredText(args, "xParameterId"));
                 final ParameterId yParam = new ParameterId(requiredText(args, "yParameterId"));
                 final boolean generateFourCorners = optionalBoolean(args, "generateFourCorners", false);
@@ -172,34 +156,20 @@ final class McpAutoFaceDomain {
                 motionRequest = new AutoFaceMotionRequest(deformers, xParam, yParam, generateFourCorners);
             }
 
-            final McpStoredAuthoringDomain.Context active = contextSupplier.get();
-            if (!matchesStrictWave1State(expectedState, active.binding())) {
-                return wave1Error(
-                        "STALE_STATE",
-                        "Document, model, or history state changed since expectedState was captured; re-read "
-                                + "auto_face.status.");
-            }
-
-            final CubismModel model = active.model();
-            final AutoFace autoFace = model.autoFace();
-            if (OP_GENERATE_DEFORMERS.equals(operation)) {
-                autoFace.generateDeformers(deformerRequest);
-            } else {
-                autoFace.generateMotion(motionRequest);
-            }
-
-            final Map<String, Object> output = new LinkedHashMap<>();
-            output.put("ok", true);
-            output.put("operation", operation);
-            output.put("undoEnvelope", "STANDALONE_NATIVE_UNDO");
-            try {
-                final McpStoredAuthoringDomain.Context after = contextSupplier.get();
-                output.put("state", after.binding());
-                putStatusFields(output, after.model().autoFace().modelStatus());
-            } catch (RuntimeException readbackFailure) {
-                output.put("readbackUnavailable", true);
-            }
-            return envelope(Collections.unmodifiableMap(output));
+            return McpExtensionToolSupport.executeStrictApply(
+                    contextSupplier,
+                    header.expectedState(),
+                    "auto_face.status",
+                    operation,
+                    Map.of(),
+                    model -> {
+                        if (OP_GENERATE_DEFORMERS.equals(operation)) {
+                            model.autoFace().generateDeformers(deformerRequest);
+                        } else {
+                            model.autoFace().generateMotion(motionRequest);
+                        }
+                    },
+                    (model, output) -> putStatusFields(output, model.autoFace().modelStatus()));
         } catch (RuntimeException failure) {
             return error(failure);
         }
@@ -213,37 +183,19 @@ final class McpAutoFaceDomain {
         target.put("message", status.message());
     }
 
-    private static Map<AutoFacePartSlot, PartId> parsePartAssignments(final Object raw) {
+    private static <T> Map<AutoFacePartSlot, T> parseSlotAssignments(
+            final Object raw, final String owner, final String valueLabel, final Function<String, T> factory) {
         if (!(raw instanceof Map<?, ?> rawMap) || rawMap.isEmpty()) {
-            throw new IllegalArgumentException("partAssignments must be a non-empty object mapping slot -> partId");
+            throw new IllegalArgumentException(owner + " must be a non-empty object mapping slot -> " + valueLabel);
         }
-        final EnumMap<AutoFacePartSlot, PartId> result = new EnumMap<>(AutoFacePartSlot.class);
+        final EnumMap<AutoFacePartSlot, T> result = new EnumMap<>(AutoFacePartSlot.class);
         for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
-            final AutoFacePartSlot slot = parseSlot(entry.getKey(), "partAssignments");
-            if (!(entry.getValue() instanceof String partId) || partId.isBlank() || partId.length() > MAX_ID_LENGTH) {
-                throw new IllegalArgumentException("partAssignments." + slot.name()
-                        + " must be a non-blank string up to " + MAX_ID_LENGTH + " chars");
+            final AutoFacePartSlot slot = parseSlot(entry.getKey(), owner);
+            if (!(entry.getValue() instanceof String id) || id.isBlank() || id.length() > MAX_ID_LENGTH) {
+                throw new IllegalArgumentException(
+                        owner + "." + slot.name() + " must be a non-blank string up to " + MAX_ID_LENGTH + " chars");
             }
-            result.put(slot, new PartId(partId));
-        }
-        return result;
-    }
-
-    private static Map<AutoFacePartSlot, DeformerId> parseDeformerAssignments(final Object raw) {
-        if (!(raw instanceof Map<?, ?> rawMap) || rawMap.isEmpty()) {
-            throw new IllegalArgumentException(
-                    "deformerAssignments must be a non-empty object mapping slot -> deformerId");
-        }
-        final EnumMap<AutoFacePartSlot, DeformerId> result = new EnumMap<>(AutoFacePartSlot.class);
-        for (final Map.Entry<?, ?> entry : rawMap.entrySet()) {
-            final AutoFacePartSlot slot = parseSlot(entry.getKey(), "deformerAssignments");
-            if (!(entry.getValue() instanceof String deformerId)
-                    || deformerId.isBlank()
-                    || deformerId.length() > MAX_ID_LENGTH) {
-                throw new IllegalArgumentException("deformerAssignments." + slot.name()
-                        + " must be a non-blank string up to " + MAX_ID_LENGTH + " chars");
-            }
-            result.put(slot, new DeformerId(deformerId));
+            result.put(slot, factory.apply(id));
         }
         return result;
     }
@@ -282,35 +234,21 @@ final class McpAutoFaceDomain {
         return object(properties, List.of());
     }
 
+    private static List<Map.Entry<String, Object>> statusPayloadSchemaEntries() {
+        return List.of(
+                entry("ready", booleanSchema()),
+                entry("xyModelPresent", booleanSchema()),
+                entry("fourCornerModelPresent", booleanSchema()),
+                entry("missingModelFiles", array(stringSchema())),
+                entry("message", stringSchema()));
+    }
+
     private static Map<String, Object> statusOutputSchema() {
-        return object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("state", strictWave1Schema()),
-                        entry("ready", Map.of("type", "boolean")),
-                        entry("xyModelPresent", Map.of("type", "boolean")),
-                        entry("fourCornerModelPresent", Map.of("type", "boolean")),
-                        entry("missingModelFiles", Map.of("type", "array", "items", Map.of("type", "string"))),
-                        entry("message", Map.of("type", "string")),
-                        entry("error", Map.of("type", "string"))),
-                List.of("ok"));
+        return wave1ReadOutputSchema(statusPayloadSchemaEntries());
     }
 
     private static Map<String, Object> applyOutputSchema() {
-        return object(
-                linked(
-                        entry("ok", Map.of("type", "boolean")),
-                        entry("operation", Map.of("type", "string", "enum", OPERATIONS)),
-                        entry("undoEnvelope", Map.of("type", "string")),
-                        entry("state", strictWave1Schema()),
-                        entry("ready", Map.of("type", "boolean")),
-                        entry("xyModelPresent", Map.of("type", "boolean")),
-                        entry("fourCornerModelPresent", Map.of("type", "boolean")),
-                        entry("missingModelFiles", Map.of("type", "array", "items", Map.of("type", "string"))),
-                        entry("message", Map.of("type", "string")),
-                        entry("readbackUnavailable", Map.of("type", "boolean")),
-                        entry("error", Map.of("type", "string"))),
-                List.of("ok"));
+        return wave1ApplyOutputSchema(OPERATIONS, List.of(), statusPayloadSchemaEntries());
     }
 
     private static Map<String, Object> statusDefinition() {
