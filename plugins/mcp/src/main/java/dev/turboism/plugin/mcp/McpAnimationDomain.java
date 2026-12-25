@@ -736,18 +736,21 @@ final class McpAnimationDomain {
                 case "setSceneTrackSettings" -> {
                     final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
                     final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
-                    boolean updated = false;
-                    if (args.get("workAreaReferenced") != null) {
-                        track.setWorkAreaReferenced(requireBool(args.get("workAreaReferenced"), "workAreaReferenced"));
-                        updated = true;
-                    }
-                    if (args.get("timeRemapped") != null) {
-                        track.setTimeRemapped(requireBool(args.get("timeRemapped"), "timeRemapped"));
-                        updated = true;
-                    }
-                    if (!updated) {
+                    final Boolean workAreaReferenced = args.get("workAreaReferenced") == null
+                            ? null
+                            : requireBool(args.get("workAreaReferenced"), "workAreaReferenced");
+                    final Boolean timeRemapped = args.get("timeRemapped") == null
+                            ? null
+                            : requireBool(args.get("timeRemapped"), "timeRemapped");
+                    if (workAreaReferenced == null && timeRemapped == null) {
                         throw new IllegalArgumentException(
                                 "setSceneTrackSettings requires workAreaReferenced or timeRemapped");
+                    }
+                    if (workAreaReferenced != null) {
+                        track.setWorkAreaReferenced(workAreaReferenced);
+                    }
+                    if (timeRemapped != null) {
+                        track.setTimeRemapped(timeRemapped);
                     }
                 }
                 default -> throw new IllegalArgumentException("Unsupported scene action: " + action);
