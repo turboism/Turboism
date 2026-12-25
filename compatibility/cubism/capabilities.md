@@ -420,6 +420,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`startup-suppression.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`temporary-deform.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`texture-upload-preparation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`ui-host-readiness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`uniform-location-lifecycle.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-alt-mirror.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`warp-deform-edit-acceleration.json` | `TargetClassTable` | 5.0.00–5.3.05 |

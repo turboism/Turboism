@@ -853,17 +853,18 @@ public final class RuntimeUiHostCapabilityService implements UiHostCapabilitySer
             awtListener = null;
         }
         final Registration lifecycleRegistration;
+        boolean subscribed = false;
         try {
             lifecycleRegistration = contributionAuthority.subscribeHostLifecycle(snapshot -> {
                 if (snapshot.isReady(EditorUiFamily.PANEL) && snapshot.isReady(EditorUiFamily.MENU)) {
                     notifyReady.run();
                 }
             });
-        } catch (RuntimeException | Error failure) {
-            if (awtListener != null) {
+            subscribed = true;
+        } finally {
+            if (!subscribed && awtListener != null) {
                 Toolkit.getDefaultToolkit().removeAWTEventListener(awtListener);
             }
-            throw failure;
         }
         final Registration registration = () -> {
             if (!closed.compareAndSet(false, true)) {
