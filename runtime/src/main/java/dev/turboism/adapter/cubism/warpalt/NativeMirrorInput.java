@@ -35,13 +35,11 @@ final class NativeMirrorInput {
             @Override
             protected Optional<Field> computeValue(Class<?> type) {
                 Field found = null;
-                for (Class<?> current = type; current != null; current = current.getSuperclass()) {
-                    for (Field field : current.getDeclaredFields()) {
-                        if (Modifier.isStatic(field.getModifiers())
-                                || !field.getType().getName().equals(typeName)) continue;
-                        if (found != null) return Optional.empty();
-                        found = field;
-                    }
+                for (Field field : ReflectAccess.declaredFieldsUp(type)) {
+                    if (Modifier.isStatic(field.getModifiers())
+                            || !field.getType().getName().equals(typeName)) continue;
+                    if (found != null) return Optional.empty();
+                    found = field;
                 }
                 if (found != null) ReflectAccess.open(found);
                 return Optional.ofNullable(found);
