@@ -576,6 +576,32 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
         }
     }
 
+    /**
+     * Returns the current user keybinding deltas suitable for portable profile export.
+     *
+     * @return immutable keybinding delta snapshot
+     */
+    public KeybindingStore.Snapshot exportDeltaSnapshot() {
+        synchronized (lock) {
+            return currentSnapshot();
+        }
+    }
+
+    /**
+     * Atomically persists {@code snapshot} via {@link KeybindingStore#save} and reloads the
+     * in-memory keybinding table so imported overrides take effect immediately.
+     *
+     * @param snapshot validated keybinding delta snapshot to persist
+     * @throws IOException when writing the store file fails
+     */
+    public void importDeltaSnapshot(final KeybindingStore.Snapshot snapshot) throws IOException {
+        Objects.requireNonNull(snapshot, "snapshot");
+        synchronized (persistLock) {
+            store.save(snapshot);
+        }
+        load();
+    }
+
     private KeybindingStore.Snapshot currentSnapshot() {
         final Map<String, String> pluginStates = new TreeMap<>(table.pluginBindingStates());
         final Map<String, String> nativeStates = new TreeMap<>();

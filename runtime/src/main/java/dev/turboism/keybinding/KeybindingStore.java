@@ -24,7 +24,7 @@ import java.util.TreeMap;
  * <p>The file is small by contract (bounded read), a missing file means defaults, and every
  * write is atomic via a sibling temp file so a crash cannot leave a half-written map.</p>
  */
-final class KeybindingStore {
+public final class KeybindingStore {
 
     static final long MAX_BYTES = 256L * 1024L;
     private static final String VERSION_KEY = "version";
@@ -38,21 +38,46 @@ final class KeybindingStore {
 
     private final Path file;
 
-    KeybindingStore(final Path file) {
+    /**
+     * Creates a keybinding store backed by {@code file}.
+     *
+     * @param file path to the persisted {@code keybindings.properties} file
+     */
+    public KeybindingStore(final Path file) {
         this.file = Objects.requireNonNull(file, "file").toAbsolutePath().normalize();
     }
 
-    /** A persisted custom native row. */
-    record CustomNative(String id, String label, String nativeStroke, int order) {}
+    /**
+     * A persisted custom native row.
+     *
+     * @param id stable custom row id
+     * @param label display label
+     * @param nativeStroke native host keystroke
+     * @param order display order
+     */
+    public record CustomNative(String id, String label, String nativeStroke, int order) {}
 
-    /** Everything readable from disk; never {@code null}. */
-    record Snapshot(
+    /**
+     * Everything readable from disk; never {@code null}.
+     *
+     * @param pluginStates plugin binding states keyed by {@code pluginId + '\0' + actionId}
+     * @param nativeStates native row binding states keyed by row id
+     * @param nativeKeyOverrides native row stroke overrides keyed by row id
+     * @param customs custom native command rows
+     * @param problems non-fatal load diagnostics
+     */
+    public record Snapshot(
             Map<String, String> pluginStates,
             Map<String, String> nativeStates,
             Map<String, String> nativeKeyOverrides,
             List<CustomNative> customs,
             List<String> problems) {
-        static Snapshot empty() {
+        /**
+         * Returns an empty keybinding delta snapshot.
+         *
+         * @return an empty snapshot
+         */
+        public static Snapshot empty() {
             return new Snapshot(Map.of(), Map.of(), Map.of(), List.of(), List.of());
         }
     }
@@ -65,8 +90,10 @@ final class KeybindingStore {
      * Reads the store. A missing file yields {@link Snapshot#empty()}; unreadable or malformed
      * content yields a snapshot carrying the recovered entries plus problem descriptions —
      * persistence never throws on corrupt input because keybindings are advisory state.
+     *
+     * @return the loaded keybinding delta snapshot
      */
-    Snapshot load() {
+    public Snapshot load() {
         if (!exists()) {
             return Snapshot.empty();
         }
@@ -158,8 +185,11 @@ final class KeybindingStore {
      * Persists the given delta state. {@code pluginStates}/{@code nativeStates} hold only
      * non-unset bindings ({@code "BOUND:<stroke>"} or {@code "DISABLED"}); {@code nativeKeys}
      * holds seed-key overrides; {@code customs} holds complete custom rows.
+     *
+     * @param snapshot the delta snapshot to persist
+     * @throws IOException if the file cannot be written atomically
      */
-    synchronized void save(final Snapshot snapshot) throws IOException {
+    public synchronized void save(final Snapshot snapshot) throws IOException {
         Objects.requireNonNull(snapshot, "snapshot");
         final Properties raw = new Properties();
         raw.setProperty(VERSION_KEY, "1");
