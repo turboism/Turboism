@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
@@ -14,7 +16,12 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Random;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import kotlin.Unit;
@@ -49,6 +56,7 @@ final class EdgeAndDownscaleParityTest {
     private static final int ATLAS_COLOR_BOUND = 0x1000000;
     private static final int ALPHA_SHIFT = 24;
     private static final int WARMUP_SIZE = 64;
+    private static final int MAX_CACHED_STRIP_HEIGHT = 256;
 
     @Test
     void edgeExtendMatchesHostPixelForPixel() throws Exception {
@@ -231,6 +239,268 @@ final class EdgeAndDownscaleParityTest {
         }
     }
 
+    @Test
+    void fastOpsSequentialModeMatchesParallelBitForBitAndSkipsForkJoinFanOut() throws Exception {
+        final Random random = new Random(TEST_SEED + 10);
+
+        // 1. DownscaleFastOp (above PARALLEL_PIXEL_THRESHOLD = 262_144, dstHeight >= 64)
+        final int dsSrcW = 1024;
+        final int dsSrcH = 512;
+        final int dsScale = 2;
+        final int dsDstW = dsSrcW / dsScale;
+        final int dsDstH = dsSrcH / dsScale;
+        final int[] dsSrc = new int[dsSrcW * dsSrcH];
+        for (int i = 0; i < dsSrc.length; i++) {
+            dsSrc[i] = random.nextInt();
+        }
+        final int[] dsParallel = new int[dsDstW * dsDstH];
+        final int[] dsSequential = new int[dsDstW * dsDstH];
+        DownscaleFastOp.downscaleBox(dsScale, dsSrc, dsSrcW, dsSrcH, dsParallel, dsDstW, dsDstH, 0, true, false);
+
+        // 2. EdgeExtendFastOp (width > COL_STRIP_WIDTH = 512 and pixels >= PARALLEL_PIXEL_THRESHOLD = 65_536)
+        final BufferedImage extendBase = createRandomArgbImage(1024, 128, random);
+        final BufferedImage extendParallel = copyArgb(extendBase);
+        final BufferedImage extendSequential = copyArgb(extendBase);
+        assertTrue(EdgeExtendFastOp.tryExtendEdgeColor(extendParallel, 8, null, true, false));
+
+        // 3. EdgeCleanFastOp (pixels >= PARALLEL_PIXEL_THRESHOLD = 65_536, both white and grey fill)
+        final BufferedImage cleanBase = createSparseAtlasImage(320, 260, random);
+        final int[] cleanSrc = pixelsOf(cleanBase);
+        final int[] cleanWhiteParallel = new int[cleanSrc.length];
+        final int[] cleanWhiteSequential = new int[cleanSrc.length];
+        final int[] cleanGreyParallel = new int[cleanSrc.length];
+        final int[] cleanGreySequential = new int[cleanSrc.length];
+        EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, false, cleanWhiteParallel, true, false);
+        EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, true, cleanGreyParallel, true, false);
+
+        // Execute all three ops with allowParallel=false inside an isolated ForkJoinPool.
+        // If any op invoked IntStream.parallel(), ForkJoinPool would fork subtasks and spawn > 1 worker.
+        final AtomicInteger createdWorkers = new AtomicInteger();
+        final ForkJoinPool.ForkJoinWorkerThreadFactory countingFactory = pool -> {
+            createdWorkers.incrementAndGet();
+            return ForkJoinPool.defaultForkJoinWorkerThreadFactory.newThread(pool);
+        };
+        final ForkJoinPool isolatedPool = new ForkJoinPool(4, countingFactory, null, false);
+        try {
+            isolatedPool
+                    .submit(() -> {
+                        final long stealsBefore = isolatedPool.getStealCount();
+                        DownscaleFastOp.downscaleBox(
+                                dsScale, dsSrc, dsSrcW, dsSrcH, dsSequential, dsDstW, dsDstH, 0, false, true);
+                        assertTrue(EdgeExtendFastOp.tryExtendEdgeColor(extendSequential, 8, null, false, true));
+                        EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, false, cleanWhiteSequential, false, true);
+                        EdgeCleanFastOp.cleanPixels(cleanSrc, 320, 260, 3, true, cleanGreySequential, false, true);
+                        assertEquals(
+                                stealsBefore,
+                                isolatedPool.getStealCount(),
+                                "allowParallel=false ops must not trigger additional work stealing");
+                    })
+                    .get();
+            assertEquals(
+                    1,
+                    createdWorkers.get(),
+                    "allowParallel=false ops must not fork parallel subtasks onto ForkJoinPool");
+        } finally {
+            isolatedPool.shutdownNow();
+        }
+
+        assertArrayEquals(dsParallel, dsSequential, "Downscale sequential output must match parallel bit-for-bit");
+        assertArrayEquals(
+                pixelsOf(extendParallel),
+                pixelsOf(extendSequential),
+                "EdgeExtend sequential output must match parallel bit-for-bit");
+        assertArrayEquals(
+                cleanWhiteParallel,
+                cleanWhiteSequential,
+                "EdgeClean white-fill sequential output must match parallel bit-for-bit");
+        assertArrayEquals(
+                cleanGreyParallel,
+                cleanGreySequential,
+                "EdgeClean grey-fill sequential output must match parallel bit-for-bit");
+    }
+
+    @Test
+    void fastOpsAbortCooperativelyWhenThreadIsInterrupted() throws Exception {
+        final Random random = new Random(TEST_SEED + 11);
+        final int[] dsSrc = new int[512 * 512];
+        Arrays.fill(dsSrc, 0xFF112233);
+        final int[] dsDst = new int[256 * 256];
+        Arrays.fill(dsDst, 0x12345678);
+
+        final BufferedImage extendImage = createRandomArgbImage(256, 256, random);
+        final int[] extendBefore = Arrays.copyOf(pixelsOf(extendImage), pixelsOf(extendImage).length);
+
+        final int[] cleanSrc = pixelsOf(createSparseAtlasImage(256, 256, random));
+        final int[] cleanDst = new int[cleanSrc.length];
+        Arrays.fill(cleanDst, 0x12345678);
+
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                        Thread.currentThread().interrupt();
+                        DownscaleFastOp.downscaleBox(2, dsSrc, 512, 512, dsDst, 256, 256, 0, false, true);
+                        assertTrue(Thread.currentThread().isInterrupted(), "Downscale must preserve interrupt flag");
+                        assertEquals(0x12345678, dsDst[0], "Interrupted downscale must exit before writing dst");
+
+                        assertFalse(
+                                EdgeExtendFastOp.tryExtendEdgeColor(extendImage, 8, null, false, true),
+                                "Interrupted EdgeExtend must return false");
+                        assertTrue(Thread.currentThread().isInterrupted(), "EdgeExtend must preserve interrupt flag");
+                        assertArrayEquals(
+                                extendBefore,
+                                pixelsOf(extendImage),
+                                "Interrupted EdgeExtend must exit before mutating image");
+
+                        EdgeCleanFastOp.cleanPixels(cleanSrc, 256, 256, 3, false, cleanDst, false, true);
+                        assertTrue(Thread.currentThread().isInterrupted(), "EdgeClean must preserve interrupt flag");
+                        assertEquals(0x12345678, cleanDst[0], "Interrupted EdgeClean must exit before writing out");
+                        return null;
+                    })
+                    .get();
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
+    void edgeCleanSerialMatchesParallelBitIdenticallyAcrossLargeNonSquareHeavySemiAndGreyFill() {
+        final int[][] sizes = {{317, 271}, {271, 317}, {320, 280}};
+        final int[] radii = {1, 3};
+        final boolean[] greyFills = {false, true};
+        final Random random = new Random(TEST_SEED + 11);
+
+        for (final int[] size : sizes) {
+            final BufferedImage source = size[0] == 320
+                    ? createHeavySemiTransparentImage(size[0], size[1], random)
+                    : createStructuredEdgeImage(size[0], size[1], random);
+            for (final int radius : radii) {
+                for (final boolean greyFill : greyFills) {
+                    final long fanoutsBeforeSerial = EdgeCleanFastOp.parallelFanoutCountForTest();
+                    final BufferedImage serialOut =
+                            EdgeCleanFastOp.fastCleanEdges(copyArgb(source), radius, greyFill, false);
+                    final long fanoutsAfterSerial = EdgeCleanFastOp.parallelFanoutCountForTest();
+
+                    final long fanoutsBeforeParallel = EdgeCleanFastOp.parallelFanoutCountForTest();
+                    final BufferedImage parallelOut =
+                            EdgeCleanFastOp.fastCleanEdges(copyArgb(source), radius, greyFill, true);
+                    final long fanoutsAfterParallel = EdgeCleanFastOp.parallelFanoutCountForTest();
+
+                    assertNotNull(serialOut);
+                    assertNotNull(parallelOut);
+                    assertEquals(
+                            fanoutsBeforeSerial,
+                            fanoutsAfterSerial,
+                            "Serial edge clean must not submit any parallel stream fan-outs");
+                    assertTrue(
+                            fanoutsAfterParallel > fanoutsBeforeParallel,
+                            "Parallel edge clean must continue fanning out on large images");
+                    assertArrayEquals(
+                            pixelsOf(parallelOut),
+                            pixelsOf(serialOut),
+                            "Serial vs parallel EdgeClean mismatch at "
+                                    + size[0]
+                                    + "x"
+                                    + size[1]
+                                    + " r="
+                                    + radius
+                                    + " greyFill="
+                                    + greyFill);
+                }
+            }
+        }
+    }
+
+    @Test
+    void downscaleSerialMatchesParallelBitIdenticallyAboveParallelThreshold() {
+        final int[][] srcSizes = {{576, 512}, {601, 457}};
+        final int[] scales = {2, 4};
+        final int[] paddings = {0, 2};
+        final Random random = new Random(TEST_SEED + 12);
+
+        for (final int[] srcSize : srcSizes) {
+            final int srcW = srcSize[0];
+            final int srcH = srcSize[1];
+            final int[] src = new int[srcW * srcH];
+            for (int i = ZERO; i < src.length; i++) {
+                src[i] = random.nextInt();
+            }
+            for (final int scale : scales) {
+                final int dstW = (srcW / scale) + (srcW % scale != ZERO ? 1 : ZERO);
+                final int dstH = (srcH / scale) + (srcH % scale != ZERO ? 1 : ZERO);
+                for (final int padding : paddings) {
+                    final int paddedW = dstW + padding * 2;
+                    final int paddedH = dstH + padding * 2;
+                    final int[] serialDst = new int[paddedW * paddedH];
+                    final int[] parallelDst = new int[paddedW * paddedH];
+
+                    final long fanoutsBeforeSerial = DownscaleFastOp.parallelFanoutCountForTest();
+                    DownscaleFastOp.downscaleBox(scale, src, srcW, srcH, serialDst, dstW, dstH, padding, false);
+                    final long fanoutsAfterSerial = DownscaleFastOp.parallelFanoutCountForTest();
+
+                    final long fanoutsBeforeParallel = DownscaleFastOp.parallelFanoutCountForTest();
+                    DownscaleFastOp.downscaleBox(scale, src, srcW, srcH, parallelDst, dstW, dstH, padding, true);
+                    final long fanoutsAfterParallel = DownscaleFastOp.parallelFanoutCountForTest();
+
+                    assertEquals(
+                            fanoutsBeforeSerial,
+                            fanoutsAfterSerial,
+                            "Serial downscale must not submit any parallel stream fan-outs");
+                    assertTrue(
+                            fanoutsAfterParallel > fanoutsBeforeParallel,
+                            "Parallel downscale must continue fanning out on large images");
+                    assertArrayEquals(
+                            parallelDst,
+                            serialDst,
+                            "Serial vs parallel Downscale mismatch src="
+                                    + srcW
+                                    + "x"
+                                    + srcH
+                                    + " scale="
+                                    + scale
+                                    + " padding="
+                                    + padding);
+                }
+            }
+        }
+    }
+
+    @Test
+    void edgeCleanReusesBoundedThreadLocalSemiStripAndDoesNotRetainOversizedStrips() {
+        final Random random = new Random(TEST_SEED + 13);
+        EdgeCleanFastOp.clearSemiCompositeScratchForTest();
+        try {
+            // 1. Consecutive moderate layers reuse the cached ThreadLocal strip without reallocating.
+            final BufferedImage moderateLayerA = createStructuredEdgeImage(160, 140, random);
+            final BufferedImage moderateLayerB = createStructuredEdgeImage(160, 140, random);
+            assertNotNull(EdgeCleanFastOp.fastCleanEdges(copyArgb(moderateLayerA), 3, false, false));
+            final int heightAfterFirst = EdgeCleanFastOp.cachedSemiStripHeightForTest();
+            final int allocsAfterFirst = EdgeCleanFastOp.cachedSemiStripAllocationsForTest();
+            assertTrue(heightAfterFirst > ZERO && heightAfterFirst <= MAX_CACHED_STRIP_HEIGHT);
+            assertTrue(allocsAfterFirst >= 1);
+
+            for (int iter = ZERO; iter < 4; iter++) {
+                assertNotNull(EdgeCleanFastOp.fastCleanEdges(copyArgb(moderateLayerB), 3, false, false));
+            }
+            assertEquals(
+                    allocsAfterFirst,
+                    EdgeCleanFastOp.cachedSemiStripAllocationsForTest(),
+                    "Expected ThreadLocal semi-transparent strip to be reused across consecutive layers");
+
+            // 2. Oversized semi-transparent strip (> 65,536 semi pixels) must not expand cached ThreadLocal height.
+            final BufferedImage heavySemi = createHeavySemiTransparentImage(320, 280, random);
+            final BufferedImage serialHeavy = EdgeCleanFastOp.fastCleanEdges(copyArgb(heavySemi), 3, false, false);
+            final BufferedImage parallelHeavy = EdgeCleanFastOp.fastCleanEdges(copyArgb(heavySemi), 3, false, true);
+            assertNotNull(serialHeavy);
+            assertNotNull(parallelHeavy);
+            assertArrayEquals(pixelsOf(parallelHeavy), pixelsOf(serialHeavy));
+            assertTrue(
+                    EdgeCleanFastOp.cachedSemiStripHeightForTest() <= MAX_CACHED_STRIP_HEIGHT,
+                    "Oversized semi-transparent strip must not be retained in ThreadLocal scratch");
+        } finally {
+            EdgeCleanFastOp.clearSemiCompositeScratchForTest();
+        }
+    }
+
     private static Path resolveReferenceJar() {
         final String prop = System.getProperty("turboism.test.cubismRefDir");
         if (prop != null && !prop.isBlank()) {
@@ -306,6 +576,24 @@ final class EdgeAndDownscaleParityTest {
                             : ATLAS_OPAQUE_ALPHA;
                     pixels[(y * width) + x] = (alpha << ALPHA_SHIFT) | random.nextInt(ATLAS_COLOR_BOUND);
                 }
+            }
+        }
+        return image;
+    }
+
+    private static BufferedImage createHeavySemiTransparentImage(
+            final int width, final int height, final Random random) {
+        final BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final int[] pixels = pixelsOf(image);
+        for (int i = ZERO; i < pixels.length; i++) {
+            final int roll = random.nextInt(20);
+            if (roll == ZERO) {
+                pixels[i] = ZERO;
+            } else if (roll == 1) {
+                pixels[i] = 0xFF000000 | random.nextInt(ATLAS_COLOR_BOUND);
+            } else {
+                final int alpha = ATLAS_MIN_FRINGE_ALPHA + random.nextInt(ATLAS_MAX_FRINGE_ALPHA);
+                pixels[i] = (alpha << ALPHA_SHIFT) | random.nextInt(ATLAS_COLOR_BOUND);
             }
         }
         return image;

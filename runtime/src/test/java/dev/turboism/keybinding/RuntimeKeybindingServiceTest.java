@@ -239,4 +239,122 @@ class RuntimeKeybindingServiceTest {
         assertEquals("Ctrl+Shift+S", save.nativeStroke());
         assertEquals("File › Save As", save.label());
     }
+
+    @Test
+    void resetAllRestoresCatalogStrokesClearsOverridesAndPersists() {
+        service();
+        registry.register("example.run", ActionRegistry.Action.of("example.run", "Run", "Ctrl+T", context -> {}));
+        final RuntimeKeybindingService first = service();
+        first.load();
+        first.bind("plugin:" + PLUGIN_ID + "/example.run", "F6");
+        first.setNativeStroke("native:save", "Ctrl+Alt+S");
+        first.bind("native:save", "F2");
+        first.disable("native:open");
+        final String customId = first.addNativeCommand("Custom", "Ctrl+F9");
+
+        first.resetAll();
+
+        assertEquals(
+                "Ctrl+T", row(first, "plugin:" + PLUGIN_ID + "/example.run").effectiveStroke());
+        final KeybindingService.Row save = row(first, "native:save");
+        assertEquals("Ctrl+S", save.nativeStroke());
+        assertEquals("Ctrl+S", save.effectiveStroke());
+        assertFalse(row(first, "native:open").disabled());
+        assertTrue(
+                first.snapshot().stream().noneMatch(candidate -> candidate.id().equals(customId)));
+        first.close();
+
+        final RuntimeKeybindingService second = service();
+        second.load();
+        assertEquals(
+                "Ctrl+T", row(second, "plugin:" + PLUGIN_ID + "/example.run").effectiveStroke());
+        assertEquals("Ctrl+S", row(second, "native:save").nativeStroke());
+        assertEquals("Ctrl+S", row(second, "native:save").effectiveStroke());
+        assertTrue(
+                second.snapshot().stream().noneMatch(candidate -> candidate.id().equals(customId)));
+        second.close();
+    }
+
+    @Test
+    void jsonProfileRoundTripsBindingsOverridesCustomsAndDormantPlugins() {
+        service();
+        registry.register("example.run", ActionRegistry.Action.of("example.run", "Run", "Ctrl+T", context -> {}));
+        final RuntimeKeybindingService source = service();
+        source.load();
+        source.bind("plugin:" + PLUGIN_ID + "/example.run", "F6");
+        source.setNativeStroke("native:save", "Ctrl+Alt+S");
+        source.bind("native:save", "F2");
+        source.disable("native:open");
+        final String customId = source.addNativeCommand("Custom Forward", "Ctrl+F9");
+        source.bind(customId, "F10");
+
+        final String exported = source.exportProfileJson();
+        assertTrue(exported.contains("\"version\""));
+        assertTrue(exported.contains("\"pluginStates\""));
+        assertTrue(exported.contains("\"nativeStates\""));
+        assertTrue(exported.contains("\"nativeKeyOverrides\""));
+        assertTrue(exported.contains("\"customs\""));
+        source.close();
+
+        // Import into a fresh service after reset, plus include a dormant plugin action
+        final String withDormant = exported.replace(
+                "\"pluginStates\" : {",
+                "\"pluginStates\" : {\n    \"dev.dormant.plugin/dormant.action\" : \"BOUND:F8\",");
+        final RuntimeKeybindingService target = service();
+        target.load();
+        target.resetAll();
+        target.importProfileJson(withDormant);
+
+        assertEquals("F6", row(target, "plugin:" + PLUGIN_ID + "/example.run").effectiveStroke());
+        assertEquals("Ctrl+Alt+S", row(target, "native:save").nativeStroke());
+        assertEquals("F2", row(target, "native:save").effectiveStroke());
+        assertTrue(row(target, "native:open").disabled());
+        assertEquals("F10", row(target, customId).effectiveStroke());
+        assertEquals("Ctrl+F9", row(target, customId).nativeStroke());
+
+        // Registering the dormant plugin action later activates its imported binding
+        final RuntimeActionRegistry dormantRegistry =
+                new RuntimeActionRegistry(scheduler, ignored -> {}, "dev.dormant.plugin", PermissionChecker.allowAll());
+        dormantRegistry.register(
+                "dormant.action", ActionRegistry.Action.of("dormant.action", "Dormant", "Ctrl+D", context -> {}));
+        router.register("dev.dormant.plugin", dormantRegistry);
+        assertEquals(
+                "F8", row(target, "plugin:dev.dormant.plugin/dormant.action").effectiveStroke());
+        target.close();
+    }
+
+    @Test
+    void importProfileJsonRejectsMalformedInvalidStrokeWrongVersionAndOversizedWithoutMutatingState() {
+        service();
+        registry.register("example.run", ActionRegistry.Action.of("example.run", "Run", "Ctrl+T", context -> {}));
+        final RuntimeKeybindingService service = service();
+        service.load();
+        service.bind("plugin:" + PLUGIN_ID + "/example.run", "F6");
+        service.bind("native:save", "F2");
+
+        assertThrows(IllegalArgumentException.class, () -> service.importProfileJson(null));
+        assertThrows(IllegalArgumentException.class, () -> service.importProfileJson("   "));
+        assertThrows(IllegalArgumentException.class, () -> service.importProfileJson("{not-json"));
+        assertThrows(IllegalArgumentException.class, () -> service.importProfileJson("{\"version\": 99}"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.importProfileJson("{\"version\":1,\"nativeStates\":{\"save\":\"BOUND:NotAKey\"}}"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.importProfileJson("{\"version\":1,\"pluginStates\":{\"bad-key\":\"BOUND:F1\"}}"));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> service.importProfileJson(
+                        "{\"version\":1,\"customs\":[{\"id\":\"save\",\"label\":\"Dup\",\"nativeStroke\":\"F5\",\"order\":0}]}"));
+
+        final String oversized =
+                "{\"version\":1,\"pluginStates\":{},\"nativeStates\":{},\"nativeKeyOverrides\":{},\"customs\":[]}"
+                        + " ".repeat((int) KeybindingService.MAX_PROFILE_BYTES + 16);
+        assertThrows(IllegalArgumentException.class, () -> service.importProfileJson(oversized));
+
+        // Existing bindings remain completely intact
+        assertEquals("F6", row(service, "plugin:" + PLUGIN_ID + "/example.run").effectiveStroke());
+        assertEquals("F2", row(service, "native:save").effectiveStroke());
+        service.close();
+    }
 }

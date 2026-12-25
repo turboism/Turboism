@@ -42,7 +42,6 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -1009,9 +1008,5 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
         return failure instanceof RuntimeException || failure instanceof Error
                 ? failure
                 : new IllegalStateException("auto-backup run failed safely", failure);
-    }
-
-    private static ThreadFactory daemon(final String name) {
-        return RuntimeThreads.daemonThreadsWithFixedName(name);
     }
 }

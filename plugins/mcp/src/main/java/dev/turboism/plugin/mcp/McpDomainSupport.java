@@ -1,15 +1,27 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.ArtPathId;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
+import dev.turboism.sdk.cubism.model.ParameterBindingTargetType;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Supplier;
 
 /**
  * Shared wire primitives for the transactional MCP domains: state-token comparison, encoded-size
@@ -22,6 +34,11 @@ import java.util.Set;
 final class McpDomainSupport {
     private static final String TARGETS = "targets";
     private static final String OBJECTS = "objects";
+    private static final int ID_LIMIT = 4096;
+    private static final String ART_MESH = "art_mesh";
+    private static final String ART_PATH = "art_path";
+    private static final String WARP_DEFORMER = "warp_deformer";
+    private static final String ROTATION_DEFORMER = "rotation_deformer";
 
     static void addReadTargets(
             final Map<String, Object> output, final Map<String, Object> args, final List<Map<String, Object>> objects) {
@@ -186,6 +203,146 @@ final class McpDomainSupport {
             throw new IllegalArgumentException(owner + "." + key + " must be finite");
         }
         return value;
+    }
+
+    /** Returns a required finite {@code double} from {@code map} with an owner-prefixed error message. */
+    static double requiredFiniteDouble(final Map<String, Object> map, final String key, final String owner) {
+        final Object raw = map.get(key);
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException(owner + "." + key + " must be a finite number");
+        }
+        final double value = number.doubleValue();
+        if (!Double.isFinite(value)) {
+            throw new IllegalArgumentException(owner + "." + key + " must be finite");
+        }
+        return value;
+    }
+
+    /** Resolves either a single {@code (kind, objectId)} target or a bounded {@code targets} list. */
+    static List<ParameterBindingTarget> resolveReadTargets(final Map<String, Object> args, final int maxTargets) {
+        if (args.get(TARGETS) instanceof List<?> rawList) {
+            if (rawList.isEmpty() || rawList.size() > maxTargets) {
+                throw new IllegalArgumentException("targets must contain 1.." + maxTargets + " entries");
+            }
+            final List<ParameterBindingTarget> result = new ArrayList<>(rawList.size());
+            for (Object item : rawList) {
+                if (!(item instanceof Map<?, ?> map)) throw new IllegalArgumentException("target must be an object");
+                result.add(targetOf(map));
+            }
+            return result;
+        }
+        if (args.containsKey("kind") && args.containsKey("objectId")) {
+            return List.of(targetOf(args));
+        }
+        throw new IllegalArgumentException("Specify either (kind + objectId) or targets");
+    }
+
+    /** Parses a {@link ParameterBindingTarget} from a map containing {@code kind} and {@code objectId}. */
+    static ParameterBindingTarget targetOf(final Map<?, ?> map) {
+        final String id = text(map.get("objectId"), ID_LIMIT);
+        return switch (text(map.get("kind"), ID_LIMIT)) {
+            case ART_MESH -> ParameterBindingTarget.artMesh(new ArtMeshId(id));
+            case ART_PATH -> ParameterBindingTarget.artPath(new ArtPathId(id));
+            case WARP_DEFORMER -> ParameterBindingTarget.warpDeformer(new DeformerId(id));
+            case ROTATION_DEFORMER -> ParameterBindingTarget.rotationDeformer(new DeformerId(id));
+            default -> throw new IllegalArgumentException("Unsupported kind: " + map.get("kind"));
+        };
+    }
+
+    /** Returns the MCP wire kind name for {@code type}. */
+    static String kindName(final ParameterBindingTargetType type) {
+        return switch (type) {
+            case ART_MESH -> ART_MESH;
+            case ART_PATH -> ART_PATH;
+            case WARP_DEFORMER -> WARP_DEFORMER;
+            case ROTATION_DEFORMER -> ROTATION_DEFORMER;
+            default -> type.name().toLowerCase(Locale.ROOT);
+        };
+    }
+
+    /** Resolves the active authoring context and rejects mismatched optional {@code documentId}/{@code modelId}. */
+    static McpStoredAuthoringDomain.Context requireAuthoringScope(
+            final Supplier<McpStoredAuthoringDomain.Context> context, final Map<String, Object> args) {
+        final var current = context.get();
+        if (args.containsKey("documentId")
+                && !text(args.get("documentId"), ID_LIMIT)
+                        .equals(current.binding().get("documentId"))) {
+            throw new Stale();
+        }
+        if (args.containsKey("modelId")
+                && !text(args.get("modelId"), ID_LIMIT).equals(current.binding().get("modelId"))) {
+            throw new Stale();
+        }
+        return current;
+    }
+
+    /** Wraps a preflight/runtime failure using {@link #errorCode(RuntimeException, String)} with {@code PREFLIGHT_FAILED}. */
+    static Map<String, Object> preflightFailureEnvelope(final RuntimeException failure) {
+        final String code = errorCode(failure, "PREFLIGHT_FAILED");
+        final String message = failure.getMessage() == null ? code : failure.getMessage();
+        return McpWriteResults.envelope(Map.of("ok", false, "error", code, "message", message));
+    }
+
+    /** Validates and extracts a bounded non-empty {@code operations} list of JSON object maps. */
+    static List<Map<String, Object>> requireBatchOperations(final Map<String, Object> args, final int maxOperations) {
+        if (!(args.get("operations") instanceof List<?> rawOps) || rawOps.isEmpty() || rawOps.size() > maxOperations) {
+            throw new IllegalArgumentException("operations must contain 1.." + maxOperations + " items");
+        }
+        final List<Map<String, Object>> ops = new ArrayList<>(rawOps.size());
+        for (Object item : rawOps) {
+            if (!(item instanceof Map<?, ?> raw)) {
+                throw new IllegalArgumentException("Each operation must be an object");
+            }
+            @SuppressWarnings("unchecked")
+            final Map<String, Object> op = (Map<String, Object>) raw;
+            ops.add(op);
+        }
+        return ops;
+    }
+
+    /**
+     * Executes a batch of parsed operations in one Undo authoring transaction and formats the standard
+     * batch result envelope.
+     */
+    static <T> Map<String, Object> executeBatchAuthoringTransaction(
+            final CubismFacade cubism,
+            final Supplier<McpStoredAuthoringDomain.Context> context,
+            final Map<String, Object> args,
+            final String label,
+            final String failurePrefix,
+            final List<T> ops,
+            final BiConsumer<CubismModel, T> applier) {
+        final int[] appliedCount = new int[1];
+        final int[] currentIndex = new int[] {-1};
+        final RuntimeException[] innerFailure = new RuntimeException[1];
+        final var tx = cubism.authoringTransactions().execute(AuthoringTransactionOptions.of(label), () -> {
+            try {
+                final CubismModel model = requireAuthoringScope(context, args).model();
+                for (int idx = 0; idx < ops.size(); idx++) {
+                    currentIndex[0] = idx;
+                    applier.accept(model, ops.get(idx));
+                    appliedCount[0]++;
+                }
+                return Boolean.TRUE;
+            } catch (RuntimeException ex) {
+                innerFailure[0] = ex;
+                throw ex;
+            }
+        });
+        final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
+        result.put("ok", tx.successful());
+        result.put("appliedCount", appliedCount[0]);
+        result.put("transactionOutcome", tx.outcome().name());
+        result.put("state", context.get().binding());
+        if (!tx.successful()) {
+            result.put("error", tx.outcome().name());
+            final String detail = innerFailure[0] != null
+                    ? "op[" + currentIndex[0] + "] "
+                            + innerFailure[0].getClass().getSimpleName() + ": " + innerFailure[0].getMessage()
+                    : tx.outcome().name();
+            result.put("message", failurePrefix + " (" + tx.outcome().name() + "): " + detail);
+        }
+        return McpWriteResults.envelope(result);
     }
 
     /** Returns an optional {@code boolean} from {@code map}, falling back to {@code fallback} when absent or null. */
