@@ -485,6 +485,111 @@ final class SwingUndoIngressTest {
     }
 
     @Test
+    void pushObservationsAndUndoOrRedoSkipFullProjectionWhilePreservingLifecycleAndDirection() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final String managerInternal = swingResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final Class<?> managerClass = loader.define(
+                managerInternal.replace('/', '.'),
+                SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal));
+        final UndoManager manager =
+                (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("swing-history-observer");
+            final List<String> lifecycle = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> lifecycle.add("on:" + event.kind() + ":" + event.position() + "/" + event.entryCount()));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class,
+                    event -> lifecycle.add("after:" + event.kind() + ":" + event.succeeded()));
+            observer.activate();
+
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(Optional::empty, () -> 77L, () -> Optional.of(swingResolver));
+            provider.attachEventBroker(broker);
+
+            final List<PublishedCall> published = new ArrayList<>();
+            final List<Runnable> drains = new ArrayList<>();
+            try (SwingUndoIngress ingress = new SwingUndoIngress(
+                    swingResolver,
+                    provider,
+                    (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                    drains::add)) {
+                ingress.attach();
+
+                // Push 2 edits -> flushObservations must use lightweight observeSwing (zero full projection)
+                for (int i = 0; i < 2; i++) {
+                    final UndoableEdit edit = new AbstractUndoableEdit() {};
+                    manager.addEdit(edit);
+                    SwingUndoBridge.ingress().accept(manager, edit);
+                }
+                drains.remove(0).run();
+                assertEquals(
+                        0L,
+                        provider.swingProjectCount(),
+                        "flushObservations must not trigger full projectSwingManager projection");
+
+                // undoOrRedo moving 2 -> 1 must publish UNDO without triggering full projection
+                manager.undoOrRedo();
+                SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+                drains.remove(0).run();
+                assertEquals(
+                        CubismOperation.UNDO,
+                        published.get(published.size() - 1).operation());
+                assertEquals(
+                        0L,
+                        provider.swingProjectCount(),
+                        "acceptUndoOrRedo must not trigger full projectSwingManager projection");
+
+                // undoOrRedo moving 1 -> 2 must publish REDO without triggering full projection
+                manager.undoOrRedo();
+                SwingUndoBridge.ingress().accept(manager, SwingUndoBridge.OP_UNDO_OR_REDO);
+                drains.remove(0).run();
+                assertEquals(
+                        CubismOperation.REDO,
+                        published.get(published.size() - 1).operation());
+                assertEquals(0L, provider.swingProjectCount());
+
+                final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+                while (lifecycle.size() < 6 && System.nanoTime() < deadline) {
+                    Thread.sleep(10L);
+                }
+                assertEquals(
+                        List.of(
+                                "on:RECORD:2/2",
+                                "after:RECORD:true",
+                                "on:MOVE_TO:1/2",
+                                "after:MOVE_TO:true",
+                                "on:MOVE_TO:2/2",
+                                "after:MOVE_TO:true"),
+                        lifecycle);
+
+                // Explicit snapshot pull projects once and caches clean state
+                final HistorySnapshot first = provider.swingSnapshot(manager, swingResolver);
+                assertEquals(1L, provider.swingProjectCount());
+                assertEquals(2, first.entries().size());
+                assertEquals(2, first.position());
+
+                final HistorySnapshot second = provider.swingSnapshot(manager, swingResolver);
+                assertEquals(1L, provider.swingProjectCount(), "clean snapshot read must skip full projection");
+                org.junit.jupiter.api.Assertions.assertSame(first, second);
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void swingUndoBridgeEnforcesMaxPendingCapWithConstantTimeCounter() {
         final Object manager = new Object();
         SwingUndoBridge.bind(() -> {});

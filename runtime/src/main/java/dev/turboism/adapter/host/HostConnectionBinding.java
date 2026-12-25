@@ -510,7 +510,7 @@ final class HostConnectionBinding {
         synchronized (monitor) {
             this.historySnapshotProvider = provider;
         }
-        coordinators.nativeEditIngress().setStandaloneManagerObserver(provider::recordStandaloneNativeObservation);
+        coordinators.nativeEditIngress().setStandaloneManagerObserver(provider::observeStandaloneNative);
     }
 
     Optional<VerifiedMemberResolver> optionalSwingHistoryResolver() {
