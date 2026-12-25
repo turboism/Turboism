@@ -29,6 +29,7 @@ final class LifecycleRegistrationSupport<H> implements AutoCloseable {
 
     private final CopyOnWriteArrayList<Registration<H>> plugins = new CopyOnWriteArrayList<>();
     private final List<Registration<H>> registrationsView = Collections.unmodifiableList(plugins);
+    private final CopyOnWriteArrayList<Runnable> registrationListeners = new CopyOnWriteArrayList<>();
     private final LifecycleCallbackExecutor callbacks;
     private final Object registrationLock = new Object();
     private final String brokerConflictMessage;
@@ -92,6 +93,14 @@ final class LifecycleRegistrationSupport<H> implements AutoCloseable {
         return registrationsView;
     }
 
+    boolean hasRegistrations() {
+        return !plugins.isEmpty();
+    }
+
+    void addRegistrationListener(final Runnable listener) {
+        registrationListeners.add(Objects.requireNonNull(listener, "listener"));
+    }
+
     void register(final H plugin) {
         registerInternal(plugin, null);
     }
@@ -112,6 +121,7 @@ final class LifecycleRegistrationSupport<H> implements AutoCloseable {
                 onRegistered.accept(registration);
             }
         }
+        notifyRegistrationChanged();
     }
 
     void register(final Object token, final H plugin) {
@@ -131,21 +141,28 @@ final class LifecycleRegistrationSupport<H> implements AutoCloseable {
                 onRegistered.accept(registration);
             }
         }
+        notifyRegistrationChanged();
     }
 
     void unregister(final String pluginId) {
         final String id = pluginIdValidator.apply(pluginId);
+        final boolean removed;
         synchronized (registrationLock) {
-            plugins.removeIf(registration -> pluginIdOf(registration.plugin()).equals(id));
+            removed = plugins.removeIf(
+                    registration -> pluginIdOf(registration.plugin()).equals(id));
             callbacks.shutdown(id);
+        }
+        if (removed) {
+            notifyRegistrationChanged();
         }
     }
 
     void unregister(final String pluginId, final Object token) {
         final String id = pluginIdValidator.apply(pluginId);
         final Object generation = Objects.requireNonNull(token, "token");
+        final boolean removed;
         synchronized (registrationLock) {
-            final boolean removed = plugins.removeIf(registration -> registration.token() == generation
+            removed = plugins.removeIf(registration -> registration.token() == generation
                     && pluginIdOf(registration.plugin()).equals(id));
             if (removed
                     && plugins.stream()
@@ -153,6 +170,9 @@ final class LifecycleRegistrationSupport<H> implements AutoCloseable {
                                     pluginIdOf(registration.plugin()).equals(id))) {
                 callbacks.shutdown(id);
             }
+        }
+        if (removed) {
+            notifyRegistrationChanged();
         }
     }
 
@@ -177,10 +197,25 @@ final class LifecycleRegistrationSupport<H> implements AutoCloseable {
 
     void close(final Runnable beforeShutdown) {
         final Runnable cleanup = Objects.requireNonNull(beforeShutdown, "beforeShutdown");
+        final boolean hadRegistrations;
         synchronized (registrationLock) {
+            hadRegistrations = !plugins.isEmpty();
             plugins.clear();
             cleanup.run();
             callbacks.close();
+        }
+        if (hadRegistrations) {
+            notifyRegistrationChanged();
+        }
+    }
+
+    private void notifyRegistrationChanged() {
+        for (Runnable listener : registrationListeners) {
+            try {
+                listener.run();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
         }
     }
 

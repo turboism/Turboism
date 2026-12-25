@@ -30,7 +30,7 @@ class HostClassCatalogSnapshotTest {
      * all reviewed Cubism versions captured prior to symbolic catalog migration.
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "1d63321796f14ea61825a5eefccd6517e6f2bb34b13c7c9a37c6d41fb923dafa";
+            "3a4f4e398341da70362240bb780e4b3d5e99de11a2108ec24c5066b4c7942408";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");

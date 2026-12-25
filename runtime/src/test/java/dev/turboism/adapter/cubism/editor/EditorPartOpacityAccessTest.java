@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorPartBasicSettingsSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartOpacitySelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartTreeSelectorContract;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -167,9 +168,45 @@ class EditorPartOpacityAccessTest {
 
         assertThrows(UnsupportedOperationException.class, () -> part.setUseOffscreen(true));
         assertThrows(UnsupportedOperationException.class, () -> part.setInvertClippingMask(true));
-        assertThrows(UnsupportedOperationException.class, () -> part.setEnableDrawOrderGroup(true));
         assertFalse(fixture.partSource.useOffscreen);
         assertFalse(fixture.partSource.invertClippingMask);
+        assertEquals(0, fixture.editMode.edits.size());
+        assertFalse(fixture.document.dirty);
+
+        // Draw-order group belongs to part-basic-settings and works on 5.2.03 without the 5.3+ extended contract.
+        assertFalse(part.enableDrawOrderGroup());
+        part.setEnableDrawOrderGroup(true);
+        assertTrue(part.enableDrawOrderGroup());
+        assertTrue(fixture.partSource.enableDrawOrderGroup);
+        assertEquals(1, fixture.editMode.edits.size());
+        assertTrue(fixture.document.dirty);
+
+        // No-op write skips Undo.
+        part.setEnableDrawOrderGroup(true);
+        assertEquals(1, fixture.editMode.edits.size());
+
+        // Native Undo / Redo restores and reapplies enableDrawOrderGroup.
+        fixture.editMode.edits.get(0).undo();
+        assertFalse(fixture.partSource.enableDrawOrderGroup);
+        fixture.editMode.edits.get(0).redo();
+        assertTrue(fixture.partSource.enableDrawOrderGroup);
+
+        // Stale Part handle is rejected before any write.
+        fixture.replacePartWithSameId();
+        assertThrows(IllegalStateException.class, () -> part.setEnableDrawOrderGroup(false));
+        assertEquals(1, fixture.editMode.edits.size());
+    }
+
+    @Test
+    void failsClosedForDrawOrderGroupWhenBasicSettingsCapabilityIsMissing() {
+        final Fixture fixture = new Fixture();
+        Host.install(fixture);
+        final EditorBackedCubismModelAccess access =
+                new EditorBackedCubismModelAccess(extendedPartResolver("5.2.03", false, false), "session-a");
+        final var part = access.active().parts().find(new PartId("PartClip"));
+
+        assertThrows(UnsupportedOperationException.class, part::enableDrawOrderGroup);
+        assertThrows(UnsupportedOperationException.class, () -> part.setEnableDrawOrderGroup(true));
         assertFalse(fixture.partSource.enableDrawOrderGroup);
         assertEquals(0, fixture.editMode.edits.size());
         assertFalse(fixture.document.dirty);
@@ -186,6 +223,11 @@ class EditorPartOpacityAccessTest {
 
     private static VerifiedMemberResolver extendedPartResolver(
             final String cubismVersion, final boolean includeExtendedContract) {
+        return extendedPartResolver(cubismVersion, includeExtendedContract, true);
+    }
+
+    private static VerifiedMemberResolver extendedPartResolver(
+            final String cubismVersion, final boolean includeExtendedContract, final boolean includeBasicSettings) {
         final var selectors = new java.util.ArrayList<>(hierarchySelectors());
         final var existingAliases = selectors.stream()
                 .map(dev.turboism.mapping.verification.StaticSelector::alias)
@@ -209,6 +251,10 @@ class EditorPartOpacityAccessTest {
         capabilities.add("cubism.editor-history.read");
         capabilities.add(opacityCapability(cubismVersion));
         capabilities.add(EditorPartTreeSelectorContract.CAPABILITY_ID);
+        if (includeBasicSettings) {
+            capabilities.add(EditorPartBasicSettingsSelectorContract.READ_CAPABILITY_ID);
+            capabilities.add(EditorPartBasicSettingsSelectorContract.WRITE_CAPABILITY_ID);
+        }
         if (includeExtendedContract) {
             capabilities.add(
                     dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract.CAPABILITY_ID);

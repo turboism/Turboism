@@ -9,7 +9,7 @@ final class McpKeyformWritePlan {
     static final int MAX_EDITS = 256;
     static final int MAX_POINTS = 65_536;
 
-    sealed interface Plan permits Mesh, Warp, Rotation, Glue {
+    sealed interface Plan permits Mesh, Warp, Rotation, Glue, Part, Alias {
         Object before();
 
         Object after();
@@ -40,12 +40,20 @@ final class McpKeyformWritePlan {
     record Glue(GlueAuthoringSnapshot before, GlueAuthoringSnapshot after, List<GlueKeyformValues> values)
             implements Plan {}
 
+    record Part(PartAuthoringSnapshot before, PartAuthoringSnapshot after, List<PartKeyformValues> values)
+            implements Plan {}
+
+    record Alias(AliasAuthoringSnapshot before, AliasAuthoringSnapshot after, List<AliasKeyformValues> values)
+            implements Plan {}
+
     static Plan prepare(Object snapshot, Object rawEdits) {
         var edits = list(rawEdits, MAX_EDITS);
         if (snapshot instanceof ArtMeshAuthoringSnapshot mesh) return mesh(mesh, edits);
         if (snapshot instanceof WarpAuthoringSnapshot warp) return warp(warp, edits);
         if (snapshot instanceof RotationAuthoringSnapshot rotation) return rotation(rotation, edits);
         if (snapshot instanceof GlueAuthoringSnapshot glue) return glue(glue, edits);
+        if (snapshot instanceof PartAuthoringSnapshot part) return part(part, edits);
+        if (snapshot instanceof AliasAuthoringSnapshot alias) return alias(alias, edits);
         throw new IllegalArgumentException("Unsupported stored snapshot");
     }
 
@@ -521,6 +529,199 @@ final class McpKeyformWritePlan {
         return new Glue(before, after, List.copyOf(values));
     }
 
+    private static Part part(PartAuthoringSnapshot before, List<?> raw) {
+        var grid = grid(before);
+        var opacities = new HashMap<String, Float>();
+        var orders = new HashMap<String, Integer>();
+        var multiplyColors = new HashMap<String, Color>();
+        var screenColors = new HashMap<String, Color>();
+        var tuples = new LinkedHashMap<String, List<PartAuthoringSnapshot.Coordinate>>();
+        var existing = new HashMap<String, PartAuthoringSnapshot.Form>();
+        before.forms().forEach(f -> existing.put(f.formGuid(), f));
+        for (Object value : raw) {
+            if (!(value instanceof Map<?, ?> candidate)) throw new IllegalArgumentException("Invalid part edit");
+            boolean hasOpacity = candidate.containsKey("opacity"),
+                    hasOrder = candidate.containsKey("drawOrder"),
+                    hasMultiplyColor = candidate.containsKey("multiplyColor"),
+                    hasScreenColor = candidate.containsKey("screenColor");
+            if (!hasOpacity && !hasOrder && !hasMultiplyColor && !hasScreenColor)
+                throw new IllegalArgumentException(
+                        "Part edit requires opacity, drawOrder, multiplyColor, or screenColor");
+            var keys = new ArrayList<>(List.of("formGuid", "coordinates"));
+            if (hasOpacity) keys.add("opacity");
+            if (hasOrder) keys.add("drawOrder");
+            if (hasMultiplyColor) keys.add("multiplyColor");
+            if (hasScreenColor) keys.add("screenColor");
+            var edit = fields(value, keys.toArray(String[]::new));
+            var coordinates = coordinates(edit.get("coordinates"));
+            String guid = grid.target(edit, coordinates);
+            var previous = existing.get(guid);
+            if (previous == null) throw new IllegalArgumentException("Missing stored form");
+            tuples.put(
+                    guid,
+                    coordinates.entrySet().stream()
+                            .map(c -> new PartAuthoringSnapshot.Coordinate(c.getKey(), c.getValue()))
+                            .toList());
+            if (hasOpacity) {
+                float requestedOpacity = opacity(edit.get("opacity"));
+                if (previous.opacity() < 0 || previous.opacity() > 1)
+                    throw new UnsupportedOperationException("Unsupported stored ordinary opacity");
+                opacities.put(guid, requestedOpacity);
+            }
+            if (hasOrder) {
+                int requestedOrder = drawOrder(edit.get("drawOrder"));
+                if (previous.drawOrder().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary drawOrder is unknown");
+                }
+                orders.put(guid, requestedOrder);
+            }
+            if (hasMultiplyColor) {
+                Color requestedColor = color(edit.get("multiplyColor"));
+                if (previous.multiplyColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary multiplyColor is unknown");
+                }
+                multiplyColors.put(guid, requestedColor);
+            }
+            if (hasScreenColor) {
+                Color requestedColor = color(edit.get("screenColor"));
+                if (previous.screenColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary screenColor is unknown");
+                }
+                screenColors.put(guid, requestedColor);
+            }
+        }
+        var values = new ArrayList<PartKeyformValues>();
+        for (var entry : tuples.entrySet()) {
+            String guid = entry.getKey();
+            values.add(new PartKeyformValues(
+                    entry.getValue(),
+                    guid,
+                    Optional.ofNullable(opacities.get(guid)),
+                    Optional.ofNullable(orders.get(guid)),
+                    Optional.ofNullable(multiplyColors.get(guid)),
+                    Optional.ofNullable(screenColors.get(guid))));
+        }
+        var after = new PartAuthoringSnapshot(
+                before.partId(),
+                before.sourceGuid(),
+                before.useOffscreen(),
+                before.axes(),
+                before.cells(),
+                before.forms().stream()
+                        .map(f -> new PartAuthoringSnapshot.Form(
+                                f.formGuid(),
+                                opacities.getOrDefault(f.formGuid(), f.opacity()),
+                                orders.containsKey(f.formGuid())
+                                        ? Optional.of(orders.get(f.formGuid()))
+                                        : f.drawOrder(),
+                                multiplyColors.containsKey(f.formGuid())
+                                        ? Optional.of(multiplyColors.get(f.formGuid()))
+                                        : f.multiplyColor(),
+                                screenColors.containsKey(f.formGuid())
+                                        ? Optional.of(screenColors.get(f.formGuid()))
+                                        : f.screenColor()))
+                        .toList(),
+                before.morphKeys());
+        return new Part(before, after, List.copyOf(values));
+    }
+
+    private static Alias alias(AliasAuthoringSnapshot before, List<?> raw) {
+        var grid = grid(before);
+        var opacities = new HashMap<String, Float>();
+        var orders = new HashMap<String, Integer>();
+        var multiplyColors = new HashMap<String, Color>();
+        var screenColors = new HashMap<String, Color>();
+        var tuples = new LinkedHashMap<String, List<AliasAuthoringSnapshot.Coordinate>>();
+        var existing = new HashMap<String, AliasAuthoringSnapshot.Form>();
+        before.forms().forEach(f -> existing.put(f.formGuid(), f));
+        for (Object value : raw) {
+            if (!(value instanceof Map<?, ?> candidate)) throw new IllegalArgumentException("Invalid alias edit");
+            boolean hasOpacity = candidate.containsKey("opacity"),
+                    hasOrder = candidate.containsKey("drawOrder"),
+                    hasMultiplyColor = candidate.containsKey("multiplyColor"),
+                    hasScreenColor = candidate.containsKey("screenColor");
+            if (!hasOpacity && !hasOrder && !hasMultiplyColor && !hasScreenColor)
+                throw new IllegalArgumentException(
+                        "Alias edit requires opacity, drawOrder, multiplyColor, or screenColor");
+            var keys = new ArrayList<>(List.of("formGuid", "coordinates"));
+            if (hasOpacity) keys.add("opacity");
+            if (hasOrder) keys.add("drawOrder");
+            if (hasMultiplyColor) keys.add("multiplyColor");
+            if (hasScreenColor) keys.add("screenColor");
+            var edit = fields(value, keys.toArray(String[]::new));
+            var coordinates = coordinates(edit.get("coordinates"));
+            String guid = grid.target(edit, coordinates);
+            var previous = existing.get(guid);
+            if (previous == null) throw new IllegalArgumentException("Missing stored form");
+            tuples.put(
+                    guid,
+                    coordinates.entrySet().stream()
+                            .map(c -> new AliasAuthoringSnapshot.Coordinate(c.getKey(), c.getValue()))
+                            .toList());
+            if (hasOpacity) {
+                float requestedOpacity = opacity(edit.get("opacity"));
+                if (previous.opacity() < 0 || previous.opacity() > 1)
+                    throw new UnsupportedOperationException("Unsupported stored ordinary opacity");
+                opacities.put(guid, requestedOpacity);
+            }
+            if (hasOrder) {
+                int requestedOrder = drawOrder(edit.get("drawOrder"));
+                if (previous.drawOrder().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary drawOrder is unknown");
+                }
+                orders.put(guid, requestedOrder);
+            }
+            if (hasMultiplyColor) {
+                Color requestedColor = color(edit.get("multiplyColor"));
+                if (previous.multiplyColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary multiplyColor is unknown");
+                }
+                multiplyColors.put(guid, requestedColor);
+            }
+            if (hasScreenColor) {
+                Color requestedColor = color(edit.get("screenColor"));
+                if (previous.screenColor().isEmpty()) {
+                    throw new UnsupportedOperationException("Stored ordinary screenColor is unknown");
+                }
+                screenColors.put(guid, requestedColor);
+            }
+        }
+        var values = new ArrayList<AliasKeyformValues>();
+        for (var entry : tuples.entrySet()) {
+            String guid = entry.getKey();
+            values.add(new AliasKeyformValues(
+                    entry.getValue(),
+                    guid,
+                    Optional.ofNullable(opacities.get(guid)),
+                    Optional.ofNullable(orders.get(guid)),
+                    Optional.ofNullable(multiplyColors.get(guid)),
+                    Optional.ofNullable(screenColors.get(guid))));
+        }
+        var after = new AliasAuthoringSnapshot(
+                before.aliasId(),
+                before.sourceGuid(),
+                before.referenceObjectGuid(),
+                before.useOffscreen(),
+                before.axes(),
+                before.cells(),
+                before.forms().stream()
+                        .map(f -> new AliasAuthoringSnapshot.Form(
+                                f.formGuid(),
+                                opacities.getOrDefault(f.formGuid(), f.opacity()),
+                                orders.containsKey(f.formGuid())
+                                        ? Optional.of(orders.get(f.formGuid()))
+                                        : f.drawOrder(),
+                                multiplyColors.containsKey(f.formGuid())
+                                        ? Optional.of(multiplyColors.get(f.formGuid()))
+                                        : f.multiplyColor(),
+                                screenColors.containsKey(f.formGuid())
+                                        ? Optional.of(screenColors.get(f.formGuid()))
+                                        : f.screenColor()))
+                        .toList(),
+                before.morphKeys());
+        return new Alias(before, after, List.copyOf(values));
+    }
+
     static RotationDeformerForm applyPartialRotationForm(final RotationDeformerForm existing, final Object rawForm) {
         if (!(rawForm instanceof Map<?, ?> map) || map.isEmpty()) {
             throw new IllegalArgumentException("Rotation form edit must specify at least one field");
@@ -604,6 +805,20 @@ final class McpKeyformWritePlan {
         } else if (snapshot instanceof GlueAuthoringSnapshot glue) {
             glue.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
             glue.cells().forEach(c -> grid.cell(c.formGuid(), tupleGlue(c.coordinates())));
+        } else if (snapshot instanceof PartAuthoringSnapshot part) {
+            part.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
+            part.cells().forEach(c -> grid.cell(c.formGuid(), tuplePart(c.coordinates())));
+            part.morphKeys().forEach(m -> {
+                grid.references.merge(m.formGuid(), 1, Integer::sum);
+                grid.morphForms.add(m.formGuid());
+            });
+        } else if (snapshot instanceof AliasAuthoringSnapshot alias) {
+            alias.axes().forEach(a -> grid.axis(a.parameterGuid(), a.defaultValue(), a.keys()));
+            alias.cells().forEach(c -> grid.cell(c.formGuid(), tupleAlias(c.coordinates())));
+            alias.morphKeys().forEach(m -> {
+                grid.references.merge(m.formGuid(), 1, Integer::sum);
+                grid.morphForms.add(m.formGuid());
+            });
         } else throw new IllegalArgumentException("Unsupported stored snapshot");
         grid.validate();
         return grid;
@@ -631,6 +846,14 @@ final class McpKeyformWritePlan {
         else if (snapshot instanceof GlueAuthoringSnapshot glue)
             forms = glue.forms().stream()
                     .map(GlueAuthoringSnapshot.Form::formGuid)
+                    .toList();
+        else if (snapshot instanceof PartAuthoringSnapshot part)
+            forms = part.forms().stream()
+                    .map(PartAuthoringSnapshot.Form::formGuid)
+                    .toList();
+        else if (snapshot instanceof AliasAuthoringSnapshot alias)
+            forms = alias.forms().stream()
+                    .map(AliasAuthoringSnapshot.Form::formGuid)
                     .toList();
         else throw new IllegalArgumentException("Unsupported stored snapshot");
         Grid valid;
@@ -743,6 +966,18 @@ final class McpKeyformWritePlan {
     }
 
     private static Map<String, Float> tupleGlue(List<GlueAuthoringSnapshot.Coordinate> coordinates) {
+        var tuple = new HashMap<String, Float>();
+        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
+        return Map.copyOf(tuple);
+    }
+
+    private static Map<String, Float> tuplePart(List<PartAuthoringSnapshot.Coordinate> coordinates) {
+        var tuple = new HashMap<String, Float>();
+        coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
+        return Map.copyOf(tuple);
+    }
+
+    private static Map<String, Float> tupleAlias(List<AliasAuthoringSnapshot.Coordinate> coordinates) {
         var tuple = new HashMap<String, Float>();
         coordinates.forEach(c -> put(tuple, c.parameterGuid(), c.value()));
         return Map.copyOf(tuple);

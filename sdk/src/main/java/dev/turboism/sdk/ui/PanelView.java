@@ -88,6 +88,28 @@ public sealed interface PanelView
     }
 
     /**
+     * Creates a read-only text node backed by a typed {@link UiInlineLabel} with optional inline icons.
+     *
+     * @param inlineLabel the inline label
+     * @return the text
+     */
+    static Text text(final UiInlineLabel inlineLabel) {
+        return new Text(inlineLabel);
+    }
+
+    /**
+     * Creates a read-only text node backed by a typed {@link UiInlineLabel} with an independent
+     * grayed (disabled-looking) presentation flag.
+     *
+     * @param inlineLabel the inline label
+     * @param grayed the grayed
+     * @return the text
+     */
+    static Text text(final UiInlineLabel inlineLabel, final boolean grayed) {
+        return new Text(inlineLabel, grayed);
+    }
+
+    /**
      * Text rendered centered in its region, e.g. a panel header statistic.
      *
      * @param value the value
@@ -519,14 +541,17 @@ public sealed interface PanelView
     }
 
     /**
-     * Plain text node; {@code grayed} renders disabled-looking, {@code centered} centers it.
+     * Plain or icon-capable read-only text node; {@code grayed} renders disabled-looking,
+     * {@code centered} centers it.
      *
      * @param value the value
      * @param grayed the grayed
      * @param centered the centered
      * @param fontScale the font scale
+     * @param inlineLabel the optional inline label
      */
-    record Text(String value, boolean grayed, boolean centered, float fontScale) implements PanelView {
+    record Text(String value, boolean grayed, boolean centered, float fontScale, UiInlineLabel inlineLabel)
+            implements PanelView {
         /**
          * Creates a new {@code Text} instance.
          *
@@ -534,12 +559,28 @@ public sealed interface PanelView
          * @param grayed the grayed
          * @param centered the centered
          * @param fontScale the font scale
+         * @param inlineLabel the optional inline label
          */
         public Text {
             value = Objects.requireNonNull(value, "value");
             if (Float.isNaN(fontScale) || fontScale < 0.5f || fontScale > 3.0f) {
                 throw new IllegalArgumentException("fontScale must be between 0.5 and 3.0");
             }
+            if (inlineLabel != null && !value.equals(inlineLabel.fallbackText())) {
+                throw new IllegalArgumentException("value must equal inlineLabel.fallbackText()");
+            }
+        }
+
+        /**
+         * Backwards-compatible construction for callers without an inline label.
+         *
+         * @param value the value
+         * @param grayed the grayed
+         * @param centered the centered
+         * @param fontScale the font scale
+         */
+        public Text(final String value, final boolean grayed, final boolean centered, final float fontScale) {
+            this(value, grayed, centered, fontScale, null);
         }
 
         /**
@@ -550,7 +591,7 @@ public sealed interface PanelView
          * @param centered the centered
          */
         public Text(final String value, final boolean grayed, final boolean centered) {
-            this(value, grayed, centered, 1.0f);
+            this(value, grayed, centered, 1.0f, null);
         }
 
         /**
@@ -560,7 +601,7 @@ public sealed interface PanelView
          * @param grayed the grayed
          */
         public Text(final String value, final boolean grayed) {
-            this(value, grayed, false, 1.0f);
+            this(value, grayed, false, 1.0f, null);
         }
 
         /**
@@ -569,7 +610,26 @@ public sealed interface PanelView
          * @param value the value
          */
         public Text(final String value) {
-            this(value, false, false, 1.0f);
+            this(value, false, false, 1.0f, null);
+        }
+
+        /**
+         * Constructs an icon-capable read-only text node without requiring a duplicate fallback string.
+         *
+         * @param inlineLabel the inline label
+         */
+        public Text(final UiInlineLabel inlineLabel) {
+            this(Objects.requireNonNull(inlineLabel, "inlineLabel").fallbackText(), false, false, 1.0f, inlineLabel);
+        }
+
+        /**
+         * Constructs an icon-capable read-only text node with an independent gray presentation flag.
+         *
+         * @param inlineLabel the inline label
+         * @param grayed the grayed
+         */
+        public Text(final UiInlineLabel inlineLabel, final boolean grayed) {
+            this(Objects.requireNonNull(inlineLabel, "inlineLabel").fallbackText(), grayed, false, 1.0f, inlineLabel);
         }
     }
 

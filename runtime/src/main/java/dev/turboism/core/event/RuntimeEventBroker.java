@@ -94,7 +94,18 @@ public final class RuntimeEventBroker {
         this(scheduler, mailboxCapacity, diagnosticSink, subscriberFailureSink, DEFAULT_SLOW_DELIVERY);
     }
 
-    RuntimeEventBroker(
+    /**
+     * Creates a session-scoped event broker with explicit diagnostic sinks and slow-delivery
+     * threshold.
+     *
+     * @param scheduler runtime scheduler owning asynchronous delivery drains
+     * @param mailboxCapacity maximum queued deliveries per plugin generation
+     * @param diagnosticSink sink receiving structured delivery diagnostics
+     * @param subscriberFailureSink sink receiving structured subscriber failure records
+     * @param slowDeliveryThreshold duration past which a subscriber delivery reports
+     *     {@link DeliveryDiagnostic.Code#SUBSCRIBER_SLOW}
+     */
+    public RuntimeEventBroker(
             final RuntimeScheduler scheduler,
             final int mailboxCapacity,
             final Consumer<DeliveryDiagnostic> diagnosticSink,
@@ -118,6 +129,54 @@ public final class RuntimeEventBroker {
      */
     public boolean isSynchronousOnly() {
         return synchronousOnly;
+    }
+
+    /**
+     * Returns the configured slow-delivery threshold for subscriber callbacks in this broker.
+     *
+     * @return non-null slow-delivery threshold duration
+     */
+    public Duration slowDeliveryThreshold() {
+        return diagnostics.slowDeliveryThreshold();
+    }
+
+    /**
+     * Reports an uncaught failure raised inside a remote one-way asynchronous subscriber callback
+     * (such as an out-of-process Python event handler) into this broker's delivery diagnostics.
+     *
+     * @param owner plugin generation key that owns the failing subscriber
+     * @param eventTypeName concrete binary class name of the delivered event
+     */
+    public void reportAsyncSubscriberFailure(final PluginEventOwnerKey owner, final String eventTypeName) {
+        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
+        if (eventTypeName == null || eventTypeName.isBlank()) {
+            return;
+        }
+        if (generations.find(key) == null) {
+            return;
+        }
+        diagnostics.reportAsyncSubscriberFailed(key, eventTypeName);
+    }
+
+    /**
+     * Reports a slow remote one-way asynchronous subscriber callback when {@code elapsedNanos}
+     * meets or exceeds {@link #slowDeliveryThreshold()}, reusing the broker's per-route
+     * de-duplication set.
+     *
+     * @param owner plugin generation key that owns the slow subscriber
+     * @param eventTypeName concrete binary class name of the delivered event
+     * @param elapsedNanos measured callback execution duration in nanoseconds
+     */
+    public void reportAsyncSubscriberSlow(
+            final PluginEventOwnerKey owner, final String eventTypeName, final long elapsedNanos) {
+        final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
+        if (eventTypeName == null || eventTypeName.isBlank() || elapsedNanos < 0L) {
+            return;
+        }
+        if (generations.find(key) == null) {
+            return;
+        }
+        diagnostics.reportSlowDeliveryIfOverrun(key, eventTypeName, elapsedNanos);
     }
 
     /** Validates shared public event payload classes before plugin code is initialized. */

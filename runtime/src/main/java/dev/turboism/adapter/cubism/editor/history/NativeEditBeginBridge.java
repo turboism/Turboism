@@ -67,6 +67,7 @@ public final class NativeEditBeginBridge {
     private static final AtomicLong FAILURES = new AtomicLong();
 
     private static volatile boolean closed;
+    private static volatile boolean demandEnabled = true;
 
     private NativeEditBeginBridge() {}
 
@@ -79,11 +80,29 @@ public final class NativeEditBeginBridge {
         INSIDE_EDIT.remove();
     }
 
+    /**
+     * Enables or disables pre-commit start queueing and drain wakeups.
+     *
+     * <p>When disabled, {@link ExtendedInterpolationSetupBridge#noteNativeEditIntent()} still runs
+     * on every native edit entry, while queueing and EDT drain requests are skipped.</p>
+     *
+     * @param enabled {@code true} when at least one {@code Before} observer is active
+     */
+    public static void setDemandEnabled(final boolean enabled) {
+        demandEnabled = enabled;
+    }
+
+    /** {@return whether pre-commit start queueing and drain wakeups are currently enabled} */
+    public static boolean isDemandEnabled() {
+        return demandEnabled;
+    }
+
     /** Releases the observer without closing the bridge; a later bind re-arms it. */
     public static void unbind() {
         BINDING.set(null);
         PENDING.clear();
         INSIDE_EDIT.remove();
+        demandEnabled = true;
     }
 
     /**
@@ -112,6 +131,9 @@ public final class NativeEditBeginBridge {
             if (binding == null) {
                 // Observed, but no session is attached. Counted so a silent drop is diagnosable.
                 UNBOUND.incrementAndGet();
+                return;
+            }
+            if (!demandEnabled) {
                 return;
             }
             if (Boolean.TRUE.equals(INSIDE_EDIT.get())) {
@@ -219,6 +241,7 @@ public final class NativeEditBeginBridge {
         OVERFLOWED.set(0L);
         FAILURES.set(0L);
         closed = false;
+        demandEnabled = true;
     }
 
     private static Optional<String> label(final String editName) {

@@ -122,6 +122,7 @@ history.icon.rotation-deformer
 history.icon.warp-deformer
 history.panel.count
 history.panel.empty
+history.panel.sub-editor.domain-header
 history.panel.sub-editor.header
 history.panel.title
 history.panel.unavailable

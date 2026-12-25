@@ -334,6 +334,11 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     }
 
     @Override
+    public dev.turboism.adapter.cubism.editor.history.NativeEditIngressSession nativeEditIngress() {
+        return coordinators.nativeEditIngress();
+    }
+
+    @Override
     public ProjectFileLifecycleCoordinator projectFileLifecycle() {
         return coordinators.projectFileLifecycle();
     }
@@ -559,6 +564,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 textureAtlasLayouts(),
                 textureAtlasNativeInvocations(),
                 editorObjectLifecycle(),
+                nativeEditIngress(),
                 projectFileLifecycle(),
                 editorLifecycleEvents(),
                 physicsEditorCoordinator(),
