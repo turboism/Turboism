@@ -30,7 +30,7 @@ public final class ProjectDocumentLifecycleEvents {
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
-            if (eventBroker != null && eventBroker != value) {
+            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
                 throw new IllegalStateException("Project-document lifecycle events already belong to another broker.");
             }
             eventBroker = value;

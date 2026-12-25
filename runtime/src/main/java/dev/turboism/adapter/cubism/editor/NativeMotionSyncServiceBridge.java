@@ -708,13 +708,8 @@ public final class NativeMotionSyncServiceBridge {
     }
 
     private Object requireOwMotionSync() {
-        final NativeOwWindowController.LiveOwSession session = owSessionSupplier.get();
-        if (session == null) {
-            throw new IllegalStateException(ERR_VIEWER_CLOSED);
-        }
-        if (session.project() == null) {
-            throw new IllegalStateException(ERR_NO_PROJECT);
-        }
+        final NativeOwWindowController.LiveOwSession session =
+                OwViewerSessionKernel.requireLoadedProjectSession(owSessionSupplier, ERR_VIEWER_CLOSED, ERR_NO_PROJECT);
         final Object owMotionSync = resolveOwMotionSyncOrNull(session.project());
         if (owMotionSync == null) {
             throw new IllegalStateException(ERR_NO_OW_MOTIONSYNC);
@@ -725,7 +720,7 @@ public final class NativeMotionSyncServiceBridge {
     private Object resolveOwMotionSyncOrNull(final Object owProject) {
         final Object owner;
         if (profile.owProjectAppProjectGetter() != null) {
-            owner = invoke(owProject, profile.owProjectAppProjectGetter());
+            owner = OwViewerSessionKernel.resolveAppProject(owProject, profile.owProjectAppProjectGetter());
             if (owner == null) {
                 return null;
             }

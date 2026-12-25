@@ -110,14 +110,13 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
      * the per-plugin intercept/observe flags only gate callbacks that already exist.
      */
     boolean nativeWriteObservable() {
-        if (!registrations.registrations().isEmpty()) {
-            return true;
-        }
         final RuntimeEventBroker broker = registrations.eventBroker();
-        return broker != null
-                && (broker.hasObserversFor(ParameterValueEvent.Before.class)
-                        || broker.hasObserversFor(ParameterValueEvent.On.class)
-                        || broker.hasObserversFor(ParameterValueEvent.After.class));
+        if (broker != null) {
+            return broker.hasObserversFor(ParameterValueEvent.Before.class)
+                    || broker.hasObserversFor(ParameterValueEvent.On.class)
+                    || broker.hasObserversFor(ParameterValueEvent.After.class);
+        }
+        return !registrations.registrations().isEmpty();
     }
 
     NativeInvocation beginNative(final Parameter parameter, final float requestedValue) {
@@ -167,8 +166,35 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
         publishCompletion(parameter, oldValue, finalValue);
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy ParameterHooks in standalone mode
     private RuntimeEventBroker.TransformResult<Float> transformBefore(
             final Parameter parameter, final float requestedValue) {
+        final RuntimeEventBroker broker = registrations.eventBroker();
+        if (broker != null) {
+            if (!broker.hasObserversFor(ParameterValueEvent.Before.class)) {
+                return new RuntimeEventBroker.TransformResult<>(requestedValue, java.util.Optional.empty());
+            }
+            final Parameter detached = DetachedParameter.capture(parameter, parameter.getValue());
+            return broker.publishRuntimeCancellableTransform(
+                    ParameterValueEvent.Before.class,
+                    requestedValue,
+                    candidate -> {
+                        final ParameterValueEvent.Before.Callback callback =
+                                ParameterValueEvent.Before.openCallback(detached, requestedValue, candidate);
+                        return new RuntimeEventBroker.TransformCallback() {
+                            @Override
+                            public ParameterValueEvent.Before event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    },
+                    event -> ((ParameterValueEvent.Before) event).value());
+        }
         float effectiveValue = requestedValue;
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
@@ -189,30 +215,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
                 }
             }
         }
-        final RuntimeEventBroker broker = registrations.eventBroker();
-        if (broker == null || !broker.hasObserversFor(ParameterValueEvent.Before.class)) {
-            return new RuntimeEventBroker.TransformResult<>(effectiveValue, java.util.Optional.empty());
-        }
-        final Parameter detached = DetachedParameter.capture(parameter, parameter.getValue());
-        return broker.publishRuntimeCancellableTransform(
-                ParameterValueEvent.Before.class,
-                effectiveValue,
-                candidate -> {
-                    final ParameterValueEvent.Before.Callback callback =
-                            ParameterValueEvent.Before.openCallback(detached, requestedValue, candidate);
-                    return new RuntimeEventBroker.TransformCallback() {
-                        @Override
-                        public ParameterValueEvent.Before event() {
-                            return callback.event();
-                        }
-
-                        @Override
-                        public void close() {
-                            callback.close();
-                        }
-                    };
-                },
-                event -> ((ParameterValueEvent.Before) event).value());
+        return new RuntimeEventBroker.TransformResult<>(effectiveValue, java.util.Optional.empty());
     }
 
     /**
@@ -253,25 +256,26 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
             return;
         }
         final boolean changed = Float.compare(oldValue, finalValue) != 0;
-        publishLegacyCompletion(parameter, oldValue, finalValue, changed);
         final RuntimeEventBroker broker = registrations.eventBroker();
-        if (broker == null) {
+        if (broker != null) {
+            final boolean hasOn = changed && broker.hasObserversFor(ParameterValueEvent.On.class);
+            final boolean hasAfter = broker.hasObserversFor(ParameterValueEvent.After.class);
+            if (!hasOn && !hasAfter) {
+                return;
+            }
+            final Parameter detached = DetachedParameter.capture(parameter, finalValue);
+            if (hasOn) {
+                broker.publishRuntime(new ParameterValueEvent.On(detached, oldValue, finalValue));
+            }
+            if (hasAfter) {
+                broker.publishRuntime(new ParameterValueEvent.After(detached, finalValue));
+            }
             return;
         }
-        final boolean hasOn = changed && broker.hasObserversFor(ParameterValueEvent.On.class);
-        final boolean hasAfter = broker.hasObserversFor(ParameterValueEvent.After.class);
-        if (!hasOn && !hasAfter) {
-            return;
-        }
-        final Parameter detached = DetachedParameter.capture(parameter, finalValue);
-        if (hasOn) {
-            broker.publishRuntime(new ParameterValueEvent.On(detached, oldValue, finalValue));
-        }
-        if (hasAfter) {
-            broker.publishRuntime(new ParameterValueEvent.After(detached, finalValue));
-        }
+        publishLegacyCompletion(parameter, oldValue, finalValue, changed);
     }
 
+    @SuppressWarnings("deprecation") // Dispatches legacy ParameterHooks in standalone mode
     private void publishLegacyCompletion(
             final Parameter parameter, final float oldValue, final float finalValue, final boolean changed) {
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
@@ -322,6 +326,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
      */
     public record PluginHooks(
             PluginDescriptor descriptor,
+            @SuppressWarnings("deprecation") // Retains legacy ParameterHooks entrypoints for standalone compatibility
             List<? extends ParameterHooks> entrypoints,
             PluginLogger logger,
             boolean interceptAllowed,
@@ -333,6 +338,7 @@ public final class ParameterLifecycleCoordinator implements AutoCloseable {
          * @param entrypoints the plugin's parameter hooks
          * @param logger sink for hook failures raised by this plugin
          */
+        @SuppressWarnings("deprecation") // Retains legacy ParameterHooks constructor for standalone compatibility
         public PluginHooks(
                 final PluginDescriptor descriptor,
                 final List<? extends ParameterHooks> entrypoints,

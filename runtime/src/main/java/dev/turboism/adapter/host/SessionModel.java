@@ -381,6 +381,37 @@ final class SessionModel implements CubismModel {
                     }
 
                     @Override
+                    public void writeGlueIntensity(float key, float intensity) {
+                        host.guardedVoid(generation, () -> blend.writeGlueIntensity(key, intensity));
+                    }
+
+                    @Override
+                    public java.util.Map<String, Float> formGlueIntensities() {
+                        return host.current(generation, ignored -> blend.formGlueIntensities(), delegate);
+                    }
+
+                    @Override
+                    public java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> editBaseParameters(float key) {
+                        return host.current(generation, ignored -> blend.editBaseParameters(key), delegate);
+                    }
+
+                    @Override
+                    public void captureEditBaseParameters(float key) {
+                        host.guardedVoid(generation, () -> blend.captureEditBaseParameters(key));
+                    }
+
+                    @Override
+                    public void writeEditBaseParameters(
+                            float key, java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
+                        host.guardedVoid(generation, () -> blend.writeEditBaseParameters(key, values));
+                    }
+
+                    @Override
+                    public void clearEditBaseParameters(float key) {
+                        host.guardedVoid(generation, () -> blend.clearEditBaseParameters(key));
+                    }
+
+                    @Override
                     public void setWeightLimits(List<WeightLimit> limits) {
                         host.guardedVoid(generation, () -> blend.setWeightLimits(limits));
                     }

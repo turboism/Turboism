@@ -1229,6 +1229,55 @@ final class PermissionCheckedModel implements CubismModel {
                     }
 
                     @Override
+                    public void writeGlueIntensity(float key, float intensity) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                () -> blend.writeGlueIntensity(key, intensity));
+                    }
+
+                    @Override
+                    public java.util.Map<String, Float> formGlueIntensities() {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.formGlueIntensities();
+                    }
+
+                    @Override
+                    public java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> editBaseParameters(float key) {
+                        facade.requireModelRead(BLEND_SNAPSHOT_OPERATION);
+                        return blend.editBaseParameters(key);
+                    }
+
+                    @Override
+                    public void captureEditBaseParameters(float key) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                () -> blend.captureEditBaseParameters(key));
+                    }
+
+                    @Override
+                    public void writeEditBaseParameters(
+                            float key, java.util.Map<dev.turboism.sdk.cubism.id.ParameterId, Float> values) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                () -> blend.writeEditBaseParameters(key, values));
+                    }
+
+                    @Override
+                    public void clearEditBaseParameters(float key) {
+                        facade.requireModelWrite(BLEND_WRITE_OPERATION);
+                        facade.runSemanticConfirmed(
+                                CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM,
+                                blendSubject,
+                                () -> blend.clearEditBaseParameters(key));
+                    }
+
+                    @Override
                     public void setWeightLimits(List<WeightLimit> limits) {
                         facade.requireModelWrite(BLEND_LIMIT_OPERATION);
                         facade.runSemanticConfirmed(

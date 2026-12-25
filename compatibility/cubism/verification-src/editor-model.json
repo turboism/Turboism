@@ -77560,10 +77560,10 @@
         "forbiddenAccessFlags",
         "status"
       ],
-      "versions": "5.3.00-",
+      "versions": "5.0.00-",
       "mappingId": [
         {
-          "versions": "5.3.00-5.3.01,5.3.03-",
+          "versions": "5.0.00-5.3.01,5.3.03-",
           "id": "cubism.mapping.v5_3_03.editor_model.method.part_form_set_draw_order"
         },
         {
@@ -84759,6 +84759,156 @@
           "id": "cubism.mapping.v5_3_03.editor_model.method.serialize_read_xml_file"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target.edit-base-parameter-map",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget",
+        "memberName": "editBaseParameterMap",
+        "descriptor": "Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap;",
+        "requiredAccessFlags": 2,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.field.morph_target_edit_base_parameter_map"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target-edit-base-map.current-entries",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap",
+        "memberName": "getCurrentMapEntries",
+        "descriptor": "()Ljava/lang/Iterable;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.morph_target_edit_base_map_current_entries"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target-edit-base-map.setup",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap",
+        "memberName": "setup",
+        "descriptor": "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;Lcom/live2d/cubism/doc/model/param/CParameterSet;)Lcom/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap$ChangeEditBaseParameterUndo;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.morph_target_edit_base_map_setup"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target-edit-base-map.setup-exe",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap",
+        "memberName": "setup_exe",
+        "descriptor": "(Ljava/lang/Iterable;)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.morph_target_edit_base_map_setup_exe"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.morph-target-edit-base-map.clear",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/morphTarget/MorphTargetEditBaseParameterMap",
+        "memberName": "clear",
+        "descriptor": "()V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.v5_0_00.editor_model.method.morph_target_edit_base_map_clear"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -86483,6 +86633,7 @@
         2174,
         2175,
         2176,
+        2030,
         2194,
         2195,
         2196,
@@ -86523,7 +86674,12 @@
         2231,
         2233,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -88249,6 +88405,7 @@
         2174,
         2175,
         2176,
+        2030,
         2194,
         2195,
         2196,
@@ -88289,7 +88446,12 @@
         2231,
         2233,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -90016,6 +90178,7 @@
         2174,
         2175,
         2176,
+        2030,
         2194,
         2195,
         2196,
@@ -90056,7 +90219,12 @@
         2231,
         2234,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -91783,6 +91951,7 @@
         2174,
         2175,
         2176,
+        2030,
         2194,
         2195,
         2196,
@@ -91823,7 +91992,12 @@
         2231,
         2235,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -93646,6 +93820,7 @@
         2177,
         2178,
         2179,
+        2030,
         2194,
         2195,
         2196,
@@ -93686,7 +93861,12 @@
         2232,
         2236,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -95514,6 +95694,7 @@
         2185,
         2186,
         2187,
+        2030,
         2194,
         2195,
         2196,
@@ -95554,7 +95735,12 @@
         2232,
         2236,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -97382,6 +97568,7 @@
         2185,
         2186,
         2187,
+        2030,
         2194,
         2195,
         2196,
@@ -97422,7 +97609,12 @@
         2232,
         2236,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -99357,6 +99549,7 @@
         2191,
         2192,
         2193,
+        2030,
         2194,
         2195,
         2196,
@@ -99397,7 +99590,12 @@
         2232,
         2237,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -101332,6 +101530,7 @@
         2191,
         2192,
         2193,
+        2030,
         2194,
         2195,
         2196,
@@ -101372,7 +101571,12 @@
         2232,
         2237,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -103428,7 +103632,12 @@
         2232,
         2238,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -105492,7 +105701,12 @@
         2232,
         2238,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -107556,7 +107770,12 @@
         2232,
         2238,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -109620,7 +109839,12 @@
         2232,
         2238,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     },
     {
@@ -111684,7 +111908,12 @@
         2232,
         2238,
         2239,
-        2240
+        2240,
+        2241,
+        2242,
+        2243,
+        2244,
+        2245
       ]
     }
   ],

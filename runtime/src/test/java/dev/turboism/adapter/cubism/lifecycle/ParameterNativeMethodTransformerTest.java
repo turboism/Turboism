@@ -106,6 +106,7 @@ class ParameterNativeMethodTransformerTest {
             operationType.getField("value").setFloat(operation, 1.5F);
             set.invoke(operation, source, 9.0F);
             lifecycle.coordinator().awaitIdle();
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
             assertEquals(1.5F, operationType.getField("value").getFloat(operation));
             assertEquals(java.util.List.of(), lifecycle.events());
 
@@ -113,6 +114,7 @@ class ParameterNativeMethodTransformerTest {
             shouldVeto.set(false);
             set.invoke(operation, source, 4.0F);
             lifecycle.coordinator().awaitIdle();
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
             assertEquals(8.0F, operationType.getField("value").getFloat(operation));
             assertEquals(java.util.List.of("on:1.5->8.0", "after:8.0"), lifecycle.events());
         } finally {
@@ -249,31 +251,46 @@ class ParameterNativeMethodTransformerTest {
             this.operation = operation;
             if (broker != null) {
                 coordinator.attachEventBroker(broker);
+                final dev.turboism.core.event.RuntimeEventBroker.Owner recorderOwner = broker.admit("plugin-a");
+                broker.subscribe(
+                        recorderOwner.key(),
+                        dev.turboism.sdk.cubism.event.ParameterValueEvent.Before.class,
+                        event -> event.setValue(event.value() * 2.0F));
+                broker.subscribe(
+                        recorderOwner.key(),
+                        dev.turboism.sdk.cubism.event.ParameterValueEvent.On.class,
+                        event -> events.add("on:" + event.oldValue() + "->" + event.newValue()));
+                broker.subscribe(
+                        recorderOwner.key(),
+                        dev.turboism.sdk.cubism.event.ParameterValueEvent.After.class,
+                        event -> events.add("after:" + event.finalValue()));
+                recorderOwner.activate();
+            } else {
+                coordinator.register(new ParameterLifecycleCoordinator.PluginHooks(
+                        descriptor(),
+                        java.util.List.of(new dev.turboism.sdk.cubism.CubismPlugin() {
+                            @Override
+                            public float beforeSetParameterValue(
+                                    final dev.turboism.sdk.cubism.model.Parameter parameter, final float value) {
+                                return value * 2.0F;
+                            }
+
+                            @Override
+                            public void onParameterValueChanged(
+                                    final dev.turboism.sdk.cubism.model.Parameter parameter,
+                                    final float oldValue,
+                                    final float newValue) {
+                                events.add("on:" + oldValue + "->" + newValue);
+                            }
+
+                            @Override
+                            public void afterSetParameterValue(
+                                    final dev.turboism.sdk.cubism.model.Parameter parameter, final float value) {
+                                events.add("after:" + value);
+                            }
+                        }),
+                        logger()));
             }
-            coordinator.register(new ParameterLifecycleCoordinator.PluginHooks(
-                    descriptor(),
-                    java.util.List.of(new dev.turboism.sdk.cubism.CubismPlugin() {
-                        @Override
-                        public float beforeSetParameterValue(
-                                final dev.turboism.sdk.cubism.model.Parameter parameter, final float value) {
-                            return value * 2.0F;
-                        }
-
-                        @Override
-                        public void onParameterValueChanged(
-                                final dev.turboism.sdk.cubism.model.Parameter parameter,
-                                final float oldValue,
-                                final float newValue) {
-                            events.add("on:" + oldValue + "->" + newValue);
-                        }
-
-                        @Override
-                        public void afterSetParameterValue(
-                                final dev.turboism.sdk.cubism.model.Parameter parameter, final float value) {
-                            events.add("after:" + value);
-                        }
-                    }),
-                    logger()));
             bridge = new NativeParameterLifecycleBridge(coordinator, () -> model(parameter));
         }
 

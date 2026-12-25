@@ -273,18 +273,285 @@ class McpBlendShapeDomainTest {
         assertEquals(false, afterRead.get("extendedInterpolationEnabled"));
     }
 
+    @Test
+    void artPathObservesAndWritesDrawOrderAndColors() {
+        final var f = new Fixture("art_path");
+        final var applied = f.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "art_path",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1,
+                                "drawOrder",
+                                680,
+                                "multiplyColor",
+                                Map.of("red", 0.5, "green", 0.6, "blue", 0.7, "alpha", 1.0)))));
+        assertEquals(true, applied.get("ok"), applied.toString());
+        final var read = f.call(McpBlendShapeDomain.READ, Map.of("kind", "art_path", "objectId", "object"));
+        assertEquals(true, read.get("ok"), read.toString());
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> base = (Map<String, Object>) read.get("base");
+        assertEquals(500, base.get("drawOrder"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> params = (List<Map<String, Object>>) read.get("parameters");
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> keys =
+                (List<Map<String, Object>>) params.get(0).get("keys");
+        assertEquals(680, keys.get(0).get("drawOrder"));
+    }
+
+    @Test
+    void glueIntensityReadWriteAndAttributeOnlyOmission() {
+        final var f = new Fixture("glue");
+        final var applied = f.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "glue",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1,
+                                "intensity",
+                                0.75))));
+        assertEquals(true, applied.get("ok"), applied.toString());
+        final var read = f.call(McpBlendShapeDomain.READ, Map.of("kind", "glue", "objectId", "object"));
+        assertEquals(true, read.get("ok"), read.toString());
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> base = (Map<String, Object>) read.get("base");
+        assertFalse(base.containsKey("geometry"));
+        assertFalse(base.containsKey("opacity"));
+        assertEquals(0.5f, ((Number) base.get("intensity")).floatValue(), 1e-5f);
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> params = (List<Map<String, Object>>) read.get("parameters");
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> keys =
+                (List<Map<String, Object>>) params.get(0).get("keys");
+        assertFalse(keys.get(0).containsKey("geometry"));
+        assertFalse(keys.get(0).containsKey("opacity"));
+        assertEquals(0.75f, ((Number) keys.get(0).get("intensity")).floatValue(), 1e-5f);
+
+        // Geometry write on attribute-only target fails closed with UNAVAILABLE
+        final var rejected = f.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "glue",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1,
+                                "geometry",
+                                Map.of("positions", List.of(List.of(1, 2)))))));
+        assertEquals(false, rejected.get("ok"));
+        assertEquals("UNAVAILABLE", rejected.get("error"));
+        assertEquals("ROLLED_BACK", rejected.get("transactionOutcome"));
+    }
+
+    @Test
+    void partPre53SupportsDrawOrderAndRejectsOpacityWhile53SupportsBoth() {
+        final var pre53 = new Fixture("part", false);
+        final var okDrawOrder = pre53.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "part",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1,
+                                "drawOrder",
+                                620))));
+        assertEquals(true, okDrawOrder.get("ok"), okDrawOrder.toString());
+        final var rejectedOpacity = pre53.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "part",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1,
+                                "opacity",
+                                0.5))));
+        assertEquals(false, rejectedOpacity.get("ok"));
+        assertEquals("UNAVAILABLE", rejectedOpacity.get("error"));
+        assertEquals("ROLLED_BACK", rejectedOpacity.get("transactionOutcome"));
+
+        final var v53 = new Fixture("part", true);
+        final var okOpacity = v53.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "part",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1,
+                                "drawOrder",
+                                620,
+                                "opacity",
+                                0.5))));
+        assertEquals(true, okOpacity.get("ok"), okOpacity.toString());
+        final var read53 = v53.call(McpBlendShapeDomain.READ, Map.of("kind", "part", "objectId", "object"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> base53 = (Map<String, Object>) read53.get("base");
+        assertFalse(base53.containsKey("geometry"));
+        assertEquals(1.0f, ((Number) base53.get("opacity")).floatValue(), 1e-5f);
+    }
+
+    @Test
+    void aliasFailsClosedPre53AndSucceedsOn53() {
+        final var pre53 = new Fixture("alias", false);
+        final var pre53Read = pre53.call(McpBlendShapeDomain.READ, Map.of("kind", "alias", "objectId", "object"));
+        assertEquals(false, pre53Read.get("ok"));
+        assertEquals("UNAVAILABLE", pre53Read.get("error"));
+
+        final var v53 = new Fixture("alias", true);
+        final var applied = v53.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "alias",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1,
+                                "opacity",
+                                0.4,
+                                "drawOrder",
+                                777))));
+        assertEquals(true, applied.get("ok"), applied.toString());
+        final var read = v53.call(McpBlendShapeDomain.READ, Map.of("kind", "alias", "objectId", "object"));
+        assertEquals(true, read.get("ok"), read.toString());
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> params = (List<Map<String, Object>>) read.get("parameters");
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> keys =
+                (List<Map<String, Object>>) params.get(0).get("keys");
+        assertEquals(777, keys.get(0).get("drawOrder"));
+        assertEquals(0.4f, ((Number) keys.get(0).get("opacity")).floatValue(), 1e-5f);
+    }
+
+    @Test
+    void editBaseParametersWriteReadCaptureAndClearInMcp() {
+        final var f = new Fixture("art_mesh");
+        final var written = f.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1,
+                                "editBaseParameters",
+                                List.of(Map.of("parameterId", "ParamAngleX", "value", 15.0))))));
+        assertEquals(true, written.get("ok"), written.toString());
+
+        final var read1 = f.call(McpBlendShapeDomain.READ, Map.of("kind", "art_mesh", "objectId", "object"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> params1 = (List<Map<String, Object>>) read1.get("parameters");
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> keys1 =
+                (List<Map<String, Object>>) params1.get(0).get("keys");
+        assertEquals(
+                List.of(Map.of("parameterId", "ParamAngleX", "value", 15.0f)),
+                keys1.get(0).get("editBaseParameters"));
+
+        final var captured = f.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "capture_edit_base_parameters",
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1))));
+        assertEquals(true, captured.get("ok"), captured.toString());
+        assertEquals(1, f.captureBaseCalls);
+
+        final var cleared = f.call(
+                McpBlendShapeDomain.APPLY,
+                Map.of(
+                        "operations",
+                        List.of(Map.of(
+                                "action",
+                                "clear_edit_base_parameters",
+                                "kind",
+                                "art_mesh",
+                                "objectId",
+                                "object",
+                                "parameterId",
+                                "blend",
+                                "key",
+                                1))));
+        assertEquals(true, cleared.get("ok"), cleared.toString());
+        final var read2 = f.call(McpBlendShapeDomain.READ, Map.of("kind", "art_mesh", "objectId", "object"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> params2 = (List<Map<String, Object>>) read2.get("parameters");
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> keys2 =
+                (List<Map<String, Object>>) params2.get(0).get("keys");
+        assertFalse(keys2.get(0).containsKey("editBaseParameters"));
+    }
+
     private static final class Fixture implements BlendShapeOperations {
         final String kind;
+        final boolean extended53;
         final Geometry base;
         Geometry geometry;
         float morphOpacity = 1.0f;
+        float morphIntensity = 0.5f;
         int morphDrawOrder = 500;
         Color morphMultiply = new Color(1f, 1f, 1f, 1f);
         Color morphScreen = new Color(0f, 0f, 0f, 1f);
+        Map<ParameterId, Float> editBase = Map.of();
         List<Float> boundKeys = List.of();
         List<WeightLimit> limits = List.of();
         ParameterType type = ParameterType.BLEND_SHAPE;
-        int transactions, revision, bakeCalls;
+        int transactions, revision, bakeCalls, captureBaseCalls;
         boolean rejectLimits;
         ParameterInterpolationDiagnostics interpolationDiagnostics = new ParameterInterpolationDiagnostics(
                 new ParameterInterpolation(ParameterInterpolation.Method.LINEAR, 0, 1.0f),
@@ -295,10 +562,18 @@ class McpBlendShapeDomainTest {
         final McpToolCatalog tools;
 
         Fixture(final String kind) {
+            this(kind, true);
+        }
+
+        Fixture(final String kind, final boolean extended53) {
             this.kind = kind;
-            base = kind.equals("rotation_deformer")
-                    ? new Geometry(List.of(), new RotationDeformerForm(10, 20, 30, 1, false, false))
-                    : new Geometry(List.of(new Point2(10, 20), new Point2(30, 40)), null);
+            this.extended53 = extended53;
+            base = switch (kind) {
+                case "rotation_deformer" ->
+                    new Geometry(List.of(), new RotationDeformerForm(10, 20, 30, 1, false, false));
+                case "glue", "part", "alias" -> Geometry.attributeOnly();
+                default -> new Geometry(List.of(new Point2(10, 20), new Point2(30, 40)), null);
+            };
             geometry = base;
             final var parameter = proxy(Parameter.class, (name, args) -> switch (name) {
                 case "id" -> new ParameterId("blend");
@@ -392,6 +667,9 @@ class McpBlendShapeDomainTest {
 
         @Override
         public Snapshot snapshot() {
+            if ("alias".equals(kind) && !extended53) {
+                throw new UnsupportedOperationException("Alias requires Cubism 5.3+");
+            }
             final var keys = nonDefaultKeys().stream()
                     .map(k -> new Key("blend-guid", k, new Form("morph", geometry)))
                     .toList();
@@ -431,12 +709,18 @@ class McpBlendShapeDomainTest {
 
         @Override
         public void writeOpacity(final float key, final float opacity) {
+            if ("glue".equals(kind) || (("part".equals(kind) || "alias".equals(kind)) && !extended53)) {
+                throw new UnsupportedOperationException("Opacity unsupported on " + kind);
+            }
             assertTrue(nonDefaultKeys().contains(key));
             morphOpacity = opacity;
         }
 
         @Override
         public Map<String, Float> formOpacities() {
+            if ("glue".equals(kind) || (("part".equals(kind) || "alias".equals(kind)) && !extended53)) {
+                return Map.of();
+            }
             return Map.of("base", 1.0f, "morph", morphOpacity);
         }
 
@@ -458,8 +742,11 @@ class McpBlendShapeDomainTest {
 
         @Override
         public void writeDrawOrder(final float key, final int drawOrder) {
-            if (!"art_mesh".equals(kind)) {
-                throw new UnsupportedOperationException("Draw order is only supported on ArtMesh");
+            if (!"art_mesh".equals(kind)
+                    && !"art_path".equals(kind)
+                    && !"part".equals(kind)
+                    && !("alias".equals(kind) && extended53)) {
+                throw new UnsupportedOperationException("Draw order unsupported on " + kind);
             }
             assertTrue(nonDefaultKeys().contains(key));
             morphDrawOrder = drawOrder;
@@ -467,7 +754,50 @@ class McpBlendShapeDomainTest {
 
         @Override
         public Map<String, Integer> formDrawOrders() {
-            return "art_mesh".equals(kind) ? Map.of("base", 500, "morph", morphDrawOrder) : Map.of();
+            return ("art_mesh".equals(kind)
+                            || "art_path".equals(kind)
+                            || "part".equals(kind)
+                            || ("alias".equals(kind) && extended53))
+                    ? Map.of("base", 500, "morph", morphDrawOrder)
+                    : Map.of();
+        }
+
+        @Override
+        public void writeGlueIntensity(final float key, final float intensity) {
+            if (!"glue".equals(kind)) {
+                throw new UnsupportedOperationException("Glue intensity unsupported on " + kind);
+            }
+            assertTrue(nonDefaultKeys().contains(key));
+            morphIntensity = intensity;
+        }
+
+        @Override
+        public Map<String, Float> formGlueIntensities() {
+            return "glue".equals(kind) ? Map.of("base", 0.5f, "morph", morphIntensity) : Map.of();
+        }
+
+        @Override
+        public Map<ParameterId, Float> editBaseParameters(final float key) {
+            return editBase;
+        }
+
+        @Override
+        public void captureEditBaseParameters(final float key) {
+            assertTrue(nonDefaultKeys().contains(key));
+            captureBaseCalls++;
+            editBase = Map.of(new ParameterId("ParamAngleX"), 0.0f);
+        }
+
+        @Override
+        public void writeEditBaseParameters(final float key, final Map<ParameterId, Float> baseParameters) {
+            assertTrue(nonDefaultKeys().contains(key));
+            editBase = Map.copyOf(baseParameters);
+        }
+
+        @Override
+        public void clearEditBaseParameters(final float key) {
+            assertTrue(nonDefaultKeys().contains(key));
+            editBase = Map.of();
         }
 
         @Override
