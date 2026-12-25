@@ -8,6 +8,7 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.appearance.UiColor;
 import java.awt.Color;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JLabel;
 import org.junit.jupiter.api.Test;
 
@@ -72,13 +73,15 @@ class DeformerControlRowAppearanceProviderTest {
         assertEquals(new Color(0x77, 0x88, 0x99), label.getForeground());
 
         final AtomicBoolean workWhileRestoreIsPending = new AtomicBoolean();
+        final AtomicReference<Color> foregroundWhileRestoreIsPending = new AtomicReference<>();
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             registration.close();
             // The revoked style is still tracked until the scheduled restore has actually run.
             workWhileRestoreIsPending.set(provider.hasWork(9));
+            foregroundWhileRestoreIsPending.set(label.getForeground());
         });
         assertTrue(workWhileRestoreIsPending.get());
-        assertEquals(new Color(0x77, 0x88, 0x99), label.getForeground());
+        assertEquals(new Color(0x77, 0x88, 0x99), foregroundWhileRestoreIsPending.get());
 
         javax.swing.SwingUtilities.invokeAndWait(() -> {});
         assertFalse(provider.hasWork(9));

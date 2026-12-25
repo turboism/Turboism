@@ -56,9 +56,9 @@ class NativeDeformerControlRowAppearanceBridgeTest {
                 PaletteAppearanceCoordinator.Property.TEXT_COLOR,
                 new UiColor(0x33 / 255.0F, 0x66 / 255.0F, 0x99 / 255.0F, 1.0F));
         NativeDeformerControlRowAppearanceBridge.install(
-                HOST_GENERATION, selectors(), new DeformerControlRowAppearanceProvider(coordinator));
+                HOST_GENERATION, coldSelectors(), new DeformerControlRowAppearanceProvider(coordinator));
         final JLabel label = new JLabel("native");
-        final Renderer renderer = new Renderer(new Row[] {new Row(new Deformer(STYLED_ID))});
+        final ColdRenderer renderer = new ColdRenderer(new ColdRow[] {new ColdRow(new ColdDeformer(STYLED_ID))});
 
         final long resolutionsBefore = NativeBridgeMemberCache.coldResolutionCount();
         render(() -> NativeDeformerControlRowAppearanceBridge.afterRender(label, renderer, 0));
@@ -130,6 +130,22 @@ class NativeDeformerControlRowAppearanceBridgeTest {
                 "getId",
                 "getIdString",
                 Renderer.class.getClassLoader());
+    }
+
+    private static NativeDeformerControlRowAppearanceBridge.Selectors coldSelectors() {
+        return new NativeDeformerControlRowAppearanceBridge.Selectors(
+                ColdRenderer.class.getName().replace('.', '/'),
+                "outer",
+                ColdOuter.class.getName().replace('.', '/'),
+                "tree",
+                ColdTree.class.getName().replace('.', '/'),
+                "getPathForRow",
+                ColdRow.class.getName().replace('.', '/'),
+                "source",
+                ColdDeformer.class.getName().replace('.', '/'),
+                "getId",
+                "getIdString",
+                ColdRenderer.class.getClassLoader());
     }
 
     private static void render(final Runnable action) throws Exception {
@@ -213,6 +229,80 @@ class NativeDeformerControlRowAppearanceBridgeTest {
     }
 
     record Id(String value) {
+        public String getIdString() {
+            return value;
+        }
+    }
+
+    static final class ColdRenderer {
+        private final ColdOuter outer;
+
+        ColdRenderer(final ColdRow[] rows) {
+            this.outer = new ColdOuter(new ColdTree(rows));
+        }
+    }
+
+    public static final class ColdOuter {
+        private final ColdTree tree;
+
+        ColdOuter(final ColdTree tree) {
+            this.tree = tree;
+        }
+
+        public static ColdTree tree(final ColdOuter outer) {
+            return outer.tree;
+        }
+    }
+
+    public static final class ColdTree {
+        private final ColdRow[] rows;
+
+        ColdTree(final ColdRow[] rows) {
+            this.rows = rows;
+        }
+
+        public ColdPath getPathForRow(final int row) {
+            return new ColdPath(rows[row]);
+        }
+    }
+
+    public static final class ColdPath {
+        private final Object component;
+
+        ColdPath(final Object component) {
+            this.component = component;
+        }
+
+        public Object getLastPathComponent() {
+            return component;
+        }
+    }
+
+    static final class ColdRow {
+        private final Object value;
+
+        ColdRow(final Object value) {
+            this.value = value;
+        }
+
+        public Object source() {
+            return value;
+        }
+    }
+
+    public static final class ColdDeformer {
+        private final ColdId id;
+
+        ColdDeformer(final String id) {
+            this.id = new ColdId(id);
+        }
+
+        public ColdId getId() {
+            return id;
+        }
+    }
+
+    record ColdId(String value) {
         public String getIdString() {
             return value;
         }
