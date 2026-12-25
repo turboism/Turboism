@@ -617,24 +617,6 @@ final class EditorRawImagePsdAccess {
                     "native save returned normally but produced no non-empty regular target file");
         }
 
-        private static ExportResult parseFailed(
-                final Path target,
-                final boolean saveReturned,
-                final TargetPathSafety pathSafety,
-                final FailurePhase phase,
-                final String detail) {
-            return new ExportResult(
-                    ExportStatus.PARSE_FAILED,
-                    target,
-                    pathSafety,
-                    saveReturned,
-                    false,
-                    LayerCompleteness.UNVERIFIED,
-                    phase,
-                    "PARSE_UNREADABLE",
-                    detail);
-        }
-
         private static ExportResult savedUnverified(final Path target, final TargetPathSafety pathSafety) {
             return new ExportResult(
                     ExportStatus.SAVED_UNVERIFIED,

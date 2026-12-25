@@ -517,6 +517,34 @@ class PluginManagementWindowsUxTest {
         }
     }
 
+    @Test
+    void updateAllFooterButtonRespectsBusyStateAndHandlesUnavailableMarketService() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+        try (ShellWindowHost host = new ShellWindowHost()) {
+            final PluginManagementWindows windows = new PluginManagementWindows(
+                    host, i18n, List::of, stubManagement(SAMPLE_PLUGINS), (owner, panel, row, control) -> () -> true);
+            SwingUtilities.invokeAndWait(() -> {
+                final JDialog dialog = windows.createPluginsDialog();
+                try {
+                    final JButton updateAll = (JButton) get(windows, "updateAllButton");
+                    final ActionFeedback feedback = (ActionFeedback) get(windows, "pluginFeedback");
+                    assertNotNull(updateAll, "Update All button must be present in footer");
+                    assertEquals("plugins.updates.update-all", updateAll.getName());
+                    assertTrue(updateAll.isEnabled());
+
+                    // Clicking Update All when marketService is null surfaces unavailable error gracefully.
+                    updateAll.doClick();
+                    assertTrue(
+                            feedback.statusText().contains(i18n.text("plugins.updates.unavailable")),
+                            "Expected unavailable feedback, got: " + feedback.statusText());
+                } finally {
+                    dialog.dispose();
+                }
+            });
+        }
+    }
+
     private static PluginLocalization loadLocalization(final String resourcePath, final Locale locale)
             throws Exception {
         final Properties props = new Properties();

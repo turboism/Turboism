@@ -51,6 +51,15 @@ public final class PluginCatalogClient {
     public static final Set<String> ALLOWED_ARTIFACT_HOSTS =
             Set.of("github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com");
 
+    /** Approved hosts for remote catalog Markdown README previews. */
+    public static final Set<String> ALLOWED_README_HOSTS = Set.of("plugin.turboism.dev");
+
+    /** Maximum byte size accepted for a remote plugin README document (256 KiB). */
+    public static final int MAX_README_BYTES = 262_144;
+
+    /** Short per-request timeout budget for remote plugin README previews. */
+    public static final Duration README_DEADLINE = Duration.ofSeconds(8);
+
     /** Default per-request deadline. */
     public static final Duration DEFAULT_REQUEST_DEADLINE = Duration.ofMinutes(2);
 
@@ -69,6 +78,7 @@ public final class PluginCatalogClient {
     private static final Pattern SHA256_PATTERN = Pattern.compile("[0-9a-f]{64}");
     private static final Pattern JAR_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
     private static final Pattern ZIP_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.zip");
+    private static final Pattern README_SEGMENT_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._+-]*");
     private static final int RESPONSE_READ_BUFFER_BYTES = 8192;
     private static final int ARTIFACT_READ_BUFFER_BYTES = 16 * 1024;
     private static final int ARTIFACT_WRITE_BUFFER_BYTES = 64 * 1024;
@@ -286,6 +296,84 @@ public final class PluginCatalogClient {
                 Optional.empty(),
                 262_144,
                 deadline);
+    }
+
+    /**
+     * Fetches a versioned remote Markdown README from the Plugin Directory over strict HTTPS.
+     *
+     * <p>Tries the localized README variant ({@code README_zh.md}, {@code README_ja.md},
+     * {@code README_ko.md}) before falling back to {@code README.md}. Enforces strict HTTPS,
+     * approved host allowlist, bounded byte size ({@link #MAX_README_BYTES}), and short timeout.
+     *
+     * @param catalogVersion verified catalog generation number ({@code >= 1})
+     * @param pluginId dotted plugin identifier
+     * @param version release version string
+     * @param locale preferred display locale
+     * @return Markdown text when present on the server, or {@link Optional#empty()} on HTTP 404
+     * @throws IOException when the bounded HTTPS fetch fails or host validation rejects the URI
+     */
+    public Optional<String> fetchCatalogReadme(
+            final long catalogVersion, final String pluginId, final String version, final Locale locale)
+            throws IOException {
+        Objects.requireNonNull(pluginId, "pluginId");
+        Objects.requireNonNull(version, "version");
+        Objects.requireNonNull(locale, "locale");
+        if (catalogVersion < 1L) {
+            return Optional.empty();
+        }
+        if (!isSafeReadmeSegment(pluginId) || !isSafeReadmeSegment(version)) {
+            throw new IOException("Invalid plugin README path segment");
+        }
+        final String generationId = String.format(Locale.ROOT, "%08d", catalogVersion);
+        final String language = locale.getLanguage();
+        final String suffix = Set.of("zh", "ja", "ko").contains(language) ? "_" + language : "";
+        final Duration effectiveBudget =
+                requestDeadline.compareTo(README_DEADLINE) < 0 ? requestDeadline : README_DEADLINE;
+        final long deadline = deadlineNanos(effectiveBudget);
+        final java.util.List<String> variants =
+                suffix.isEmpty() ? java.util.List.of("") : java.util.List.of(suffix, "");
+        for (String variant : variants) {
+            final String relativePath = "generations/" + generationId + "/readmes/" + pluginId + "/" + version
+                    + "/README" + variant + ".md";
+            final URI readmeUri = catalogUri.resolve(relativePath);
+            validateReadmeUri(readmeUri);
+            final RawResponse response = fetchBytes(
+                    readmeUri, "text/markdown, text/plain;q=0.9", Optional.empty(), MAX_README_BYTES, deadline);
+            if (response.statusCode() == HttpURLConnection.HTTP_NOT_FOUND) {
+                continue;
+            }
+            if (response.statusCode() != HttpURLConnection.HTTP_OK) {
+                throw new IOException("Plugin README request failed: HTTP " + response.statusCode());
+            }
+            final String markdown = new String(response.body(), java.nio.charset.StandardCharsets.UTF_8);
+            if (!markdown.isBlank()) {
+                return Optional.of(markdown);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean isSafeReadmeSegment(final String value) {
+        return value.length() <= 128
+                && !value.contains("..")
+                && README_SEGMENT_PATTERN.matcher(value).matches();
+    }
+
+    private void validateReadmeUri(final URI uri) throws IOException {
+        if (!"https".equalsIgnoreCase(uri.getScheme())
+                || uri.getHost() == null
+                || uri.getHost().isBlank()
+                || (uri.getPort() != -1 && uri.getPort() != 443)
+                || uri.getUserInfo() != null
+                || uri.getRawQuery() != null
+                || uri.getRawFragment() != null) {
+            throw new IOException("unapproved plugin README URI: " + uri);
+        }
+        final String host = uri.getHost().toLowerCase(Locale.ROOT);
+        final String catalogHost = catalogUri.getHost().toLowerCase(Locale.ROOT);
+        if (!ALLOWED_README_HOSTS.contains(host) && !catalogHost.equals(host)) {
+            throw new IOException("unapproved plugin README host: " + host);
+        }
     }
 
     /**

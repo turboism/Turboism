@@ -2,12 +2,16 @@ package dev.turboism.adapter.cubism.temporarydeform;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostClassCache;
+import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformContext;
+import java.lang.invoke.MethodHandle;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Native-backed {@link TemporaryDeformContext.RotationDeformerTarget} wrapping one selected
@@ -26,7 +30,7 @@ final class NativeRotationDeformerTargetAdapter
     private final Object model;
     private final DeformerId deformerId;
     private final int editLevel;
-    private final ClassLoader hostLoader;
+    private final HostClassCache classes;
 
     private Object actionContext;
     private TransformBaseline strokeBaseline;
@@ -34,12 +38,24 @@ final class NativeRotationDeformerTargetAdapter
     NativeRotationDeformerTargetAdapter(
             final Object deformer, final Object model, final int editLevel, final ClassLoader hostLoader)
             throws ReflectiveOperationException {
+        this(deformer, model, editLevel, hostLoader, new HostClassCache(hostLoader));
+    }
+
+    NativeRotationDeformerTargetAdapter(
+            final Object deformer,
+            final Object model,
+            final int editLevel,
+            final ClassLoader hostLoader,
+            final HostClassCache classes)
+            throws ReflectiveOperationException {
         this.deformer = Objects.requireNonNull(deformer, "deformer");
         this.model = Objects.requireNonNull(model, "model");
         this.editLevel = editLevel;
-        this.hostLoader = Objects.requireNonNull(hostLoader, "hostLoader");
-        this.source = deformer.getClass().getMethod("getSource").invoke(deformer);
-        final Object rawId = this.source.getClass().getMethod("getId").invoke(this.source);
+        Objects.requireNonNull(hostLoader, "hostLoader");
+        this.classes = Objects.requireNonNull(classes, "classes");
+        this.source = ReflectHandles.invoke1(ReflectHandles.method(deformer.getClass(), "getSource"), deformer);
+        final Object rawId =
+                ReflectHandles.invoke1(ReflectHandles.method(this.source.getClass(), "getId"), this.source);
         this.deformerId = new DeformerId(String.valueOf(rawId));
     }
 
@@ -146,80 +162,93 @@ final class NativeRotationDeformerTargetAdapter
 
     private Object resolveEditableForm() throws ReflectiveOperationException {
         if (actionContext != null) {
-            try {
-                final Object guid = source.getClass().getMethod("getGuid").invoke(source);
+            final Optional<MethodHandle> getGuid = ReflectHandles.optionalMethod(source.getClass(), "getGuid");
+            if (getGuid.isPresent()) {
+                final Object guid = ReflectHandles.invoke1(getGuid.get(), source);
                 if (guid != null) {
-                    final Class<?> guidClass = Class.forName(GUID_CLASS, false, hostLoader);
-                    final Object editableForm = actionContext
-                            .getClass()
-                            .getMethod(HOST_EDITABLE_FORM, guidClass, boolean.class)
-                            .invoke(actionContext, guid, false);
-                    if (editableForm != null) {
-                        return editableForm;
+                    final Optional<Class<?>> guidClass = classes.optionalLoad(GUID_CLASS);
+                    if (guidClass.isPresent()) {
+                        final Optional<MethodHandle> editableFormMethod = ReflectHandles.optionalMethod(
+                                actionContext.getClass(), HOST_EDITABLE_FORM, guidClass.get(), boolean.class);
+                        if (editableFormMethod.isPresent()) {
+                            final Object editableForm = ReflectHandles.invokeObjObjBool(
+                                    editableFormMethod.get(), actionContext, guid, false);
+                            if (editableForm != null) {
+                                return editableForm;
+                            }
+                        }
                     }
                 }
-            } catch (NoSuchMethodException | ClassNotFoundException ignored) {
-                // Fall back to deformer current/interpolated keyform.
             }
         }
         for (final String methodName : new String[] {"getCurrentKeyform", "getInterpolatedForm"}) {
-            try {
-                final Object form = deformer.getClass().getMethod(methodName).invoke(deformer);
+            final Optional<MethodHandle> getter = ReflectHandles.optionalMethod(deformer.getClass(), methodName);
+            if (getter.isPresent()) {
+                final Object form = ReflectHandles.invoke1(getter.get(), deformer);
                 if (form != null) {
                     return form;
                 }
-            } catch (NoSuchMethodException ignored) {
             }
         }
         throw new IllegalStateException("RotationDeformer editable keyform is unavailable");
     }
 
     private static Point2 readOrigin(final Object form) throws ReflectiveOperationException {
-        try {
-            final float x = ((Number) form.getClass().getMethod("getOriginX").invoke(form)).floatValue();
-            final float y = ((Number) form.getClass().getMethod("getOriginY").invoke(form)).floatValue();
-            return new Point2(x, y);
-        } catch (NoSuchMethodException fallback) {
-            final Object origin = form.getClass().getMethod("getOrigin").invoke(form);
-            final float x = ((Number) origin.getClass().getMethod("getX").invoke(origin)).floatValue();
-            final float y = ((Number) origin.getClass().getMethod("getY").invoke(origin)).floatValue();
+        final Class<?> formClass = form.getClass();
+        final Optional<MethodHandle> getOriginX = ReflectHandles.optionalMethod(formClass, "getOriginX");
+        final Optional<MethodHandle> getOriginY = ReflectHandles.optionalMethod(formClass, "getOriginY");
+        if (getOriginX.isPresent() && getOriginY.isPresent()) {
+            final float x = ((Number) ReflectHandles.invoke1(getOriginX.get(), form)).floatValue();
+            final float y = ((Number) ReflectHandles.invoke1(getOriginY.get(), form)).floatValue();
             return new Point2(x, y);
         }
+        final Object origin = ReflectHandles.invoke1(ReflectHandles.method(formClass, "getOrigin"), form);
+        final float x = ((Number) ReflectHandles.invoke1(ReflectHandles.method(origin.getClass(), "getX"), origin))
+                .floatValue();
+        final float y = ((Number) ReflectHandles.invoke1(ReflectHandles.method(origin.getClass(), "getY"), origin))
+                .floatValue();
+        return new Point2(x, y);
     }
 
     private static void writeOrigin(final Object form, final float x, final float y)
             throws ReflectiveOperationException {
-        try {
-            form.getClass().getMethod("setOriginX", float.class).invoke(form, x);
-            form.getClass().getMethod("setOriginY", float.class).invoke(form, y);
-        } catch (NoSuchMethodException fallback) {
-            final Object origin = form.getClass().getMethod("getOrigin").invoke(form);
-            origin.getClass().getMethod("setX", float.class).invoke(origin, x);
-            origin.getClass().getMethod("setY", float.class).invoke(origin, y);
+        final Class<?> formClass = form.getClass();
+        final Optional<MethodHandle> setOriginX = ReflectHandles.optionalMethod(formClass, "setOriginX", float.class);
+        final Optional<MethodHandle> setOriginY = ReflectHandles.optionalMethod(formClass, "setOriginY", float.class);
+        if (setOriginX.isPresent() && setOriginY.isPresent()) {
+            ReflectHandles.invokeObjFloat(setOriginX.get(), form, x);
+            ReflectHandles.invokeObjFloat(setOriginY.get(), form, y);
+            return;
         }
+        final Object origin = ReflectHandles.invoke1(ReflectHandles.method(formClass, "getOrigin"), form);
+        ReflectHandles.invokeObjFloat(ReflectHandles.method(origin.getClass(), "setX", float.class), origin, x);
+        ReflectHandles.invokeObjFloat(ReflectHandles.method(origin.getClass(), "setY", float.class), origin, y);
     }
 
     private static float readFloat(final Object form, final String methodName) throws ReflectiveOperationException {
-        return ((Number) form.getClass().getMethod(methodName).invoke(form)).floatValue();
+        return ((Number) ReflectHandles.invoke1(ReflectHandles.method(form.getClass(), methodName), form)).floatValue();
     }
 
     private static void writeFloat(final Object form, final String methodName, final float value)
             throws ReflectiveOperationException {
-        form.getClass().getMethod(methodName, float.class).invoke(form, value);
+        ReflectHandles.invokeObjFloat(ReflectHandles.method(form.getClass(), methodName, float.class), form, value);
     }
 
     private void propagateModelChanges() throws ReflectiveOperationException {
-        try {
-            model.getClass().getMethod("update").invoke(model);
-        } catch (NoSuchMethodException ignored) {
-            // Live Cubism updates calculated deformer forms via CECompletePack.updateParameter(false).
+        final Optional<MethodHandle> update = ReflectHandles.optionalMethod(model.getClass(), "update");
+        if (update.isPresent()) {
+            ReflectHandles.invoke1(update.get(), model);
         }
     }
 
     private void notifySourceUpdated() {
-        try {
-            source.getClass().getMethod(SET_UPDATED_FLAG_METHOD).invoke(source);
-        } catch (ReflectiveOperationException ignored) {
+        final Optional<MethodHandle> setUpdated =
+                ReflectHandles.optionalMethod(source.getClass(), SET_UPDATED_FLAG_METHOD);
+        if (setUpdated.isPresent()) {
+            try {
+                ReflectHandles.invoke1(setUpdated.get(), source);
+            } catch (ReflectiveOperationException ignored) {
+            }
         }
     }
 
