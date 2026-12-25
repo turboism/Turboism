@@ -6,9 +6,9 @@
   "cubismVersion": "5.3.02",
   "methods": {
     "default": {
-      "owner": "*",
+      "owner": "@targetTable:physics-open#previewHolderOwner",
       "method": "<init>",
-      "descriptor": "*",
+      "descriptor": "@targetTable:physics-open#previewHolderConstructorDescriptor",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

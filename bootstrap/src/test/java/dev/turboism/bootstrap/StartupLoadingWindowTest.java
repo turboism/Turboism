@@ -79,17 +79,27 @@ class StartupLoadingWindowTest {
     }
 
     @Test
-    void animationRepaintsTheHeavyweightCanvas() throws Exception {
+    void phaseTransitionsRepaintCanvasWithoutBackgroundPolling() throws Exception {
         try (StartupLoadingWindow loading = StartupLoadingWindow.open()) {
             final Dialog window = awaitWindow();
-            final CountDownLatch paints = new CountDownLatch(2);
+            final AtomicReference<Canvas> found = new AtomicReference<>();
+            EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
+            final Canvas canvas = found.get();
+            // Let initial open paint settle before counting idle paints.
+            Thread.sleep(150L);
+            final int idlePaints = countPaints(canvas, 300L);
+            assertEquals(0, idlePaints, "Idle startup window must not schedule background timer repaints");
+
+            final CountDownLatch phasePaint = new CountDownLatch(1);
             final AWTEventListener listener = event -> {
-                if (event.getSource() == window.getComponents()[0]) paints.countDown();
+                if (event.getSource() == canvas) phasePaint.countDown();
             };
             Toolkit.getDefaultToolkit().addAWTEventListener(listener, AWTEvent.PAINT_EVENT_MASK);
             try {
                 loading.phase(StartupLoadingWindow.Phase.PLUGINS);
-                assertTrue(paints.await(5, TimeUnit.SECONDS), "Canvas must repaint repeatedly for the loading spinner");
+                assertTrue(
+                        phasePaint.await(5, TimeUnit.SECONDS),
+                        "Phase transition must repaint the startup loading canvas");
             } finally {
                 Toolkit.getDefaultToolkit().removeAWTEventListener(listener);
             }
@@ -245,40 +255,34 @@ class StartupLoadingWindowTest {
     }
 
     @Test
-    void animationRepaintsOnlyTheProgressBarAtAFullFrameRate() throws Exception {
+    void phaseTransitionsAdvanceStaticProgressBarWithoutIdleRepaints() throws Exception {
         try (StartupLoadingWindow loading =
                 StartupLoadingWindow.openWith("Until blossoms fill every branch", "0.70.14", "stable")) {
             final Dialog window = awaitWindow();
-            // Let the appearance fade settle so both samples render at full opacity.
-            Thread.sleep(300L);
             final AtomicReference<Canvas> found = new AtomicReference<>();
             EventQueue.invokeAndWait(() -> found.set((Canvas) window.getComponents()[0]));
             final Canvas canvas = found.get();
-            final int paints = countPaints(canvas, 1000L);
-            assertTrue(paints >= 20, "The loading window must present at least ~20 frames per second, saw " + paints);
+            Thread.sleep(150L);
+            final int idlePaints = countPaints(canvas, 300L);
+            assertEquals(0, idlePaints, "The startup window must not repaint periodically while idle");
+
             final BufferedImage first = paint(canvas);
-            Thread.sleep(160L);
+            loading.phase(StartupLoadingWindow.Phase.INTERFACE);
+            awaitDescription(window, "Preparing the interface");
             final BufferedImage second = paint(canvas);
             assertTrue(
                     first.getWidth() == second.getWidth() && first.getHeight() == second.getHeight(),
                     "Both samples must cover the same window area");
-            // Every pixel above the progress strip is header/motto/status text and must stay untouched
-            // by the animation; an unpainted or erased frame would change those pixels too.
             final int progressTop = StartupLoadingWindow.progressStripTop(first.getHeight());
             int progressChanges = 0;
-            int textChanges = 0;
-            for (int y = 0; y < first.getHeight(); y++) {
+            for (int y = progressTop; y < first.getHeight(); y++) {
                 for (int x = 0; x < first.getWidth(); x++) {
-                    if (first.getRGB(x, y) == second.getRGB(x, y)) continue;
-                    if (y >= progressTop) {
+                    if (first.getRGB(x, y) != second.getRGB(x, y)) {
                         progressChanges++;
-                    } else {
-                        textChanges++;
                     }
                 }
             }
-            assertTrue(progressChanges > 0, "The silk progress bar must advance between frames");
-            assertEquals(0, textChanges, "The animation must not disturb the text or clear the window");
+            assertTrue(progressChanges > 0, "The static progress bar must advance when phase changes");
         }
         assertNoWindow();
     }

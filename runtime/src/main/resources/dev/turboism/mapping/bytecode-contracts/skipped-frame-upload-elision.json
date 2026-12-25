@@ -5,9 +5,18 @@
   "status": "VERIFIED",
   "cubismVersion": "5.3.02",
   "methods": {
-    "default": {
-      "owner": "*",
-      "method": "*",
+    "floatUpload": {
+      "owner": "@graphics3d.mesh.a.b",
+      "method": "b",
+      "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "indexUpload": {
+      "owner": "@graphics3d.mesh.a.c",
+      "method": "b",
       "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V",
       "scratchSlots": {
         "budget": 0,

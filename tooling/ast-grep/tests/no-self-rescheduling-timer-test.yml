@@ -2,8 +2,46 @@ id: no-self-rescheduling-timer
 valid:
   - 'class Safe { void run() { executor.schedule(task, 5, TimeUnit.SECONDS); } }'
   - 'class Safe { void run() { activation.schedule(); } }'
+  - |
+    class OneShotDebounce {
+      void scheduleFilter() {
+        javax.swing.Timer debounce = new javax.swing.Timer(120, e -> applyFilter());
+        debounce.setRepeats(false);
+        debounce.start();
+      }
+      void applyFilter() {}
+    }
 invalid:
   - 'class Bad { void scheduleNext(Duration delay) { scheduler.schedule(delay, this::tick); } }'
   - 'class Bad { void scheduleNext() { executor.schedule(this::tick, 1, TimeUnit.SECONDS); } }'
   - 'class Bad { void scheduleNext(Duration delay) { scheduler.schedule(delay, () -> tick()); } }'
   - 'class Bad { void scheduleNext() { executor.schedule(() -> tick(), 1, TimeUnit.SECONDS); } }'
+  - |
+    class RecursiveOneShotSwingTimer {
+      void poll(int attempt) {
+        if (attempt >= 8) return;
+        javax.swing.Timer retry = new javax.swing.Timer(250, e -> poll(attempt + 1));
+        retry.setRepeats(false);
+        retry.start();
+      }
+    }
+  - |
+    class RecursiveOneShotSwingTimerMethodRef {
+      void poll(java.awt.event.ActionEvent e) {
+        Timer retry = new Timer(250, this::poll);
+        retry.setRepeats(false);
+        retry.start();
+      }
+    }
+  - |
+    class SelfRestartingOneShotSwingTimer {
+      private javax.swing.Timer retry;
+      void start() {
+        retry = new javax.swing.Timer(250, e -> {
+          if (pending()) retry.restart();
+        });
+        retry.setRepeats(false);
+        retry.start();
+      }
+      boolean pending() { return false; }
+    }
