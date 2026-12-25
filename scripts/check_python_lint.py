@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed Python lint and format gate across repository Python directories.
+"""Fail-closed Python lint and format gate across all tracked Python files.
 
 Runs `ruff check` against all tracked Python roots (`scripts/`, `packaging/`,
 `plugins/`, `testing/`, and `validation/`) and `ruff format --check` against
@@ -66,9 +66,41 @@ def verify_pinned_ruff(command: list[str]) -> None:
         )
 
 
+def tracked_python_files() -> list[str]:
+    ls = subprocess.run(
+        ["git", "ls-files", "-z", "*.py"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+    )
+    if ls.returncode != 0:
+        fail(f"git ls-files failed ({ls.returncode}): {ls.stderr.strip()}")
+    files = [path for path in ls.stdout.split("\0") if path]
+    if not files:
+        fail("no tracked Python files found; run this gate from the repository root.")
+    return files
+
+
+def iter_batches(paths: list[str], max_chars: int = 16_000) -> list[list[str]]:
+    batches: list[list[str]] = []
+    current: list[str] = []
+    size = 0
+    for path in paths:
+        entry_size = len(path) + 1
+        if current and size + entry_size > max_chars:
+            batches.append(current)
+            current = []
+            size = 0
+        current.append(path)
+        size += entry_size
+    if current:
+        batches.append(current)
+    return batches
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run pinned ruff lint (all tracked dirs) and format check/apply (active dirs)."
+        description="Run pinned ruff lint (all tracked files) and format check/apply (active dirs)."
     )
     parser.add_argument(
         "--format",
@@ -90,10 +122,15 @@ def main(argv: list[str] | None = None) -> int:
         )
         return result.returncode
 
-    lint_result = subprocess.run(
-        command + ["check", "--config", str(RUFF_CONFIG), *LINT_DIRS],
-        cwd=ROOT,
-    )
+    lint_returncode = 0
+    for batch in iter_batches(tracked_python_files()):
+        result = subprocess.run(
+            command + ["check", "--config", str(RUFF_CONFIG), "--", *batch],
+            cwd=ROOT,
+        )
+        if result.returncode != 0:
+            lint_returncode = result.returncode
+
     format_result = subprocess.run(
         command + ["format", "--check", "--config", str(RUFF_CONFIG), *ACTIVE_FORMAT_DIRS],
         cwd=ROOT,
@@ -105,7 +142,7 @@ def main(argv: list[str] | None = None) -> int:
             "to fix.",
             file=sys.stderr,
         )
-    return 0 if (lint_result.returncode == 0 and format_result.returncode == 0) else 1
+    return 0 if (lint_returncode == 0 and format_result.returncode == 0) else 1
 
 
 if __name__ == "__main__":

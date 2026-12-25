@@ -306,7 +306,7 @@ tasks.register<Exec>("checkShellLint") {
     val trackedShellScriptPaths =
         CommandLine.value(
                 project,
-                commandLine = listOf("git", "ls-files", "-z", "*.sh"),
+                commandLine = listOf("git", "ls-files", "-z", "*.sh", ".githooks/*"),
                 workingDirectory = rootDir,
             )
             .map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }
@@ -442,7 +442,7 @@ tasks.register<JacocoReport>("jacocoAggregateReport") {
 /*
  * Python lint & format is part of the daily gate: tooling/ruff.toml pins the rule set and
  * format style, and the wrapper pins the ruff release so the baseline cannot drift with ambient
- * tools. All tracked Python directories are linted; active directories are also format-checked
+ * tools. All tracked Python files are linted; active directories are also format-checked
  * while historical probes under validation/ stay exempt from reformatting.
  */
 val ruffConfig = "tooling/ruff.toml"
@@ -450,15 +450,24 @@ val ruffConfig = "tooling/ruff.toml"
 tasks.register<Exec>("checkPythonLint") {
     group = "verification"
     description =
-        "Lints all tracked Python directories and checks formatting for active directories with pinned ruff."
+        "Lints all tracked Python files and checks formatting for active directories with pinned ruff."
     workingDir(rootDir)
     inputs.file(ruffConfig)
     inputs.files("scripts/check_python_lint.py")
-    inputs.files(fileTree("scripts") { include("**/*.py") })
-    inputs.files(fileTree("packaging") { include("**/*.py") })
-    inputs.files(fileTree("plugins") { include("**/*.py") })
-    inputs.files(fileTree("testing") { include("**/*.py") })
-    inputs.files(fileTree("validation") { include("**/*.py") })
+    val repositoryRootPath = rootDir.toPath()
+    val trackedPythonFilePaths =
+        CommandLine.value(
+                project,
+                commandLine = listOf("git", "ls-files", "-z", "*.py"),
+                workingDirectory = rootDir,
+            )
+            .map { result -> result.standardOutput.split('\u0000').filter { it.isNotEmpty() } }
+    inputs.property("trackedPythonFilePaths", trackedPythonFilePaths)
+    inputs.files(
+        trackedPythonFilePaths.map { paths ->
+            paths.map { repositoryRootPath.resolve(it).toFile() }
+        }
+    )
     VerificationStamps.apply(this)
     commandLine("python3", "scripts/check_python_lint.py")
 }

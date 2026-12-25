@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.33
+version: 0.68.34
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.33` |
+| 版本 | `0.68.34` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -376,6 +376,10 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.34
+
+- 新增只读全模型软件诊断检查工具（`turboism.render.inspect`），支持显式 ROI / 目标自动取景、精确可逆 `modelToPixelTransform` 以及可切换的线框、形变应变热力图、变形器层级、包围框、目标隔离与背景压暗叠加层，并新增只读 CPU 命中拾取工具（`turboism.render.pick`）。
 
 ### 0.68.33
 
