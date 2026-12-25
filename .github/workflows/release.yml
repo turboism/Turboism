@@ -817,11 +817,10 @@ jobs:
     if: needs.preflight.outputs.should_build == 'true' && needs.preflight.outputs.build_mode == 'full'
     permissions:
       contents: read
-    uses: ./.github/workflows/host-table-jar-verification.yml
+    uses: ./.github/workflows/reusable-host-table-jar-verification.yml
     secrets: inherit
     with:
       source_sha: ${{ github.sha }}
-      require_token: ${{ vars.HOST_TABLE_JAR_VERIFICATION_REQUIRED == 'true' }}
 
   notify-scheduled-failure:
     needs: [preflight, allocate-build, build, windows-release-verification, host-table-jar-verification, publish-nightly]

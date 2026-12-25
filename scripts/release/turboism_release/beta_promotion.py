@@ -22,7 +22,14 @@ BETA_CHANNEL = "beta"
 STABLE_CHANNEL = "stable"
 BUILD_MODE_FULL = "full"
 BUILD_MODE_FAST_STABLE = "fast-stable"
-REQUIRED_BETA_JOBS = ("build", "windows-release-verification")
+HOST_TABLE_VERIFICATION_JOB = (
+    "host-table-jar-verification / Verify host tables across 21 Cubism JARs"
+)
+REQUIRED_BETA_JOBS = (
+    "build",
+    "windows-release-verification",
+    HOST_TABLE_VERIFICATION_JOB,
+)
 RUN_ID_PATTERN = re.compile(r"[1-9][0-9]{0,19}")
 ATTEMPT_PATTERN = re.compile(r"[1-9][0-9]{0,9}")
 SOURCE_SHA_PATTERN = re.compile(r"[a-f0-9]{40}")
@@ -82,7 +89,7 @@ def _require_run_metadata(
 
 
 def _require_verified_jobs(jobs_payload: Any) -> None:
-    """Require both the full checkRelease build job and Windows verification job to pass."""
+    """Require the full checkRelease build, Windows verification, and 21-JAR host table jobs to pass."""
     if not isinstance(jobs_payload, dict):
         raise ValueError("Beta source job list must be a JSON object")
     jobs = jobs_payload.get("jobs")

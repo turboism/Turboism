@@ -113,17 +113,16 @@ jobs:
           TURBOISM_SDK_API_BASE_REF: ${{ github.event.before != '0000000000000000000000000000000000000000' && github.event.before || '' }}
         run: xvfb-run -a -s '-screen 0 1920x1080x24' ./gradlew --no-daemon :buildSrc:test :buildSrc:spotlessCheck devCheck checkCompletedCommit --console=plain
 
-  # Same-repo pushes and PRs run 21-JAR verification via the protected reusable workflow whenever
-  # CUBISM_HOST_ARTIFACTS_TOKEN is configured, and skip with a notice otherwise. Fork pull requests
-  # cannot access repository secrets; all PRs are still gated by the offline sidecar integrity test
-  # inside devCheck.
+  # Same-repo pushes and PRs run fail-closed 21-JAR verification via the protected reusable
+  # workflow in the cubism-host-artifacts environment. Fork pull requests cannot access repository
+  # or environment secrets and are skipped cleanly here; all PRs remain gated by the offline
+  # sidecar integrity test inside devCheck.
   host-table-jar-verification:
     name: Host table JAR verification
     if: >-
       github.repository == 'turboism/Turboism' &&
       (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
-    uses: ./.github/workflows/host-table-jar-verification.yml
+    uses: ./.github/workflows/reusable-host-table-jar-verification.yml
     secrets: inherit
     with:
       source_sha: ${{ github.sha }}
-      require_token: false

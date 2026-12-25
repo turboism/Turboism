@@ -151,10 +151,11 @@ class ProductCliTest(unittest.TestCase):
                     jobs_override
                     if jobs_override is not None
                     else {
-                        "total_count": 2,
+                        "total_count": 3,
                         "jobs": [
                             {"name": "build", "conclusion": "success"},
                             {"name": "windows-release-verification", "conclusion": "success"},
+                            {"name": bp.HOST_TABLE_VERIFICATION_JOB, "conclusion": "success"},
                         ],
                     }
                 )
@@ -192,8 +193,28 @@ class ProductCliTest(unittest.TestCase):
             bp.verify_source_beta_run(
                 FakeGitHub(
                     jobs_override={
-                        "total_count": 1,
-                        "jobs": [{"name": "build", "conclusion": "success"}],
+                        "total_count": 2,
+                        "jobs": [
+                            {"name": "build", "conclusion": "success"},
+                            {"name": "windows-release-verification", "conclusion": "success"},
+                        ],
+                    }
+                ),
+                sha,
+                "0.70.3",
+                "555",
+                1,
+            )
+        with self.assertRaises(ValueError):
+            bp.verify_source_beta_run(
+                FakeGitHub(
+                    jobs_override={
+                        "total_count": 3,
+                        "jobs": [
+                            {"name": "build", "conclusion": "success"},
+                            {"name": "windows-release-verification", "conclusion": "success"},
+                            {"name": bp.HOST_TABLE_VERIFICATION_JOB, "conclusion": "failure"},
+                        ],
                     }
                 ),
                 sha,

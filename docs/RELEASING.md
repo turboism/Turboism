@@ -83,11 +83,12 @@ python3 scripts/release/product.py candidate --channel beta --version 0.43.10-be
 python3 scripts/release/product.py candidate --channel nightly --submit
 ```
 
-When a same-commit Beta candidate has already passed full `checkRelease` and native
-Windows verification on `main`, `--from-beta` (or explicit `--from-beta-run` and
-`--from-beta-attempt`) dispatches the fast Stable path in `release.yml`. Preflight and
-the `build-fast-stable` job verify the Beta run, its `build` and
-`windows-release-verification` job conclusions, and its `build-ledger` entry at the
+When a same-commit Beta candidate has already passed full `checkRelease`, native
+Windows verification, and 21-JAR host table verification on `main`, `--from-beta` (or
+explicit `--from-beta-run` and `--from-beta-attempt`) dispatches the fast Stable path
+in `release.yml`. Preflight and the `build-fast-stable` job verify the Beta run, its
+`build`, `windows-release-verification`, and `host-table-jar-verification / Verify host
+tables across 21 Cubism JARs` job conclusions, and its `build-ledger` entry at the
 exact source SHA. The workflow then allocates a new Stable `buildNumber`, reuses the
 Gradle build cache to assemble native Stable packages, re-verifies all artifacts and
 bundled plugins, and runs the normal signing and promotion steps. This path does not
@@ -444,6 +445,15 @@ python3 scripts/release/verify-release.py \
   --windows-stage build/windows-installer/staging
 ```
 
+Full candidates (`release.yml` in `full` mode) and same-repo CI runs (`ci.yml`) also execute the fail-closed 21-JAR static host table and version coverage gate via `.github/workflows/reusable-host-table-jar-verification.yml`. To run the same 21-JAR check locally with a checkout of `turboism/cubism-host-artifacts`:
+
+```bash
+TURBOISM_CUBISM_REF_ROOT=/path/to/cubism-host-artifacts \
+TURBOISM_CUBISM_REF=/path/to/cubism-host-artifacts \
+./gradlew --no-daemon :runtime:hostTableArtifactTest checkCubismVersionCoverage \
+  -PturboismRequireCubismJars=true --console=plain
+```
+
 Release notes are always extracted from the exact version section of `docs/en/CHANGELOG.md`.
 
 ## Credentials and repository hygiene
@@ -454,6 +464,13 @@ The candidate build never receives signing keys or Cloudflare credentials. Its s
 the dedicated key in `framework-release-signing`; the protected `release-github-only.yml` publisher uses R2
 credentials from `production-release`. Both environments are limited to main. The Plugin Directory signing key
 remains in the Plugin Directory's own signing environment and is not framework signing authority.
+
+Static 21-JAR host table verification uses a separate protected `cubism-host-artifacts` GitHub Environment holding
+only `CUBISM_HOST_ARTIFACTS_TOKEN`, a fine-grained read-only token scoped exclusively to `contents: read` on
+`turboism/cubism-host-artifacts`. Both `ci.yml` and `release.yml` invoke `.github/workflows/reusable-host-table-jar-verification.yml`
+with `secrets: inherit`, keeping `release.yml` free of direct `${{ secrets.* }}` references and isolating the read-only
+artifact token from signing and publication credentials. If `CUBISM_HOST_ARTIFACTS_TOKEN` is missing in that environment,
+the reusable workflow fails closed with exit code `1`.
 
 ## Global build ledger
 
