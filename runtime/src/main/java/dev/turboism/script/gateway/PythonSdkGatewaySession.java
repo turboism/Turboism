@@ -634,6 +634,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
         if (scopedTurn != null) {
             raw = scopedTurn.executeOnOwnerThread(call, callbackTimeout);
+        } else if (dispatcher.forbidsUiThread(methodId)) {
+            rejectIfUiThreadActiveForOffEdtMethod(member);
+            raw = call.call();
         } else if (dispatcher.requiresUiThread(methodId) && !Boolean.TRUE.equals(activeUiTurn.get())) {
             if (activeEdtCallbacks.get() > 0) {
                 if (!dispatcher.isReadOnly(methodId)) {
@@ -2624,6 +2627,22 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             throw new IllegalStateException(
                     "Nested EDT-bound host RPC is not permitted during an active Swing EDT Python callback: "
                             + memberName);
+        }
+    }
+
+    private void rejectIfUiThreadActiveForOffEdtMethod(final String memberName) {
+        if (activeEdtCallbacks.get() > 0
+                || Boolean.TRUE.equals(activeUiTurn.get())
+                || SwingUtilities.isEventDispatchThread()) {
+            final String asyncMember = memberName + "Async";
+            final String pythonAsyncMember = camelToSnake(memberName) + "_async";
+            throw new IllegalStateException("Synchronous "
+                    + memberName
+                    + " cannot be invoked on the Swing EDT or during an active Swing EDT Python callback; use "
+                    + asyncMember
+                    + " ("
+                    + pythonAsyncMember
+                    + ") instead.");
         }
     }
 

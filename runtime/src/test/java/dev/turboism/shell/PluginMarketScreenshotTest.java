@@ -91,8 +91,13 @@ class PluginMarketScreenshotTest {
                     dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
                     ignored -> {});
 
-            final CatalogPlugin mcpPlugin =
-                    createPlugin("dev.turboism.plugin.mcp", "mcp", "Turboism MCP", "Turboism MCP 插件", "0.67.0", true);
+            final CatalogPlugin mcpPlugin = createPluginWithReleases(
+                    "dev.turboism.plugin.mcp",
+                    "mcp",
+                    "Turboism MCP",
+                    "Turboism MCP 插件",
+                    List.of("0.67.0", "0.66.0"),
+                    true);
             final CatalogPlugin acpPlugin =
                     createPlugin("dev.turboism.plugin.acp", "acp", "Turboism ACP", "Turboism ACP 插件", "0.67.0", true);
             final CatalogPlugin thirdPartyPlugin = createPlugin(
@@ -141,6 +146,8 @@ class PluginMarketScreenshotTest {
                             .getClass()
                             .getDeclaredMethod("setSnapshot", PluginMarketService.MarketSnapshot.class)
                             .invoke(tableModel, marketSnapshot);
+                    setField(marketWindow, "snapshot", marketSnapshot);
+                    invokeMethod(marketWindow, "updateUpdateAllButton");
                     invokeMethod(marketWindow, "populateFilterDropdowns", catalog);
                     invokeMethod(marketWindow, "applyFilters");
                     invokeMethod(marketWindow, "updateDetailPane", mcpPlugin);
@@ -340,18 +347,13 @@ class PluginMarketScreenshotTest {
 
     private static CatalogPlugin createPlugin(
             String id, String slug, String name, String zhName, String version, boolean official) {
-        return new CatalogPlugin(
-                id,
-                slug,
-                name,
-                "Summary description for " + name,
-                official ? "official" : "reviewed-third-party",
-                official ? "Turboism Contributors" : "Third Party Author",
-                "MIT",
-                "https://github.com/turboism/" + slug,
-                "https://github.com/turboism/" + slug + "/issues",
-                Map.of("zh-Hans", new CatalogLocalization(zhName, zhName + " 说明摘要")),
-                List.of(new CatalogRelease(
+        return createPluginWithReleases(id, slug, name, zhName, List.of(version), official);
+    }
+
+    private static CatalogPlugin createPluginWithReleases(
+            String id, String slug, String name, String zhName, List<String> versions, boolean official) {
+        final List<CatalogRelease> releases = versions.stream()
+                .map(version -> new CatalogRelease(
                         version,
                         "stable",
                         "active",
@@ -368,12 +370,25 @@ class PluginMarketScreenshotTest {
                         Optional.empty(),
                         new CatalogArtifact(
                                 "application/java-archive",
-                                slug + ".jar",
+                                slug + "-" + version + ".jar",
                                 "https://github.com/turboism/" + slug,
                                 "0000000000000000000000000000000000000000000000000000000000000000",
                                 "0000000000000000000000000000000000000000000000000000000000000000",
                                 1024L),
-                        true)));
+                        true))
+                .toList();
+        return new CatalogPlugin(
+                id,
+                slug,
+                name,
+                "Summary description for " + name,
+                official ? "official" : "reviewed-third-party",
+                official ? "Turboism Contributors" : "Third Party Author",
+                "MIT",
+                "https://github.com/turboism/" + slug,
+                "https://github.com/turboism/" + slug + "/issues",
+                Map.of("zh-Hans", new CatalogLocalization(zhName, zhName + " 说明摘要")),
+                releases);
     }
 
     private static PluginLocalization stubLocalization() {
@@ -403,6 +418,10 @@ class PluginMarketScreenshotTest {
                     case "market.hot-reload.restart-required" -> "热更新: 需重启";
                     case "market.action.install" -> "安装";
                     case "market.action.update" -> "更新";
+                    case "market.action.rollback" -> "回滚";
+                    case "market.action.update-all" -> "全部更新";
+                    case "market.version.label" -> "版本:";
+                    case "market.readme.loading" -> "正在加载说明文档…";
                     case "market.action.uninstall" -> "卸载";
                     case "market.action.enable" -> "启用";
                     case "market.action.disable" -> "禁用";
@@ -449,6 +468,18 @@ class PluginMarketScreenshotTest {
                 }
                 if ("market.count".equals(key) && arguments.length >= 1) {
                     return "市场插件：" + arguments[0] + " 个";
+                }
+                if ("market.action.update-all.count".equals(key) && arguments.length >= 1) {
+                    return "全部更新 (" + arguments[0] + ")";
+                }
+                if ("market.version.latest".equals(key) && arguments.length >= 1) {
+                    return arguments[0] + " (最新)";
+                }
+                if ("market.version.installed".equals(key) && arguments.length >= 1) {
+                    return arguments[0] + " (当前已安装)";
+                }
+                if ("market.version.latest-installed".equals(key) && arguments.length >= 1) {
+                    return arguments[0] + " (最新 · 当前已安装)";
                 }
                 return text(key);
             }

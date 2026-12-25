@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Toolkit;
 import java.awt.event.AWTEventListener;
@@ -251,16 +252,15 @@ final class TreeTableSupport {
     /** Searches the class hierarchy for a non-bridge zero-arg method by exact name. */
     static Method findOptionalNoArgMethod(final Class<?> owner, final String name) {
         Method bridgeFallback = null;
-        for (Class<?> cur = owner; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
-            for (final Method m : cur.getDeclaredMethods()) {
-                if (m.getParameterCount() == 0 && m.getName().equals(name)) {
-                    if (!m.isBridge()) {
-                        return m;
-                    }
-                    if (bridgeFallback == null) {
-                        bridgeFallback = m;
-                    }
-                }
+        for (final Method m : MethodHandleCache.declaredOverloads(owner, name, 0)) {
+            if (m.getDeclaringClass() == Object.class) {
+                continue;
+            }
+            if (!m.isBridge()) {
+                return m;
+            }
+            if (bridgeFallback == null) {
+                bridgeFallback = m;
             }
         }
         return bridgeFallback;
@@ -290,19 +290,18 @@ final class TreeTableSupport {
     /** Searches the class hierarchy for a public, non-static, non-bridge zero-arg void method. */
     static Method findOptionalPublicNoArgVoidMethod(final Class<?> owner, final String name) {
         Method bridgeFallback = null;
-        for (Class<?> cur = owner; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
-            for (final Method m : cur.getDeclaredMethods()) {
-                if (m.getParameterCount() == 0
-                        && m.getReturnType() == void.class
-                        && !Modifier.isStatic(m.getModifiers())
-                        && Modifier.isPublic(m.getModifiers())
-                        && m.getName().equals(name)) {
-                    if (!m.isBridge()) {
-                        return m;
-                    }
-                    if (bridgeFallback == null) {
-                        bridgeFallback = m;
-                    }
+        for (final Method m : MethodHandleCache.declaredOverloads(owner, name, 0)) {
+            if (m.getDeclaringClass() == Object.class) {
+                continue;
+            }
+            if (m.getReturnType() == void.class
+                    && !Modifier.isStatic(m.getModifiers())
+                    && Modifier.isPublic(m.getModifiers())) {
+                if (!m.isBridge()) {
+                    return m;
+                }
+                if (bridgeFallback == null) {
+                    bridgeFallback = m;
                 }
             }
         }

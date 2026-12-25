@@ -10,9 +10,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -44,6 +47,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.jar.JarFile;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -849,6 +853,141 @@ final class ExportPipelineOverlapAndZeroCopyTest {
             FastPngExporter.exit();
             pool.shutdownNow();
         }
+    }
+
+    @Test
+    void multiPageExportSkipsStripLaneWhileSinglePageKeepsInnerParallelism() throws Exception {
+        final SyntheticHostFixture host = SyntheticHostFixture.create();
+        final ThreadPoolExecutor pool =
+                RuntimeThreads.fixedLane(2, 16, RuntimeThreads.daemonThreads("test-png-adaptive"));
+        final int largeSide = 1024;
+        final BufferedImage page0 = largeGradientPage(largeSide, 0x20);
+        final BufferedImage page1 = largeGradientPage(largeSide, 0x80);
+
+        try {
+            // 1. Multi-page enterAndPrepare (2 distinct 1024x1024 pages): STRIP_LANE delta must stay 0.
+            final long stripBeforeMultiEnter = stripLaneTaskCount();
+            final Object multiPack = host.newExportPack(
+                    List.of(
+                            host.newImageResource(() -> host.newWritableImage(page0)),
+                            host.newImageResource(() -> host.newWritableImage(page1))),
+                    true);
+            FastPngExporter.enterAndPrepare(multiPack, 1, true, pool);
+            final byte[] multiPng0 = FastPngExporter.tryTakePreparedPngBytes();
+            final byte[] multiPng1 = FastPngExporter.tryTakePreparedPngBytes();
+            assertNotNull(multiPng0);
+            assertNotNull(multiPng1);
+            assertEquals(
+                    stripBeforeMultiEnter,
+                    stripLaneTaskCount(),
+                    "Multi-page enterAndPrepare must not submit nested strip tasks to STRIP_LANE");
+            FastPngExporter.exit();
+
+            // 2. Multi-page prestartFromSourceModel + speculative hit: STRIP_LANE delta must stay 0.
+            final long stripBeforeMultiPrestart = stripLaneTaskCount();
+            final Object multiSourceModel = host.newCleanSourceModel(List.of(page0, page1));
+            final Object multiManager = host.newExportManager(1, true);
+            FastPngExporter.prestartFromSourceModel(multiSourceModel, multiManager, pool);
+            final Object multiHitPack = host.newExportPack(
+                    List.of(
+                            host.newImageResource(() -> host.newWritableImage(page0)),
+                            host.newImageResource(() -> host.newWritableImage(page1))),
+                    true);
+            FastPngExporter.enterAndPrepare(multiHitPack, 1, true, pool);
+            final byte[] specMultiPng0 = FastPngExporter.tryTakePreparedPngBytes();
+            final byte[] specMultiPng1 = FastPngExporter.tryTakePreparedPngBytes();
+            assertArrayEquals(multiPng0, specMultiPng0);
+            assertArrayEquals(multiPng1, specMultiPng1);
+            assertEquals(
+                    stripBeforeMultiPrestart,
+                    stripLaneTaskCount(),
+                    "Multi-page prestartFromSourceModel must not submit nested strip tasks to STRIP_LANE");
+            FastPngExporter.exit();
+
+            // 3. Single-page large enterAndPrepare: keeps inner STRIP_LANE parallelism and exact pixel parity.
+            final long stripBeforeSingleEnter = stripLaneTaskCount();
+            final Object singlePack =
+                    host.newExportPack(List.of(host.newImageResource(() -> host.newWritableImage(page0))), true);
+            FastPngExporter.enterAndPrepare(singlePack, 1, true, pool);
+            final byte[] singlePng = FastPngExporter.tryTakePreparedPngBytes();
+            assertNotNull(singlePng);
+            if (Runtime.getRuntime().availableProcessors() > 1) {
+                assertTrue(
+                        stripLaneTaskCount() > stripBeforeSingleEnter,
+                        "Single-page large enterAndPrepare must retain STRIP_LANE parallelism");
+            }
+            assertDecodedPixelsEqual(multiPng0, singlePng, largeSide, largeSide);
+            FastPngExporter.exit();
+
+            // 4. Single-page large prestartFromSourceModel: keeps inner STRIP_LANE parallelism.
+            final long stripBeforeSinglePrestart = stripLaneTaskCount();
+            final Object singleSourceModel = host.newCleanSourceModel(List.of(page0));
+            final Object singleManager = host.newExportManager(1, true);
+            FastPngExporter.prestartFromSourceModel(singleSourceModel, singleManager, pool);
+            final Object singleHitPack =
+                    host.newExportPack(List.of(host.newImageResource(() -> host.newWritableImage(page0))), true);
+            FastPngExporter.enterAndPrepare(singleHitPack, 1, true, pool);
+            final byte[] specSinglePng = FastPngExporter.tryTakePreparedPngBytes();
+            assertNotNull(specSinglePng);
+            if (Runtime.getRuntime().availableProcessors() > 1) {
+                assertTrue(
+                        stripLaneTaskCount() > stripBeforeSinglePrestart,
+                        "Single-page large prestartFromSourceModel must retain STRIP_LANE parallelism");
+            }
+            assertDecodedPixelsEqual(multiPng0, specSinglePng, largeSide, largeSide);
+            FastPngExporter.exit();
+
+            // 5. Duplicate references to a single resource (distinct page count == 1) stay inline with inner parallel.
+            final long stripBeforeDupSingle = stripLaneTaskCount();
+            final Object sharedRes = host.newImageResource(() -> host.newWritableImage(page0));
+            final Object dupSinglePack = host.newExportPack(List.of(sharedRes, sharedRes), true);
+            FastPngExporter.enterAndPrepare(dupSinglePack, 1, true, pool);
+            final byte[] dupPng0 = FastPngExporter.tryTakePreparedPngBytes();
+            final byte[] dupPng1 = FastPngExporter.tryTakePreparedPngBytes();
+            assertSame(dupPng0, dupPng1, "Duplicate references to one page must reuse the same encoded array");
+            if (Runtime.getRuntime().availableProcessors() > 1) {
+                assertTrue(
+                        stripLaneTaskCount() > stripBeforeDupSingle,
+                        "Deduplicated single-page export must keep inner STRIP_LANE parallelism");
+            }
+            FastPngExporter.exit();
+        } finally {
+            FastPngExporter.exit();
+            pool.shutdownNow();
+        }
+    }
+
+    private static long stripLaneTaskCount() throws Exception {
+        final Method method = FastPngEncoder.class.getDeclaredMethod("stripLaneTaskCount");
+        method.setAccessible(true);
+        return (long) method.invoke(null);
+    }
+
+    private static void assertDecodedPixelsEqual(
+            final byte[] expectedPng, final byte[] actualPng, final int width, final int height) throws IOException {
+        final BufferedImage expected = ImageIO.read(new ByteArrayInputStream(expectedPng));
+        final BufferedImage actual = ImageIO.read(new ByteArrayInputStream(actualPng));
+        assertNotNull(expected);
+        assertNotNull(actual);
+        assertArrayEquals(
+                expected.getRGB(0, 0, width, height, null, 0, width),
+                actual.getRGB(0, 0, width, height, null, 0, width));
+    }
+
+    private static BufferedImage largeGradientPage(final int side, final int seed) {
+        final BufferedImage page = new BufferedImage(side, side, BufferedImage.TYPE_INT_ARGB);
+        final int[] pixels = ((DataBufferInt) page.getRaster().getDataBuffer()).getData();
+        for (int y = 0; y < side; y++) {
+            final int rowBase = y * side;
+            for (int x = 0; x < side; x++) {
+                final int alpha = (x < 4 || y < 4) ? 0x00 : 0xFF;
+                final int r = (seed + x) & 0xFF;
+                final int g = (seed + y) & 0xFF;
+                final int b = (seed + x + y) & 0xFF;
+                pixels[rowBase + x] = (alpha << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        return page;
     }
 
     private static void fillSolid(final BufferedImage page, final int argb) {

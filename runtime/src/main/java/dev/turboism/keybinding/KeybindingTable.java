@@ -163,6 +163,23 @@ final class KeybindingTable {
         rebuild();
     }
 
+    /**
+     * Clears all plugin binding overrides, removes all custom native rows, resets remaining
+     * built-in native rows to {@link State#UNSET}, and rebuilds the dispatch view.
+     */
+    void resetAll() {
+        pluginBindings.clear();
+        nativeRows.values().removeIf(NativeRow::custom);
+        for (final Map.Entry<String, NativeRow> entry : nativeRows.entrySet()) {
+            final NativeRow row = entry.getValue();
+            if (row.state() != State.UNSET || !row.boundStroke().isEmpty()) {
+                entry.setValue(
+                        new NativeRow(row.id(), row.label(), row.nativeStroke(), State.UNSET, "", false, row.order()));
+            }
+        }
+        rebuild();
+    }
+
     private void setBinding(
             final Map<String, Binding> target, final String key, final State state, final String stroke) {
         if (state == State.UNSET) {

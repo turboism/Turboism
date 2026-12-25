@@ -1,14 +1,13 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleSignals;
+import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.invoke.VarHandle;
 import java.lang.ref.WeakReference;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
@@ -1264,42 +1263,10 @@ public final class NativeShaderUniformBridge {
     private static MethodHandle unreflectHandle(
             final Class<?> type, final String name, final MethodType exactType, final Class<?>... args) {
         try {
-            final Method target = findPublicMethod(type, name, args);
-            final MethodHandle raw;
-            if (target != null) {
-                raw = MethodHandles.publicLookup().unreflect(target);
-            } else {
-                final Method fallback = type.getMethod(name, args);
-                fallback.setAccessible(true);
-                raw = MethodHandles.lookup().unreflect(fallback);
-            }
-            return raw.asType(exactType);
+            return ReflectHandles.method(type, name, args).asType(exactType);
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(failure);
         }
-    }
-
-    private static Method findPublicMethod(final Class<?> type, final String name, final Class<?>... args) {
-        if (type == null) {
-            return null;
-        }
-        if (Modifier.isPublic(type.getModifiers())) {
-            try {
-                final Method method = type.getMethod(name, args);
-                if (Modifier.isPublic(method.getDeclaringClass().getModifiers())) {
-                    return method;
-                }
-            } catch (NoSuchMethodException ignored) {
-                return null;
-            }
-        }
-        for (final Class<?> iface : type.getInterfaces()) {
-            final Method candidate = findPublicMethod(iface, name, args);
-            if (candidate != null) {
-                return candidate;
-            }
-        }
-        return findPublicMethod(type.getSuperclass(), name, args);
     }
 
     private static final ClassValue<GlAccess> GL = new ClassValue<>() {

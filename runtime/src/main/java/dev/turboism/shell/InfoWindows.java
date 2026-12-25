@@ -78,6 +78,15 @@ final class InfoWindows {
         guideSlot.openOrFocus(() -> new GuideWindow(i18n, dismissed), GuideWindow::show);
     }
 
+    /** Opens the interactive guide populated from live plugin metadata and profile import support. */
+    void showGuide(
+            final dev.turboism.internal.core.CorePluginManagement plugins,
+            final Runnable importProfileAction,
+            final Runnable dismissed) {
+        Objects.requireNonNull(dismissed, "dismissed");
+        guideSlot.openOrFocus(() -> new GuideWindow(i18n, plugins, importProfileAction, dismissed), GuideWindow::show);
+    }
+
     /** Test seam: returns the guide window this family owns, or {@code null} before first open. */
     GuideWindow guideWindowForTesting() {
         return guideSlot.current();
