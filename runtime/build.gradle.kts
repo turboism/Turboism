@@ -880,6 +880,25 @@ val writeBootstrapReceiptTestClasspath by tasks.registering {
     }
 }
 
+// Transitional Javadoc doclint scope for :runtime while historical depth backlogs burn down by
+// subdomain in scripts/test/check_code_quality.py (JAVADOC_RUNTIME_*_BACKLOG_BY_SUBDOMAIN).
+// Syntax, reference, and HTML defects are enforced with -Xwerror immediately; once every :runtime
+// subdomain ratchet ceiling reaches 0, delete this block so :runtime inherits -Xdoclint:all.
+turboismJavadoc {
+    doclintProfile.set("syntax,reference,html")
+    doclintTransitionReason.set(
+        "Transitional scope during :runtime subdomain Javadoc depth burn-down; " +
+            "remove once all JAVADOC_RUNTIME_*_BACKLOG_BY_SUBDOMAIN ceilings reach 0."
+    )
+}
+
+tasks.named<Javadoc>("javadoc") {
+    // Exclude generated sources (generatedCoreCatalogRoot, generatedVerificationRoot,
+    // generatedPythonSdkJavaRoot, generatedHostTableBindingsRoot) so doclint checks only
+    // hand-authored runtime sources.
+    setSource(fileTree("src/main/java") { include("**/*.java") })
+}
+
 // The complete byte-for-byte fixture inventory is evaluated in ordinary runtime:test
 // as well as by a focused offline development gate.
 val persistenceGoldenFixtures = rootProject.file("testing/fixtures/snapshots")

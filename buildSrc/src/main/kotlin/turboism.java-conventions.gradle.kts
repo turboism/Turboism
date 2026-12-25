@@ -120,11 +120,38 @@ tasks.withType<JavaCompile>().configureEach {
     }
 }
 
+val turboismJavadoc =
+    extensions.create<dev.turboism.gradle.TurboismJavadocExtension>("turboismJavadoc")
+
 tasks.withType<Javadoc>().configureEach {
     options.encoding = "UTF-8"
     (options as StandardJavadocDocletOptions).apply {
         charSet("UTF-8")
         docEncoding("UTF-8")
+    }
+}
+
+afterEvaluate {
+    val profile = turboismJavadoc.doclintProfile.get().trim()
+    require(profile.isNotEmpty()) {
+        "Project '${project.path}' configured a blank turboismJavadoc.doclintProfile."
+    }
+    if (profile != "all") {
+        require(project.path == ":runtime") {
+            "Project '${project.path}' may not relax -Xdoclint:all; only :runtime is permitted " +
+                "a transitional doclint override during its subdomain Javadoc burn-down."
+        }
+        val reason = turboismJavadoc.doclintTransitionReason.orNull?.trim().orEmpty()
+        require(reason.isNotEmpty()) {
+            "Project '${project.path}' narrowed turboismJavadoc.doclintProfile to '$profile' " +
+                "without recording turboismJavadoc.doclintTransitionReason."
+        }
+    }
+    tasks.withType<Javadoc>().configureEach {
+        (options as StandardJavadocDocletOptions).apply {
+            addBooleanOption("Xdoclint:$profile", true)
+            addBooleanOption("Xwerror", true)
+        }
     }
 }
 

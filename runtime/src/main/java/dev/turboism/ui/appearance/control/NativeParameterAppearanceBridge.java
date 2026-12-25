@@ -237,8 +237,6 @@ public final class NativeParameterAppearanceBridge {
      * @param cLabelSwingMethod method on that wrapper returning the underlying Swing component
      * @param hostClassLoader the loader host classes must come from, so foreign look-alike classes are
      *     ignored; must not be {@code null}
-     * @throws IllegalArgumentException if any name is blank
-     * @throws NullPointerException if any component is {@code null}
      */
     public record Selectors(
             String singleRowOwner,

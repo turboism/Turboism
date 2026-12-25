@@ -811,7 +811,6 @@ public final class LocalPluginRuntime implements AutoCloseable {
      * @param classloaderCleanupState outcome of releasing the plugin's classloader
      * @param failures unmodifiable copy of the failures recorded for this plugin
      * @param cleanupEvidence evidence collected about what the plugin left behind
-     * @throws NullPointerException if {@code cleanupEvidence} is null
      */
     public record LoadedPluginSummary(
             String id,

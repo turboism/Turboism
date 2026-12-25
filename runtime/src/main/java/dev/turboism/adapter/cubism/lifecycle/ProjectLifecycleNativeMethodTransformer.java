@@ -217,9 +217,6 @@ public final class ProjectLifecycleNativeMethodTransformer implements ClassFileT
      * @param shape which bridge entry and completion pair is woven in
      * @param kind content kind reported to the bridge; required for {@code CONTENT_BOOLEAN}
      * @param operation operation type reported to the bridge; required for {@code CONTENT_BOOLEAN}
-     * @throws NullPointerException when {@code shape} is null, or when {@code kind} or
-     *     {@code operation} is null for a {@code CONTENT_BOOLEAN} shape
-     * @throws IllegalArgumentException when any of the selector strings is blank
      */
     public record Binding(
             String ownerInternalName,

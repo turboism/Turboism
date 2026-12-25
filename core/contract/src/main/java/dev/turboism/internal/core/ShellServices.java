@@ -109,6 +109,8 @@ public record ShellServices(
         void togglePanelFloating(dev.turboism.sdk.ui.context.PanelTabSelection selection);
 
         /**
+         * Returns a fail-closed sentinel action handler when panel floating is unavailable.
+         *
          * @return an implementation that refuses every toggle with {@link IllegalStateException}
          */
         static FloatingPanelActions unavailable() {

@@ -10,6 +10,8 @@ package dev.turboism.internal.core;
 public interface GuidePreferences {
 
     /**
+     * Reports whether the one-time product guide should still be shown to the user.
+     *
      * @return whether the user has not dismissed the guide yet; the shell opens the guide only
      *     while this is true
      */
@@ -24,6 +26,8 @@ public interface GuidePreferences {
     void markGuideSeen();
 
     /**
+     * Returns a fail-closed sentinel for runtimes without writable guide preferences.
+     *
      * @return a fail-closed sentinel for runtimes without a writable config document: it reports
      *     nothing to show, so an untracked guide window never appears
      */

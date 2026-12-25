@@ -55,6 +55,8 @@ public interface CubismJvmSettingsService {
     String MANAGED_JAVA_VERSION = "25.0.4";
 
     /**
+     * Reads the persisted JVM selection for the next managed launch.
+     *
      * @return the persisted JVM selection for the next managed launch
      */
     CubismJvm read();
@@ -67,7 +69,11 @@ public interface CubismJvmSettingsService {
      */
     CubismJvm save(CubismJvm value);
 
-    /** @return the optional user-configured GraalVM home or Java executable path */
+    /**
+     * Returns the optional user-configured GraalVM home or Java executable path.
+     *
+     * @return the optional user-configured GraalVM home or Java executable path
+     */
     default String graalVmPath() {
         return "";
     }
@@ -186,13 +192,19 @@ public interface CubismJvmSettingsService {
     }
 
     /**
+     * Reports whether a GraalVM executable is currently available for managed launches.
+     *
      * @return whether {@link #graalVmJava()} currently resolves an executable
      */
     default boolean graalVmAvailable() {
         return graalVmJava().isPresent();
     }
 
-    /** @return the state of the Turboism-managed runtime, excluding external installations */
+    /**
+     * Returns the state of the Turboism-managed runtime, excluding external installations.
+     *
+     * @return the state of the Turboism-managed runtime, excluding external installations
+     */
     default ManagedRuntimeStatus managedRuntimeStatus() {
         return ManagedRuntimeStatus.unavailable();
     }
@@ -225,6 +237,8 @@ public interface CubismJvmSettingsService {
     }
 
     /**
+     * Returns a fail-closed sentinel service when Cubism JVM settings cannot be persisted.
+     *
      * @return a service reporting the GraalVM default on {@link #read()} and refusing
      *         {@link #save(CubismJvm)} with {@link IllegalStateException}
      */
@@ -322,6 +336,8 @@ public interface CubismJvmSettingsService {
     /** Handle for one in-flight managed-runtime operation. */
     interface ManagedRuntimeOperation {
         /**
+         * Returns the latest observed managed-runtime status.
+         *
          * @return the latest observed status
          */
         ManagedRuntimeStatus status();
@@ -341,11 +357,15 @@ public interface CubismJvmSettingsService {
         }
 
         /**
+         * Returns a completion stage that resolves with the terminal operation status.
+         *
          * @return a stage completing with the terminal status
          */
         CompletionStage<ManagedRuntimeStatus> completion();
 
         /**
+         * Requests cancellation of this in-flight managed-runtime operation.
+         *
          * @return whether this call requested cancellation before terminal completion
          */
         boolean cancel();
@@ -364,7 +384,11 @@ public interface CubismJvmSettingsService {
             this.configValue = configValue;
         }
 
-        /** @return the normalized persisted configuration value */
+        /**
+         * Returns the normalized persisted configuration value for this JVM mode.
+         *
+         * @return the normalized persisted configuration value
+         */
         public String configValue() {
             return configValue;
         }
@@ -406,7 +430,11 @@ public interface CubismJvmSettingsService {
             this.configValue = configValue;
         }
 
-        /** @return the normalized persisted configuration value */
+        /**
+         * Returns the normalized persisted configuration value for this GC mode.
+         *
+         * @return the normalized persisted configuration value
+         */
         public String configValue() {
             return configValue;
         }
@@ -467,7 +495,11 @@ public interface CubismJvmSettingsService {
             this.configValue = configValue;
         }
 
-        /** @return the normalized persisted configuration value */
+        /**
+         * Returns the normalized persisted configuration value for this memory profile.
+         *
+         * @return the normalized persisted configuration value
+         */
         public String configValue() {
             return configValue;
         }

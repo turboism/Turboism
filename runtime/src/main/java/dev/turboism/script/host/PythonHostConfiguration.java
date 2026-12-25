@@ -23,7 +23,7 @@ import java.util.Optional;
  *   <li>{@code TURBOISM_PYTHON_EXECUTABLE} environment variable</li>
  *   <li>{@code python3} / {@code python} on system {@code PATH} (Python 3.10+)</li>
  * </ol>
- * Symbolic links and Windows reparse points inside confined {@code <turboism.home>/python} paths
+ * <p>Symbolic links and Windows reparse points inside confined {@code <turboism.home>/python} paths
  * are rejected fail-closed.</p>
  */
 public final class PythonHostConfiguration {

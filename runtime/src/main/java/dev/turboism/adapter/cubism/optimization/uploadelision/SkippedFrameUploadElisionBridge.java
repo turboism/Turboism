@@ -53,7 +53,7 @@ public final class SkippedFrameUploadElisionBridge implements AutoCloseable {
     /**
      * Baseline matching strategy: {@code identity} (default, object identity +
      * size + region) or {@code content} (meta signature plus a
-     * {@link Buffer#mismatch} check against a retained payload snapshot —
+     * {@code ByteBuffer#mismatch} check against a retained payload snapshot —
      * reports {@code snapshotBytes} and {@code compareNanos}).
      */
     public static final String COMPARE_PROPERTY = "turboism.validation.skippedFrameUploadElision.compare";

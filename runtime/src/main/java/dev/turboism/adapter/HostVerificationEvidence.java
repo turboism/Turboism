@@ -11,7 +11,7 @@ import java.util.Set;
  * Strongly typed, local-only verification evidence for one host-session candidate.
  *
  * <p>Each slice is connection material: record-path changes, artifact-path changes, classloader
- * identity changes, and optional-slice presence changes require {@link HostSession} to replace the
+ * identity changes, and optional-slice presence changes require {@code HostSession} to replace the
  * complete adapter connection. Editor slices attest the same Editor artifact and defining
  * classloader. The Core slice attests its own Core artifact under that same classloader.</p>
  */
@@ -452,9 +452,9 @@ public record HostVerificationEvidence(
      * <p>Evidence is immutable, so adding a slice produces new connection material and
      * makes the host session replace the whole adapter connection.</p>
      *
-     * @param slice the verified native status-bar slice
+     * @param statusBar the verified native status-bar slice
      * @return a copy with the native status-bar slice present
-     * @throws NullPointerException when {@code slice} is null
+     * @throws NullPointerException when {@code statusBar} is null
      */
     public HostVerificationEvidence addingStatusBar(final Slice statusBar) {
         return new HostVerificationEvidence(
@@ -480,9 +480,9 @@ public record HostVerificationEvidence(
      * <p>Evidence is immutable, so adding a slice produces new connection material and
      * makes the host session replace the whole adapter connection.</p>
      *
-     * @param slice the verified auto-backup slice
+     * @param autoBackupSlice the verified auto-backup slice
      * @return a copy with the auto-backup slice present
-     * @throws NullPointerException when {@code slice} is null
+     * @throws NullPointerException when {@code autoBackupSlice} is null
      */
     public HostVerificationEvidence addingAutoBackup(final Slice autoBackupSlice) {
         return new HostVerificationEvidence(
