@@ -194,8 +194,16 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      */
     private volatile Consumer<ExportSettingsVetoDiagnostic> refusalReporter = diagnostic -> {};
 
+    /** Default maximum number of ArtMeshes rewritten per EDT chunk during obfuscation. */
+    static final int DEFAULT_OBFUSCATE_CHUNK_SIZE = 64;
+
+    /** Default maximum number of behavior samples evaluated per EDT chunk during capture. */
+    static final int DEFAULT_BEHAVIOR_SAMPLE_CHUNK_SIZE = 8;
+
     private final long bindTimeoutMillis;
     private final long exportCallbackTimeoutMillis;
+    private final int obfuscateChunkSize;
+    private final int behaviorSampleChunkSize;
     private final ExecutorService worker;
     private final AtomicLong sessionIds = new AtomicLong();
     private final AtomicReference<Session> armed = new AtomicReference<>();
@@ -203,6 +211,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
     private final AtomicBoolean exportWindow = new AtomicBoolean();
 
     private final AtomicBoolean closed = new AtomicBoolean();
+    private volatile ProtectedExportStaging.BehaviorSnapshot lastCapturedBehavior;
 
     /** Constructs an orchestrator using the baseline (pre-hardening) policy. */
     public ProtectedExportOrchestrator(
@@ -355,6 +364,54 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             final WatermarkLedgerSink watermarkLedgerSink,
             final Locale locale,
             final DocumentLifecycleSubscription lifecycleSubscription) {
+        this(
+                host,
+                staging,
+                stagingRoot,
+                orchestrationOwner,
+                orchestratedOptionId,
+                redirectSeamInstalled,
+                optionBindingLive,
+                hostGeneration,
+                edt,
+                reporter,
+                bindTimeoutMillis,
+                exportCallbackTimeoutMillis,
+                hardeningPolicySupplier,
+                watermarkPrompt,
+                watermarkLedgerSink,
+                locale,
+                lifecycleSubscription,
+                DEFAULT_OBFUSCATE_CHUNK_SIZE,
+                DEFAULT_BEHAVIOR_SAMPLE_CHUNK_SIZE);
+    }
+
+    ProtectedExportOrchestrator(
+            final ProtectedExportHostOperations host,
+            final ProtectedExportStaging staging,
+            final Path stagingRoot,
+            final Supplier<Optional<String>> orchestrationOwner,
+            final String orchestratedOptionId,
+            final BooleanSupplier redirectSeamInstalled,
+            final BooleanSupplier optionBindingLive,
+            final LongSupplier hostGeneration,
+            final EdtDispatcher edt,
+            final Consumer<Report> reporter,
+            final long bindTimeoutMillis,
+            final long exportCallbackTimeoutMillis,
+            final Supplier<ProtectedExportHardeningPolicy> hardeningPolicySupplier,
+            final WatermarkPrompt watermarkPrompt,
+            final WatermarkLedgerSink watermarkLedgerSink,
+            final Locale locale,
+            final DocumentLifecycleSubscription lifecycleSubscription,
+            final int obfuscateChunkSize,
+            final int behaviorSampleChunkSize) {
+        if (obfuscateChunkSize < 1) {
+            throw new IllegalArgumentException("obfuscateChunkSize must be >= 1");
+        }
+        if (behaviorSampleChunkSize < 1) {
+            throw new IllegalArgumentException("behaviorSampleChunkSize must be >= 1");
+        }
         this.host = Objects.requireNonNull(host, "host");
         this.modelCensus = new ProtectedExportModelCensus(this.host);
         this.staging = Objects.requireNonNull(staging, "staging");
@@ -373,7 +430,23 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         this.lifecycleSubscription = Objects.requireNonNull(lifecycleSubscription, "lifecycleSubscription");
         this.bindTimeoutMillis = bindTimeoutMillis;
         this.exportCallbackTimeoutMillis = exportCallbackTimeoutMillis;
+        this.obfuscateChunkSize = obfuscateChunkSize;
+        this.behaviorSampleChunkSize = behaviorSampleChunkSize;
         this.worker = RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-protected-export"));
+    }
+
+    /** Package-private test hook: aborts the currently armed session without shutting down the worker. */
+    void abortActiveSessionForTest() {
+        final Session session = armed.get();
+        if (session != null) {
+            session.aborted.set(true);
+            session.signalLifecycleWait();
+        }
+    }
+
+    /** Package-private test hook: returns the most recent post-obfuscation behavior snapshot. */
+    ProtectedExportStaging.BehaviorSnapshot lastCapturedBehaviorForTest() {
+        return lastCapturedBehavior;
     }
 
     /**
@@ -897,29 +970,63 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
 
     /**
      * Rewrites every ArtMesh name and drawable ID on the disposable copy to the
-     * deterministic GUID-derived token — never on the authoring document. Each write
-     * re-resolves the target by GUID and re-reads the result; a post-pass census then
-     * requires every ArtMesh to carry exactly its planned identity.
+     * deterministic GUID-derived token — never on the authoring document. Builds a
+     * single GUID index on the EDT, applies ArtMesh rewrites in bounded event-driven
+     * EDT chunks with read-back verification, batches physics/motion-sync settings
+     * rewrites, and then runs the post-pass census requiring every ArtMesh and setting
+     * to carry exactly its planned identity.
      */
     private void obfuscate(final Session session) throws Exception {
         // The plan was verified at preflight against the source census, and binding
         // proved the copy reproduces that census, so no identity is planned twice.
         final ProtectedExportPlan plan = requirePlan(session);
-        for (Map.Entry<String, ProtectedExportPlan.Target> entry :
-                plan.artMeshTargets().entrySet()) {
-            final String guid = entry.getKey();
-            final ProtectedExportPlan.Target target = entry.getValue();
+        final Map<String, Object> meshByGuid = onEdt(() -> {
+            requireGeneration(session, session.hostGeneration);
+            requireLiveCopy(session, OBFUSCATE_FAILED_KEY);
+            final Object liveSource = requireCopyModelSource(session, OBFUSCATE_FAILED_KEY);
+            final Map<String, Object> indexed = new LinkedHashMap<>();
+            for (Object mesh : host.allArtMeshes(liveSource)) {
+                final String guid = host.objectGuid(mesh);
+                if (guid != null) {
+                    indexed.putIfAbsent(guid, mesh);
+                }
+            }
+            for (String plannedGuid : plan.artMeshTargets().keySet()) {
+                final Object mesh = indexed.get(plannedGuid);
+                if (mesh == null || !host.isArtMeshSource(mesh)) {
+                    return null;
+                }
+            }
+            return indexed;
+        });
+        if (meshByGuid == null) {
+            throw new SessionRejection(OBFUSCATE_FAILED_KEY);
+        }
+        final List<Map.Entry<String, ProtectedExportPlan.Target>> artMeshEntries =
+                new ArrayList<>(plan.artMeshTargets().entrySet());
+        for (int start = 0; start < artMeshEntries.size(); start += obfuscateChunkSize) {
+            final int from = start;
+            final int to = Math.min(start + obfuscateChunkSize, artMeshEntries.size());
+            requireGeneration(session, session.hostGeneration);
             final boolean applied = onEdt(() -> {
                 requireGeneration(session, session.hostGeneration);
                 requireLiveCopy(session, OBFUSCATE_FAILED_KEY);
-                final Object mesh = resolveArtMesh(requireCopyModelSource(session, OBFUSCATE_FAILED_KEY), guid);
-                if (mesh == null || !host.isArtMeshSource(mesh)) {
-                    return Boolean.FALSE;
+                requireCopyModelSource(session, OBFUSCATE_FAILED_KEY);
+                for (int i = from; i < to; i++) {
+                    final Map.Entry<String, ProtectedExportPlan.Target> entry = artMeshEntries.get(i);
+                    final Object mesh = meshByGuid.get(entry.getKey());
+                    final ProtectedExportPlan.Target target = entry.getValue();
+                    if (mesh == null || !host.isArtMeshSource(mesh)) {
+                        return Boolean.FALSE;
+                    }
+                    host.setObjectLocalName(mesh, target.name());
+                    host.setDrawableId(mesh, target.idToken());
+                    if (!target.name().equals(host.objectLocalName(mesh))
+                            || !target.idToken().equals(host.drawableIdString(mesh))) {
+                        return Boolean.FALSE;
+                    }
                 }
-                host.setObjectLocalName(mesh, target.name());
-                host.setDrawableId(mesh, target.idToken());
-                return target.name().equals(host.objectLocalName(mesh))
-                        && target.idToken().equals(host.drawableIdString(mesh));
+                return Boolean.TRUE;
             });
             if (!Boolean.TRUE.equals(applied)) {
                 throw new SessionRejection(OBFUSCATE_FAILED_KEY);
@@ -927,13 +1034,25 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         }
         // Physics and motion-sync settings: same GUID-hash obfuscation — name
         // and ID only; every behavior value is pinned by the content signature.
-        for (Map.Entry<String, ProtectedExportPlan.Target> entry :
-                plan.physicsSettings().entrySet()) {
-            applySettingsRewrite(session, entry, true);
-        }
-        for (Map.Entry<String, ProtectedExportPlan.Target> entry :
-                plan.motionSyncSettings().entrySet()) {
-            applySettingsRewrite(session, entry, false);
+        if (!plan.physicsSettings().isEmpty() || !plan.motionSyncSettings().isEmpty()) {
+            requireGeneration(session, session.hostGeneration);
+            final boolean settingsApplied = onEdt(() -> {
+                requireGeneration(session, session.hostGeneration);
+                requireLiveCopy(session, OBFUSCATE_FAILED_KEY);
+                final Object liveSource = requireCopyModelSource(session, OBFUSCATE_FAILED_KEY);
+                if (!plan.physicsSettings().isEmpty()
+                        && !applySettingsBatch(host.allPhysicsSettings(liveSource), plan.physicsSettings())) {
+                    return Boolean.FALSE;
+                }
+                if (!plan.motionSyncSettings().isEmpty()
+                        && !applySettingsBatch(host.allMotionSyncSettings(liveSource), plan.motionSyncSettings())) {
+                    return Boolean.FALSE;
+                }
+                return Boolean.TRUE;
+            });
+            if (!Boolean.TRUE.equals(settingsApplied)) {
+                throw new SessionRejection(OBFUSCATE_FAILED_KEY);
+            }
         }
         final boolean consistent = onEdt(() -> {
             requireGeneration(session, session.hostGeneration);
@@ -1008,6 +1127,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             tokenKeys.put(entry.getKey(), entry.getValue().idToken());
         }
         session.behavior = captureBehaviorSnapshot(session, tokenKeys);
+        lastCapturedBehavior = session.behavior;
         session.phase = Phase.BEHAVIOR_CAPTURED;
     }
 
@@ -1034,19 +1154,28 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         session.phase = Phase.BEHAVIOR_COMPARED;
     }
 
+    private record BehaviorCaptureState(
+            Object source,
+            Object instance,
+            Map<String, Object> params,
+            Map<String, Float> priorValues,
+            Map<String, float[]> baseline) {}
+
     /**
-     * Shared sampled-behavior capture on the copy's live instance: set every
-     * parameter to its contract default, evaluate, record the baseline frame,
-     * then replay each sample (value → evaluate → frame → back to default).
-     * Every touched parameter is restored to the value it held before capture —
-     * on success and on failure — so sampling can never contaminate the export
-     * that follows. {@code guidToKey} maps authored source GUID to the frame
-     * key (the GUID itself pre-flatten, the drawable-ID token post-obfuscation).
+     * Shared sampled-behavior capture on the copy's live instance: build a single
+     * parameter ID index, set every parameter to its contract default, evaluate,
+     * record the baseline frame, then replay samples in bounded event-driven EDT
+     * chunks (value → evaluate → frame → back to default). Every touched parameter
+     * is restored to the value it held before capture — on success, abort, and
+     * failure — so sampling can never contaminate the export that follows.
+     * {@code guidToKey} maps authored source GUID to the frame key (the GUID itself
+     * pre-flatten, the drawable-ID token post-obfuscation).
      */
     private ProtectedExportStaging.BehaviorSnapshot captureBehaviorSnapshot(
             final Session session, final Map<String, String> guidToKey) throws Exception {
         final List<ProtectedExportStaging.BehaviorSample> samples = behaviorSamples(session.expectedParameters);
-        final ProtectedExportStaging.BehaviorSnapshot snapshot = onEdt(() -> {
+        final Map<String, ProtectedExportStaging.ParameterExpectation> expected = session.expectedParameters;
+        final BehaviorCaptureState state = onEdt(() -> {
             requireGeneration(session, session.hostGeneration);
             requireLiveCopy(session, BEHAVIOR_CAPTURE_FAILED_KEY);
             final Object source = requireCopyModelSource(session, BEHAVIOR_CAPTURE_FAILED_KEY);
@@ -1054,46 +1183,118 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             if (instance == null) {
                 throw new SessionRejection(BEHAVIOR_CAPTURE_FAILED_KEY);
             }
-            final Map<String, ProtectedExportStaging.ParameterExpectation> expected = session.expectedParameters;
+            final Map<String, Object> paramById = new LinkedHashMap<>();
+            for (Object parameter : host.liveParameters(source)) {
+                final String id = host.parameterInstanceId(parameter);
+                if (id != null) {
+                    paramById.putIfAbsent(id, parameter);
+                }
+            }
             // Record the pre-capture state of every parameter we will touch so
             // it can be restored exactly — defaults are the sampling baseline,
             // not necessarily the live state.
             final Map<String, Object> params = new LinkedHashMap<>();
             final Map<String, Float> priorValues = new LinkedHashMap<>();
             for (var expectation : expected.values()) {
-                final Object parameter = requireLiveParameter(session, source, expectation.id());
+                final Object parameter = paramById.get(expectation.id());
+                if (parameter == null) {
+                    throw new SessionRejection(BEHAVIOR_CAPTURE_FAILED_KEY);
+                }
                 params.put(expectation.id(), parameter);
                 priorValues.put(expectation.id(), host.parameterInstanceValue(parameter));
             }
+            boolean mutated = false;
             try {
+                mutated = true;
                 for (Map.Entry<String, Object> entry : params.entrySet()) {
                     host.setParameterInstanceValue(
                             entry.getValue(), expected.get(entry.getKey()).defaultValue());
                 }
                 host.evaluateModelInstance(instance);
                 final Map<String, float[]> baseline = captureFrame(instance, guidToKey);
-                final List<Map<String, float[]>> frames = new ArrayList<>(samples.size());
-                for (var sample : samples) {
-                    host.setParameterInstanceValue(params.get(sample.parameterId()), sample.value());
-                    host.evaluateModelInstance(instance);
-                    frames.add(captureFrame(instance, guidToKey));
-                    // Isolate the next sample: return this parameter to default.
-                    host.setParameterInstanceValue(
-                            params.get(sample.parameterId()),
-                            expected.get(sample.parameterId()).defaultValue());
+                return new BehaviorCaptureState(source, instance, params, priorValues, baseline);
+            } catch (Throwable failure) {
+                if (mutated) {
+                    try {
+                        restoreSampledParameters(params, priorValues, instance);
+                    } catch (Throwable restoreFailure) {
+                        FatalErrors.rethrowIfFatal(restoreFailure);
+                        failure.addSuppressed(restoreFailure);
+                    }
                 }
-                return new ProtectedExportStaging.BehaviorSnapshot(samples, baseline, frames);
-            } finally {
-                for (Map.Entry<String, Object> entry : params.entrySet()) {
-                    host.setParameterInstanceValue(entry.getValue(), priorValues.get(entry.getKey()));
-                }
-                host.evaluateModelInstance(instance);
+                throw failure;
             }
         });
-        if (snapshot == null) {
+        if (state == null) {
             throw new SessionRejection(BEHAVIOR_CAPTURE_FAILED_KEY);
         }
-        return snapshot;
+        Throwable primaryFailure = null;
+        try {
+            final List<Map<String, float[]>> frames = new ArrayList<>(samples.size());
+            for (int start = 0; start < samples.size(); start += behaviorSampleChunkSize) {
+                final int from = start;
+                final int to = Math.min(start + behaviorSampleChunkSize, samples.size());
+                requireGeneration(session, session.hostGeneration);
+                final List<Map<String, float[]>> chunkFrames = onEdt(() -> {
+                    requireGeneration(session, session.hostGeneration);
+                    requireLiveCopy(session, BEHAVIOR_CAPTURE_FAILED_KEY);
+                    final Object liveSource = requireCopyModelSource(session, BEHAVIOR_CAPTURE_FAILED_KEY);
+                    if (liveSource != state.source() || session.copyModelInstance != state.instance()) {
+                        throw new SessionRejection(BEHAVIOR_CAPTURE_FAILED_KEY);
+                    }
+                    final List<Map<String, float[]>> batch = new ArrayList<>(to - from);
+                    for (int i = from; i < to; i++) {
+                        final var sample = samples.get(i);
+                        final Object parameter = state.params().get(sample.parameterId());
+                        host.setParameterInstanceValue(parameter, sample.value());
+                        host.evaluateModelInstance(state.instance());
+                        batch.add(captureFrame(state.instance(), guidToKey));
+                        // Isolate the next sample: return this parameter to default.
+                        host.setParameterInstanceValue(
+                                parameter, expected.get(sample.parameterId()).defaultValue());
+                    }
+                    return batch;
+                });
+                frames.addAll(chunkFrames);
+            }
+            return new ProtectedExportStaging.BehaviorSnapshot(samples, state.baseline(), frames);
+        } catch (Throwable failure) {
+            primaryFailure = failure;
+            throw failure;
+        } finally {
+            try {
+                onEdt(() -> {
+                    if (hostGeneration.getAsLong() != session.hostGeneration
+                            || host.currentDocument() != session.copyDocument
+                            || !host.projectContains(session.copyDocument)) {
+                        return null;
+                    }
+                    final Object liveSource = host.documentModelSource(session.copyDocument);
+                    if (liveSource == null
+                            || liveSource != state.source()
+                            || host.modelSourceCurrentInstance(liveSource) != state.instance()) {
+                        return null;
+                    }
+                    restoreSampledParameters(state.params(), state.priorValues(), state.instance());
+                    return null;
+                });
+            } catch (Throwable restoreFailure) {
+                FatalErrors.rethrowIfFatal(restoreFailure);
+                if (primaryFailure != null) {
+                    primaryFailure.addSuppressed(restoreFailure);
+                } else {
+                    throw restoreFailure;
+                }
+            }
+        }
+    }
+
+    private void restoreSampledParameters(
+            final Map<String, Object> params, final Map<String, Float> priorValues, final Object instance) {
+        for (Map.Entry<String, Object> entry : params.entrySet()) {
+            host.setParameterInstanceValue(entry.getValue(), priorValues.get(entry.getKey()));
+        }
+        host.evaluateModelInstance(instance);
     }
 
     /**
@@ -1125,16 +1326,6 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             }
         }
         return List.copyOf(samples);
-    }
-
-    /** Resolves a live parameter instance on the copy's source by ID. */
-    private Object requireLiveParameter(final Session session, final Object modelSource, final String parameterId) {
-        for (Object parameter : host.liveParameters(modelSource)) {
-            if (parameterId.equals(host.parameterInstanceId(parameter))) {
-                return parameter;
-            }
-        }
-        throw new SessionRejection(BEHAVIOR_CAPTURE_FAILED_KEY);
     }
 
     /**
@@ -1580,55 +1771,33 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         return null;
     }
 
-    private Object resolveArtMesh(final Object modelSource, final String guid) {
-        for (Object mesh : host.allArtMeshes(modelSource)) {
-            if (guid.equals(host.objectGuid(mesh))) {
-                return mesh;
+    /**
+     * Applies all planned settings identity rewrites in a single GUID-indexed pass
+     * on the EDT: builds a GUID map once from {@code settings}, writes every planned
+     * name and ID token, and reads back each entry to confirm.
+     */
+    private boolean applySettingsBatch(final List<?> settings, final Map<String, ProtectedExportPlan.Target> targets) {
+        final Map<String, Object> byGuid = new LinkedHashMap<>();
+        for (Object setting : settings) {
+            final String guid = host.settingsGuid(setting);
+            if (guid != null) {
+                byGuid.putIfAbsent(guid, setting);
             }
         }
-        return null;
-    }
-
-    /**
-     * Applies one settings identity rewrite on the disposable copy: resolve by
-     * stable GUID, write the planned name and ID tokens, re-read to confirm.
-     * Runs on the EDT like every other copy mutation.
-     */
-    private void applySettingsRewrite(
-            final Session session, final Map.Entry<String, ProtectedExportPlan.Target> entry, final boolean physics)
-            throws Exception {
-        final boolean applied = onEdt(() -> {
-            requireGeneration(session, session.hostGeneration);
-            requireLiveCopy(session, OBFUSCATE_FAILED_KEY);
-            final Object liveSource = requireCopyModelSource(session, OBFUSCATE_FAILED_KEY);
-            final Object source = resolveSettings(
-                    physics ? host.allPhysicsSettings(liveSource) : host.allMotionSyncSettings(liveSource),
-                    entry.getKey());
+        for (Map.Entry<String, ProtectedExportPlan.Target> entry : targets.entrySet()) {
+            final Object source = byGuid.get(entry.getKey());
             if (source == null) {
-                return Boolean.FALSE;
+                return false;
             }
             final ProtectedExportPlan.Target target = entry.getValue();
             host.setSettingsName(source, target.name());
             host.setSettingsId(source, target.idToken());
-            return target.name().equals(host.settingsName(source))
-                    && target.idToken().equals(host.settingsIdString(source));
-        });
-        if (!Boolean.TRUE.equals(applied)) {
-            throw new SessionRejection(OBFUSCATE_FAILED_KEY);
-        }
-    }
-
-    /**
-     * Resolves a settings source by its stable GUID in the given list;
-     * {@code null} when absent — a plan entry that does not resolve fails closed.
-     */
-    private Object resolveSettings(final List<?> settings, final String guid) {
-        for (Object setting : settings) {
-            if (guid.equals(host.settingsGuid(setting))) {
-                return setting;
+            if (!target.name().equals(host.settingsName(source))
+                    || !target.idToken().equals(host.settingsIdString(source))) {
+                return false;
             }
         }
-        return null;
+        return true;
     }
 
     /**
