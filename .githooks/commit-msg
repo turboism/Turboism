@@ -20,7 +20,7 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 if [ "${TURBOISM_STRIP_COAUTHOR:-0}" = "1" ]; then
-  exec python3 "$repo/scripts/check_remote_hygiene.py" --commit-msg "$1" --strip-coauthor
+  exec python3 "$repo/scripts/check_remote_hygiene.py" -C "$repo" --commit-msg "$1" --strip-coauthor
 fi
 
-exec python3 "$repo/scripts/check_remote_hygiene.py" --commit-msg "$1"
+exec python3 "$repo/scripts/check_remote_hygiene.py" -C "$repo" --commit-msg "$1"
