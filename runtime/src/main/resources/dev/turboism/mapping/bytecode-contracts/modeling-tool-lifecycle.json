@@ -1,0 +1,31 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "modeling-tool-lifecycle",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "setupCurrentTool": {
+      "owner": "com/live2d/cubism/CEAppCtrl",
+      "method": "setupCurrentTool",
+      "descriptor": "(Lcom/live2d/cubism/view/palette/tool/toolMode/AToolGroup;Lcom/live2d/cubism/view/palette/tool/toolMode/AToolMode;Z)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "setCurrentViewContext": {
+      "owner": "com/live2d/cubism/CEAppCtrl",
+      "method": "setCurrentViewContext",
+      "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "ModelingToolLifecycleTransformer",
+    "description": "Versioned bytecode method-shape contract for ModelingToolLifecycleTransformer."
+  }
+}

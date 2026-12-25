@@ -106,6 +106,14 @@ public final class CubismFacadeImpl implements CubismFacade {
     private static final String MOTION_SYNC_IO_IMPORT = "motionSync.io.import";
     private static final String MOTION_SYNC_OW_READ = "motionSync.ow.read";
     private static final String MOTION_SYNC_OW_WRITE = "motionSync.ow.write";
+    private static final String OW_HIT_AREAS_READ = "owHitAreas.read";
+    private static final String OW_HIT_AREAS_WRITE = "owHitAreas.write";
+    private static final String OW_MOTIONS_READ = "owMotions.read";
+    private static final String OW_MOTIONS_WRITE = "owMotions.write";
+    private static final String OW_USER_DATA_READ = "owUserData.read";
+    private static final String OW_USER_DATA_WRITE = "owUserData.write";
+    private static final String OW_MODEL_SETTINGS_READ = "owModelSettings.read";
+    private static final String OW_MODEL_SETTINGS_WRITE = "owModelSettings.write";
 
     @Override
     public dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
@@ -984,6 +992,334 @@ public final class CubismFacadeImpl implements CubismFacade {
                 return resolved;
             }
         };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.owhitarea.OwHitAreaService owHitAreas() {
+        return owHitAreas(dev.turboism.adapter.cubism.editor.NativeOwHitAreaBridge.createLiveService());
+    }
+
+    dev.turboism.sdk.cubism.owhitarea.OwHitAreaService owHitAreas(
+            final dev.turboism.sdk.cubism.owhitarea.OwHitAreaService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.owhitarea.OwHitAreaService unavailable =
+                dev.turboism.sdk.cubism.owhitarea.OwHitAreaService.unavailable();
+        return new dev.turboism.sdk.cubism.owhitarea.OwHitAreaService() {
+            @Override
+            public List<HitAreaSnapshot> listHitAreas() {
+                requireModelRead(OW_HIT_AREAS_READ);
+                if (!source.isHostPresent()) return unavailable.listHitAreas();
+                return live.listHitAreas();
+            }
+
+            @Override
+            public HitAreaSnapshot hitArea(final String idOrName) {
+                requireModelRead(OW_HIT_AREAS_READ);
+                if (!source.isHostPresent()) return unavailable.hitArea(idOrName);
+                return live.hitArea(idOrName);
+            }
+
+            @Override
+            public List<String> listAvailableDrawables() {
+                requireModelRead(OW_HIT_AREAS_READ);
+                if (!source.isHostPresent()) return unavailable.listAvailableDrawables();
+                return live.listAvailableDrawables();
+            }
+
+            @Override
+            public HitAreaSnapshot createHitArea(final String drawableId, final String name) {
+                requireOwWrite(OW_HIT_AREAS_WRITE);
+                if (!source.isHostPresent()) return unavailable.createHitArea(drawableId, name);
+                return live.createHitArea(drawableId, name);
+            }
+
+            @Override
+            public HitAreaSnapshot renameHitArea(final String idOrName, final String newName) {
+                requireOwWrite(OW_HIT_AREAS_WRITE);
+                if (!source.isHostPresent()) return unavailable.renameHitArea(idOrName, newName);
+                return live.renameHitArea(idOrName, newName);
+            }
+
+            @Override
+            public HitAreaSnapshot bindHitAreaDrawable(final String idOrName, final String newDrawableId) {
+                requireOwWrite(OW_HIT_AREAS_WRITE);
+                if (!source.isHostPresent()) return unavailable.bindHitAreaDrawable(idOrName, newDrawableId);
+                return live.bindHitAreaDrawable(idOrName, newDrawableId);
+            }
+
+            @Override
+            public List<HitAreaSnapshot> deleteHitArea(final String idOrName) {
+                requireOwWrite(OW_HIT_AREAS_WRITE);
+                if (!source.isHostPresent()) return unavailable.deleteHitArea(idOrName);
+                return live.deleteHitArea(idOrName);
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.owmotion.OwMotionService owMotions() {
+        return owMotions(dev.turboism.adapter.cubism.editor.NativeOwMotionBridge.createLiveService());
+    }
+
+    dev.turboism.sdk.cubism.owmotion.OwMotionService owMotions(
+            final dev.turboism.sdk.cubism.owmotion.OwMotionService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.owmotion.OwMotionService unavailable =
+                dev.turboism.sdk.cubism.owmotion.OwMotionService.unavailable();
+        return new dev.turboism.sdk.cubism.owmotion.OwMotionService() {
+            @Override
+            public List<MotionGroupSnapshot> listGroups() {
+                requireModelRead(OW_MOTIONS_READ);
+                if (!source.isHostPresent()) return unavailable.listGroups();
+                return live.listGroups();
+            }
+
+            @Override
+            public List<MotionSnapshot> listMotions() {
+                requireModelRead(OW_MOTIONS_READ);
+                if (!source.isHostPresent()) return unavailable.listMotions();
+                return live.listMotions();
+            }
+
+            @Override
+            public List<MotionSnapshot> listMotions(final String groupName) {
+                requireModelRead(OW_MOTIONS_READ);
+                if (!source.isHostPresent()) return unavailable.listMotions(groupName);
+                return live.listMotions(groupName);
+            }
+
+            @Override
+            public MotionSnapshot motion(final String motionId) {
+                requireModelRead(OW_MOTIONS_READ);
+                if (!source.isHostPresent()) return unavailable.motion(motionId);
+                return live.motion(motionId);
+            }
+
+            @Override
+            public MotionSnapshot importMotion(final String groupName, final java.nio.file.Path sourceFile) {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                if (!source.isHostPresent()) return unavailable.importMotion(groupName, sourceFile);
+                return live.importMotion(groupName, sourceFile);
+            }
+
+            @Override
+            public MotionSnapshot importMotion(
+                    final String groupName, final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                requireFileRead(OW_MOTIONS_WRITE);
+                Objects.requireNonNull(sourceFile, "sourceFile");
+                if (!source.isHostPresent()) return unavailable.importMotion(groupName, sourceFile);
+                final java.nio.file.Path resolved = resolveOwReadSource(sourceFile);
+                return live.importMotion(groupName, resolved);
+            }
+
+            @Override
+            public MotionSnapshot assignGroup(final String motionId, final String targetGroupName) {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                if (!source.isHostPresent()) return unavailable.assignGroup(motionId, targetGroupName);
+                return live.assignGroup(motionId, targetGroupName);
+            }
+
+            @Override
+            public MotionSnapshot updateMotionSettings(final MotionSettingsUpdateRequest request) {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                if (!source.isHostPresent()) return unavailable.updateMotionSettings(request);
+                return live.updateMotionSettings(request);
+            }
+
+            @Override
+            public MotionSnapshot bindAudio(final String motionId, final java.nio.file.Path audioFile) {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                if (!source.isHostPresent()) return unavailable.bindAudio(motionId, audioFile);
+                return live.bindAudio(motionId, audioFile);
+            }
+
+            @Override
+            public MotionSnapshot bindAudio(final String motionId, final dev.turboism.sdk.ui.UserFileHandle audioFile) {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                requireFileRead(OW_MOTIONS_WRITE);
+                Objects.requireNonNull(audioFile, "audioFile");
+                if (!source.isHostPresent()) return unavailable.bindAudio(motionId, audioFile);
+                final java.nio.file.Path resolved = resolveOwReadSource(audioFile);
+                return live.bindAudio(motionId, resolved);
+            }
+
+            @Override
+            public MotionSnapshot clearAudio(final String motionId) {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                if (!source.isHostPresent()) return unavailable.clearAudio(motionId);
+                return live.clearAudio(motionId);
+            }
+
+            @Override
+            public List<MotionSnapshot> deleteMotion(final String motionId) {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                if (!source.isHostPresent()) return unavailable.deleteMotion(motionId);
+                return live.deleteMotion(motionId);
+            }
+
+            @Override
+            public MotionPreviewState previewPlay(final String motionId) {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                if (!source.isHostPresent()) return unavailable.previewPlay(motionId);
+                return live.previewPlay(motionId);
+            }
+
+            @Override
+            public MotionPreviewState previewStop() {
+                requireOwWrite(OW_MOTIONS_WRITE);
+                if (!source.isHostPresent()) return unavailable.previewStop();
+                return live.previewStop();
+            }
+
+            @Override
+            public List<MotionEventSnapshot> listEvents(final String motionId) {
+                requireModelRead(OW_MOTIONS_READ);
+                if (!source.isHostPresent()) return unavailable.listEvents(motionId);
+                return live.listEvents(motionId);
+            }
+
+            @Override
+            public List<EventMessageSnapshot> recentEventMessages() {
+                requireModelRead(OW_MOTIONS_READ);
+                if (!source.isHostPresent()) return unavailable.recentEventMessages();
+                return live.recentEventMessages();
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.owuserdata.OwUserDataService owUserData() {
+        return owUserData(dev.turboism.adapter.cubism.editor.NativeOwUserDataBridge.createLiveService());
+    }
+
+    dev.turboism.sdk.cubism.owuserdata.OwUserDataService owUserData(
+            final dev.turboism.sdk.cubism.owuserdata.OwUserDataService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.owuserdata.OwUserDataService unavailable =
+                dev.turboism.sdk.cubism.owuserdata.OwUserDataService.unavailable();
+        return new dev.turboism.sdk.cubism.owuserdata.OwUserDataService() {
+            @Override
+            public UserDataSnapshot listUserData() {
+                requireModelRead(OW_USER_DATA_READ);
+                if (!source.isHostPresent()) return unavailable.listUserData();
+                return live.listUserData();
+            }
+
+            @Override
+            public UserDataSnapshot importUserData(final java.nio.file.Path sourceFile) {
+                requireOwWrite(OW_USER_DATA_WRITE);
+                if (!source.isHostPresent()) return unavailable.importUserData(sourceFile);
+                return live.importUserData(sourceFile);
+            }
+
+            @Override
+            public UserDataSnapshot importUserData(final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+                requireOwWrite(OW_USER_DATA_WRITE);
+                requireFileRead(OW_USER_DATA_WRITE);
+                Objects.requireNonNull(sourceFile, "sourceFile");
+                if (!source.isHostPresent()) return unavailable.importUserData(sourceFile);
+                final java.nio.file.Path resolved = resolveOwReadSource(sourceFile);
+                return live.importUserData(resolved);
+            }
+
+            @Override
+            public UserDataSnapshot unloadUserData() {
+                requireOwWrite(OW_USER_DATA_WRITE);
+                if (!source.isHostPresent()) return unavailable.unloadUserData();
+                return live.unloadUserData();
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService owModelSettings() {
+        return owModelSettings(dev.turboism.adapter.cubism.editor.NativeOwModelSettingsBridge.createLiveService());
+    }
+
+    dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService owModelSettings(
+            final dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService unavailable =
+                dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService.unavailable();
+        return new dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService() {
+            @Override
+            public ModelSettingsCapabilities capabilities() {
+                requireModelRead(OW_MODEL_SETTINGS_READ);
+                if (!source.isHostPresent()) return unavailable.capabilities();
+                return live.capabilities();
+            }
+
+            @Override
+            public PhysicsSettingsSnapshot readPhysics() {
+                requireModelRead(OW_MODEL_SETTINGS_READ);
+                if (!source.isHostPresent()) return unavailable.readPhysics();
+                return live.readPhysics();
+            }
+
+            @Override
+            public PhysicsApplyResult applyPhysicsToModel(final float deltaTimeSeconds) {
+                requireOwWrite(OW_MODEL_SETTINGS_WRITE);
+                if (!source.isHostPresent()) return unavailable.applyPhysicsToModel(deltaTimeSeconds);
+                return live.applyPhysicsToModel(deltaTimeSeconds);
+            }
+
+            @Override
+            public ModelSettingsSnapshot readModelSettings() {
+                requireModelRead(OW_MODEL_SETTINGS_READ);
+                if (!source.isHostPresent()) return unavailable.readModelSettings();
+                return live.readModelSettings();
+            }
+
+            @Override
+            public ModelSettingsSnapshot updateModelSettings(final ModelSettingsUpdateRequest request) {
+                requireOwWrite(OW_MODEL_SETTINGS_WRITE);
+                if (!source.isHostPresent()) return unavailable.updateModelSettings(request);
+                return live.updateModelSettings(request);
+            }
+
+            @Override
+            public TextureSettingsSnapshot readTextureSettings() {
+                requireModelRead(OW_MODEL_SETTINGS_READ);
+                if (!source.isHostPresent()) return unavailable.readTextureSettings();
+                return live.readTextureSettings();
+            }
+
+            @Override
+            public TextureSettingsSnapshot updateTextureSettings(final TextureSettingsUpdateRequest request) {
+                requireOwWrite(OW_MODEL_SETTINGS_WRITE);
+                Objects.requireNonNull(request, "request");
+                if (request.replacementTexture() != null) {
+                    requireFileRead(OW_MODEL_SETTINGS_WRITE);
+                }
+                if (!source.isHostPresent()) return unavailable.updateTextureSettings(request);
+                if (request.replacementTexture() != null) {
+                    final java.nio.file.Path resolved = resolveOwReadSource(request.replacementTexture());
+                    return dev.turboism.adapter.cubism.editor.NativeOwModelSettingsBridge.updateTextureSettingsResolved(
+                            live, request.mipmapEnabled(), request.textureIndex(), resolved);
+                }
+                return live.updateTextureSettings(request);
+            }
+        };
+    }
+
+    private void requireOwWrite(final String operation) {
+        requireModelRead(operation);
+        requireModelWrite(operation);
+    }
+
+    private java.nio.file.Path resolveOwReadSource(final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+        final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
+                pluginId(), () -> EditorTrackAssetGrantBridge.resolveReadFile(sourceFile));
+        if (resolved == null) {
+            throw new IllegalArgumentException(
+                    "Source file grant is invalid, revoked, wrong mode, or not a readable file.");
+        }
+        return resolved;
     }
 
     public static final String PROJECT_READ_PERMISSION = PermissionIds.TURBOISM_CUBISM_PROJECT_READ;

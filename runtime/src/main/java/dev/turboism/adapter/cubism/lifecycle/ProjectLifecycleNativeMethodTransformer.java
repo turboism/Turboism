@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.lifecycle;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.lang.instrument.ClassFileTransformer;
@@ -17,6 +18,8 @@ import org.objectweb.asm.Opcodes;
 /** Exact-selector transformer for model, animation, and editor lifecycle methods. */
 public final class ProjectLifecycleNativeMethodTransformer implements ClassFileTransformer {
 
+    private static final String CONTRACT_ID = "project-lifecycle";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/adapter/cubism/lifecycle/NativeProjectLifecycleBridge";
 
     private final List<Binding> bindings;

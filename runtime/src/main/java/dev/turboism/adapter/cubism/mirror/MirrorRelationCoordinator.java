@@ -47,24 +47,37 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
     private final AtomicReference<EditorAuthoringWriter> authoringWriter = new AtomicReference<>();
     private final AtomicReference<Registration> projectFileSubscription = new AtomicReference<>();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private volatile RuntimeEventBroker eventBroker;
 
     /**
      * Attaches to the session event broker so closed models purge their mirror relations and
-     * cached baselines synchronously.
+     * cached baselines synchronously and mirror events are published on the unified EventBus.
      *
-     * @param broker session event broker
+     * @param broker session event broker to attach, never {@code null}
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
-        Objects.requireNonNull(broker, "broker");
-        if (closed.get()) return;
-        final PluginEventOwnerKey owner = broker.pluginOwner("turboism.runtime.mirror-relations");
-        final Registration next = broker.subscribeInternal(
-                owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
-        if (closed.get()) {
-            next.close();
-            return;
+        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
+        final Registration previous;
+        synchronized (this) {
+            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
+                throw new IllegalStateException("Mirror relation coordinator already belongs to another broker.");
+            }
+            if (eventBroker == value && projectFileSubscription.get() != null) {
+                return;
+            }
+            eventBroker = value;
+            if (closed.get()) {
+                return;
+            }
+            final PluginEventOwnerKey owner = value.pluginOwner("turboism.runtime.mirror-relations");
+            final Registration next = value.subscribeInternal(
+                    owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
+            if (closed.get()) {
+                next.close();
+                return;
+            }
+            previous = projectFileSubscription.getAndSet(next);
         }
-        final Registration previous = projectFileSubscription.getAndSet(next);
         if (previous != null) {
             previous.close();
         }
@@ -329,6 +342,7 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
+        publishEvent(event);
     }
 
     /** Notifies the owning relation listener that a relation's health status changed. */
@@ -340,6 +354,19 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         }
         try {
             owned.listener().onHealthChanged(event);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        publishEvent(event);
+    }
+
+    private void publishEvent(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntime(event);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }

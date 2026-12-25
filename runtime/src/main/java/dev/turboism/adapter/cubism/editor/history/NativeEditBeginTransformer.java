@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -26,6 +27,9 @@ import org.objectweb.asm.Opcodes;
  * loader, or a method with the same name and a different descriptor, is left alone.</p>
  */
 public final class NativeEditBeginTransformer implements TargetedClassFileTransformer {
+
+    private static final String CONTRACT_ID = "native-edit-begin";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private final String ownerInternalName;
     private final String methodName;

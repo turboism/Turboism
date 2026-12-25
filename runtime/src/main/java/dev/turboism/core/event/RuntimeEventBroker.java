@@ -738,15 +738,33 @@ public final class RuntimeEventBroker {
     }
 
     /**
-     * Publishes a Runtime-owned event synchronously on the caller's thread in deterministic
-     * dispatch-plan order. Used for lifecycle phases that must complete before the host call
-     * returns (such as editor exit, file-before hooks, and synchronous document-close cleanup).
+     * Publishes a Runtime-owned observation synchronously on the caller's thread in deterministic
+     * dispatch-plan order.
+     *
+     * <p>Every authorized active subscriber completes before this method returns. Used for
+     * lifecycle phases that must complete before the host call returns (such as editor exit,
+     * file-before hooks, and synchronous document-close cleanup). Ordinary subscriber failures are
+     * isolated and diagnosed so later subscribers still run and the host operation is never
+     * aborted; fatal VM errors still propagate.</p>
      *
      * @param <T> event type
-     * @param event event instance to publish
+     * @param event Runtime-owned event to deliver synchronously, never {@code null}
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeSync(final T event) {
         pipeline.publishSynchronous(Objects.requireNonNull(event, "event"));
+    }
+
+    /**
+     * Publishes a Runtime-owned observation synchronously on the caller's thread and retains it
+     * for late subscriber replay in publication order.
+     *
+     * @param <T> event type
+     * @param event Runtime-owned event to deliver synchronously and retain, never {@code null}
+     */
+    public <T extends EventBus.TurboismEvent> void publishRuntimeSyncRetained(final T event) {
+        final T value = Objects.requireNonNull(event, "event");
+        retainRuntimeEvent(value);
+        pipeline.publishSynchronous(value);
     }
 
     /** Publishes and retains the latest Runtime-owned observation for late subscriber replay. */
@@ -760,13 +778,17 @@ public final class RuntimeEventBroker {
             pipeline.publishRouted(value, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
             return;
         }
+        final RetainedRuntimeEvent retained = retainRuntimeEvent(value);
+        pipeline.publishRouted(value, retained.sequence());
+    }
+
+    private RetainedRuntimeEvent retainRuntimeEvent(final EventBus.TurboismEvent value) {
         final Class<?> concreteType = value.getClass();
         final long order = retainedPublicationOrder.incrementAndGet();
-        final RetainedRuntimeEvent retained = retainedRuntimeEvents.compute(
+        return retainedRuntimeEvents.compute(
                 concreteType,
                 (ignored, previous) -> new RetainedRuntimeEvent(
                         previous == null ? FIRST_RETAINED_SEQUENCE : previous.sequence() + 1L, order, value));
-        pipeline.publishRouted(value, retained.sequence());
     }
 
     private void replayRetained(final EventSubscription<? extends EventBus.TurboismEvent> subscription) {

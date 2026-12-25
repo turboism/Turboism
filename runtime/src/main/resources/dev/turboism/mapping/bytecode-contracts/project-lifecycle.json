@@ -1,0 +1,76 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "project-lifecycle",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "modelOpen": {
+      "owner": "@targetTable:project-lifecycle#appOwner",
+      "method": "@targetTable:project-lifecycle#modelOpenMethod",
+      "descriptor": "@targetTable:project-lifecycle#modelOpenDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "animationOpen": {
+      "owner": "@targetTable:project-lifecycle#appOwner",
+      "method": "@targetTable:project-lifecycle#animationOpenMethod",
+      "descriptor": "@targetTable:project-lifecycle#animationOpenDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "editorExit": {
+      "owner": "@targetTable:project-lifecycle#appOwner",
+      "method": "@targetTable:project-lifecycle#editorExitMethod",
+      "descriptor": "@targetTable:project-lifecycle#editorExitDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "modelSave": {
+      "owner": "@targetTable:project-lifecycle#modelOwner",
+      "method": "@targetTable:project-lifecycle#modelSaveMethod",
+      "descriptor": "@targetTable:project-lifecycle#modelSaveDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "modelClose": {
+      "owner": "@targetTable:project-lifecycle#modelOwner",
+      "method": "@targetTable:project-lifecycle#modelCloseMethod",
+      "descriptor": "@targetTable:project-lifecycle#modelCloseDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "animationSave": {
+      "owner": "@targetTable:project-lifecycle#animationOwner",
+      "method": "@targetTable:project-lifecycle#animationSaveMethod",
+      "descriptor": "@targetTable:project-lifecycle#animationSaveDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "animationClose": {
+      "owner": "@targetTable:project-lifecycle#animationOwner",
+      "method": "@targetTable:project-lifecycle#animationCloseMethod",
+      "descriptor": "@targetTable:project-lifecycle#animationCloseDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "ProjectLifecycleNativeMethodTransformer",
+    "description": "Versioned bytecode method-shape contract for ProjectLifecycleNativeMethodTransformer."
+  }
+}

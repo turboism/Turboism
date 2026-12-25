@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -46,8 +47,10 @@ import org.objectweb.asm.Opcodes;
  */
 public final class SwingUndoTransformer implements TargetedClassFileTransformer {
 
-    /** Reviewed bytecode contract covering the editor history ingress transformers. */
-    public static final String CONTRACT_ID = "editor-history-ingress";
+    /** Reviewed bytecode contract covering the Swing undo transformer. */
+    public static final String CONTRACT_ID = "swing-undo";
+
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";
     private static final String BI_CONSUMER_ACCEPT = "accept";

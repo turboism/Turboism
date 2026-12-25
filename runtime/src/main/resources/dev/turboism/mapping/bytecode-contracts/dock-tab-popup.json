@@ -1,0 +1,36 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "dock-tab-popup",
+  "status": "VERIFIED",
+  "cubismVersion": "5.3.05",
+  "methods": {
+    "popupOperation": {
+      "owner": "com/live2d/ui/dock/tab/c",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/ui/event/m;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "menuAppend": {
+      "owner": "com/live2d/ui/menu/k",
+      "method": "c",
+      "descriptor": "(Lcom/live2d/ui/menu/CMenuItem;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "method": "b"
+        }
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "DockTabPopupNativeMethodTransformer",
+    "description": "Versioned bytecode method-shape contract for DockTabPopupNativeMethodTransformer."
+  }
+}

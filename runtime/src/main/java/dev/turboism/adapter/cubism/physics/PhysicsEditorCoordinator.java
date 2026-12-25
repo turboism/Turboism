@@ -91,7 +91,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     private final Map<String, Map<String, Boolean>> retainedByModel = new HashMap<>();
     private final Map<IdentityWeakKey, Map<String, Boolean>> retainedBySourceList = new HashMap<>();
     private final ReferenceQueue<Object> sourceListQueue = new ReferenceQueue<>();
-    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private volatile RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
     private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
     private Registration projectFileSubscription;
     private boolean closed;
@@ -159,17 +159,27 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     }
 
     /**
-     * Attaches to the session event broker for model-close cleanup and table/panel/row event
-     * subscriptions, migrating any active subscriptions cleanly.
+     * Attaches to the session event broker for model-close cleanup, table/panel/row event
+     * subscriptions, and retained {@link HostTableEvent} / {@link HostPanelSurfaceEvent} replay on
+     * the unified {@code EventBus}, migrating any active subscriptions cleanly.
      *
-     * @param broker session event broker
+     * @param broker session event broker to attach, never {@code null}
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
         final List<Registration> previousRegistrations = new ArrayList<>();
+        final List<NativeTableSurface> existingTables;
+        final List<NativePhysicsParameterPanelSurface> existingPanels;
+        final boolean brokerChanged;
         synchronized (lock) {
+            if (eventBroker != target && !eventBroker.isSynchronousOnly()) {
+                throw new IllegalStateException("Physics editor coordinator already belongs to another broker.");
+            }
             if (closed) return;
-            final boolean brokerChanged = eventBroker != target;
+            brokerChanged = eventBroker != target;
+            if (!brokerChanged && projectFileSubscription != null) {
+                return;
+            }
             final PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
             if (projectFileSubscription != null) {
                 previousRegistrations.add(projectFileSubscription);
@@ -179,15 +189,15 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             if (brokerChanged) {
                 eventBroker = target;
                 internalOwner = owner;
-                final List<TableSubscription> existingTables = List.copyOf(tableSubscriptions);
+                final List<TableSubscription> existingTableSubs = List.copyOf(tableSubscriptions);
                 tableSubscriptions.clear();
-                for (TableSubscription existing : existingTables) {
+                for (TableSubscription existing : existingTableSubs) {
                     previousRegistrations.add(existing.registration());
                     tableSubscriptions.add(bindTableSubscriptionLocked(existing.tableId(), existing.listener()));
                 }
-                final List<PanelSubscription> existingPanels = List.copyOf(panelSubscriptions);
+                final List<PanelSubscription> existingPanelSubs = List.copyOf(panelSubscriptions);
                 panelSubscriptions.clear();
-                for (PanelSubscription existing : existingPanels) {
+                for (PanelSubscription existing : existingPanelSubs) {
                     previousRegistrations.add(existing.registration());
                     panelSubscriptions.add(bindPanelSubscriptionLocked(existing.surfaceId(), existing.listener()));
                 }
@@ -195,9 +205,17 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                     surface.migrateRowListenersLocked(previousRegistrations);
                 }
             }
+            existingTables = brokerChanged ? liveTableSurfaces() : List.of();
+            existingPanels = brokerChanged ? livePanelSurfaces() : List.of();
         }
         for (Registration previous : previousRegistrations) {
             previous.close();
+        }
+        for (final NativeTableSurface surface : existingTables) {
+            publishRetainedEvent(new HostTableEvent(HostTableEvent.Kind.OPENED, surface));
+        }
+        for (final NativePhysicsParameterPanelSurface surface : existingPanels) {
+            publishRetainedEvent(new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface));
         }
     }
 
@@ -619,7 +637,9 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 surface.close();
                 return;
             }
-            publishTableSurfaceEvent(surface.tableId(), new HostTableEvent(HostTableEvent.Kind.OPENED, surface));
+            final HostTableEvent openedEvent = new HostTableEvent(HostTableEvent.Kind.OPENED, surface);
+            publishTableSurfaceEvent(surface.tableId(), openedEvent);
+            publishRetainedEvent(openedEvent);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(
@@ -638,7 +658,9 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         }
         try {
             if (shouldDispatch) {
-                publishTableSurfaceEvent(surface.tableId(), new HostTableEvent(HostTableEvent.Kind.CLOSED, surface));
+                final HostTableEvent event = new HostTableEvent(HostTableEvent.Kind.CLOSED, surface);
+                publishTableSurfaceEvent(surface.tableId(), event);
+                publishRetainedEvent(event);
             }
         } finally {
             surface.close();
@@ -661,9 +683,10 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                         synchronized (lock) {
                             panelSurfaces.removeIf(ref -> ref.get() == null || ref.get() == closedSurface);
                         }
-                        publishPanelSurfaceEvent(
-                                closedSurface.surfaceId(),
-                                new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.CLOSED, closedSurface));
+                        final HostPanelSurfaceEvent closedEvent =
+                                new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.CLOSED, closedSurface);
+                        publishPanelSurfaceEvent(closedSurface.surfaceId(), closedEvent);
+                        publishRetainedEvent(closedEvent);
                     });
             if (surface == null) return null;
             holder[0] = surface;
@@ -679,8 +702,10 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 surface.close();
                 return null;
             }
-            publishPanelSurfaceEvent(
-                    surface.surfaceId(), new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface));
+            final HostPanelSurfaceEvent openedEvent =
+                    new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface);
+            publishPanelSurfaceEvent(surface.surfaceId(), openedEvent);
+            publishRetainedEvent(openedEvent);
             return surface;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -698,6 +723,18 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         }
         if (broker != null) {
             broker.publishRuntimeSync(new TableSurfaceEvent(tableId, event));
+        }
+    }
+
+    private void publishRetainedEvent(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        try {
+            broker.publishRuntimeRetained(event);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
         }
     }
 

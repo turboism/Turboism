@@ -104,15 +104,18 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
                 new EditorLifecycleSnapshot(Objects.requireNonNull(hostVersion, "hostVersion"), Instant.now());
         current = editor;
         if (!startupPublished.compareAndSet(false, true)) return;
-        for (final Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
-            notifyStartupListener(listener, editor);
-        }
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            broker.publishRuntimeRetained(new EditorStartupEvent.Before(editor));
+            broker.publishRuntimeSyncRetained(new EditorStartupEvent.Before(editor));
+            for (final Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
+                notifyStartupListener(listener, editor);
+            }
             broker.publishRuntimeRetained(new EditorStartupEvent.On(editor));
             broker.publishRuntimeRetained(new EditorStartupEvent.After(editor));
             return;
+        }
+        for (final Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
+            notifyStartupListener(listener, editor);
         }
         for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
             final PluginHooks plugin = registration.plugin();
