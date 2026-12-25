@@ -16,6 +16,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.lang.reflect.Proxy;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiFunction;
 import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
@@ -509,11 +510,161 @@ final class McpVisualInspectDomainTest {
         return image;
     }
 
+    @Test
+    void inspectAndDeformerDeduplicateSharedAtlasReadsWithIdenticalPngOutput() {
+        final Fixture dedup = new Fixture();
+        final Fixture fallback = new Fixture();
+        fallback.enableTextureInput = false;
+
+        // Add a second visible mesh on a distinct atlas to verify independent atlases still read once each.
+        final TexturePixels atlas1Raster = new TexturePixels(32, 32, new int[32 * 32]);
+        Arrays.fill(atlas1Raster.argb(), 0xFF20CC40);
+        for (Fixture f : List.of(dedup, fallback)) {
+            f.atlasByMesh.put("mesh_extra_atlas", "atlas-1");
+            f.rasterByMesh.put("mesh_extra_atlas", atlas1Raster);
+            f.drawables.put(
+                    "mesh_extra_atlas",
+                    f.drawable(
+                            "mesh_extra_atlas",
+                            "Extra Atlas Mesh",
+                            "arm_root",
+                            "part_body",
+                            150,
+                            1.0F,
+                            true,
+                            new float[] {1.5F, -0.5F, 2.5F, -0.5F, 2.5F, 0.5F, 1.5F, 0.5F},
+                            new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F},
+                            new int[] {0, 1, 2, 0, 2, 3}));
+        }
+
+        final Map<String, Object> inspectArgs = Map.of("maxDimension", 128, "padding", 8);
+        final Map<String, Object> dedupInspect = dedup.tools.call(McpVisualInspectDomain.INSPECT, inspectArgs);
+        final Map<String, Object> fallbackInspect = fallback.tools.call(McpVisualInspectDomain.INSPECT, inspectArgs);
+        assertEquals(false, dedupInspect.get("isError"), dedupInspect.toString());
+        assertEquals(
+                1,
+                dedup.textureReadsFor("mesh_upper") + dedup.textureReadsFor("mesh_hand"),
+                "inspect must read shared atlas-0 once across all visible meshes bound to it");
+        assertEquals(1, dedup.textureReadsFor("mesh_extra_atlas"), "inspect must read distinct atlas-1 once");
+        assertEquals(0, dedup.textureReadsFor("mesh_hidden"), "hidden mesh must not read texturePixels");
+        assertEquals(
+                ((Map<?, ?>) fallbackInspect.get("structuredContent")).get("sha256"),
+                ((Map<?, ?>) dedupInspect.get("structuredContent")).get("sha256"),
+                "inspect PNG must be byte-identical with deduplication enabled");
+
+        dedup.resetTextureReads();
+        fallback.resetTextureReads();
+
+        final Map<String, Object> deformerArgs =
+                Map.of("deformerId", "arm_root", "maxDimension", 128, "padding", 8, "showBounds", true);
+        final Map<String, Object> dedupDeformer = dedup.tools.call(McpVisualInspectDomain.DEFORMER, deformerArgs);
+        final Map<String, Object> fallbackDeformer = fallback.tools.call(McpVisualInspectDomain.DEFORMER, deformerArgs);
+        assertEquals(false, dedupDeformer.get("isError"), dedupDeformer.toString());
+        assertEquals(
+                1,
+                dedup.textureReadsFor("mesh_upper") + dedup.textureReadsFor("mesh_hand"),
+                "deformer must read shared atlas-0 once across subtree meshes");
+        assertEquals(1, dedup.textureReadsFor("mesh_extra_atlas"), "deformer must read distinct atlas-1 once");
+        assertEquals(0, dedup.textureReadsFor("mesh_hidden"));
+        assertEquals(
+                ((Map<?, ?>) fallbackDeformer.get("structuredContent")).get("sha256"),
+                ((Map<?, ?>) dedupDeformer.get("structuredContent")).get("sha256"),
+                "deformer PNG must be byte-identical with deduplication enabled");
+    }
+
+    @Test
+    void pickPreCullsNonIntersectingMeshesAndPreservesHitsAndSampledAlpha() {
+        final Fixture dedup = new Fixture();
+        final Fixture fallback = new Fixture();
+        fallback.enableTextureInput = false;
+
+        // Add a far-away visible mesh on a distinct atlas whose AABB never intersects queries near (0,0).
+        final TexturePixels farRaster = new TexturePixels(32, 32, new int[32 * 32]);
+        Arrays.fill(farRaster.argb(), 0xFF33AA44);
+        for (Fixture f : List.of(dedup, fallback)) {
+            f.atlasByMesh.put("mesh_far", "atlas-far");
+            f.rasterByMesh.put("mesh_far", farRaster);
+            f.drawables.put(
+                    "mesh_far",
+                    f.drawable(
+                            "mesh_far",
+                            "Far Mesh",
+                            "arm_root",
+                            "part_body",
+                            300,
+                            1.0F,
+                            true,
+                            new float[] {10.0F, 10.0F, 11.0F, 10.0F, 11.0F, 11.0F, 10.0F, 11.0F},
+                            new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F},
+                            new int[] {0, 1, 2, 0, 2, 3}));
+        }
+
+        // Query hits overlap at (0,0) and transparent top-left corner of mesh_upper at (-0.95, -0.95).
+        for (boolean includeTransparent : List.of(false, true)) {
+            dedup.resetTextureReads();
+            fallback.resetTextureReads();
+            final Map<String, Object> pickArgs = Map.of(
+                    "points",
+                    List.of(Map.of("x", 0.0, "y", 0.0), Map.of("x", -0.95, "y", -0.95)),
+                    "coordinateSpace",
+                    "model",
+                    "includeTransparent",
+                    includeTransparent);
+            final Map<String, Object> dedupPick = dedup.tools.call(McpVisualInspectDomain.PICK, pickArgs);
+            final Map<String, Object> fallbackPick = fallback.tools.call(McpVisualInspectDomain.PICK, pickArgs);
+            assertEquals(false, dedupPick.get("isError"), dedupPick.toString());
+
+            assertEquals(
+                    0,
+                    dedup.textureReadsFor("mesh_far"),
+                    "non-intersecting mesh_far must have 0 texturePixels() reads (includeTransparent="
+                            + includeTransparent
+                            + ")");
+            assertEquals(
+                    1,
+                    dedup.textureReadsFor("mesh_upper") + dedup.textureReadsFor("mesh_hand"),
+                    "intersecting meshes sharing atlas-0 must read once (includeTransparent="
+                            + includeTransparent
+                            + ")");
+
+            final Map<?, ?> dedupContent = (Map<?, ?>) dedupPick.get("structuredContent");
+            final Map<?, ?> fallbackContent = (Map<?, ?>) fallbackPick.get("structuredContent");
+            assertEquals(3, dedupContent.get("evaluatedMeshCount"), "pre-culled mesh must still count as evaluated");
+            assertEquals(fallbackContent.get("evaluatedMeshCount"), dedupContent.get("evaluatedMeshCount"));
+            assertEquals(fallbackContent.get("results"), dedupContent.get("results"));
+        }
+
+        // Radius tolerance check: (9.9, 9.9) is outside mesh_far [10..11] with radiusModel=0.05 (0 reads),
+        // but inside with radiusModel=0.2 (1 read + hit).
+        dedup.resetTextureReads();
+        final Map<String, Object> missByRadius = dedup.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("points", List.of(Map.of("x", 9.9, "y", 9.9)), "coordinateSpace", "model", "radiusModel", 0.05));
+        assertEquals(false, missByRadius.get("isError"));
+        assertEquals(0, dedup.textureReadsFor("mesh_far"));
+
+        dedup.resetTextureReads();
+        final Map<String, Object> hitByRadius = dedup.tools.call(
+                McpVisualInspectDomain.PICK,
+                Map.of("points", List.of(Map.of("x", 9.9, "y", 9.9)), "coordinateSpace", "model", "radiusModel", 0.2));
+        assertEquals(false, hitByRadius.get("isError"));
+        assertEquals(1, dedup.textureReadsFor("mesh_far"));
+        assertEquals(0, dedup.textureReadsFor("mesh_upper") + dedup.textureReadsFor("mesh_hand"));
+        final List<?> results = (List<?>) ((Map<?, ?>) hitByRadius.get("structuredContent")).get("results");
+        final List<?> hits = (List<?>) ((Map<?, ?>) results.get(0)).get("hits");
+        assertEquals(1, hits.size());
+        assertEquals("mesh_far", ((Map<?, ?>) hits.get(0)).get("artMeshId"));
+    }
+
     private static final class Fixture {
         final TexturePixels atlasRaster;
         final Map<String, Drawable> drawables = new LinkedHashMap<>();
         final Map<String, Deformer> deformers = new LinkedHashMap<>();
         final Map<String, Part> parts = new LinkedHashMap<>();
+        final Map<String, AtomicInteger> textureReadCounts = new LinkedHashMap<>();
+        final Map<String, String> atlasByMesh = new LinkedHashMap<>();
+        final Map<String, TexturePixels> rasterByMesh = new LinkedHashMap<>();
+        boolean enableTextureInput = true;
         List<AtlasTexture> atlases;
         final McpToolCatalog tools;
 
@@ -596,16 +747,17 @@ final class McpVisualInspectDomainTest {
                 case "textureAtlases" -> atlases;
                 case "textureInput" -> {
                     final ArtMeshId id = (ArtMeshId) a[0];
-                    if (atlases.isEmpty()) {
+                    if (!enableTextureInput || atlases.isEmpty()) {
                         yield Optional.empty();
                     }
+                    final String atlasId = atlasByMesh.getOrDefault(id.value(), "atlas-0");
                     yield Optional.of(new ArtMeshTextureInput(
                             id,
                             new ModelId("model"),
                             1L,
                             ArtMeshTextureInput.Kind.TEXTURE_ATLAS_REGION,
                             Optional.empty(),
-                            Optional.of(new TextureAtlasId("atlas-0"))));
+                            Optional.of(new TextureAtlasId(atlasId))));
                 }
                 default -> throw new AssertionError("Unexpected ModelTextures call: " + m);
             });
@@ -797,7 +949,12 @@ final class McpVisualInspectDomainTest {
                 case "multiplyColor" -> new Color(1, 1, 1, 1);
                 case "screenColor" -> new Color(0, 0, 0, 1);
                 case "textureIndex" -> 0;
-                case "texturePixels" -> Optional.of(atlasRaster);
+                case "texturePixels" -> {
+                    textureReadCounts
+                            .computeIfAbsent(id, k -> new AtomicInteger())
+                            .incrementAndGet();
+                    yield Optional.of(rasterByMesh.getOrDefault(id, atlasRaster));
+                }
                 case "vertexPositions" -> floatSeq(vertexPositions);
                 case "vertexUvs" -> floatSeq(uvs);
                 case "indices" -> intSeq(indices);
@@ -806,6 +963,15 @@ final class McpVisualInspectDomainTest {
                 case "evaluationSnapshot" -> evaluationSnapshot;
                 default -> throw new AssertionError("Unexpected Drawable call: " + m);
             });
+        }
+
+        int textureReadsFor(final String meshId) {
+            final AtomicInteger counter = textureReadCounts.get(meshId);
+            return counter == null ? 0 : counter.get();
+        }
+
+        void resetTextureReads() {
+            textureReadCounts.values().forEach(counter -> counter.set(0));
         }
 
         private static List<Point2> toPoints(final float[] coords) {

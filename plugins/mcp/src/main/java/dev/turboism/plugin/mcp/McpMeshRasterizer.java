@@ -1485,7 +1485,7 @@ final class McpMeshRasterizer {
         return null;
     }
 
-    private static double[] computePositionAabb(final float[] positions) {
+    static double[] computePositionAabb(final float[] positions) {
         if (positions == null || positions.length < 2) {
             return null;
         }
