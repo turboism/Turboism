@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: integration
 tags: mcp, automation, external-tools
-turboismApi: "[0.70.19,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -37,7 +37,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.19,)`.
+- **SDK API range:** `[0.70.20,)`.
 - **Cubism:** Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`. A host-facing resource fails closed when its public SDK capability is unavailable; it never fabricates an empty success.
 - **Transport:** MCP Streamable HTTP using protocol `2025-11-25`, with compatibility negotiation for the supported earlier protocol versions.
 - **Interface mode:** `swing`, with a local connection-details window.
@@ -620,7 +620,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 ### 0.68.28
 
 - Add native Auto Sway (`AutoYure`) inspection (`turboism.auto_yure.read`) and standalone native-Undo authoring (`turboism.auto_yure.apply`) for Cubism Editor 5.1.00 through 5.3.05.
-- Add verified Glue creation and Cubism 5.3 Part compositing setters (`useOffscreen`, `invertClippingMask`, `enableDrawOrderGroup`) across MCP domains and raise the SDK API floor to `[0.70.19,)`.
+- Add verified Glue creation and Cubism 5.3 Part compositing setters (`useOffscreen`, `invertClippingMask`, `enableDrawOrderGroup`) across MCP domains and raise the SDK API floor to `[0.70.20,)`.
 - Generalize parameter interpolation across ArtMesh/Warp/Rotation (`LINEAR`, `ELLIPSE`, `SNS_CURVE`) with `turboism.authoring.interpolation.read`/`.apply`, replace legacy `.apply` endpoints with CAS-guarded, transaction-eligible `.write` tools (`model_objects.write`, `parameters.write`, `parameter_bindings.write`, plus `parameters.update_definition`), and add `drawables.*` and `textures.psd.*` domains.
 
 ### 0.68.27
@@ -739,7 +739,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.68.1
 
-- Raised the minimum Turboism API to [0.70.19,), matching the SDK members this plugin uses.
+- Raised the minimum Turboism API to [0.70.20,), matching the SDK members this plugin uses.
 
 ### 0.1.0
 

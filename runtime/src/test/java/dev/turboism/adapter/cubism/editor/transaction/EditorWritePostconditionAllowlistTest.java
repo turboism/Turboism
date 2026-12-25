@@ -105,6 +105,8 @@ class EditorWritePostconditionAllowlistTest {
             "NativeRotate3DBridge#cubism.model.rotate-3d.remove",
             "NativeSceneBlendingBridge#cubism.model.physics.manage-playlists",
             "NativeSkinningBridge#cubism.skinning.apply",
+            "NativeSkinningBridge#cubism.skinning.apply-from-deform-path",
+            "NativeSkinningBridge#cubism.skinning.apply-multi",
             "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids",
             "VerifiedEditorFileCommandOperations#cubism.file.csv-import-model-ids-parameter",
             "VerifiedTextureAtlasLayoutProviderEngine#cubism.texture-atlas.layout");
