@@ -44,6 +44,11 @@ import java.util.Set;
 /**
  * MCP tool domain exposing animation document reads, implemented scene/keyframe/Bezier-handle writes,
  * playback control, and two-phase evaluated curve baking.
+ *
+ * <p>External motion file I/O (exporting {@code .motion3.json} and importing {@code .motion3.json}
+ * or legacy {@code .mtn} motion files onto a Live2D model track) is exposed in
+ * {@link McpDocumentFileDomain} via {@value McpDocumentFileDomain#EXPORT_MOTION} and
+ * {@value McpDocumentFileDomain#IMPORT_MOTION}.</p>
  */
 final class McpAnimationDomain {
 
