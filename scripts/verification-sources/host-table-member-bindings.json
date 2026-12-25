@@ -4556,6 +4556,14 @@
         "owner": "@value:classProgress",
         "memberKind": "method"
       },
+      "subdivDeformerHandleMapField": {
+        "owner": "@value:subdivDeformerClass",
+        "memberKind": "field"
+      },
+      "subdivHandleGetVector": {
+        "owner": "@value:subdivHandleEntryClass",
+        "memberKind": "method"
+      },
       "subdivIndexMethod": {
         "owner": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils",
         "memberKind": "method"

@@ -203,6 +203,46 @@ final class MeshEditRealHostPatchVerificationTest {
     }
 
     @Test
+    void subdivisionUtilsFastPathMatchesUnpatchedHostAcrossEarliestAndLatestHosts(@TempDir final Path tempDir)
+            throws Exception {
+        final List<Path> jars = discoverAllTwentyOneJars();
+        Assumptions.assumeTrue(
+                jars.size() == EXPECTED_TOTAL_JARS,
+                "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
+
+        final List<Path> sampleJars = List.of(jars.get(0), jars.get(jars.size() - 1));
+        for (final Path jarPath : sampleJars) {
+            final String version = versionLabel(jarPath);
+            final Path patchedDir = tempDir.resolve("subdiv-patch-" + version);
+            final Path rawDir = tempDir.resolve("subdiv-raw-" + version);
+            Files.createDirectories(patchedDir);
+            Files.createDirectories(rawDir);
+
+            final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
+            try (JarFile jar = new JarFile(jarPath.toFile(), false)) {
+                final byte[] original = jar.getInputStream(
+                                jar.getJarEntry(SubdivisionUtilsPatcher.SUBDIVISION_UTILS_INTERNAL + CLASS_SUFFIX))
+                        .readAllBytes();
+                final byte[] patched = transformer.transform(
+                        null, SubdivisionUtilsPatcher.SUBDIVISION_UTILS_INTERNAL, null, null, original);
+                assertNotNull(patched, "Patch failed for SubdivisionUtils in " + version);
+                final Path out = patchedDir.resolve(SubdivisionUtilsPatcher.SUBDIVISION_UTILS_INTERNAL + CLASS_SUFFIX);
+                Files.createDirectories(out.getParent());
+                Files.write(out, patched);
+            }
+            writeMinimalArtMeshStubs(rawDir);
+            writeMinimalArtMeshStubs(patchedDir);
+
+            try (PatchedJarLoader rawLoader =
+                            new PatchedJarLoader(jarPath, rawDir, getClass().getClassLoader());
+                    PatchedJarLoader optLoader =
+                            new PatchedJarLoader(jarPath, patchedDir, getClass().getClassLoader())) {
+                verifySubdivisionUtilsParity(rawLoader, optLoader, version);
+            }
+        }
+    }
+
+    @Test
     void incrementalTenThousandPlusEdgesAvoidFullRebuildsAndMatchParity(@TempDir final Path tempDir) throws Exception {
         final List<Path> jars = discoverAllTwentyOneJars();
         Assumptions.assumeTrue(
@@ -1212,6 +1252,309 @@ final class MeshEditRealHostPatchVerificationTest {
         final Class<?> subCls = loader.defineHostClass(subInternal.replace('/', '.'), cw.toByteArray());
         return subCls.getConstructor().newInstance();
     }
+
+    private static void verifySubdivisionUtilsParity(
+            final ClassLoader rawLoader, final ClassLoader optLoader, final String version) throws Exception {
+        // 1. Regular 6x6 grid: undeformed (direct linear fast path) and curved/bent (direct Bezier fast path).
+        final int cols = 6;
+        final int rows = 6;
+        final int vCount = cols * rows;
+        final float[] gridSrc = new float[vCount * STRIDE_XY];
+        final float[] gridUvs = new float[vCount * STRIDE_XY];
+        final float[] gridCurved = new float[vCount * STRIDE_XY];
+        for (int y = 0; y < rows; y++) {
+            for (int x = 0; x < cols; x++) {
+                final int off = (y * cols + x) * STRIDE_XY;
+                final float px = x * 20.0f;
+                final float py = y * 20.0f;
+                gridSrc[off] = px;
+                gridSrc[off + 1] = py;
+                gridUvs[off] = (float) x / (float) (cols - 1);
+                gridUvs[off + 1] = (float) y / (float) (rows - 1);
+                // Apply a smooth non-linear bend/twist so Cubism computes curved Bezier edge tangents.
+                final double angle = 0.006 * px;
+                final double radius = 140.0 + py;
+                gridCurved[off] = (float) (radius * Math.sin(angle));
+                gridCurved[off + 1] = (float) (radius * (1.0 - Math.cos(angle)) + py * 0.92);
+            }
+        }
+        final int[] gridIndices = new int[(cols - 1) * (rows - 1) * 2 * TRI_STRIDE];
+        int k = 0;
+        for (int y = 0; y < rows - 1; y++) {
+            for (int x = 0; x < cols - 1; x++) {
+                final int v00 = y * cols + x;
+                final int v10 = v00 + 1;
+                final int v01 = v00 + cols;
+                final int v11 = v01 + 1;
+                gridIndices[k++] = v00;
+                gridIndices[k++] = v10;
+                gridIndices[k++] = v11;
+                gridIndices[k++] = v00;
+                gridIndices[k++] = v11;
+                gridIndices[k++] = v01;
+            }
+        }
+        for (final int divisions : new int[] {1, 4, 8}) {
+            assertSubdivisionParity(
+                    rawLoader,
+                    optLoader,
+                    gridSrc,
+                    gridSrc,
+                    gridUvs,
+                    gridIndices,
+                    divisions,
+                    version + " undeformed d=" + divisions);
+            assertSubdivisionParity(
+                    rawLoader,
+                    optLoader,
+                    gridSrc,
+                    gridCurved,
+                    gridUvs,
+                    gridIndices,
+                    divisions,
+                    version + " curved d=" + divisions);
+        }
+
+        // 2. Degenerate (zero-area collinear) triangle mesh: must fall back to invokeExact host deformer and match.
+        final float[] degenSrc = new float[] {
+            0.0f, 0.0f,
+            20.0f, 0.0f,
+            0.0f, 20.0f,
+            30.0f, 0.0f,
+            40.0f, 0.0f,
+            50.0f, 0.0f
+        };
+        final float[] degenForm = new float[] {
+            1.0f, 2.0f,
+            23.0f, 4.0f,
+            2.0f, 25.0f,
+            32.0f, 1.0f,
+            43.0f, 2.0f,
+            55.0f, 3.0f
+        };
+        final float[] degenUvs = new float[] {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.2f, 0.2f, 0.4f, 0.2f, 0.6f, 0.2f};
+        final int[] degenIdx = new int[] {0, 1, 2, 3, 4, 5};
+        assertSubdivisionParity(
+                rawLoader, optLoader, degenSrc, degenForm, degenUvs, degenIdx, 3, version + " degenerate");
+
+        // 3. Self-overlapping triangle mesh: must fall back to invokeExact host deformer and match.
+        final float[] overlapSrc = new float[] {
+            0.0f, 0.0f,
+            30.0f, 0.0f,
+            0.0f, 30.0f,
+            5.0f, 5.0f,
+            35.0f, 5.0f,
+            5.0f, 35.0f
+        };
+        final float[] overlapForm =
+                new float[] {0.0f, 0.0f, 32.0f, 3.0f, -2.0f, 33.0f, 7.0f, 6.0f, 39.0f, 9.0f, 4.0f, 37.0f};
+        assertSubdivisionParity(
+                rawLoader, optLoader, overlapSrc, overlapForm, degenUvs, degenIdx, 3, version + " overlap");
+    }
+
+    private static void assertSubdivisionParity(
+            final ClassLoader rawLoader,
+            final ClassLoader optLoader,
+            final float[] srcPos,
+            final float[] formPos,
+            final float[] uvs,
+            final int[] indices,
+            final int divisions,
+            final String label)
+            throws Exception {
+        final SubdivOutput raw = invokeRealSubdivisionUtils(rawLoader, srcPos, formPos, uvs, indices, divisions);
+        final SubdivOutput opt = invokeRealSubdivisionUtils(optLoader, srcPos, formPos, uvs, indices, divisions);
+        assertArrayEquals(raw.indices(), opt.indices(), label + " indices mismatch");
+        assertArrayEquals(raw.uvs(), opt.uvs(), FLOAT_TOL, label + " UVs mismatch");
+        assertArrayEquals(raw.positions(), opt.positions(), 1.0e-3f, label + " positions mismatch");
+    }
+
+    private static SubdivOutput invokeRealSubdivisionUtils(
+            final ClassLoader loader,
+            final float[] srcPos,
+            final float[] formPos,
+            final float[] uvs,
+            final int[] indices,
+            final int divisions)
+            throws Exception {
+        final Class<?> sourceCls =
+                Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource", true, loader);
+        final Class<?> artMeshCls =
+                Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMesh", true, loader);
+        final Class<?> formCls =
+                Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm", true, loader);
+        final Class<?> glMeshBaseCls = Class.forName("com.live2d.graphics3d.mesh.a", true, loader);
+        final Class<?> subdivCls = Class.forName(
+                "com.live2d.cubism.doc.model.drawable.artMesh.subdivision.SubdivisionUtils", true, loader);
+
+        final Object source = sourceCls.getConstructor().newInstance();
+        sourceCls.getMethod("setPositions", float[].class).invoke(source, (Object) srcPos.clone());
+        sourceCls.getMethod("setIndices", int[].class).invoke(source, (Object) indices.clone());
+        sourceCls.getMethod("setUvs", float[].class).invoke(source, (Object) uvs.clone());
+
+        final Object artMesh = artMeshCls.getConstructor().newInstance();
+        final Object form = formCls.getConstructor().newInstance();
+        formCls.getMethod("setPositions", float[].class).invoke(form, (Object) formPos.clone());
+        final Object glMesh = glMeshBaseCls.getConstructor().newInstance();
+
+        final Object subdivSingleton = subdivCls.getField("a").get(null);
+        final Method buildMethod = subdivCls.getMethod("a", sourceCls, artMeshCls, formCls, glMeshBaseCls, int.class);
+        buildMethod.invoke(subdivSingleton, source, artMesh, form, glMesh, divisions);
+
+        final float[] outPos = (float[]) glMeshBaseCls.getMethod("getPositions").invoke(glMesh);
+        final float[] outUvs = (float[]) glMeshBaseCls.getMethod("getUvs").invoke(glMesh);
+        final int[] outIdx = (int[]) glMeshBaseCls.getMethod("getIndices").invoke(glMesh);
+        return new SubdivOutput(outPos, outUvs, outIdx);
+    }
+
+    private static void writeMinimalArtMeshStubs(final Path rootDir) throws IOException {
+        writeMinimalStubClass(rootDir, "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource", new String[][] {
+            {"positions", "[F"}, {"indices", "[I"}, {"uvs", "[F"}
+        });
+        writeMinimalStubClass(rootDir, "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm", new String[][] {
+            {"positions", "[F"}
+        });
+        writeMinimalStubClass(rootDir, "com/live2d/cubism/doc/model/drawable/artMesh/CArtMesh", new String[0][]);
+        writeMinimalBufferStub(rootDir, "com/live2d/graphics3d/mesh/a/b");
+        writeMinimalBufferStub(rootDir, "com/live2d/graphics3d/mesh/a/c");
+        writeMinimalGlMeshStub(rootDir);
+    }
+
+    private static void writeMinimalBufferStub(final Path rootDir, final String internalName) throws IOException {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        final MethodVisitor mark = cw.visitMethod(Opcodes.ACC_PUBLIC, "l", "()V", null, null);
+        mark.visitCode();
+        mark.visitInsn(Opcodes.RETURN);
+        mark.visitMaxs(0, 0);
+        mark.visitEnd();
+        cw.visitEnd();
+        final Path out = rootDir.resolve(internalName + CLASS_SUFFIX);
+        Files.createDirectories(out.getParent());
+        Files.write(out, cw.toByteArray());
+    }
+
+    private static void writeMinimalGlMeshStub(final Path rootDir) throws IOException {
+        final String internalName = "com/live2d/graphics3d/mesh/a";
+        final String fbDesc = "Lcom/live2d/graphics3d/mesh/a/b;";
+        final String ibDesc = "Lcom/live2d/graphics3d/mesh/a/c;";
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PRIVATE, "positions", "[F", null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PRIVATE, "uvs", "[F", null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PRIVATE, "indices", "[I", null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "positionsBuffer", fbDesc, null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "uvsBuffer", fbDesc, null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "indicesBuffer", ibDesc, null, null)
+                .visitEnd();
+
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitTypeInsn(Opcodes.NEW, "com/live2d/graphics3d/mesh/a/b");
+        init.visitInsn(Opcodes.DUP);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "com/live2d/graphics3d/mesh/a/b", "<init>", "()V", false);
+        init.visitFieldInsn(Opcodes.PUTFIELD, internalName, "positionsBuffer", fbDesc);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitTypeInsn(Opcodes.NEW, "com/live2d/graphics3d/mesh/a/b");
+        init.visitInsn(Opcodes.DUP);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "com/live2d/graphics3d/mesh/a/b", "<init>", "()V", false);
+        init.visitFieldInsn(Opcodes.PUTFIELD, internalName, "uvsBuffer", fbDesc);
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitTypeInsn(Opcodes.NEW, "com/live2d/graphics3d/mesh/a/c");
+        init.visitInsn(Opcodes.DUP);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "com/live2d/graphics3d/mesh/a/c", "<init>", "()V", false);
+        init.visitFieldInsn(Opcodes.PUTFIELD, internalName, "indicesBuffer", ibDesc);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+
+        for (final String[] field : new String[][] {
+            {"positions", "[F"},
+            {"uvs", "[F"},
+            {"indices", "[I"},
+            {"positionsBuffer", fbDesc},
+            {"uvsBuffer", fbDesc},
+            {"indicesBuffer", ibDesc}
+        }) {
+            final String cap = Character.toUpperCase(field[0].charAt(0)) + field[0].substring(1);
+            final MethodVisitor getter = cw.visitMethod(Opcodes.ACC_PUBLIC, "get" + cap, "()" + field[1], null, null);
+            getter.visitCode();
+            getter.visitVarInsn(Opcodes.ALOAD, 0);
+            getter.visitFieldInsn(Opcodes.GETFIELD, internalName, field[0], field[1]);
+            getter.visitInsn(Opcodes.ARETURN);
+            getter.visitMaxs(0, 0);
+            getter.visitEnd();
+            if (!field[0].endsWith("Buffer")) {
+                final MethodVisitor setter =
+                        cw.visitMethod(Opcodes.ACC_PUBLIC, "set" + cap, "(" + field[1] + ")V", null, null);
+                setter.visitCode();
+                setter.visitVarInsn(Opcodes.ALOAD, 0);
+                setter.visitVarInsn(Opcodes.ALOAD, 1);
+                setter.visitFieldInsn(Opcodes.PUTFIELD, internalName, field[0], field[1]);
+                setter.visitInsn(Opcodes.RETURN);
+                setter.visitMaxs(0, 0);
+                setter.visitEnd();
+            }
+        }
+        cw.visitEnd();
+        final Path out = rootDir.resolve(internalName + CLASS_SUFFIX);
+        Files.createDirectories(out.getParent());
+        Files.write(out, cw.toByteArray());
+    }
+
+    private static void writeMinimalStubClass(final Path rootDir, final String internalName, final String[][] fields)
+            throws IOException {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+        for (final String[] field : fields) {
+            cw.visitField(Opcodes.ACC_PRIVATE, field[0], field[1], null, null).visitEnd();
+        }
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(0, 0);
+        init.visitEnd();
+        for (final String[] field : fields) {
+            final String cap = Character.toUpperCase(field[0].charAt(0)) + field[0].substring(1);
+            final MethodVisitor getter = cw.visitMethod(Opcodes.ACC_PUBLIC, "get" + cap, "()" + field[1], null, null);
+            getter.visitCode();
+            getter.visitVarInsn(Opcodes.ALOAD, 0);
+            getter.visitFieldInsn(Opcodes.GETFIELD, internalName, field[0], field[1]);
+            getter.visitInsn(Opcodes.ARETURN);
+            getter.visitMaxs(0, 0);
+            getter.visitEnd();
+
+            final MethodVisitor setter =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "set" + cap, "(" + field[1] + ")V", null, null);
+            setter.visitCode();
+            setter.visitVarInsn(Opcodes.ALOAD, 0);
+            setter.visitVarInsn(Opcodes.ALOAD, 1);
+            setter.visitFieldInsn(Opcodes.PUTFIELD, internalName, field[0], field[1]);
+            setter.visitInsn(Opcodes.RETURN);
+            setter.visitMaxs(0, 0);
+            setter.visitEnd();
+        }
+        cw.visitEnd();
+        final Path out = rootDir.resolve(internalName + CLASS_SUFFIX);
+        Files.createDirectories(out.getParent());
+        Files.write(out, cw.toByteArray());
+    }
+
+    private record SubdivOutput(float[] positions, float[] uvs, int[] indices) {}
 
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object enumConstant(final Class<?> enumType, final String constantName) {
