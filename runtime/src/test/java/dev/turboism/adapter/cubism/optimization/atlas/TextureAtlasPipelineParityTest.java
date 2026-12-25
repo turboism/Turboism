@@ -172,6 +172,154 @@ final class TextureAtlasPipelineParityTest {
         }
     }
 
+    @Test
+    void outlineSnapshotEmptyAllAutoAndStaleRevisionMatchNativeAcrossRealHostVersions() throws Throwable {
+        final Path jar5000 = hostJar("5.0.00");
+        final Path jar5304 = hostJar("5.3.04");
+        Assumptions.assumeTrue(Files.isRegularFile(jar5000) && Files.isRegularFile(jar5304));
+        for (final Path jarPath : List.of(jar5000, jar5304)) {
+            verifySnapshotAndEdgeCasesOnJar(jarPath);
+        }
+    }
+
+    private static void verifySnapshotAndEdgeCasesOnJar(final Path jarPath) throws Throwable {
+        final TextureAtlasLoadingTransformer transformer = new TextureAtlasLoadingTransformer(true);
+        try (IsolatedJarLoader nativeLoader = new IsolatedJarLoader(jarPath, null);
+                IsolatedJarLoader fastLoader = new IsolatedJarLoader(jarPath, transformer)) {
+            final Object nativeGrid = createGridMesh(nativeLoader, GRID_SIDE, true, true);
+            final Object fastGrid = createGridMesh(fastLoader, GRID_SIDE, true, true);
+            final Object nativeStale = createGridMesh(nativeLoader, GRID_SIDE, true, false);
+            final Object fastStale = createGridMesh(fastLoader, GRID_SIDE, true, false);
+            final Object nativeEmpty = createUnclosedMesh(nativeLoader, GRID_SIDE, false);
+            final Object fastEmpty = createUnclosedMesh(fastLoader, GRID_SIDE, false);
+            final Object nativeAllAuto = createUnclosedMesh(nativeLoader, GRID_SIDE, true);
+            final Object fastAllAuto = createUnclosedMesh(fastLoader, GRID_SIDE, true);
+
+            // Verify single-pass OutlineSnapshot preserves exact points reference and fixedEdgeU/V order.
+            final TextureAtlasMeshFastOps.OutlineSnapshot gridSnap =
+                    TextureAtlasMeshFastOps.extractOutlinesAndPoints(fastGrid);
+            final List<?> expectedPoints =
+                    (List<?>) fastGrid.getClass().getMethod("getPoints").invoke(fastGrid);
+            assertSame(expectedPoints, gridSnap.points());
+            final List<?> allEdges =
+                    (List<?>) fastGrid.getClass().getMethod("getEdges").invoke(fastGrid);
+            final Class<?> edgeTypeClass = fastLoader.loadClass("com.live2d.graphics3d.editableMesh.MEdge$EdgeType");
+            final Object autoType = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+            final List<Integer> expectedU = new ArrayList<>();
+            final List<Integer> expectedV = new ArrayList<>();
+            for (final Object edge : allEdges) {
+                if (edge.getClass().getMethod("getType").invoke(edge) != autoType) {
+                    expectedU.add(
+                            (Integer) edge.getClass().getMethod("getIndex1").invoke(edge));
+                    expectedV.add(
+                            (Integer) edge.getClass().getMethod("getIndex2").invoke(edge));
+                }
+            }
+            assertEquals(expectedU.size(), gridSnap.fixedEdgeU().length);
+            assertEquals(expectedV.size(), gridSnap.fixedEdgeV().length);
+            for (int i = 0; i < expectedU.size(); i++) {
+                assertEquals(expectedU.get(i), gridSnap.fixedEdgeU()[i], "fixedEdgeU order mismatch at " + i);
+                assertEquals(expectedV.get(i), gridSnap.fixedEdgeV()[i], "fixedEdgeV order mismatch at " + i);
+            }
+
+            // Empty contours and all-auto edges must yield empty contours and empty fixed edge arrays.
+            final TextureAtlasMeshFastOps.OutlineSnapshot emptySnap =
+                    TextureAtlasMeshFastOps.extractOutlinesAndPoints(fastEmpty);
+            assertTrue(emptySnap.contours().isEmpty());
+            assertEquals(0, emptySnap.fixedEdgeU().length);
+            assertEquals(0, emptySnap.fixedEdgeV().length);
+
+            final TextureAtlasMeshFastOps.OutlineSnapshot allAutoSnap =
+                    TextureAtlasMeshFastOps.extractOutlinesAndPoints(fastAllAuto);
+            assertTrue(allAutoSnap.contours().isEmpty());
+            assertEquals(0, allAutoSnap.fixedEdgeU().length);
+            assertEquals(0, allAutoSnap.fixedEdgeV().length);
+
+            // Bump _edge_edit_version on both nativeStale and fastStale after preload so fastStale hits STALE fallback.
+            final Field nativeVerField = findDeclaredField(nativeStale.getClass(), "_edge_edit_version");
+            nativeVerField.setInt(nativeStale, nativeVerField.getInt(nativeStale) + 1);
+            solveNativeMesh(nativeGrid);
+            solveNativeMesh(nativeStale);
+            solveNativeMesh(nativeEmpty);
+            solveNativeMesh(nativeAllAuto);
+
+            final Object fastOps = fastLoader
+                    .loadClass("com.live2d.graphics3d.editableMesh.b")
+                    .getField("a")
+                    .get(null);
+            final List<Object> fastSources = List.of(
+                    buildDrawableHolder(fastLoader, fastGrid, false),
+                    buildArtPathHolder(fastLoader, fastStale),
+                    buildArtPathHolder(fastLoader, fastEmpty),
+                    buildArtPathHolder(fastLoader, fastAllAuto));
+            final Map<Object, List<Object>> drawables = Map.of("img", fastSources);
+            final MethodHandle computeGroups = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasPipelineParityTest.class,
+                            "returnDrawables",
+                            MethodType.methodType(HashMap.class, Object.class, Object.class));
+            final MethodHandle runStaleAndEmptyInit = MethodHandles.lookup()
+                    .findStatic(
+                            TextureAtlasPipelineParityTest.class,
+                            "runStaleAndEmptyInit",
+                            MethodType.methodType(void.class, Object.class));
+            final InitState state = new InitState(
+                    drawables, fastOps.getClass(), computeGroups, List.of(fastGrid, fastStale, fastEmpty, fastAllAuto));
+            EventQueue.invokeAndWait(() -> {
+                try {
+                    TextureAtlasLoading.run(state, runStaleAndEmptyInit);
+                } catch (Throwable failure) {
+                    throw new RuntimeException(failure);
+                }
+            });
+
+            assertMeshStateEqual(nativeGrid, fastGrid);
+            assertMeshStateEqual(nativeStale, fastStale);
+            assertMeshStateEqual(nativeEmpty, fastEmpty);
+            assertMeshStateEqual(nativeAllAuto, fastAllAuto);
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static void runStaleAndEmptyInit(final Object rawState) throws Throwable {
+        final InitState state = (InitState) rawState;
+        TextureAtlasLoading.resolveDrawableGroups(
+                state.drawables(), new Object(), state.meshOpsClass(), state.compute());
+        final Object staleMesh = state.meshes().get(1);
+        assertTrue(TextureAtlasLoading.meshBatch().isPrepared(staleMesh));
+        final Field fastVerField = findDeclaredField(staleMesh.getClass(), "_edge_edit_version");
+        fastVerField.setInt(staleMesh, fastVerField.getInt(staleMesh) + 1);
+        assertFalse(TextureAtlasParallelMeshes.tryApplyPrepared(staleMesh));
+        for (final Object mesh : state.meshes()) {
+            solveNativeMesh(mesh);
+        }
+    }
+
+    private static Object createUnclosedMesh(final ClassLoader loader, final int side, final boolean withAutoEdges)
+            throws Exception {
+        final Class<?> meshClass = loader.loadClass("com.live2d.graphics3d.editableMesh.GEditableMesh2");
+        final Class<?> pointTypeClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MPoint2$PointType");
+        final Class<?> edgeTypeClass = loader.loadClass("com.live2d.graphics3d.editableMesh.MEdge$EdgeType");
+        final Object mesh = meshClass.getConstructor().newInstance();
+        meshClass.getMethod("setUseDelaunayTriangulation", boolean.class).invoke(mesh, true);
+        final Object normalPt = pointTypeClass.getField("NORMAL").get(null);
+        final Object autoTriEdge = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+        final Method addPoint = meshClass.getMethod("addPoint", float.class, float.class, pointTypeClass, long.class);
+        final Method addEdge =
+                meshClass.getMethod("addEdgeIfNotExists", int.class, int.class, edgeTypeClass, boolean.class);
+        for (int y = 0; y < side; y++) {
+            for (int x = 0; x < side; x++) {
+                addPoint.invoke(mesh, x * POINT_SPACING, y * POINT_SPACING, normalPt, -1L);
+            }
+        }
+        if (withAutoEdges) {
+            for (int x = 0; x < side - 1; x++) {
+                addEdge.invoke(mesh, x, x + 1, autoTriEdge, false);
+            }
+        }
+        return mesh;
+    }
+
     private static void verifyMeshParityOnJar(final Path jarPath) throws Exception {
         final TextureAtlasLoadingTransformer transformer = new TextureAtlasLoadingTransformer(true);
         try (IsolatedJarLoader nativeLoader = new IsolatedJarLoader(jarPath, null);

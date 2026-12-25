@@ -8,6 +8,10 @@ import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
@@ -59,12 +63,6 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private static final int APPLY_PARAMETER_COUNT = 4;
     private static final int PROGRESS_PARAMETER_INDEX = 3;
     private static final String APPLY_METHOD = OptimizationHostNames.APPLY_METHOD2;
-    private static final String POINTS_METHOD = "getPoints";
-    private static final String EDGES_METHOD = "getEdges";
-    private static final String EDGE_INDEX1_METHOD = "getIndex1";
-    private static final String EDGE_INDEX2_METHOD = "getIndex2";
-    private static final String EDGE_TYPE_METHOD = "getType";
-    private static final String AUTO_TRIANGULATION_NAME = "AUTO_TRIANGULATION";
     private static final String SOLVER_CONTEXT_METHOD = OptimizationHostNames.SOLVER_CONTEXT_METHOD;
     private static final String SOLVER_SOLVE_METHOD = OptimizationHostNames.SOLVER_SOLVE_METHOD;
     private static final String CONTEXT_SET_POINTS_METHOD = OptimizationHostNames.CONTEXT_SET_POINTS_METHOD;
@@ -77,7 +75,11 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
         protected Optional<Host> computeValue(final Class<?> meshOps) {
             try {
                 return Host.reviewed(meshOps);
-            } catch (ReflectiveOperationException | IOException | LinkageError | SecurityException unsupported) {
+            } catch (ReflectiveOperationException
+                    | IOException
+                    | LinkageError
+                    | SecurityException
+                    | WrongMethodTypeException unsupported) {
                 return Optional.empty();
             }
         }
@@ -129,12 +131,13 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                 try {
                     final Object mesh = admitted.findMesh(source);
                     if (mesh == null || !seen.add(mesh) || !admitted.needsDelaunayTriangulation(mesh)) continue;
-                    final int pointCount = (int) admitted.pointCount().invoke(mesh);
+                    final int pointCount = (int) admitted.pointCount().invokeExact(mesh);
                     if (pointCount >= MIN_POINTS) {
                         meshes.add(new Candidate(mesh, pointCount, admitted.revision(mesh)));
                     }
-                } catch (ReflectiveOperationException | RuntimeException failure) {
-                    reportPreparationFailure(failure);
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    RuntimeDiagnostics.error(LOG_COMPONENT, PREPARATION_FAILED, failure);
                 }
             }
         }
@@ -183,19 +186,18 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             }
 
             solver = admitted.newSolver();
-            final Object ctx = admitted.solverContext().invoke(solver);
-            admitted.contextSetPoints().invoke(ctx, admitted.points().invoke(mesh));
-            for (final Object edge : (List<?>) admitted.edges().invoke(mesh)) {
-                if (admitted.edgeType().invoke(edge) != admitted.autoTriangulation()) {
-                    admitted.contextAddEdge()
-                            .invoke(ctx, (int) admitted.edgeIndex1().invoke(edge), (int)
-                                    admitted.edgeIndex2().invoke(edge));
-                }
+            final Object ctx = admitted.solverContext().invokeExact(solver);
+            admitted.contextSetPoints().invokeExact(ctx, snapshot.points());
+            final int[] fixedEdgeU = snapshot.fixedEdgeU();
+            final int[] fixedEdgeV = snapshot.fixedEdgeV();
+            final MethodHandle addEdge = admitted.contextAddEdge();
+            for (int i = 0; i < fixedEdgeU.length; i++) {
+                addEdge.invokeExact(ctx, fixedEdgeU[i], fixedEdgeV[i]);
             }
-            admitted.contextSetContours().invoke(ctx, contours);
-            admitted.solverSolve().invoke(solver, admitted.progress());
+            admitted.contextSetContours().invokeExact(ctx, contours);
+            admitted.solverSolve().invokeExact(solver, admitted.progress());
 
-            final int[][] triangles = (int[][]) admitted.contextTriangles().invoke(ctx);
+            final int[][] triangles = (int[][]) admitted.contextTriangles().invokeExact(ctx);
             solver = null;
             final boolean cwFlag = TextureAtlasMeshFastOps.queryCwPatchFlag(mesh);
             final int[] cachedIndices =
@@ -238,7 +240,7 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             Thread.currentThread().interrupt();
             RuntimeDiagnostics.error(LOG_COMPONENT, SOLVE_FAILED, failure);
             return false;
-        } catch (ReflectiveOperationException | RuntimeException failure) {
+        } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             RuntimeDiagnostics.error(LOG_COMPONENT, SOLVE_FAILED, failure);
             return false;
@@ -259,13 +261,6 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                 Thread.currentThread().interrupt();
             }
         }
-    }
-
-    private static void reportPreparationFailure(final Throwable failure) {
-        final Throwable cause =
-                failure instanceof java.lang.reflect.InvocationTargetException wrapper ? wrapper.getCause() : failure;
-        FatalErrors.rethrowIfFatal(cause);
-        RuntimeDiagnostics.error(LOG_COMPONENT, PREPARATION_FAILED, cause);
     }
 
     private static final class PointBudget {
@@ -315,30 +310,24 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private record Host(
             ClassLoader loader,
             Object progress,
-            Class<?> solverClass,
+            MethodHandle solverConstructor,
             Class<?> artMesh,
             Class<?> artPath,
-            Method artMeshEditableMesh,
-            Method brush,
-            Method textureInput,
-            Method pathEditableMesh,
-            Method delaunay,
-            Method edgeRevision,
-            Method positionRevision,
-            Method cachedRevision,
-            Method pointCount,
-            Method points,
-            Method edges,
-            Method edgeIndex1,
-            Method edgeIndex2,
-            Method edgeType,
-            Object autoTriangulation,
-            Method solverContext,
-            Method solverSolve,
-            Method contextSetPoints,
-            Method contextAddEdge,
-            Method contextSetContours,
-            Method contextTriangles) {
+            MethodHandle artMeshEditableMesh,
+            MethodHandle brush,
+            MethodHandle textureInput,
+            MethodHandle pathEditableMesh,
+            MethodHandle delaunay,
+            MethodHandle edgeRevision,
+            MethodHandle positionRevision,
+            MethodHandle cachedRevision,
+            MethodHandle pointCount,
+            MethodHandle solverContext,
+            MethodHandle solverSolve,
+            MethodHandle contextSetPoints,
+            MethodHandle contextAddEdge,
+            MethodHandle contextSetContours,
+            MethodHandle contextTriangles) {
         static Optional<Host> reviewed(final Class<?> meshOps) throws ReflectiveOperationException, IOException {
             final ClassLoader loader = meshOps.getClassLoader();
             final Path artifact = CodeSources.pathOf(meshOps.getProtectionDomain());
@@ -361,43 +350,52 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                     type(loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + OptimizationHostNames.SOLVER_BASE);
             final Class<?> solverClass =
                     type(loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + DELAUNAY_SOLVER_SUFFIX);
-            final Method solverContext = solverBase.getMethod(SOLVER_CONTEXT_METHOD);
-            final Class<?> ctxClass = solverContext.getReturnType();
-            final Class<?> edgeClass = type(loader, TextureAtlasMeshSolverTransformer.MESH_PACKAGE + "MEdge");
-            final Class<?> edgeTypeClass =
-                    type(loader, TextureAtlasMeshSolverTransformer.MESH_PACKAGE + "MEdge$EdgeType");
+            final Method solverContextMethod = solverBase.getMethod(SOLVER_CONTEXT_METHOD);
+            final Class<?> ctxClass = solverContextMethod.getReturnType();
             final Class<?> artMesh = loader.loadClass(ART_MESH);
             final Class<?> artPath = loader.loadClass(ART_PATH);
-            final Class<?> brushClass = artPath.getMethod(BRUSH_METHOD).getReturnType();
+            final Method brushMethod = artPath.getMethod(BRUSH_METHOD);
+            final Class<?> brushClass = brushMethod.getReturnType();
             final Method textureInputMethod = brushClass.getMethod(TEXTURE_INPUT_METHOD);
-            final Method pathEditableMesh = textureInputMethod.getReturnType().getMethod(EDITABLE_MESH_METHOD);
+            final Method pathEditableMeshMethod =
+                    textureInputMethod.getReturnType().getMethod(EDITABLE_MESH_METHOD);
+
+            final MethodHandles.Lookup lookup = MethodHandles.lookup();
+            final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
+            final MethodType objToInt = MethodType.methodType(int.class, Object.class);
+            final MethodType objToBoolean = MethodType.methodType(boolean.class, Object.class);
+            final MethodType objObjToVoid = MethodType.methodType(void.class, Object.class, Object.class);
+            final MethodType objListToVoid = MethodType.methodType(void.class, Object.class, List.class);
+            final MethodType objIntIntToVoid = MethodType.methodType(void.class, Object.class, int.class, int.class);
+            final MethodType objToIntMatrix = MethodType.methodType(int[][].class, Object.class);
+
             return Optional.of(new Host(
                     loader,
                     progress,
-                    solverClass,
+                    lookup.unreflectConstructor(solverClass.getConstructor())
+                            .asType(MethodType.methodType(Object.class)),
                     artMesh,
                     artPath,
-                    artMesh.getMethod(EDITABLE_MESH_METHOD),
-                    artPath.getMethod(BRUSH_METHOD),
-                    textureInputMethod,
-                    pathEditableMesh,
-                    mesh.getMethod(DELAUNAY_METHOD),
-                    mesh.getMethod(EDGE_REVISION_METHOD),
-                    mesh.getMethod(POSITION_REVISION_METHOD),
-                    mesh.getMethod(CACHED_REVISION_METHOD),
-                    mesh.getMethod(POINT_COUNT_METHOD),
-                    mesh.getMethod(POINTS_METHOD),
-                    mesh.getMethod(EDGES_METHOD),
-                    edgeClass.getMethod(EDGE_INDEX1_METHOD),
-                    edgeClass.getMethod(EDGE_INDEX2_METHOD),
-                    edgeClass.getMethod(EDGE_TYPE_METHOD),
-                    edgeTypeClass.getField(AUTO_TRIANGULATION_NAME).get(null),
-                    solverContext,
-                    solverBase.getMethod(SOLVER_SOLVE_METHOD, progressType),
-                    ctxClass.getMethod(CONTEXT_SET_POINTS_METHOD, List.class),
-                    ctxClass.getMethod(CONTEXT_ADD_EDGE_METHOD, int.class, int.class),
-                    ctxClass.getMethod(CONTEXT_SET_CONTOURS_METHOD, List.class),
-                    ctxClass.getMethod(CONTEXT_TRIANGLES_METHOD)));
+                    lookup.unreflect(artMesh.getMethod(EDITABLE_MESH_METHOD)).asType(objToObj),
+                    lookup.unreflect(brushMethod).asType(objToObj),
+                    lookup.unreflect(textureInputMethod).asType(objToObj),
+                    lookup.unreflect(pathEditableMeshMethod).asType(objToObj),
+                    lookup.unreflect(mesh.getMethod(DELAUNAY_METHOD)).asType(objToBoolean),
+                    lookup.unreflect(mesh.getMethod(EDGE_REVISION_METHOD)).asType(objToInt),
+                    lookup.unreflect(mesh.getMethod(POSITION_REVISION_METHOD)).asType(objToInt),
+                    lookup.unreflect(mesh.getMethod(CACHED_REVISION_METHOD)).asType(objToInt),
+                    lookup.unreflect(mesh.getMethod(POINT_COUNT_METHOD)).asType(objToInt),
+                    lookup.unreflect(solverContextMethod).asType(objToObj),
+                    lookup.unreflect(solverBase.getMethod(SOLVER_SOLVE_METHOD, progressType))
+                            .asType(objObjToVoid),
+                    lookup.unreflect(ctxClass.getMethod(CONTEXT_SET_POINTS_METHOD, List.class))
+                            .asType(objListToVoid),
+                    lookup.unreflect(ctxClass.getMethod(CONTEXT_ADD_EDGE_METHOD, int.class, int.class))
+                            .asType(objIntIntToVoid),
+                    lookup.unreflect(ctxClass.getMethod(CONTEXT_SET_CONTOURS_METHOD, List.class))
+                            .asType(objListToVoid),
+                    lookup.unreflect(ctxClass.getMethod(CONTEXT_TRIANGLES_METHOD))
+                            .asType(objToIntMatrix)));
         }
 
         private static Method findApplyMethod(final Class<?> meshOps, final Class<?> mesh) {
@@ -425,31 +423,31 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             return matched;
         }
 
-        Object newSolver() throws ReflectiveOperationException {
-            return solverClass.getConstructor().newInstance();
+        Object newSolver() throws Throwable {
+            return solverConstructor.invokeExact();
         }
 
-        Object findMesh(final Object source) throws ReflectiveOperationException {
+        Object findMesh(final Object source) throws Throwable {
             if (artMesh.isInstance(source)) {
-                return artMeshEditableMesh.invoke(source);
+                return artMeshEditableMesh.invokeExact(source);
             }
             if (artPath.isInstance(source)) {
-                final Object brushObj = brush.invoke(source);
+                final Object brushObj = brush.invokeExact(source);
                 if (brushObj == null) return null;
-                final Object inputObj = textureInput.invoke(brushObj);
+                final Object inputObj = textureInput.invokeExact(brushObj);
                 if (inputObj == null) return null;
-                return pathEditableMesh.invoke(inputObj);
+                return pathEditableMesh.invokeExact(inputObj);
             }
             return null;
         }
 
-        boolean needsDelaunayTriangulation(final Object mesh) throws ReflectiveOperationException {
-            return (boolean) delaunay.invoke(mesh)
-                    && (int) edgeRevision.invoke(mesh) != (int) cachedRevision.invoke(mesh);
+        boolean needsDelaunayTriangulation(final Object mesh) throws Throwable {
+            return (boolean) delaunay.invokeExact(mesh)
+                    && (int) edgeRevision.invokeExact(mesh) != (int) cachedRevision.invokeExact(mesh);
         }
 
-        Revision revision(final Object mesh) throws ReflectiveOperationException {
-            return new Revision((int) edgeRevision.invoke(mesh), (int) positionRevision.invoke(mesh));
+        Revision revision(final Object mesh) throws Throwable {
+            return new Revision((int) edgeRevision.invokeExact(mesh), (int) positionRevision.invokeExact(mesh));
         }
 
         private static Class<?> type(final ClassLoader loader, final String internalName)
