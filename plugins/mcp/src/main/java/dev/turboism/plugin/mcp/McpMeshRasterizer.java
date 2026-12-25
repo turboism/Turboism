@@ -365,6 +365,84 @@ final class McpMeshRasterizer {
         return new CompositeResult(out, Map.copyOf(transform), List.copyOf(renderedInfos));
     }
 
+    /**
+     * Composites evaluated ArtMeshes in draw-order into a fixed viewport of {@code fullWidth} x
+     * {@code fullHeight} pixels, returning the cropped sub-region defined by {@code crop}.
+     *
+     * <p>Uses a caller-supplied model-space viewport rectangle so every pose in a multi-pose grid
+     * or interpolation scan shares an identical model-to-pixel projection.</p>
+     */
+    static BufferedImage rasterizeToViewport(
+            final List<RenderMesh> meshes,
+            final int fullWidth,
+            final int fullHeight,
+            final McpRenderDomain.Crop crop,
+            final double minModelX,
+            final double minModelY,
+            final double modelWidth,
+            final double modelHeight) {
+        final double safeModelWidth = Math.max(MIN_EXTENT_EPSILON, modelWidth);
+        final double safeModelHeight = Math.max(MIN_EXTENT_EPSILON, modelHeight);
+        final double scale = Math.min(fullWidth / safeModelWidth, fullHeight / safeModelHeight);
+        final double offsetX = (fullWidth - safeModelWidth * scale) * 0.5 - crop.x();
+        final double offsetY = (fullHeight - safeModelHeight * scale) * 0.5 - crop.y();
+        final int outWidth = crop.width();
+        final int outHeight = crop.height();
+        final int[] canvas = new int[outWidth * outHeight];
+
+        for (RenderMesh mesh : meshes) {
+            if (!mesh.visibleInHierarchy() || mesh.pixels() == null || mesh.opacity() <= 0.0F) {
+                continue;
+            }
+            final float[] pos = mesh.positions();
+            final float[] uvs = mesh.uvs();
+            final int[] indices = mesh.indices();
+            final int vertexCount = Math.min(pos.length, uvs.length) / 2;
+            if (vertexCount < 3 || indices.length < 3) {
+                continue;
+            }
+            final double[] sx = new double[vertexCount];
+            final double[] sy = new double[vertexCount];
+            for (int v = 0; v < vertexCount; v++) {
+                sx[v] = offsetX + (pos[v * 2] - minModelX) * scale;
+                sy[v] = offsetY + (pos[v * 2 + 1] - minModelY) * scale;
+            }
+            for (int t = 0; t + 2 < indices.length; t += 3) {
+                final int i0 = indices[t];
+                final int i1 = indices[t + 1];
+                final int i2 = indices[t + 2];
+                if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                    continue;
+                }
+                rasterizeTriangle(
+                        canvas,
+                        outWidth,
+                        outHeight,
+                        sx[i0],
+                        sy[i0],
+                        uvs[i0 * 2],
+                        uvs[i0 * 2 + 1],
+                        sx[i1],
+                        sy[i1],
+                        uvs[i1 * 2],
+                        uvs[i1 * 2 + 1],
+                        sx[i2],
+                        sy[i2],
+                        uvs[i2 * 2],
+                        uvs[i2 * 2 + 1],
+                        mesh.pixels(),
+                        mesh.opacity(),
+                        mesh.blendMode(),
+                        mesh.multiplyColor(),
+                        mesh.screenColor());
+            }
+        }
+
+        final BufferedImage out = new BufferedImage(outWidth, outHeight, BufferedImage.TYPE_INT_ARGB);
+        out.setRGB(0, 0, outWidth, outHeight, canvas, 0, outWidth);
+        return out;
+    }
+
     /** Scales an ARGB raster to fit within {@code maxDimension} while preserving aspect ratio. */
     static BufferedImage scaleRaster(
             final int[] argb, final int srcWidth, final int srcHeight, final int maxDimension) {

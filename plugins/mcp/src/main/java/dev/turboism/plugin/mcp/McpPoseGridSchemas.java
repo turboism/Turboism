@@ -15,11 +15,11 @@ final class McpPoseGridSchemas {
                 name,
                 "title",
                 scan
-                        ? "Render pose grid with mandatory restoration"
+                        ? "Render read-only pose grid on detached snapshot"
                         : cancel ? "Request pose scan cancellation" : "Read pose scan progress/result",
                 "description",
                 scan
-                        ? "Temporarily sets parameters in one SDK transaction, renders up to 9 poses (up to 24 total axes and 4,194,304 total pixels), and always restores original parameter values. Each pose accepts values as either a {paramId: value} map or [{parameterId, value}] list. Optional headReference renders an aligned 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) in mode 'overlay', 'side_by_side', or 'reference_only' alongside numeric 3D landmark alignment metrics on each frame. operationId, expectedState, timeBudgetMs (default 60000), and restorePolicy (default always) are optional. Server-side image cache auto-releases immediately after returning the PNG blocks."
+                        ? "Captures one immutable model snapshot on the UI thread, evaluates up to 9 poses (up to 24 total axes and 4,194,304 total pixels) off-thread in software, and rasterizes frames via McpMeshRasterizer without mutating live parameters or adding Undo entries. Each pose accepts values as either a {paramId: value} map or [{parameterId, value}] list. Optional headReference renders an aligned 3D anime head-and-neck reference mesh ('anime_standard', 'anime_chibi', 'anime_sharp', or custom referenceId from head3d.load) in mode 'overlay', 'side_by_side', or 'reference_only' alongside numeric 3D landmark alignment metrics on each frame. operationId, expectedState, timeBudgetMs (default 60000), and restorePolicy (default always) are optional. Server-side image cache auto-releases immediately after returning the PNG blocks."
                         : release
                                 ? "Release completed scan images."
                                 : cancel ? "Request cooperative cancellation." : "Read retained pose scan data.",
@@ -34,7 +34,7 @@ final class McpPoseGridSchemas {
                 "annotations",
                 Map.of(
                         "readOnlyHint",
-                        !scan && !cancel && !release,
+                        !cancel && !release,
                         "destructiveHint",
                         false,
                         "idempotentHint",
@@ -117,6 +117,8 @@ final class McpPoseGridSchemas {
                                         Map.of("type", "integer"),
                                         "revisionAfter",
                                         Map.of("type", "integer"))))));
+        fields.put("renderer", text(128));
+        fields.put("diagnostics", array(text(512)));
         fields.put("frames", array(frame(), 0, 9));
         return object(fields);
     }

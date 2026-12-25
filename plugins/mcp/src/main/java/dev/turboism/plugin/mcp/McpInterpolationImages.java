@@ -17,7 +17,7 @@ import javax.imageio.stream.MemoryCacheImageOutputStream;
 final class McpInterpolationImages {
     static final String GIF_MIME = "image/gif";
     private static final String PNG = "image/png",
-            NATIVE = "cubism.native.renderPixels",
+            SOFTWARE = McpSoftwarePoseEvaluator.RENDERER_ID,
             PIXELS = "visible_change_union",
             UNCHANGED = "no_visible_change",
             EXPLICIT = "explicit_crop",
@@ -69,7 +69,7 @@ final class McpInterpolationImages {
         int w = first.getWidth(), h = first.getHeight();
         out.put(WIDTH, w);
         out.put(HEIGHT, h);
-        out.put(RENDERER, NATIVE);
+        out.put(RENDERER, SOFTWARE);
         var bounds = new Rectangle(0, 0, -1, -1);
         var changes = new ArrayList<Map<String, Object>>();
         boolean matrix = MATRIX.equals(scan.mode);
