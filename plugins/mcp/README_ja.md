@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.32
+version: 0.68.33
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.32` |
+| バージョン | `0.68.33` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 136 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -366,9 +366,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 変更履歴
 
-### 0.68.32
+### 0.68.33
 
 - 明示的な ROI／ターゲット自動フレーミング、正確な可逆 `modelToPixelTransform`、およびワイヤーフレーム・変形ひずみヒートマップ・デフォーマ階層・バウンディングボックス・分離・背景減光オーバーレイを切り替えて出力する読み取り専用のフルモデルソフトウェア診断検査ツール（`turboism.render.inspect`）と、読み取り専用の CPU ヒットピッキングツール（`turboism.render.pick`）を追加しました。
+
+### 0.68.32
+
+- SDK プラグイン利用者ガードが MCP の `AutoFace` 利用を認識できるよう、`McpAutoFaceDomain` で `AutoFace` 型バインディングを明示しました。
 
 ### 0.68.31
 

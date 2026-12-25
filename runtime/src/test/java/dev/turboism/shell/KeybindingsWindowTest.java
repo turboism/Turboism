@@ -14,24 +14,33 @@ import java.awt.Color;
 import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.JToggleButton;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 /** Verifies conflict winner rendering, empty states, full-row double-click, inline errors, and i18n in KeybindingsWindow. */
 class KeybindingsWindowTest {
@@ -115,11 +124,42 @@ class KeybindingsWindowTest {
             assertFalse(
                     props.getProperty("common.clear-filters", "").isBlank(),
                     path + " must define common.clear-filters");
+            for (final String requiredKey : List.of(
+                    "keybindings.row.conflict.winner.tooltip",
+                    "keybindings.record-keys",
+                    "keybindings.record-keys.tooltip",
+                    "keybindings.conflicts-only",
+                    "keybindings.conflicts-only.tooltip",
+                    "keybindings.bind.conflict.title",
+                    "keybindings.bind.conflict.message",
+                    "keybindings.reset-all",
+                    "keybindings.reset-all.tooltip",
+                    "keybindings.reset-all.title",
+                    "keybindings.reset-all.confirm",
+                    "keybindings.import",
+                    "keybindings.import.tooltip",
+                    "keybindings.import.title",
+                    "keybindings.import.error.title",
+                    "keybindings.import.error.too-large",
+                    "keybindings.import.error.failed",
+                    "keybindings.export",
+                    "keybindings.export.tooltip",
+                    "keybindings.export.title",
+                    "keybindings.export.error.title",
+                    "keybindings.export.error.failed",
+                    "keybindings.profile.file-filter")) {
+                assertFalse(props.getProperty(requiredKey, "").isBlank(), path + " must define " + requiredKey);
+            }
+            assertTrue(
+                    props.getProperty("keybindings.bind.conflict.message", "").contains("{0}")
+                            && props.getProperty("keybindings.bind.conflict.message", "")
+                                    .contains("{1}"),
+                    path + " keybindings.bind.conflict.message must reference {0} and {1}");
         }
     }
 
     @Test
-    void conflictColumnAndTooltipsShowWinnerAndCombineNativeHostKey() throws Exception {
+    void conflictColumnAndTooltipsShowCollidingCommandsOnWinningAndShadowedRows() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
         final PluginLocalization i18n =
                 loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
@@ -130,26 +170,34 @@ class KeybindingsWindowTest {
             final JDialog dialog = window.createDialog();
             try {
                 window.refresh();
-                dialog.setSize(860, 520);
+                dialog.setSize(960, 540);
                 dialog.doLayout();
                 final JTable table = (JTable) get(window, "table");
                 final JButton resetButton = (JButton) get(window, "clear");
                 assertEquals("Reset", resetButton.getText());
 
-                // Conflict column values
-                assertEquals("", table.getValueAt(0, 3));
-                assertEquals("Conflict: Example Plugin: Run Action", table.getValueAt(1, 3));
-                assertEquals("Conflict: Example Plugin: Run Action", table.getValueAt(2, 3));
+                // Conflict column values list colliding commands on both winning and shadowed rows
+                assertEquals("Conflict: Other Plugin: Export Model, Save", table.getValueAt(0, 3));
+                assertEquals("Conflict: Example Plugin: Run Action, Save", table.getValueAt(1, 3));
+                assertEquals(
+                        "Conflict: Example Plugin: Run Action, Other Plugin: Export Model", table.getValueAt(2, 3));
                 assertEquals("", table.getValueAt(3, 3));
 
-                // Tooltips: conflicted plugin row names winner
+                // Tooltips: winning row names shadowed peers
+                final String winnerTip = tooltipAtRow(table, 0);
+                assertTrue(winnerTip.contains("Other Plugin: Export Model"), winnerTip);
+                assertTrue(winnerTip.contains("Save"), winnerTip);
+
+                // Tooltips: conflicted plugin row names colliding peers
                 final String pluginConflictTip = tooltipAtRow(table, 1);
                 assertTrue(pluginConflictTip.contains("Example Plugin: Run Action"), pluginConflictTip);
+                assertTrue(pluginConflictTip.contains("Save"), pluginConflictTip);
 
-                // Tooltips: conflicted native row includes BOTH forwarded host key and winning command
+                // Tooltips: conflicted native row includes BOTH forwarded host key and colliding commands
                 final String nativeConflictTip = tooltipAtRow(table, 2);
                 assertTrue(nativeConflictTip.contains("Ctrl+S"), nativeConflictTip);
                 assertTrue(nativeConflictTip.contains("Example Plugin: Run Action"), nativeConflictTip);
+                assertTrue(nativeConflictTip.contains("Other Plugin: Export Model"), nativeConflictTip);
 
                 // Tooltips: non-conflicted native row shows host key only
                 final String nativePlainTip = tooltipAtRow(table, 3);
@@ -299,6 +347,186 @@ class KeybindingsWindowTest {
         });
     }
 
+    @Test
+    void recordKeysAndConflictsOnlyFilterComposeAndCleanUpOnHide() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final KeybindingsWindow window = new KeybindingsWindow(i18n, service, (owner, title) -> null);
+
+        final JDialog[] dialogRef = {null};
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = window.createDialog();
+            dialogRef[0] = dialog;
+            window.refresh();
+            final JTable table = (JTable) get(window, "table");
+            final JTextField filterField = (JTextField) get(window, "filterField");
+            final JToggleButton recordKeys = (JToggleButton) get(window, "recordKeys");
+            final JCheckBox conflictsOnly = (JCheckBox) get(window, "conflictsOnly");
+
+            // Conflicts-only filter keeps all 3 colliding Ctrl+S rows (winner + 2 shadowed) and hides Undo
+            conflictsOnly.doClick();
+            assertEquals(3, table.getRowCount());
+
+            // Composing text filter + conflicts-only narrows further ("Native" matches only the native Save row)
+            filterField.setText("Native");
+            assertEquals(1, table.getRowCount());
+            assertEquals("Save", table.getValueAt(0, 1));
+
+            // Clear text filter, then activate Record Keys and dispatch Ctrl+Z
+            filterField.setText("");
+            assertEquals(3, table.getRowCount());
+            recordKeys.doClick();
+            assertEquals(1, service.activeSuspensions.get());
+            final java.awt.KeyEventDispatcher dispatcher =
+                    (java.awt.KeyEventDispatcher) get(window, "recordDispatcher");
+            assertNotNull(dispatcher);
+
+            // Ctrl+Z + Conflicts Only => 0 rows because Undo has no conflict
+            final KeyEvent ctrlZ =
+                    new KeyEvent(filterField, KeyEvent.KEY_PRESSED, 0L, InputEvent.CTRL_DOWN_MASK, KeyEvent.VK_Z, 'z');
+            assertTrue(dispatcher.dispatchKeyEvent(ctrlZ));
+            assertEquals("Ctrl+Z", filterField.getText());
+            assertEquals(0, table.getRowCount());
+
+            // Unchecking Conflicts Only reveals only Undo (matching recorded Ctrl+Z)
+            conflictsOnly.doClick();
+            assertEquals(1, table.getRowCount());
+            assertEquals("Undo", table.getValueAt(0, 1));
+
+            // Hiding the dialog posts COMPONENT_HIDDEN which cleans up dispatcher and closes suspension
+            dialog.setVisible(true);
+            dialog.setVisible(false);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                final JToggleButton recordKeys = (JToggleButton) get(window, "recordKeys");
+                assertEquals(0, service.activeSuspensions.get());
+                assertFalse(recordKeys.isSelected());
+                assertEquals(null, get(window, "recordDispatcher"));
+            } finally {
+                if (dialogRef[0] != null) {
+                    dialogRef[0].dispose();
+                }
+            }
+        });
+    }
+
+    @Test
+    void bindSelectedPromptsOnCollisionAndRespectsConfirmation() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final AtomicBoolean allowConfirm = new AtomicBoolean(false);
+        final AtomicReference<String> lastPrompt = new AtomicReference<>("");
+        final KeybindingsWindow window = new KeybindingsWindow(
+                i18n,
+                service,
+                (owner, title) -> "Ctrl+S",
+                (owner, title, message) -> {
+                    lastPrompt.set(message);
+                    return allowConfirm.get();
+                },
+                (owner, title, message) -> {},
+                (owner, title, save) -> null);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = window.createDialog();
+            try {
+                window.refresh();
+                final JTable table = (JTable) get(window, "table");
+                final JButton bindButton = (JButton) get(window, "bind");
+
+                // Select Undo (row 3) and attempt to bind Ctrl+S while declined
+                table.setRowSelectionInterval(3, 3);
+                bindButton.doClick();
+                assertTrue(lastPrompt.get().contains("Ctrl+S"), lastPrompt.get());
+                assertTrue(lastPrompt.get().contains("Example Plugin: Run Action"), lastPrompt.get());
+                assertTrue(service.boundCalls.isEmpty());
+
+                // Confirming proceeds with bind
+                allowConfirm.set(true);
+                table.setRowSelectionInterval(3, 3);
+                bindButton.doClick();
+                assertEquals(List.of("native:undo=Ctrl+S"), service.boundCalls);
+            } finally {
+                dialog.dispose();
+            }
+        });
+    }
+
+    @Test
+    void resetAllAndJsonProfileImportExportRespectConfirmationSizeLimitAndErrors(@TempDir final Path tempDir)
+            throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        service.exportedJson = "{\"version\":1}";
+        final AtomicBoolean confirmReset = new AtomicBoolean(false);
+        final List<String> messages = new ArrayList<>();
+        final AtomicReference<Path> nextFile = new AtomicReference<>();
+        final KeybindingsWindow window = new KeybindingsWindow(
+                i18n,
+                service,
+                (owner, title) -> null,
+                (owner, title, message) -> confirmReset.get(),
+                (owner, title, message) -> messages.add(title + ": " + message),
+                (owner, title, save) -> nextFile.get());
+
+        final Path exportTarget = tempDir.resolve("exported");
+        final Path oversizedFile = tempDir.resolve("too-big.json");
+        Files.writeString(oversizedFile, "x".repeat((int) KeybindingService.MAX_PROFILE_BYTES + 10));
+        final Path validImport = tempDir.resolve("valid.json");
+        Files.writeString(validImport, "{\"version\":1}");
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = window.createDialog();
+            try {
+                window.refresh();
+                final JButton resetAllButton = (JButton) get(window, "resetAll");
+                final JButton exportButton = (JButton) get(window, "exportProfile");
+                final JButton importButton = (JButton) get(window, "importProfile");
+
+                // Reset All declined -> no call
+                resetAllButton.doClick();
+                assertEquals(0, service.resetAllCalls.get());
+
+                // Reset All confirmed -> calls resetAll()
+                confirmReset.set(true);
+                resetAllButton.doClick();
+                assertEquals(1, service.resetAllCalls.get());
+
+                // Export appends .json when missing and writes exported JSON
+                nextFile.set(exportTarget);
+                exportButton.doClick();
+                final Path written = tempDir.resolve("exported.json");
+                assertTrue(Files.exists(written));
+                try {
+                    assertEquals("{\"version\":1}", Files.readString(written, StandardCharsets.UTF_8));
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+
+                // Oversized import is rejected with a message and never calls service
+                nextFile.set(oversizedFile);
+                importButton.doClick();
+                assertTrue(service.importedPayloads.isEmpty());
+                assertEquals(1, messages.size());
+                assertTrue(messages.get(0).contains("256 KiB"), messages.get(0));
+
+                // Valid import passes JSON through to service
+                nextFile.set(validImport);
+                importButton.doClick();
+                assertEquals(List.of("{\"version\":1}"), service.importedPayloads);
+            } finally {
+                dialog.dispose();
+            }
+        });
+    }
+
     private static String tooltipAtRow(final JTable table, final int row) {
         final Rectangle rect = table.getCellRect(row, 1, false);
         final Point pt = new Point(rect.x + 2, rect.y + 2);
@@ -353,7 +581,11 @@ class KeybindingsWindowTest {
     private static final class StubKeybindingService implements KeybindingService {
         List<Row> rows;
         boolean failMutations;
+        String exportedJson = "{}";
         final List<String> boundCalls = new ArrayList<>();
+        final AtomicInteger resetAllCalls = new AtomicInteger();
+        final List<String> importedPayloads = new ArrayList<>();
+        final AtomicInteger activeSuspensions = new AtomicInteger();
 
         StubKeybindingService(final List<Row> rows) {
             this.rows = rows;
@@ -397,8 +629,32 @@ class KeybindingsWindowTest {
         }
 
         @Override
+        public void resetAll() {
+            if (failMutations) throw new IllegalStateException("secret-internal-detail");
+            resetAllCalls.incrementAndGet();
+        }
+
+        @Override
+        public String exportProfileJson() {
+            if (failMutations) throw new IllegalStateException("secret-internal-detail");
+            return exportedJson;
+        }
+
+        @Override
+        public void importProfileJson(final String json) {
+            if (failMutations) throw new IllegalArgumentException("secret-internal-detail");
+            importedPayloads.add(json);
+        }
+
+        @Override
         public Registration suspendInterception() {
-            return () -> {};
+            activeSuspensions.incrementAndGet();
+            final AtomicBoolean released = new AtomicBoolean();
+            return () -> {
+                if (released.compareAndSet(false, true)) {
+                    activeSuspensions.decrementAndGet();
+                }
+            };
         }
     }
 }

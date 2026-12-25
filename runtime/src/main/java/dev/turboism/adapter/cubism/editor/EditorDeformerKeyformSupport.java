@@ -1,5 +1,8 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.AxisView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CellView;
+import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CoordinateView;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -133,21 +136,26 @@ final class EditorDeformerKeyformSupport {
             Runnable requireTransaction,
             Writer writer) {
         EditorHostThread.dispatch(dispatchLabel, () -> {
-            if (!EditorReviewedGeneration.admits(resolver)
-                    || !resolver.authorizesFeature(
-                            codec.adapterSliceId(), codec.writeCapabilityId(), codec.writeAliases())) {
-                throw new UnsupportedOperationException("verified " + codec.label() + " stored writes unavailable");
-            }
-            if (opacityWrite
-                    && !resolver.authorizesFeature(
-                            codec.adapterSliceId(), codec.writeCapabilityId(), codec.opacityWriteAliases())) {
-                throw new UnsupportedOperationException(
+            EditorKeyformSelectionSupport.requireWriteAuthorized(
+                    resolver,
+                    codec.adapterSliceId(),
+                    codec.writeCapabilityId(),
+                    codec.writeAliases(),
+                    "verified " + codec.label() + " stored writes unavailable");
+            if (opacityWrite) {
+                EditorKeyformSelectionSupport.requireWriteAuthorized(
+                        resolver,
+                        codec.adapterSliceId(),
+                        codec.writeCapabilityId(),
+                        codec.opacityWriteAliases(),
                         "verified " + codec.label() + " stored opacity writes unavailable");
             }
-            if (colorWrite
-                    && !resolver.authorizesFeature(
-                            codec.adapterSliceId(), codec.writeCapabilityId(), codec.colorWriteAliases())) {
-                throw new UnsupportedOperationException(
+            if (colorWrite) {
+                EditorKeyformSelectionSupport.requireWriteAuthorized(
+                        resolver,
+                        codec.adapterSliceId(),
+                        codec.writeCapabilityId(),
+                        codec.colorWriteAliases(),
                         "verified " + codec.label() + " stored color writes unavailable");
             }
             requireTransaction.run();
@@ -167,20 +175,21 @@ final class EditorDeformerKeyformSupport {
                     .rebuild(expected, plan.values(), plan.opacities(), plan.multiplyColors(), plan.screenColors());
             if (after.equals(expected)) return null;
             List<Form<V>> expectedForms = codec.forms().apply(expected);
-            var nativeForms = forms(codec, resolver, source);
+            var nativeForms = EditorKeyformSelectionSupport.nativeForms(
+                    resolver, source, codec.nativeKeyformsAlias(), true, () -> stale(codec));
             if (!nativeForms
                     .keySet()
                     .equals(expectedForms.stream().map(Form::formGuid).collect(Collectors.toSet()))) {
                 throw stale(codec);
             }
-            Runnable identityCheck = () -> {
-                if (currentSource.get() != source) throw stale(codec);
-                var now = forms(codec, resolver, source);
-                if (!now.keySet().equals(nativeForms.keySet())
-                        || now.entrySet().stream().anyMatch(e -> e.getValue() != nativeForms.get(e.getKey()))) {
-                    throw stale(codec);
-                }
-            };
+            Runnable identityCheck = () -> EditorKeyformSelectionSupport.requireFormIdentities(
+                    resolver,
+                    currentSource,
+                    source,
+                    codec.nativeKeyformsAlias(),
+                    true,
+                    nativeForms,
+                    () -> stale(codec));
             Set<String> admittedTargets = plan.targetGuids();
             writer.write(
                     nativeForms.get(admittedTargets.iterator().next()),
@@ -203,20 +212,22 @@ final class EditorDeformerKeyformSupport {
                             if (multiplyColor != null
                                     && !multiplyColor.equals(
                                             form.multiplyColor().orElseThrow())) {
-                                setColor(
+                                EditorKeyformSelectionSupport.setNativeColor(
                                         resolver,
                                         "cubism.editor-model.deformer-form.multiply-color",
                                         nativeForms.get(form.formGuid()),
-                                        multiplyColor);
+                                        multiplyColor,
+                                        "stored deformer color is null");
                             }
                             var screenColor = plan.screenColors().get(form.formGuid());
                             if (screenColor != null
                                     && !screenColor.equals(form.screenColor().orElseThrow())) {
-                                setColor(
+                                EditorKeyformSelectionSupport.setNativeColor(
                                         resolver,
                                         "cubism.editor-model.deformer-form.screen-color",
                                         nativeForms.get(form.formGuid()),
-                                        screenColor);
+                                        screenColor,
+                                        "stored deformer color is null");
                             }
                         }
                     },
@@ -259,20 +270,22 @@ final class EditorDeformerKeyformSupport {
                             if (colorWrite && !old.multiplyColor().equals(live.multiplyColor())) {
                                 if (!restorable.contains(old.formGuid())
                                         || old.multiplyColor().isEmpty()) throw stale(codec);
-                                setColor(
+                                EditorKeyformSelectionSupport.setNativeColor(
                                         resolver,
                                         "cubism.editor-model.deformer-form.multiply-color",
                                         nativeForms.get(old.formGuid()),
-                                        old.multiplyColor().get());
+                                        old.multiplyColor().get(),
+                                        "stored deformer color is null");
                             }
                             if (colorWrite && !old.screenColor().equals(live.screenColor())) {
                                 if (!restorable.contains(old.formGuid())
                                         || old.screenColor().isEmpty()) throw stale(codec);
-                                setColor(
+                                EditorKeyformSelectionSupport.setNativeColor(
                                         resolver,
                                         "cubism.editor-model.deformer-form.screen-color",
                                         nativeForms.get(old.formGuid()),
-                                        old.screenColor().get());
+                                        old.screenColor().get(),
+                                        "stored deformer color is null");
                             }
                         }
                     },
@@ -292,11 +305,13 @@ final class EditorDeformerKeyformSupport {
                 throw new IllegalArgumentException("ambiguous " + codec.label() + " keys");
             }
         }
-        var cells = new HashMap<Map<String, Float>, Cell>();
+        var cells = new HashMap<Map<String, Float>, CellView>();
         var ordinaryCellsByForm = new HashMap<String, Set<Map<String, Float>>>();
+        String duplicateDimMessage = "duplicate " + codec.label() + " coordinate dimension";
         for (var cell : codec.cells().apply(before)) {
-            var coords = tuple(codec, cell.coordinates());
-            if (cells.putIfAbsent(coords, cell) != null) {
+            var coordViews = coordinateViews(cell.coordinates());
+            var coords = EditorKeyformSelectionSupport.tuple(coordViews, duplicateDimMessage);
+            if (cells.putIfAbsent(coords, new CellView(cell.formGuid(), coordViews)) != null) {
                 throw new IllegalArgumentException("duplicate " + codec.label() + " cell tuple");
             }
             ordinaryCellsByForm
@@ -306,7 +321,8 @@ final class EditorDeformerKeyformSupport {
         var formsByGuid = new HashMap<String, Form<V>>();
         codec.forms().apply(before).forEach(f -> formsByGuid.put(f.formGuid(), f));
 
-        Optional<String> defaultFormGuid = optionalDefaultFormGuid(axes, cells);
+        Optional<String> defaultFormGuid =
+                EditorKeyformSelectionSupport.optionalDefaultFormGuid(axisViews(axes), cells, false);
 
         var seenTuples = new HashSet<Map<String, Float>>();
         var editedCellsByForm = new HashMap<String, Set<Map<String, Float>>>();
@@ -317,7 +333,7 @@ final class EditorDeformerKeyformSupport {
         var screenColors = new HashMap<String, Color>();
 
         for (var edit : List.copyOf(edits)) {
-            var coords = tuple(codec, edit.coordinates());
+            var coords = EditorKeyformSelectionSupport.tuple(coordinateViews(edit.coordinates()), duplicateDimMessage);
             if (coords.size() != axes.size()
                     || axes.stream()
                             .anyMatch(a -> !coords.containsKey(a.parameterGuid())
@@ -400,16 +416,16 @@ final class EditorDeformerKeyformSupport {
                 || Float.compare(a.opacity().get(), b.opacity().get()) == 0;
     }
 
-    private static Optional<String> optionalDefaultFormGuid(List<Axis> axes, Map<Map<String, Float>, Cell> cells) {
-        var defaults = new HashMap<String, Float>();
-        for (var axis : axes) {
-            if (!axis.keys().contains(axis.defaultValue())) {
-                return Optional.empty();
-            }
-            defaults.put(axis.parameterGuid(), axis.defaultValue());
-        }
-        var base = cells.get(defaults);
-        return base == null ? Optional.empty() : Optional.of(base.formGuid());
+    private static List<AxisView> axisViews(List<Axis> axes) {
+        return axes.stream()
+                .map(a -> new AxisView(a.parameterGuid(), a.defaultValue(), a.keys()))
+                .toList();
+    }
+
+    private static List<CoordinateView> coordinateViews(List<Coordinate> coordinates) {
+        return coordinates.stream()
+                .map(c -> new CoordinateView(c.parameterGuid(), c.value()))
+                .toList();
     }
 
     private static <S, V> Set<String> independentNonDefault(
@@ -443,46 +459,8 @@ final class EditorDeformerKeyformSupport {
         return Set.copyOf(guids);
     }
 
-    private static Map<String, Float> tuple(DeformerKeyformCodec<?, ?> codec, List<Coordinate> coordinates) {
-        var values = new HashMap<String, Float>();
-        for (var coordinate : coordinates) {
-            if (values.putIfAbsent(coordinate.parameterGuid(), coordinate.value()) != null) {
-                throw new IllegalArgumentException("duplicate " + codec.label() + " coordinate dimension");
-            }
-        }
-        return Map.copyOf(values);
-    }
-
-    private static Map<String, Object> forms(
-            DeformerKeyformCodec<?, ?> codec, VerifiedMemberResolver resolver, Object source) {
-        Object grid = resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source);
-        Object raw = resolver.invoke(codec.nativeKeyformsAlias(), source);
-        if (!(raw instanceof List<?> list)) throw stale(codec);
-        var result = new HashMap<String, Object>();
-        for (Object form : list) {
-            Object nativeGuid = resolver.invoke("cubism.editor-history.semantic.form.guid", form);
-            Object gridRows =
-                    resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, nativeGuid);
-            if (!(gridRows instanceof List<?> rows) || rows.isEmpty()) continue;
-            Object value = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
-            if (!(value instanceof String guid) || result.putIfAbsent(guid, form) != null) throw stale(codec);
-        }
-        return result;
-    }
-
     private static void setOpacity(VerifiedMemberResolver resolver, Object form, float opacity) {
         resolver.invoke("cubism.editor-model.deformer-form.set-opacity", form, opacity);
-    }
-
-    private static void setColor(VerifiedMemberResolver resolver, String colorAlias, Object form, Color color) {
-        Object nativeColor = resolver.invoke(colorAlias, form);
-        if (nativeColor == null) {
-            throw new IllegalStateException("stored deformer color is null");
-        }
-        resolver.invoke("cubism.editor-model.float-color.set-red", nativeColor, Float.valueOf(color.red()));
-        resolver.invoke("cubism.editor-model.float-color.set-green", nativeColor, Float.valueOf(color.green()));
-        resolver.invoke("cubism.editor-model.float-color.set-blue", nativeColor, Float.valueOf(color.blue()));
-        resolver.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, Float.valueOf(color.alpha()));
     }
 
     private static IllegalStateException stale(DeformerKeyformCodec<?, ?> codec) {
