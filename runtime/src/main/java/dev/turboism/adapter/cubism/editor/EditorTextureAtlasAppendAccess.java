@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContract;
@@ -473,18 +474,16 @@ final class EditorTextureAtlasAppendAccess {
         } catch (RuntimeException ignored) {
             // Fall through to reflective lookup when entry.transform alias is not registered.
         }
-        for (Class<?> type = entry.getClass(); type != null && type != Object.class; type = type.getSuperclass()) {
-            for (final Field field : type.getDeclaredFields()) {
-                if (AffineTransform.class.isAssignableFrom(field.getType())) {
-                    try {
-                        field.setAccessible(true);
-                        final Object value = field.get(entry);
-                        if (value instanceof AffineTransform at) {
-                            return new AffineTransform(at);
-                        }
-                    } catch (ReflectiveOperationException ignored) {
-                        // Continue searching.
+        for (final Field field : ReflectAccess.declaredFieldsUp(entry.getClass())) {
+            if (AffineTransform.class.isAssignableFrom(field.getType())) {
+                try {
+                    ReflectAccess.open(field);
+                    final Object value = field.get(entry);
+                    if (value instanceof AffineTransform at) {
+                        return new AffineTransform(at);
                     }
+                } catch (ReflectiveOperationException | RuntimeException ignored) {
+                    // Continue searching.
                 }
             }
         }
@@ -545,23 +544,19 @@ final class EditorTextureAtlasAppendAccess {
             }
         }
         Field fallback = null;
-        for (Class<?> type = resizedAtlas.getClass();
-                type != null && type != Object.class;
-                type = type.getSuperclass()) {
-            for (final Field field : type.getDeclaredFields()) {
-                if (field.getType().isInstance(oldGuid)) {
-                    final String lower = field.getName().toLowerCase(java.util.Locale.ROOT);
-                    if (lower.contains("guid") || lower.equals("id")) {
-                        try {
-                            field.setAccessible(true);
-                            field.set(resizedAtlas, oldGuid);
-                            return;
-                        } catch (ReflectiveOperationException ignored) {
-                            // Continue searching.
-                        }
-                    } else if (fallback == null) {
-                        fallback = field;
+        for (final Field field : ReflectAccess.declaredFieldsUp(resizedAtlas.getClass())) {
+            if (field.getType().isInstance(oldGuid)) {
+                final String lower = field.getName().toLowerCase(java.util.Locale.ROOT);
+                if (lower.contains("guid") || lower.equals("id")) {
+                    try {
+                        ReflectAccess.open(field);
+                        field.set(resizedAtlas, oldGuid);
+                        return;
+                    } catch (ReflectiveOperationException | RuntimeException ignored) {
+                        // Continue searching.
                     }
+                } else if (fallback == null) {
+                    fallback = field;
                 }
             }
         }
