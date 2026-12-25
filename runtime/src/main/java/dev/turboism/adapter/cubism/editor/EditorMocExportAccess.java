@@ -252,13 +252,7 @@ public final class EditorMocExportAccess {
         }
         final Object formatter = resolver.readStaticField(MOTION_SYNC_JSON_INSTANCE);
         final Object value = resolver.invoke(MOTION_SYNC_JSON_FORMAT, formatter, verified);
-        if (!(value instanceof String json) || json.isBlank()) {
-            return Optional.empty();
-        }
-        if (json.length() > CubismMocExport.MAX_MOTION_SYNC_JSON_CHARS) {
-            throw new IllegalStateException("Official exporter returned oversized MotionSync JSON.");
-        }
-        return Optional.of(json);
+        return NativeMotionSyncJsonAccess.validateFormattedMotionSyncJson(value);
     }
 
     private Optional<String> userDataJson(final Object source, final CubismMocExportSettings settings) {
