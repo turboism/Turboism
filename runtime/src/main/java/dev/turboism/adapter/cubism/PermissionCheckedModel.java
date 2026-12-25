@@ -519,12 +519,14 @@ final class PermissionCheckedModel implements CubismModel {
             @Override
             public void applyTo(final dev.turboism.sdk.cubism.model.Drawable drawable, final String presetName) {
                 facade.requireModelWrite("model.autoMeshPresets.applyTo");
-                final dev.turboism.sdk.cubism.model.Drawable target =
-                        java.util.Objects.requireNonNull(drawable, "drawable");
+                final dev.turboism.sdk.cubism.model.Drawable unwrapped =
+                        facade.unwrapDrawable(java.util.Objects.requireNonNull(drawable, "drawable"));
                 final String name = java.util.Objects.requireNonNull(presetName, "presetName");
-                final dev.turboism.sdk.cubism.model.AutoMeshPreset preset = catalog.find(name)
-                        .orElseThrow(() -> new java.util.NoSuchElementException("Unknown Auto-Mesh preset: " + name));
-                target.setStoredAutoMeshOptions(preset.options());
+                facade.runSemantic(
+                        CubismOperation.UPDATE_DRAWABLE_PROPERTIES,
+                        unwrapped.id().value(),
+                        unwrapped::storedAutoMeshOptions,
+                        () -> catalog.applyTo(unwrapped, name));
             }
         };
     }
