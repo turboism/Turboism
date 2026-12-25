@@ -11,6 +11,7 @@ import importlib.util
 import inspect
 import io
 import pkgutil
+import re
 import struct
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -3048,6 +3050,41 @@ public interface ParamService {
                 self.assertFalse(
                     m.forbids_ui_thread, f"{m.name}{m.descriptor} must not forbid UI thread"
                 )
+
+
+class GeneratedDispatcherCompanionSplitTest(unittest.TestCase):
+    """The generated dispatch surface must stay spread over bounded constant-pool companions."""
+
+    def test_helper_families_move_into_bounded_companions(self) -> None:
+        owner = "dev/turboism/sdk/cubism/model/CubismModel"
+        members = [
+            _make_member(
+                method_id=index,
+                owner_internal=owner,
+                name=f"member{index}",
+                descriptor="()V",
+            )
+            for index in range(250)
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            java_out = Path(tmp) / "GeneratedSdkDispatcher.java"
+            with mock.patch.object(gen, "JAVA_COMPANION_LINE_BUDGET", 120):
+                gen.render_java_dispatcher([], members, java_out)
+            java_src = java_out.read_text(encoding="utf-8")
+
+        self.assertIn("record Candidate(int methodId, Class<?>[] paramTypes) {}", java_src)
+        self.assertIn("public final class GeneratedSdkDispatcher", java_src)
+        companions = re.findall(r"final class (GeneratedSdkDispatcherCompanion\d+) \{", java_src)
+        # Two 200-member chunks under a 120-line budget cannot share one companion class.
+        self.assertGreaterEqual(len(companions), 2)
+        self.assertEqual(len(companions), len(set(companions)))
+
+        primary = java_src.split(f"final class {companions[0]} {{", 1)[0]
+        self.assertNotIn("private static Object invokeChunk", primary)
+        self.assertRegex(primary, r"GeneratedSdkDispatcherCompanion\d+\.invokeChunk0\(")
+        # Companion helpers are package-private so the primary dispatcher can reach them.
+        self.assertIn("    static Object invokeChunk0(", java_src)
+        self.assertIn("    static void populateMemberNames0(", java_src)
 
 
 class PluginCliAndWheelTests(unittest.TestCase):
