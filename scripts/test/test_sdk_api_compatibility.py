@@ -16,8 +16,17 @@ sys.path.insert(0, str(ROOT / "scripts" / "sdk-api"))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from sdk_api_baseline import canonical_dump  # noqa: E402
-from sdk_api_compat_cli import main as compat_cli_main  # noqa: E402
-from sdk_api_compat_java import check_java_compatibility, parse_java_surface  # noqa: E402
+from sdk_api_compat_cli import (  # noqa: E402
+    _resolve_java_baselines,
+    _resolve_python_baselines,
+    _sanitize_base_ref,
+    main as compat_cli_main,
+)
+from sdk_api_compat_java import (  # noqa: E402
+    check_java_compatibility,
+    parse_deprecation_metadata,
+    parse_java_surface,
+)
 from sdk_api_compat_python import (  # noqa: E402
     check_python_compatibility,
     extract_python_module_from_source,
@@ -144,7 +153,7 @@ public interface Service extends Marker {
 """,
                 "dev/turboism/sdk/BaseWidget.java": """package dev.turboism.sdk;
 public abstract class BaseWidget {
-    @Deprecated public int mutableCount;
+    @Deprecated(since = "0.71.0") public int mutableCount;
     public BaseWidget() {}
     public BaseWidget(int initial) { this.mutableCount = initial; }
     public String label() { return "widget"; }
@@ -158,7 +167,7 @@ public enum Color { RED, GREEN, BLUE }
 """,
                 "dev/turboism/sdk/Point.java": """package dev.turboism.sdk;
 public record Point(int x, int y, int z) {
-    @Deprecated
+    @Deprecated(since = "0.71.0")
     public Point(int x, int y) { this(x, y, 0); }
 }
 """,
@@ -338,6 +347,76 @@ public record Point(int x, int y, int z) {}
         )
         codes = {v.code for v in violations}
         self.assertIn("JAVA_CONSTRUCTOR_REMOVED", codes)
+
+    def test_deprecated_without_since_or_invalid_since_fails(self) -> None:
+        violations = self._check_variant(
+            "deprecated-missing-since",
+            {
+                "dev/turboism/sdk/Marker.java": """package dev.turboism.sdk;
+@Deprecated
+public interface Marker {}
+""",
+                "dev/turboism/sdk/BaseWidget.java": """package dev.turboism.sdk;
+public abstract class BaseWidget {
+    @Deprecated(forRemoval = true) public int mutableCount;
+    public BaseWidget() {}
+    protected BaseWidget(int initial) { this.mutableCount = initial; }
+    @Deprecated(since = "not-semver") public String label() { return "widget"; }
+    protected void hook() {}
+    public void tags(String... values) {}
+    public static BaseWidget empty() { return null; }
+}
+""",
+            },
+        )
+        by_symbol = {(v.symbol, v.code): v for v in violations}
+        self.assertIn(("dev.turboism.sdk.Marker", "JAVA_DEPRECATION_SINCE_MISSING"), by_symbol)
+        self.assertIn(("dev.turboism.sdk.BaseWidget.mutableCount", "JAVA_DEPRECATION_SINCE_MISSING"), by_symbol)
+        self.assertIn(("dev.turboism.sdk.BaseWidget#label()Ljava/lang/String;", "JAVA_DEPRECATION_SINCE_INVALID"), by_symbol)
+        self.assertIn("since =", by_symbol[("dev.turboism.sdk.Marker", "JAVA_DEPRECATION_SINCE_MISSING")].remediation)
+
+    def test_for_removal_promotion_enforces_minor_window(self) -> None:
+        promoted_sources = dict(BASE_JAVA_SOURCES)
+        promoted_sources["dev/turboism/sdk/Service.java"] = """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker {
+    String VERSION = "1.0";
+    @Deprecated(since = "0.70.19", forRemoval = true)
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+"""
+        promoted_surface = _compile_java_surface(self.tmp, "for-removal-promoted", promoted_sources)
+        dep = parse_deprecation_metadata(
+            promoted_surface.methods[("dev/turboism/sdk/Service", "compute", "(Ljava/lang/String;)Ljava/lang/String;")].annotations
+        )
+        self.assertIsNotNone(dep)
+        assert dep is not None
+        self.assertEqual(dep.since, "0.70.19")
+        self.assertTrue(dep.for_removal)
+
+        # Within the same minor version (0.70.20 vs since 0.70.19): must fail.
+        too_early = check_java_compatibility(self.baseline, promoted_surface, current_version="0.70.20")
+        self.assertEqual([v.code for v in too_early], ["JAVA_DEPRECATION_FOR_REMOVAL_TOO_EARLY"])
+        self.assertIn("0.71.0", too_early[0].remediation)
+
+        # After >= 1 minor version (0.71.0 vs since 0.70.19): must pass.
+        after_window = check_java_compatibility(self.baseline, promoted_surface, current_version="0.71.0")
+        self.assertEqual(after_window, [])
+
+        # Already forRemoval=true in baseline with backfilled since: must pass.
+        legacy_for_removal_sources = dict(BASE_JAVA_SOURCES)
+        legacy_for_removal_sources["dev/turboism/sdk/Service.java"] = """package dev.turboism.sdk;
+import java.io.IOException;
+public interface Service extends Marker {
+    String VERSION = "1.0";
+    @Deprecated(forRemoval = true)
+    String compute(String input) throws IOException;
+    default boolean available() { return true; }
+}
+"""
+        legacy_base = _compile_java_surface(self.tmp, "legacy-for-removal-base", legacy_for_removal_sources)
+        self.assertEqual(check_java_compatibility(legacy_base, promoted_surface, current_version="0.70.20"), [])
 
 
 BASE_PYTHON_MODULE = """from __future__ import annotations
@@ -965,6 +1044,76 @@ class Color:
         v_type = check_python_compatibility(synthetic_base, bad_type_upgrade)
         self.assertEqual(len(v_type), 1)
         self.assertEqual(v_type[0].code, "PY_METHOD_SIGNATURE_CHANGED")
+
+    def test_multi_tag_baseline_resolution_falls_back_to_full_python_snapshot(self) -> None:
+        self.assertIsNone(_sanitize_base_ref(""))
+        self.assertIsNone(_sanitize_base_ref("0000000000000000000000000000000000000000"))
+        self.assertEqual(_sanitize_base_ref("abc1234"), "abc1234")
+
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            repo = Path(raw_tmp)
+            env = {
+                "GIT_AUTHOR_NAME": "Test",
+                "GIT_AUTHOR_EMAIL": "test@example.com",
+                "GIT_COMMITTER_NAME": "Test",
+                "GIT_COMMITTER_EMAIL": "test@example.com",
+            }
+            subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+
+            # Commit 1: stable tag v0.70.18 WITH full python-current.json (2 modules: turboism + turboism._runtime)
+            (repo / "sdk" / "api-contracts").mkdir(parents=True)
+            (repo / "scripts" / "python_sdk_template").mkdir(parents=True)
+            (repo / "sdk" / "api-contracts" / "current.txt").write_text(
+                "sdk-api-schema\t1\nsdk-api-generator\t1\n",
+                encoding="utf-8",
+            )
+            (repo / "scripts" / "python_sdk_template" / "_runtime.py").write_text(
+                BASE_PYTHON_MODULE,
+                encoding="utf-8",
+            )
+            full_surface = extract_python_module_from_source("turboism._runtime", BASE_PYTHON_MODULE)
+            full_surface["modules"]["turboism.demo"] = extract_python_module_from_source(
+                "turboism.demo",
+                "class DemoService:\n    def ping(self) -> str:\n        return 'ok'\n",
+            )["modules"]["turboism.demo"]
+            (repo / "sdk" / "api-contracts" / "python-current.json").write_text(
+                serialize_python_surface(full_surface),
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "add", "."], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "v0.70.18"], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "tag", "v0.70.18"], cwd=repo, check=True)
+
+            # Commit 2: prerelease tag v0.70.19-beta.1 WITHOUT python-current.json (only _runtime.py)
+            (repo / "sdk" / "api-contracts" / "python-current.json").unlink()
+            (repo / "sdk" / "api-contracts" / "current.txt").write_text(
+                "sdk-api-schema\t1\nsdk-api-generator\t1\npackage\tname=dev.turboism.sdk\n",
+                encoding="utf-8",
+            )
+            subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+            subprocess.run(["git", "commit", "-q", "-m", "v0.70.19-beta.1"], cwd=repo, check=True, env=env)
+            subprocess.run(["git", "tag", "v0.70.19-beta.1"], cwd=repo, check=True)
+
+            java_baselines = _resolve_java_baselines(repo, None, None, True)
+            java_labels = [lbl for lbl, _ in java_baselines]
+            self.assertTrue(any("v0.70.18" in lbl for lbl in java_labels), java_labels)
+            self.assertTrue(any("v0.70.19-beta.1" in lbl for lbl in java_labels), java_labels)
+
+            py_baselines = _resolve_python_baselines(repo, None, None, True)
+            py_labels = [lbl for lbl, _ in py_baselines]
+            self.assertTrue(any("v0.70.18" in lbl and "python-current.json" in lbl for lbl in py_labels), py_labels)
+            self.assertTrue(any("turboism.demo" in surf.get("modules", {}) for _, surf in py_baselines))
+
+    def test_devcheck_gate_enforces_java_and_python_snapshots(self) -> None:
+        gates_text = (ROOT / "gradle" / "gates.txt").read_text(encoding="utf-8")
+        dev_members = [
+            line.split()[2]
+            for line in gates_text.splitlines()
+            if line.startswith("member devCheck ")
+        ]
+        self.assertIn("checkSdkApiCompatibility", dev_members)
+        self.assertIn("checkSdkApiCurrent", dev_members)
+        self.assertIn("checkPythonSdkApiCurrent", dev_members)
 
 
 if __name__ == "__main__":

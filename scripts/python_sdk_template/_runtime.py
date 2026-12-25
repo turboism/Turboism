@@ -32,6 +32,7 @@ import sys
 import threading
 import traceback
 import types
+import warnings
 import weakref
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import fields, is_dataclass
@@ -791,6 +792,24 @@ _THREAD_STATE = threading.local()
 def register_generated_class(binary_name: str, cls: type[Any]) -> None:
     """Register a generated Python SDK proxy class for a Java binary class name."""
     _GENERATED_CLASSES[binary_name] = cls
+
+
+def _emit_deprecation_warning(
+    symbol: str,
+    *,
+    since: str = "",
+    guidance: str = "",
+    for_removal: bool = False,
+    stacklevel: int = 3,
+) -> None:
+    """Emit a synchronous runtime DeprecationWarning for a deprecated SDK symbol."""
+    head = f"{symbol} is deprecated"
+    if since:
+        head += f" since {since}"
+    if for_removal:
+        head += " and scheduled for removal"
+    message = f"{head}. {guidance}" if guidance else f"{head}."
+    warnings.warn(message, DeprecationWarning, stacklevel=stacklevel)
 
 
 class SdkException(RuntimeError):
@@ -1608,10 +1627,30 @@ def _invoke_overload(
 class _SdkStaticField:
     """Class-level descriptor that reads a runtime-initialized public static final SDK field."""
 
-    def __init__(self, method_id: int) -> None:
+    def __init__(
+        self,
+        method_id: int,
+        *,
+        deprecated_symbol: str = "",
+        deprecated_since: str = "",
+        deprecated_guidance: str = "",
+        deprecated_for_removal: bool = False,
+    ) -> None:
         self._method_id = method_id
+        self._deprecated_symbol = deprecated_symbol
+        self._deprecated_since = deprecated_since
+        self._deprecated_guidance = deprecated_guidance
+        self._deprecated_for_removal = deprecated_for_removal
 
     def __get__(self, obj: Any, owner: Any = None) -> Any:
+        if self._deprecated_symbol:
+            _emit_deprecation_warning(
+                self._deprecated_symbol,
+                since=self._deprecated_since,
+                guidance=self._deprecated_guidance,
+                for_removal=self._deprecated_for_removal,
+                stacklevel=3,
+            )
         return _current_connection().invoke_method(method_id=self._method_id, handle_id=None, args=())
 
 

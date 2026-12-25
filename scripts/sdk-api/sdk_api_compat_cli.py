@@ -43,13 +43,16 @@ from sdk_api_compat_python import (
     extract_python_package_surface,
     serialize_python_surface,
 )
-from sdk_api_since import release_tags
+from sdk_api_since import STABLE_RANK, TAG, rank_of, version_key
+from turboism_dev.versions import framework_version
 
 
 JAVA_SURFACE_REL = "sdk/api-contracts/current.txt"
 PYTHON_SURFACE_REL = "sdk/api-contracts/python-current.json"
 PYTHON_RUNTIME_REL = "scripts/python_sdk_template/_runtime.py"
 BASE_REF_ENV = "TURBOISM_SDK_API_BASE_REF"
+# First release epoch governed by the automated SDK API compatibility gate (PR #893).
+COMPAT_BASELINE_FLOOR = "0.70.18"
 
 
 def _git_show(repo_root: Path, ref: str, rel_path: str) -> str | None:
@@ -65,7 +68,17 @@ def _git_show(repo_root: Path, ref: str, rel_path: str) -> str | None:
     return result.stdout
 
 
-def _latest_release_tag(repo_root: Path) -> str | None:
+def _sanitize_base_ref(raw: str | None) -> str | None:
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return None
+    if len(cleaned) >= 7 and set(cleaned) == {"0"}:
+        return None
+    return cleaned
+
+
+def _sorted_release_tags(repo_root: Path) -> list[tuple[tuple[int, ...], int, str]]:
+    """Return all valid ``vX.Y.Z`` / ``vX.Y.Z-beta.N`` tags sorted ascending by release order."""
     result = subprocess.run(
         ["git", "tag", "-l", "v*"],
         cwd=repo_root,
@@ -74,11 +87,37 @@ def _latest_release_tag(repo_root: Path) -> str | None:
         check=False,
     )
     if result.returncode != 0:
-        return None
-    selected = release_tags(result.stdout.split())
-    if not selected:
-        return None
-    return selected[-1][1]
+        return []
+    parsed: list[tuple[tuple[int, ...], int, str]] = []
+    for tag in result.stdout.split():
+        match = TAG.match(tag)
+        if not match:
+            continue
+        parsed.append((version_key(match.group(1)), rank_of(match), tag))
+    parsed.sort(key=lambda item: (item[0], item[1], item[2]))
+    floor = version_key(COMPAT_BASELINE_FLOOR)
+    eligible = [item for item in parsed if item[0] >= floor]
+    return eligible if eligible else parsed
+
+
+def _selected_release_tags(repo_root: Path) -> tuple[list[str], list[str]]:
+    """Return ``(primary_tags, all_tags_descending)`` covering latest stable and latest prerelease."""
+    ordered = _sorted_release_tags(repo_root)
+    if not ordered:
+        return [], []
+    latest_stable: str | None = None
+    latest_prerelease: str | None = None
+    for _ver, rank, tag in ordered:
+        if rank == STABLE_RANK:
+            latest_stable = tag
+        else:
+            latest_prerelease = tag
+    primary: list[str] = []
+    for candidate in (latest_stable, latest_prerelease):
+        if candidate and candidate not in primary:
+            primary.append(candidate)
+    all_desc = [tag for _ver, _rank, tag in reversed(ordered)]
+    return primary, all_desc
 
 
 def _resolve_java_baselines(
@@ -96,8 +135,8 @@ def _resolve_java_baselines(
             baselines.append((label, text))
 
     if use_git:
-        tag = _latest_release_tag(repo_root)
-        if tag:
+        primary_tags, _all_desc = _selected_release_tags(repo_root)
+        for tag in primary_tags:
             _add(f"release tag {tag} ({JAVA_SURFACE_REL})", _git_show(repo_root, tag, JAVA_SURFACE_REL))
         if base_ref:
             _add(f"base ref {base_ref} ({JAVA_SURFACE_REL})", _git_show(repo_root, base_ref, JAVA_SURFACE_REL))
@@ -136,16 +175,31 @@ def _resolve_python_baselines(
         _add_surface(label, extract_python_module_from_source("turboism._runtime", raw))
 
     if use_git:
-        tag = _latest_release_tag(repo_root)
-        if tag:
+        primary_tags, all_desc = _selected_release_tags(repo_root)
+        any_missing_full_snapshot = False
+        checked_full_tags: set[str] = set()
+        for tag in primary_tags:
             tag_py_json = _git_show(repo_root, tag, PYTHON_SURFACE_REL)
             if tag_py_json:
+                checked_full_tags.add(tag)
                 _add_json(f"release tag {tag} ({PYTHON_SURFACE_REL})", tag_py_json)
             else:
+                any_missing_full_snapshot = True
                 _add_runtime_py(
                     f"release tag {tag} ({PYTHON_RUNTIME_REL})",
                     _git_show(repo_root, tag, PYTHON_RUNTIME_REL),
                 )
+        if any_missing_full_snapshot:
+            for fallback_tag in all_desc:
+                if fallback_tag in checked_full_tags:
+                    continue
+                fallback_json = _git_show(repo_root, fallback_tag, PYTHON_SURFACE_REL)
+                if fallback_json:
+                    _add_json(
+                        f"release tag {fallback_tag} ({PYTHON_SURFACE_REL}, fallback)",
+                        fallback_json,
+                    )
+                    break
         if base_ref:
             base_py_json = _git_show(repo_root, base_ref, PYTHON_SURFACE_REL)
             if base_py_json:
@@ -209,10 +263,18 @@ def cmd_verify_python_current(args: argparse.Namespace) -> int:
     return 0
 
 
+def _resolve_current_version(repo_root: Path) -> str | None:
+    try:
+        return framework_version(repo_root)
+    except (FileNotFoundError, ValueError):
+        return None
+
+
 def cmd_check(args: argparse.Namespace) -> int:
     repo_root = args.repo_root.resolve()
-    base_ref = (args.base_ref or os.environ.get(BASE_REF_ENV, "")).strip() or None
+    base_ref = _sanitize_base_ref(args.base_ref or os.environ.get(BASE_REF_ENV, ""))
     use_git = not args.no_git
+    current_version = _resolve_current_version(repo_root)
 
     all_failures: list[tuple[str, list[CompatibilityViolation]]] = []
     checked_baselines: list[str] = []
@@ -229,7 +291,11 @@ def cmd_check(args: argparse.Namespace) -> int:
         for label, raw_text in java_baselines:
             checked_baselines.append(f"java:{label}")
             baseline_java = parse_java_surface(raw_text)
-            violations = check_java_compatibility(baseline_java, current_java)
+            violations = check_java_compatibility(
+                baseline_java,
+                current_java,
+                current_version=current_version,
+            )
             if violations:
                 all_failures.append((f"Java SDK vs {label}", violations))
 
@@ -243,7 +309,9 @@ def cmd_check(args: argparse.Namespace) -> int:
             )
             return 1
         for label, baseline_python in python_baselines:
-            checked_baselines.append(f"python:{label}")
+            mod_count = len(baseline_python.get("modules", {}))
+            cls_count = sum(len(m.get("classes", {})) for m in baseline_python.get("modules", {}).values())
+            checked_baselines.append(f"python:{label} [{mod_count} modules, {cls_count} classes]")
             violations = check_python_compatibility(baseline_python, current_python)
             if violations:
                 all_failures.append((f"Python SDK vs {label}", violations))

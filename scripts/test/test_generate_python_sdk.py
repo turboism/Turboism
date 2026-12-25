@@ -16,6 +16,7 @@ import sys
 import tempfile
 import types
 import unittest
+import warnings
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,8 +32,10 @@ from sdk_api_baseline_common import (  # noqa: E402
     ACC_PUBLIC,
     ACC_STATIC,
     ACC_SYNTHETIC,
+    encode_string,
 )
 from sdk_api_baseline_model import (  # noqa: E402
+    Annotation,
     Attributes,
     ClassInfo,
     ConstantPool,
@@ -2478,6 +2481,178 @@ public interface ParamService {
             self.assertEqual(const_docs["READ_MODEL"], "Grants read access to active models.")
             self.assertIn("Reserved-keyword constant name test.", const_docs["from_"])
             self.assertIn("Deprecated:\n    Use READ_MODEL instead.", const_docs["from_"])
+
+    def test_deprecated_record_and_methods_emit_runtime_deprecation_warnings(self) -> None:
+        dep_rec_ann = Annotation(
+            descriptor="Ljava/lang/Deprecated;",
+            pairs=(("since", encode_string("0.70.19")),),
+        )
+        dep_method_ann = Annotation(
+            descriptor="Ljava/lang/Deprecated;",
+            pairs=(("since", encode_string("0.43.3")), ("forRemoval", "boolean:true")),
+        )
+        rec_cls = _make_class(
+            "dev/turboism/sdk/demo/LegacyConfig",
+            is_record=True,
+            record_components=[("enabled", "Z")],
+        )
+        rec_cls.attributes.visible_annotations.append(dep_rec_ann)
+
+        svc_cls = _make_class(
+            "dev/turboism/sdk/demo/LegacyService",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+            methods=[
+                MethodInfo(
+                    access=ACC_PUBLIC,
+                    name="logsDir",
+                    descriptor="()Ljava/lang/String;",
+                    attributes=Attributes(visible_annotations=[dep_method_ann]),
+                ),
+            ],
+        )
+        str_type, _ = gen.parse_type("Ljava/lang/String;")
+        svc_member = gen.AdmittedMember(
+            method_id=7,
+            owner_internal=svc_cls.name,
+            owner_binary="dev.turboism.sdk.demo.LegacyService",
+            owner_java="dev.turboism.sdk.demo.LegacyService",
+            owner_is_interface=True,
+            name="logsDir",
+            snake_name="logs_dir",
+            descriptor="()Ljava/lang/String;",
+            is_static=False,
+            is_constructor=False,
+            params=[],
+            param_names=[],
+            return_type=str_type,
+            requires_ui_thread=False,
+            is_read_only=True,
+            is_deprecated=True,
+            deprecated_since="0.43.3",
+            deprecated_for_removal=True,
+        )
+        catalog = {
+            "packages": {},
+            "types": {
+                rec_cls.name: {
+                    "summary": "Legacy config.",
+                    "description": "Legacy config.",
+                    "deprecated": "Use NewConfig instead.",
+                },
+            },
+            "methods": {
+                svc_cls.name: {
+                    "logsDir": [
+                        {
+                            "arity": 0,
+                            "paramNames": [],
+                            "paramTypes": [],
+                            "summary": "Legacy log path.",
+                            "description": "Legacy log path.",
+                            "deprecated": "Use PluginContext.logger() instead.",
+                        }
+                    ]
+                }
+            },
+            "fields": {},
+        }
+
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            out_dir = Path(raw_tmp)
+            gen.render_python_sdk_package(
+                [rec_cls, svc_cls],
+                [svc_member],
+                {},
+                out_dir,
+                javadoc_catalog=catalog,
+            )
+            demo_py = (out_dir / "turboism" / "demo" / "__init__.py").read_text(encoding="utf-8")
+            self.assertIn("_emit_deprecation_warning", demo_py)
+            self.assertIn("Deprecated:\n            Use PluginContext.logger() instead.", demo_py)
+
+            # Import generated package in isolation and verify runtime DeprecationWarning + preserved return semantics.
+            saved_modules = {k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")}
+            for k in list(saved_modules):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(out_dir))
+            try:
+                demo_mod = importlib.import_module("turboism.demo")
+                with warnings.catch_warnings(record=True) as caught:
+                    warnings.simplefilter("always", DeprecationWarning)
+                    cfg = demo_mod.LegacyConfig(enabled=True)
+                self.assertTrue(cfg.enabled)
+                self.assertEqual(len(caught), 1)
+                self.assertIs(caught[0].category, DeprecationWarning)
+                self.assertIn("LegacyConfig", str(caught[0].message))
+                self.assertIn("0.70.19", str(caught[0].message))
+                self.assertIn("Use NewConfig instead.", str(caught[0].message))
+
+                svc = demo_mod.LegacyService.__new__(demo_mod.LegacyService)
+                svc._invoke = lambda *args, **kwargs: "/mock/logs"  # type: ignore[method-assign]
+                with warnings.catch_warnings(record=True) as caught2:
+                    warnings.simplefilter("always", DeprecationWarning)
+                    res = svc.logs_dir()
+                self.assertEqual(res, "/mock/logs")
+                self.assertEqual(len(caught2), 1)
+                self.assertIs(caught2[0].category, DeprecationWarning)
+                self.assertIn("LegacyService.logs_dir", str(caught2[0].message))
+                self.assertIn("0.43.3", str(caught2[0].message))
+                self.assertIn("scheduled for removal", str(caught2[0].message))
+                self.assertIn("Use PluginContext.logger() instead.", str(caught2[0].message))
+            finally:
+                sys.path.remove(str(out_dir))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_modules)
+
+    def test_generated_sdk_deprecated_symbols_emit_warnings_at_runtime(self) -> None:
+        dist_src = ROOT / "build" / "python-sdk-dist" / "src"
+        if not (dist_src / "turboism" / "plugin" / "__init__.py").is_file():
+            self.skipTest("Generated Python SDK not found; run :runtime:generatePythonSdkBindings first")
+
+        saved_modules = {k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")}
+        for k in list(saved_modules):
+            sys.modules.pop(k, None)
+        sys.path.insert(0, str(dist_src))
+        try:
+            plugin_mod = importlib.import_module("turboism.plugin")
+            physics_mod = importlib.import_module("turboism.cubism.physics")
+
+            # Deprecated record: PhysicsEditorContribution
+            with warnings.catch_warnings(record=True) as caught_rec:
+                warnings.simplefilter("always", DeprecationWarning)
+                contrib = physics_mod.PhysicsEditorContribution(header_select_all=True, retain_enabled_groups_on_reopen=False)
+            self.assertTrue(contrib.header_select_all)
+            self.assertEqual(len(caught_rec), 1)
+            self.assertIn("0.70.19", str(caught_rec[0].message))
+            self.assertIn("HostTableSurfaceService", str(caught_rec[0].message))
+
+            # Deprecated method: PluginPaths.logs_dir
+            paths = plugin_mod.PluginPaths.__new__(plugin_mod.PluginPaths)
+            paths._invoke = lambda *args, **kwargs: "mock-logs"  # type: ignore[method-assign]
+            with warnings.catch_warnings(record=True) as caught_logs:
+                warnings.simplefilter("always", DeprecationWarning)
+                self.assertEqual(paths.logs_dir(), "mock-logs")
+            self.assertEqual(len(caught_logs), 1)
+            self.assertIn("PluginPaths.logs_dir", str(caught_logs[0].message))
+            self.assertIn("0.43.3", str(caught_logs[0].message))
+
+            # Deprecated method: PhysicsEditorService.gif_command
+            svc = physics_mod.PhysicsEditorService.__new__(physics_mod.PhysicsEditorService)
+            svc._invoke = lambda *args, **kwargs: None  # type: ignore[method-assign]
+            with warnings.catch_warnings(record=True) as caught_gif:
+                warnings.simplefilter("always", DeprecationWarning)
+                self.assertIsNone(svc.gif_command(physics_mod.PhysicsEditorService.GifCommand.STOP))
+            self.assertEqual(len(caught_gif), 1)
+            self.assertIn("PhysicsEditorService.gif_command", str(caught_gif[0].message))
+            self.assertIn("0.70.0", str(caught_gif[0].message))
+        finally:
+            sys.path.remove(str(dist_src))
+            for k in list(sys.modules):
+                if k == "turboism" or k.startswith("turboism."):
+                    sys.modules.pop(k, None)
+            sys.modules.update(saved_modules)
 
 
 if __name__ == "__main__":
