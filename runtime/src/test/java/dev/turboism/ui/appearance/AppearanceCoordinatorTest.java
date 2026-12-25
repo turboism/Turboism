@@ -132,6 +132,134 @@ class AppearanceCoordinatorTest {
     }
 
     @Test
+    void noChangeApplyPublishesAPairedFailureAfterWithoutOnOrLegacyChange() {
+        final RecordingProvider provider = new RecordingProvider();
+        provider.applyOutcome = AppearanceHostProvider.ApplyOutcome.NO_CHANGE;
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final PhaseRecorder recorder = attachRecorder(broker, "plugin.no-change-observer");
+            final AppearanceCoordinator coordinator = new AppearanceCoordinator(provider);
+            coordinator.attachEventBroker(broker);
+
+            assertEquals(
+                    AppearanceApplyResult.Outcome.NO_CHANGE,
+                    coordinator.apply("plugin.one", 1, request("theme.one", 0)).outcome());
+            recorder.awaitIdle();
+
+            assertEquals(List.of("before", "after:false"), recorder.phases);
+            assertEquals(List.of(), recorder.changes, "a settled no-change attempt reported no effective change");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void failedApplyRollsBackAndPublishesAPairedFailureAfter() {
+        final RecordingProvider provider = new RecordingProvider();
+        provider.failApply = true;
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final PhaseRecorder recorder = attachRecorder(broker, "plugin.failed-apply-observer");
+            final AppearanceCoordinator coordinator = new AppearanceCoordinator(provider);
+            coordinator.attachEventBroker(broker);
+
+            assertEquals(
+                    AppearanceApplyResult.Outcome.FAILED_RESTORED,
+                    coordinator.apply("plugin.one", 1, request("broken", 0)).outcome());
+            recorder.awaitIdle();
+
+            assertEquals(List.of("before", "after:false"), recorder.phases);
+            assertEquals(List.of(), recorder.changes, "a rolled-back apply reported no effective change");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void unchangedRestorePublishesAPairedFailureAfter() {
+        final RecordingProvider provider = new RecordingProvider();
+        provider.restoreIsNoOp = true;
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final PhaseRecorder recorder = attachRecorder(broker, "plugin.unchanged-restore-observer");
+            final AppearanceCoordinator coordinator = new AppearanceCoordinator(provider);
+            coordinator.attachEventBroker(broker);
+            coordinator.apply("plugin.one", 1, request("theme.one", 0));
+            recorder.awaitIdle();
+            recorder.phases.clear();
+            recorder.changes.clear();
+
+            assertEquals(
+                    AppearanceRestoreResult.Outcome.RESTORED,
+                    coordinator.restore("plugin.one", 1).outcome());
+            recorder.awaitIdle();
+
+            assertEquals(List.of("before", "after:false"), recorder.phases);
+            assertEquals(List.of(), recorder.changes, "an unchanged restore reported no effective change");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void failedRestorePublishesAPairedFailureAfter() {
+        final RecordingProvider provider = new RecordingProvider();
+        provider.failRestore = true;
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final PhaseRecorder recorder = attachRecorder(broker, "plugin.failed-restore-observer");
+            final AppearanceCoordinator coordinator = new AppearanceCoordinator(provider);
+            coordinator.attachEventBroker(broker);
+            assertEquals(
+                    AppearanceApplyResult.Outcome.APPLIED,
+                    coordinator.apply("plugin.one", 1, request("theme.one", 0)).outcome());
+            recorder.awaitIdle();
+            recorder.phases.clear();
+            recorder.changes.clear();
+
+            assertEquals(
+                    AppearanceRestoreResult.Outcome.FAILED_RESTORE,
+                    coordinator.restore("plugin.one", 1).outcome());
+            recorder.awaitIdle();
+
+            assertEquals(List.of("before", "after:false"), recorder.phases);
+            assertEquals(List.of(), recorder.changes, "a failed restore reported no effective change");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void rejectedAndUnavailableApplyPublishNoPhaseAtAll() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final PhaseRecorder recorder = attachRecorder(broker, "plugin.rejected-unavailable-observer");
+            final AppearanceCoordinator rejected = new AppearanceCoordinator(new RecordingProvider());
+            rejected.attachEventBroker(broker);
+            final AppearanceCoordinator unavailable =
+                    new AppearanceCoordinator(new UnavailableAppearanceHostProvider());
+            unavailable.attachEventBroker(broker);
+
+            assertEquals(
+                    AppearanceApplyResult.Outcome.REJECTED,
+                    rejected.apply("plugin.one", 1, request("stale", 5)).outcome());
+            assertEquals(
+                    AppearanceApplyResult.Outcome.UNAVAILABLE,
+                    unavailable.apply("plugin.one", 1, request("theme", 0)).outcome());
+            recorder.awaitIdle();
+
+            assertEquals(List.of(), recorder.phases, "an attempt that never announced Before settles silently");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void rejectedApplyPublishesNoPhase() {
         RecordingProvider provider = new RecordingProvider();
         RuntimeScheduler scheduler = scheduler();
@@ -214,6 +342,41 @@ class AppearanceCoordinatorTest {
         assertEquals(1, provider.restoreCount);
     }
 
+    private static PhaseRecorder attachRecorder(final RuntimeEventBroker broker, final String pluginId) {
+        final PhaseRecorder recorder = new PhaseRecorder(broker);
+        final RuntimeEventBroker.Owner observer = broker.admit(pluginId);
+        broker.subscribe(
+                observer.key(), AppearanceChangedEvent.Family.class, event -> recorder.phases.add(phaseOf(event)));
+        broker.subscribe(observer.key(), AppearanceChangedEvent.class, recorder.changes::add);
+        observer.activate();
+        return recorder;
+    }
+
+    private static String phaseOf(final AppearanceChangedEvent.Family event) {
+        if (event instanceof AppearanceChangedEvent.Before) {
+            return "before";
+        }
+        if (event instanceof AppearanceChangedEvent.On) {
+            return "on";
+        }
+        return "after:" + ((AppearanceChangedEvent.After) event).succeeded();
+    }
+
+    /** Records the announced appearance phases and any legacy effective-change event. */
+    private static final class PhaseRecorder {
+        private final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final List<AppearanceChangedEvent> changes = new java.util.concurrent.CopyOnWriteArrayList<>();
+        private final RuntimeEventBroker broker;
+
+        private PhaseRecorder(final RuntimeEventBroker broker) {
+            this.broker = broker;
+        }
+
+        private void awaitIdle() {
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+        }
+    }
+
     private static AppearanceRequest request(final String id, final long revision) {
         return new AppearanceRequest(id, AppearanceBase.DARK, palette(), revision);
     }
@@ -230,6 +393,9 @@ class AppearanceCoordinatorTest {
         private int applyCount;
         private int restoreCount;
         private boolean failApply;
+        private boolean failRestore;
+        private boolean restoreIsNoOp;
+        private AppearanceHostProvider.ApplyOutcome applyOutcome = AppearanceHostProvider.ApplyOutcome.APPLIED;
 
         @Override
         public boolean isAvailable() {
@@ -251,6 +417,9 @@ class AppearanceCoordinatorTest {
         public ApplyOutcome apply(final AppearanceRequest request) {
             applyCount++;
             if (failApply) throw new IllegalStateException("apply failed");
+            if (applyOutcome != ApplyOutcome.APPLIED) {
+                return applyOutcome;
+            }
             status = new AppearanceStatus(
                     AppearanceStatus.Availability.AVAILABLE,
                     AppearanceStatus.Source.PLUGIN_OVERLAY,
@@ -264,7 +433,10 @@ class AppearanceCoordinatorTest {
         @Override
         public void restore(final RestorePoint restorePoint) {
             restoreCount++;
-            status = ((Point) restorePoint).status;
+            if (failRestore) throw new IllegalStateException("restore failed");
+            if (!restoreIsNoOp) {
+                status = ((Point) restorePoint).status;
+            }
         }
 
         private record Point(AppearanceStatus status) implements RestorePoint {}

@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import java.util.EnumMap;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -24,6 +25,14 @@ import java.util.concurrent.atomic.AtomicLong;
 public final class ProjectDocumentLifecycleEvents {
 
     private final AtomicLong semanticSequence = new AtomicLong();
+    /**
+     * Correlation sequence announced by {@link #before} for the semantic operation still settling on
+     * this thread. The host reports a file completion on the thread that started it, mirroring the
+     * per-thread invocation stack the project-file coordinator keeps.
+     */
+    private final ThreadLocal<EnumMap<CubismOperation, Long>> pendingSemantic =
+            ThreadLocal.withInitial(() -> new EnumMap<>(CubismOperation.class));
+
     private volatile RuntimeEventBroker eventBroker;
 
     /** Attaches the session broker used for runtime-owned document observations. */
@@ -40,8 +49,18 @@ public final class ProjectDocumentLifecycleEvents {
     /** Announces synchronously that the project-file operation is starting. */
     public void before(final ProjectFileOperation operation) {
         Objects.requireNonNull(operation, "operation");
-        publishSync(new ProjectDocumentLifecycleEvent.Before(
-                operationOf(operation), operation.contentId(), kindOf(operation)));
+        final Optional<String> contentId = operation.contentId();
+        publishSync(new ProjectDocumentLifecycleEvent.Before(operationOf(operation), contentId, kindOf(operation)));
+        // A controllable document operation is bracketed by a synchronous semantic Before, so a
+        // plugin can hold a transaction state across the file operation. The announced sequence is
+        // remembered per thread and reused by the settle phase, because the host reports the
+        // completion on the same thread that started it.
+        semanticOperationOf(operation).ifPresent(semantic -> {
+            final long sequence = semanticSequence.incrementAndGet();
+            pendingSemantic.get().put(semantic, sequence);
+            publishSync(new CubismOperationLifecycleEvent.Before(new CubismOperationEvent(
+                    sequence, semantic, CubismOperationOrigin.TURBOISM_API, contentId, Optional.empty())));
+        });
     }
 
     /** Announces that the project-file operation took effect. */
@@ -114,8 +133,8 @@ public final class ProjectDocumentLifecycleEvents {
             return;
         }
         final CubismOperationEvent event = new CubismOperationEvent(
-                semanticSequence.incrementAndGet(),
-                Objects.requireNonNull(operation, "operation"),
+                settledSequence(Objects.requireNonNull(operation, "operation")),
+                operation,
                 CubismOperationOrigin.TURBOISM_API,
                 Objects.requireNonNull(documentId, "documentId"),
                 Optional.empty());
@@ -127,6 +146,19 @@ public final class ProjectDocumentLifecycleEvents {
         } catch (RuntimeException | Error failure) {
             FatalErrors.rethrowIfFatal(failure);
         }
+    }
+
+    /**
+     * Returns the sequence announced for {@code operation} by {@link #before}, or a fresh one for an
+     * operation this producer only observed settling.
+     */
+    private long settledSequence(final CubismOperation operation) {
+        final EnumMap<CubismOperation, Long> pending = pendingSemantic.get();
+        final Long announced = pending.remove(operation);
+        if (pending.isEmpty()) {
+            pendingSemantic.remove();
+        }
+        return announced != null ? announced : semanticSequence.incrementAndGet();
     }
 
     /** Maps a project-file operation onto its document-level semantic operation. */
