@@ -1,9 +1,13 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
@@ -18,11 +22,14 @@ import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -128,6 +135,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
 
     private final Object bindLock = new Object();
+    private Registration projectFileSubscription;
     private volatile BindingRequest requested;
     private BindingRequest queuedRebind;
     private NativeEditIngress ingress;
@@ -216,20 +224,32 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     /**
      * Attaches the session event broker so observation and {@code Before} demand are derived
-     * event-driven from active plugin subscriptions.
+     * event-driven from active plugin subscriptions, and successful model open/create completions
+     * trigger coalesced rebinding without imperative fanout from the session composition root.
      *
      * @param broker session event broker
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
+        final PluginEventOwnerKey owner = value.pluginOwner("turboism.runtime.native-edit-ingress");
+        final Registration previous;
         synchronized (bindLock) {
-            if (eventBroker != null && eventBroker != value) {
+            if (closed.get()) {
+                return;
+            }
+            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
                 throw new IllegalStateException("Native edit ingress already belongs to another Runtime event broker.");
             }
             if (eventBroker == value) {
                 return;
             }
             eventBroker = value;
+            previous = projectFileSubscription;
+            projectFileSubscription = value.subscribeInternal(
+                    owner, ProjectFileLifecycleEvent.After.class, EventPriority.HIGHEST, this::onProjectFileAfter);
+        }
+        if (previous != null) {
+            previous.close();
         }
         value.addSubscriptionDemandListener(this::onSubscriptionDemand);
         refreshDemand();
@@ -281,7 +301,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     private boolean computeBeforeDemand() {
         final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
+        if (broker == null || broker.isSynchronousOnly()) {
             return true;
         }
         for (Class<? extends EventBus.TurboismEvent> type : BEFORE_EVENT_TYPES) {
@@ -297,7 +317,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             return true;
         }
         final RuntimeEventBroker broker = eventBroker;
-        if (broker == null) {
+        if (broker == null || broker.isSynchronousOnly()) {
             return true;
         }
         for (Class<? extends EventBus.TurboismEvent> type : OBSERVATION_EVENT_TYPES) {
@@ -331,6 +351,16 @@ public final class NativeEditIngressSession implements AutoCloseable {
             current.syncBaseline();
         } catch (RuntimeException ignored) {
             // A baseline resync failure must not escape onto the host event thread.
+        }
+    }
+
+    private void onProjectFileAfter(final ProjectFileLifecycleEvent.After event) {
+        final ProjectFileOperationResult result = event.result();
+        if (result.succeeded()
+                && result.request().kind() == ProjectContentKind.MODEL
+                && (result.request().operation() == ProjectFileOperationType.OPEN
+                        || result.request().operation() == ProjectFileOperationType.CREATE)) {
+            retryBinding();
         }
     }
 
@@ -502,9 +532,15 @@ public final class NativeEditIngressSession implements AutoCloseable {
     @Override
     public void close() {
         closed.set(true);
+        final Registration subscription;
         synchronized (bindLock) {
+            subscription = projectFileSubscription;
+            projectFileSubscription = null;
             clearPendingRebindLocked();
             closeLocked();
+        }
+        if (subscription != null) {
+            subscription.close();
         }
     }
 

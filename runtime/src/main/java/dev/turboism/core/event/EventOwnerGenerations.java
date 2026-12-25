@@ -39,7 +39,7 @@ final class EventOwnerGenerations {
     private final ConcurrentMap<PluginEventOwnerKey, PluginExecutorSet> executorClaims = new ConcurrentHashMap<>();
 
     EventOwnerGenerations(final RuntimeScheduler scheduler, final int mailboxCapacity) {
-        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
+        this.scheduler = scheduler;
         this.mailboxCapacity = mailboxCapacity;
     }
 
@@ -228,7 +228,6 @@ final class EventOwnerGenerations {
             return true;
         }
         final long deadline = System.nanoTime() + timeout.toNanos();
-        boolean interrupted = false;
         final List<Runnable> listeners;
         synchronized (mailbox.monitor()) {
             final RuntimeEventBroker.OwnerLifecycle current = mailbox.lifecycle();
@@ -237,20 +236,8 @@ final class EventOwnerGenerations {
                     && current != RuntimeEventBroker.OwnerLifecycle.CLOSED) {
                 throw new IllegalStateException("Plugin event owner must begin closing before quiescence: " + owner);
             }
-            while (!mailbox.quiescent()) {
-                final long remaining = deadline - System.nanoTime();
-                if (remaining <= 0L) {
-                    if (interrupted) {
-                        Thread.currentThread().interrupt();
-                    }
-                    return false;
-                }
-                try {
-                    // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded quiescence wait)
-                    mailbox.monitor().wait(remaining / NANOS_PER_MILLI, (int) (remaining % NANOS_PER_MILLI));
-                } catch (InterruptedException ignored) {
-                    interrupted = true;
-                }
+            if (!awaitMailboxQuiescent(mailbox, deadline)) {
+                return false;
             }
             if (mailbox.lifecycle() == RuntimeEventBroker.OwnerLifecycle.CLOSING) {
                 mailbox.lifecycle(RuntimeEventBroker.OwnerLifecycle.QUIESCED);
@@ -258,6 +245,46 @@ final class EventOwnerGenerations {
             listeners = mailbox.takeQuiesceListenersIfReady();
         }
         OwnerMailbox.runQuiesceListeners(listeners);
+        return true;
+    }
+
+    /**
+     * Waits up to {@code timeout} for all currently registered owner mailboxes to become quiescent
+     * (no queued async deliveries and no active drain). Used before synchronous exit dispatch so
+     * earlier async startup deliveries finish before exit callbacks run.
+     */
+    void awaitPendingDeliveries(final Duration timeout) {
+        final long timeoutNanos = Objects.requireNonNull(timeout, "timeout").toNanos();
+        if (timeoutNanos <= 0L) {
+            return;
+        }
+        final long deadline = System.nanoTime() + timeoutNanos;
+        for (final OwnerMailbox mailbox : owners.values()) {
+            synchronized (mailbox.monitor()) {
+                if (!awaitMailboxQuiescent(mailbox, deadline)) {
+                    return;
+                }
+            }
+        }
+    }
+
+    private static boolean awaitMailboxQuiescent(final OwnerMailbox mailbox, final long deadline) {
+        boolean interrupted = false;
+        while (!mailbox.quiescent()) {
+            final long remaining = deadline - System.nanoTime();
+            if (remaining <= 0L) {
+                if (interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+                return false;
+            }
+            try {
+                // ast-grep-ignore: no-sleep-polling-loop (deadline-bounded quiescence wait)
+                mailbox.monitor().wait(remaining / NANOS_PER_MILLI, (int) (remaining % NANOS_PER_MILLI));
+            } catch (InterruptedException ignored) {
+                interrupted = true;
+            }
+        }
         if (interrupted) {
             Thread.currentThread().interrupt();
         }
@@ -316,6 +343,7 @@ final class EventOwnerGenerations {
      * first claim wins so a re-driven fence never swaps the captured set mid-close.
      */
     void claimExecutors(final PluginEventOwnerKey key) {
+        if (scheduler == null) return;
         executorClaims.computeIfAbsent(key, value -> scheduler.claimPluginExecutors(value.pluginId()));
     }
 
@@ -326,7 +354,7 @@ final class EventOwnerGenerations {
      */
     void releaseExecutors(final PluginEventOwnerKey key) {
         final PluginExecutorSet claimed = executorClaims.remove(key);
-        if (claimed != null) {
+        if (claimed != null && scheduler != null) {
             scheduler.releasePluginExecutors(key.pluginId(), claimed);
         }
     }
@@ -338,7 +366,7 @@ final class EventOwnerGenerations {
      */
     void discardExecutors(final PluginEventOwnerKey key) {
         final PluginExecutorSet claimed = executorClaims.remove(key);
-        if (claimed != null) {
+        if (claimed != null && scheduler != null) {
             scheduler.discardPluginExecutors(key.pluginId(), claimed);
         }
     }

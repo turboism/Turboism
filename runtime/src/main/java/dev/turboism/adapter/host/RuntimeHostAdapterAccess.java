@@ -25,6 +25,14 @@ import dev.turboism.ui.toolbar.EditorUiPluginResourceRegistry;
 public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRuntimeHostAdapterAccess {
 
     /**
+     * Attaches the session {@link dev.turboism.core.event.RuntimeEventBroker} to all session-owned
+     * coordinators and internal cleanup subscribers.
+     *
+     * @param broker session event broker
+     */
+    void attachEventBroker(dev.turboism.core.event.RuntimeEventBroker broker);
+
+    /**
      * @return the composed adapter set of the verified session; never null
      */
     RuntimeHostAdapters adapters();
@@ -334,6 +342,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
             textureAtlasAlgorithms;
     private final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch;
+    private final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker;
 
     SessionRuntimeHostAdapterAccess(
             final RuntimeHostAdapters adapters,
@@ -385,7 +394,8 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession textureAtlasEditorSession,
             final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
                     textureAtlasAlgorithms,
-            final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch) {
+            final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch,
+            final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker) {
         this.adapters = java.util.Objects.requireNonNull(adapters, "adapters");
         this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
         this.admittedCubismCapabilities =
@@ -449,6 +459,12 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 java.util.Objects.requireNonNull(textureAtlasAlgorithms, "textureAtlasAlgorithms");
         this.textureAtlasAutoLayoutDispatch =
                 java.util.Objects.requireNonNull(textureAtlasAutoLayoutDispatch, "textureAtlasAutoLayoutDispatch");
+        this.attachEventBroker = java.util.Objects.requireNonNull(attachEventBroker, "attachEventBroker");
+    }
+
+    @Override
+    public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
+        attachEventBroker.accept(broker);
     }
 
     @Override

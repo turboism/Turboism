@@ -3,7 +3,13 @@ package dev.turboism.sdk.cubism.hook;
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.Parameter;
 
-/** Override-based lifecycle hooks for Cubism parameters. */
+/**
+ * Override-based lifecycle hooks for Cubism parameters.
+ *
+ * @deprecated Subscribe to {@link dev.turboism.sdk.cubism.event.ParameterValueEvent} via
+ *     {@code EventBus} instead.
+ */
+@Deprecated(since = "0.70.20", forRemoval = false)
 @CubismEditor
 public interface ParameterHooks {
 
