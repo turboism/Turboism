@@ -410,6 +410,170 @@ final class EdgeAndDownscaleParityTest {
     }
 
     @Test
+    void edgeCleanGreyFillMultiStripWidthsMatchHostPixelForPixel() throws Exception {
+        final Path hostJar = resolveReferenceJar();
+        Assumptions.assumeTrue(Files.isRegularFile(hostJar), "Reference host JAR absent: " + hostJar);
+
+        try (HostJarClassLoader loader = new HostJarClassLoader(hostJar)) {
+            final Class<?> hostClass = Class.forName(EDGE_CLEAN_HOST, true, loader);
+            final Method hostClean =
+                    hostClass.getMethod(HOST_METHOD_NAME, BufferedImage.class, int.class, boolean.class);
+            // Keep pixel count below PARALLEL_PIXEL_THRESHOLD so the host's rolling median buffer matches
+            // without per-band tail resets while still exercising 1, 2, and 3 vertical grey-ramp column strips.
+            final int[][] sizes = {{512, 64}, {1024, 60}, {1027, 60}};
+            final int radius = 3;
+            final Random random = new Random(TEST_SEED + 14);
+            final BufferedImage warmupPage = createStructuredEdgeImage(WARMUP_SIZE, WARMUP_SIZE, random);
+            for (final int[] size : sizes) {
+                final BufferedImage source = createSparseAtlasImage(size[0], size[1], random);
+                hostClean.invoke(null, copyArgb(warmupPage), radius, true);
+                EdgeCleanFastOp.fastCleanEdges(copyArgb(warmupPage), radius, true, false);
+                final BufferedImage hostOut = (BufferedImage) hostClean.invoke(null, copyArgb(source), radius, true);
+                final BufferedImage fastOut = EdgeCleanFastOp.fastCleanEdges(copyArgb(source), radius, true, true);
+                assertNotNull(fastOut);
+                assertArrayEquals(
+                        pixelsOf(hostOut),
+                        pixelsOf(fastOut),
+                        "Host vs fast grey-fill multi-strip mismatch at " + size[0] + "x" + size[1]);
+            }
+        }
+    }
+
+    @Test
+    void edgeCleanGreyFillMultiStripAndPowerOfTwoWidthsMatchSerialParallelAndReferenceRamp() throws Exception {
+        final int[][] sizes = {{512, 512}, {1024, 512}, {1027, 513}};
+        final int radius = 3;
+        final Random random = new Random(TEST_SEED + 16);
+        final Method applyGreyRamp = EdgeCleanFastOp.class.getDeclaredMethod(
+                "applyGreyRamp", int[].class, int.class, int.class, boolean.class, Thread.class);
+        applyGreyRamp.setAccessible(true);
+
+        for (final int[] size : sizes) {
+            final int width = size[0];
+            final int height = size[1];
+            final String dimLabel = width + "x" + height;
+            final BufferedImage source = createSparseAtlasImage(width, height, random);
+
+            final long fanoutsBeforeSerial = EdgeCleanFastOp.parallelFanoutCountForTest();
+            final BufferedImage serialOut = EdgeCleanFastOp.fastCleanEdges(copyArgb(source), radius, true, false);
+            final long fanoutsAfterSerial = EdgeCleanFastOp.parallelFanoutCountForTest();
+
+            final long fanoutsBeforeParallel = EdgeCleanFastOp.parallelFanoutCountForTest();
+            final BufferedImage parallelOut = EdgeCleanFastOp.fastCleanEdges(copyArgb(source), radius, true, true);
+            final long fanoutsAfterParallel = EdgeCleanFastOp.parallelFanoutCountForTest();
+
+            assertNotNull(serialOut);
+            assertNotNull(parallelOut);
+            assertEquals(
+                    fanoutsBeforeSerial,
+                    fanoutsAfterSerial,
+                    "Serial grey-fill edge clean must not submit any parallel stream fan-outs");
+            assertTrue(
+                    fanoutsAfterParallel > fanoutsBeforeParallel,
+                    "Parallel grey-fill edge clean must fan out on multi-strip images");
+            assertArrayEquals(
+                    pixelsOf(parallelOut), pixelsOf(serialOut), "Serial vs parallel grey-fill mismatch at " + dimLabel);
+
+            final int[] referencePixels = Arrays.copyOf(pixelsOf(source), width * height);
+            final int[] serialRampPixels = Arrays.copyOf(referencePixels, referencePixels.length);
+            final int[] parallelRampPixels = Arrays.copyOf(referencePixels, referencePixels.length);
+            applyReferenceColumnMajorGreyRamp(referencePixels, width, height);
+            applyGreyRamp.invoke(null, serialRampPixels, width, height, false, null);
+            applyGreyRamp.invoke(null, parallelRampPixels, width, height, true, null);
+            assertArrayEquals(
+                    referencePixels,
+                    serialRampPixels,
+                    "Reference vs serial row-major grey ramp mismatch at " + dimLabel);
+            assertArrayEquals(
+                    referencePixels,
+                    parallelRampPixels,
+                    "Reference vs parallel row-major grey ramp mismatch at " + dimLabel);
+        }
+    }
+
+    private static void applyReferenceColumnMajorGreyRamp(final int[] pixels, final int width, final int height) {
+        for (int y = 0; y < height; y++) {
+            int val = 0;
+            for (int x = 0; x < width; x++) {
+                val = stepReferenceGreyRamp(pixels, y * width + x, val);
+            }
+            val = 0;
+            for (int x = width - 1; x >= 0; x--) {
+                val = stepReferenceGreyRamp(pixels, y * width + x, val);
+            }
+        }
+        for (int x = 0; x < width; x++) {
+            int val = 0;
+            for (int y = 0; y < height; y++) {
+                val = stepReferenceGreyRamp(pixels, y * width + x, val);
+            }
+            val = 0;
+            for (int y = height - 1; y >= 0; y--) {
+                val = stepReferenceGreyRamp(pixels, y * width + x, val);
+            }
+        }
+    }
+
+    private static int stepReferenceGreyRamp(final int[] pixels, final int idx, int val) {
+        final int cur = pixels[idx];
+        final int curA = (cur >>> ALPHA_SHIFT) & 0xFF;
+        val--;
+        if (curA < 10) {
+            if (curA < val) {
+                final int nextA = Math.max(1, val);
+                pixels[idx] = (nextA << ALPHA_SHIFT) | (cur & 0x00FFFFFF);
+            } else if (curA == 0) {
+                pixels[idx] = (1 << ALPHA_SHIFT) | (cur & 0x00FFFFFF);
+            }
+        }
+        if (val < curA) {
+            val = curA;
+        }
+        if (val > 10) {
+            val = 10;
+        }
+        return val;
+    }
+
+    @Test
+    void edgeCleanGreyRampVerticalStripAbortsCooperativelyWhenInterrupted() throws Exception {
+        final Random random = new Random(TEST_SEED + 15);
+        final int width = 1027;
+        final int height = 513;
+        final int[] cleanSrc = pixelsOf(createSparseAtlasImage(width, height, random));
+        final int[] cleanDst = new int[cleanSrc.length];
+        Arrays.fill(cleanDst, 0x12345678);
+
+        final int[] stripPixels = Arrays.copyOf(cleanSrc, cleanSrc.length);
+        final int[] stripBefore = Arrays.copyOf(stripPixels, stripPixels.length);
+        final Method verticalStrip = EdgeCleanFastOp.class.getDeclaredMethod(
+                "applyGreyRampVerticalStrip", int[].class, int.class, int.class, int.class, int.class, Thread.class);
+        verticalStrip.setAccessible(true);
+
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                        final Thread self = Thread.currentThread();
+                        self.interrupt();
+                        EdgeCleanFastOp.cleanPixels(cleanSrc, width, height, 3, true, cleanDst, true, true);
+                        assertTrue(self.isInterrupted(), "Interrupted grey-fill EdgeClean must preserve flag");
+                        assertEquals(0x12345678, cleanDst[0], "Interrupted grey-fill EdgeClean must exit early");
+
+                        verticalStrip.invoke(null, stripPixels, width, height, 0, 512, self);
+                        assertTrue(self.isInterrupted(), "Interrupted vertical grey ramp strip must preserve flag");
+                        assertArrayEquals(
+                                stripBefore,
+                                stripPixels,
+                                "Interrupted vertical grey ramp strip must exit before mutating pixels");
+                        return null;
+                    })
+                    .get();
+        } finally {
+            worker.shutdownNow();
+        }
+    }
+
+    @Test
     void downscaleSerialMatchesParallelBitIdenticallyAboveParallelThreshold() {
         final int[][] srcSizes = {{576, 512}, {601, 457}};
         final int[] scales = {2, 4};
