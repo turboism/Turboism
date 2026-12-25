@@ -155,7 +155,6 @@ public final class RuntimePluginTaskScheduler implements PluginTaskScheduler, Au
 
     @Override
     @Deprecated(since = "0.70.20")
-    @SuppressWarnings("deprecation")
     public TaskSubmission scheduleWithFixedDelay(final FixedDelayTaskRequest request) {
         Objects.requireNonNull(request, "request");
         RuntimeDiagnostics.warn(

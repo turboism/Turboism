@@ -75,7 +75,6 @@ public interface PluginTaskScheduler {
 
         @Override
         @Deprecated(since = "0.70.20")
-        @SuppressWarnings("deprecation")
         public TaskSubmission scheduleWithFixedDelay(final FixedDelayTaskRequest request) {
             java.util.Objects.requireNonNull(request, "request");
             return rejected(request.id());
