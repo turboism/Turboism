@@ -24,6 +24,7 @@ final class McpMocExportDomain implements AutoCloseable {
     private final Supplier<McpStoredAuthoringDomain.Context> context;
     private final ExecutorService worker;
     private final LongSupplier clock;
+    private final Consumer<McpJobEvent> jobObserver;
     private final Map<String, Plan> plans = new LinkedHashMap<>();
     private final Map<Key, Job> jobs = new HashMap<>();
     private Job active;
@@ -35,11 +36,29 @@ final class McpMocExportDomain implements AutoCloseable {
             McpFileGrantDomain grants,
             McpExecutionBridge execution,
             Supplier<McpStoredAuthoringDomain.Context> context) {
-        this(cubism, files, grants, execution, context, System::nanoTime, Executors.newSingleThreadExecutor(task -> {
-            var thread = new Thread(task, "turboism-mcp-moc-package");
-            thread.setDaemon(true);
-            return thread;
-        }));
+        this(cubism, files, grants, execution, context, event -> {});
+    }
+
+    McpMocExportDomain(
+            CubismFacade cubism,
+            UserFileAccessService files,
+            McpFileGrantDomain grants,
+            McpExecutionBridge execution,
+            Supplier<McpStoredAuthoringDomain.Context> context,
+            Consumer<McpJobEvent> jobObserver) {
+        this(
+                cubism,
+                files,
+                grants,
+                execution,
+                context,
+                System::nanoTime,
+                Executors.newSingleThreadExecutor(task -> {
+                    var thread = new Thread(task, "turboism-mcp-moc-package");
+                    thread.setDaemon(true);
+                    return thread;
+                }),
+                jobObserver);
     }
 
     McpMocExportDomain(
@@ -50,6 +69,18 @@ final class McpMocExportDomain implements AutoCloseable {
             Supplier<McpStoredAuthoringDomain.Context> context,
             LongSupplier clock,
             ExecutorService worker) {
+        this(cubism, files, grants, execution, context, clock, worker, event -> {});
+    }
+
+    McpMocExportDomain(
+            CubismFacade cubism,
+            UserFileAccessService files,
+            McpFileGrantDomain grants,
+            McpExecutionBridge execution,
+            Supplier<McpStoredAuthoringDomain.Context> context,
+            LongSupplier clock,
+            ExecutorService worker,
+            Consumer<McpJobEvent> jobObserver) {
         this.cubism = Objects.requireNonNull(cubism);
         this.files = Objects.requireNonNull(files);
         this.grants = Objects.requireNonNull(grants);
@@ -57,6 +88,7 @@ final class McpMocExportDomain implements AutoCloseable {
         this.context = Objects.requireNonNull(context);
         this.clock = Objects.requireNonNull(clock);
         this.worker = Objects.requireNonNull(worker);
+        this.jobObserver = Objects.requireNonNull(jobObserver);
     }
 
     McpToolCatalog tools() {
@@ -466,24 +498,59 @@ final class McpMocExportDomain implements AutoCloseable {
         } else finish(job, "NOT_WRITTEN", result.error().orElseThrow().code().name());
     }
 
-    private synchronized void finish(Job job, String outcome, String code) {
-        if (job.completedAt != null) return;
-        job.outcome = outcome;
-        job.code = code;
-        job.phase = "TERMINAL";
-        job.completedAt = Instant.now().toString();
-        job.request = null;
-        if (job.lease != null) {
-            job.lease.close();
-            job.lease = null;
+    private void finish(Job job, String outcome, String code) {
+        final McpJobEvent event;
+        synchronized (this) {
+            if (job.completedAt != null) return;
+            job.outcome = outcome;
+            job.code = code;
+            job.phase = "TERMINAL";
+            job.completedAt = Instant.now().toString();
+            job.request = null;
+            if (job.lease != null) {
+                job.lease.close();
+                job.lease = null;
+            }
+            if (active == job) active = null;
+            job.completed.complete(null);
+            event = new McpJobEvent(
+                    job.key.session, "export.moc", job.key.id, job.outcome, job.code, "WRITTEN".equals(job.outcome));
         }
-        if (active == job) active = null;
+        emitJobEvent(event);
     }
 
-    private synchronized Map<String, Object> result(Map<String, Object> args) {
-        if (closed) return error("UNAVAILABLE");
-        var job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
-        return job == null ? error("NOT_FOUND") : output(job);
+    private void emitJobEvent(McpJobEvent event) {
+        if (event == null || event.sessionId().isBlank()) return;
+        try {
+            jobObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // Never let notification listeners disrupt MOC export completion.
+        }
+    }
+
+    private Map<String, Object> result(Map<String, Object> args) {
+        final int awaitTimeoutMs;
+        try {
+            awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
+        } catch (IllegalArgumentException invalid) {
+            return error("INVALID_ARGUMENT");
+        }
+        final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
+        final Job job;
+        synchronized (this) {
+            if (closed) return error("UNAVAILABLE");
+            job = jobs.get(key);
+            if (job == null) return error("NOT_FOUND");
+            if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
+                return output(job);
+            }
+        }
+        McpJobAwait.await(job.completed, awaitTimeoutMs);
+        synchronized (this) {
+            if (closed) return error("UNAVAILABLE");
+            final Job current = jobs.get(key);
+            return current == null ? error("NOT_FOUND") : output(current);
+        }
     }
 
     private synchronized Map<String, Object> cancel(Map<String, Object> args) {
@@ -499,6 +566,7 @@ final class McpMocExportDomain implements AutoCloseable {
         jobs.entrySet().removeIf(entry -> {
             if (!entry.getKey().session.equals(session)) return false;
             entry.getValue().cancelRequested = true;
+            entry.getValue().completed.complete(null);
             return true;
         });
     }
@@ -508,7 +576,10 @@ final class McpMocExportDomain implements AutoCloseable {
         if (closed) return;
         closed = true;
         plans.clear();
-        jobs.values().forEach(job -> job.cancelRequested = true);
+        jobs.values().forEach(job -> {
+            job.cancelRequested = true;
+            job.completed.complete(null);
+        });
         worker.shutdown();
     }
 
@@ -652,6 +723,7 @@ final class McpMocExportDomain implements AutoCloseable {
     private static final class Job {
         final Key key;
         final String fingerprint, startedAt = Instant.now().toString();
+        final CompletableFuture<Void> completed = new CompletableFuture<>();
         Map<String, Object> request, manifest;
         String phase = "QUEUED", outcome = "RUNNING", code = "QUEUED", completedAt, sha256;
         Integer byteLength;

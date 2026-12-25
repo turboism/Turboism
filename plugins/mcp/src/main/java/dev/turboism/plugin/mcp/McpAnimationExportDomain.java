@@ -43,10 +43,12 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -81,6 +83,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
     private final EditorCommandService commands;
     private final ExecutorService worker;
     private final LongSupplier clock;
+    private final Consumer<McpJobEvent> jobObserver;
     private final Map<String, Plan> plans = new LinkedHashMap<>();
     private final Map<Key, Job> jobs = new HashMap<>();
     private final Map<String, MediaPlan> mediaPlans = new LinkedHashMap<>();
@@ -103,11 +106,29 @@ final class McpAnimationExportDomain implements AutoCloseable {
             final McpFileGrantDomain grants,
             final McpExecutionBridge execution,
             final EditorCommandService commands) {
-        this(cubism, files, grants, execution, commands, System::nanoTime, Executors.newSingleThreadExecutor(task -> {
-            final Thread thread = new Thread(task, "turboism-mcp-animation-export");
-            thread.setDaemon(true);
-            return thread;
-        }));
+        this(cubism, files, grants, execution, commands, event -> {});
+    }
+
+    McpAnimationExportDomain(
+            final CubismFacade cubism,
+            final UserFileAccessService files,
+            final McpFileGrantDomain grants,
+            final McpExecutionBridge execution,
+            final EditorCommandService commands,
+            final Consumer<McpJobEvent> jobObserver) {
+        this(
+                cubism,
+                files,
+                grants,
+                execution,
+                commands,
+                System::nanoTime,
+                Executors.newSingleThreadExecutor(task -> {
+                    final Thread thread = new Thread(task, "turboism-mcp-animation-export");
+                    thread.setDaemon(true);
+                    return thread;
+                }),
+                jobObserver);
     }
 
     McpAnimationExportDomain(
@@ -117,7 +138,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
             final McpExecutionBridge execution,
             final LongSupplier clock,
             final ExecutorService worker) {
-        this(cubism, files, grants, execution, null, clock, worker);
+        this(cubism, files, grants, execution, null, clock, worker, event -> {});
     }
 
     McpAnimationExportDomain(
@@ -128,6 +149,18 @@ final class McpAnimationExportDomain implements AutoCloseable {
             final EditorCommandService commands,
             final LongSupplier clock,
             final ExecutorService worker) {
+        this(cubism, files, grants, execution, commands, clock, worker, event -> {});
+    }
+
+    McpAnimationExportDomain(
+            final CubismFacade cubism,
+            final UserFileAccessService files,
+            final McpFileGrantDomain grants,
+            final McpExecutionBridge execution,
+            final EditorCommandService commands,
+            final LongSupplier clock,
+            final ExecutorService worker,
+            final Consumer<McpJobEvent> jobObserver) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.files = Objects.requireNonNull(files, "files");
         this.grants = Objects.requireNonNull(grants, "grants");
@@ -135,6 +168,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
         this.commands = commands;
         this.clock = Objects.requireNonNull(clock, "clock");
         this.worker = Objects.requireNonNull(worker, "worker");
+        this.jobObserver = Objects.requireNonNull(jobObserver, "jobObserver");
     }
 
     McpToolCatalog tools() {
@@ -702,30 +736,74 @@ final class McpAnimationExportDomain implements AutoCloseable {
         }
     }
 
-    private synchronized void finish(final Job job, final String outcome, final String code) {
-        if (job.completedAt != null) {
-            return;
+    private void finish(final Job job, final String outcome, final String code) {
+        final McpJobEvent event;
+        synchronized (this) {
+            if (job.completedAt != null) {
+                return;
+            }
+            job.outcome = outcome;
+            job.code = code;
+            job.phase = "TERMINAL";
+            job.completedAt = Instant.now().toString();
+            job.request = null;
+            if (job.lease != null) {
+                job.lease.close();
+                job.lease = null;
+            }
+            if (active == job) {
+                active = null;
+            }
+            job.completed.complete(null);
+            event = new McpJobEvent(
+                    job.key.session,
+                    "export.animation",
+                    job.key.id,
+                    job.outcome,
+                    job.code,
+                    "WRITTEN".equals(job.outcome));
         }
-        job.outcome = outcome;
-        job.code = code;
-        job.phase = "TERMINAL";
-        job.completedAt = Instant.now().toString();
-        job.request = null;
-        if (job.lease != null) {
-            job.lease.close();
-            job.lease = null;
-        }
-        if (active == job) {
-            active = null;
+        emitJobEvent(event);
+    }
+
+    private void emitJobEvent(final McpJobEvent event) {
+        if (event == null || event.sessionId().isBlank()) return;
+        try {
+            jobObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // Never let notification listeners disrupt animation export completion.
         }
     }
 
-    private synchronized Map<String, Object> result(final Map<String, Object> args) {
-        if (closed) {
-            return error("UNAVAILABLE");
+    private Map<String, Object> result(final Map<String, Object> args) {
+        final int awaitTimeoutMs;
+        try {
+            awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
+        } catch (IllegalArgumentException invalid) {
+            return error("INVALID_ARGUMENT");
         }
-        final Job job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
-        return job == null ? error("NOT_FOUND") : output(job);
+        final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
+        final Job job;
+        synchronized (this) {
+            if (closed) {
+                return error("UNAVAILABLE");
+            }
+            job = jobs.get(key);
+            if (job == null) {
+                return error("NOT_FOUND");
+            }
+            if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
+                return output(job);
+            }
+        }
+        McpJobAwait.await(job.completed, awaitTimeoutMs);
+        synchronized (this) {
+            if (closed) {
+                return error("UNAVAILABLE");
+            }
+            final Job current = jobs.get(key);
+            return current == null ? error("NOT_FOUND") : output(current);
+        }
     }
 
     private synchronized Map<String, Object> cancel(final Map<String, Object> args) {
@@ -750,6 +828,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
                 return false;
             }
             entry.getValue().cancelRequested = true;
+            entry.getValue().completed.complete(null);
             return true;
         });
         mediaJobs.entrySet().removeIf(entry -> {
@@ -757,6 +836,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
                 return false;
             }
             entry.getValue().cancelRequested = true;
+            entry.getValue().completed.complete(null);
             return true;
         });
     }
@@ -769,8 +849,14 @@ final class McpAnimationExportDomain implements AutoCloseable {
         closed = true;
         plans.clear();
         mediaPlans.clear();
-        jobs.values().forEach(job -> job.cancelRequested = true);
-        mediaJobs.values().forEach(job -> job.cancelRequested = true);
+        jobs.values().forEach(job -> {
+            job.cancelRequested = true;
+            job.completed.complete(null);
+        });
+        mediaJobs.values().forEach(job -> {
+            job.cancelRequested = true;
+            job.completed.complete(null);
+        });
         worker.shutdown();
     }
 
@@ -973,33 +1059,61 @@ final class McpAnimationExportDomain implements AutoCloseable {
         }
     }
 
-    private synchronized void finishMedia(
-            final MediaJob job, final String outcome, final String code, final String nativeStatus) {
-        if (job.completedAt != null) {
-            return;
+    private void finishMedia(final MediaJob job, final String outcome, final String code, final String nativeStatus) {
+        final McpJobEvent event;
+        synchronized (this) {
+            if (job.completedAt != null) {
+                return;
+            }
+            job.outcome = outcome;
+            job.code = code;
+            job.nativeStatus = nativeStatus;
+            job.phase = "TERMINAL";
+            job.completedAt = Instant.now().toString();
+            job.request = null;
+            if (job.lease != null) {
+                job.lease.close();
+                job.lease = null;
+            }
+            if (activeMedia == job) {
+                activeMedia = null;
+            }
+            job.completed.complete(null);
+            event = new McpJobEvent(
+                    job.key.session, "export.media", job.key.id, job.outcome, job.code, "WRITTEN".equals(job.outcome));
         }
-        job.outcome = outcome;
-        job.code = code;
-        job.nativeStatus = nativeStatus;
-        job.phase = "TERMINAL";
-        job.completedAt = Instant.now().toString();
-        job.request = null;
-        if (job.lease != null) {
-            job.lease.close();
-            job.lease = null;
-        }
-        if (activeMedia == job) {
-            activeMedia = null;
-        }
+        emitJobEvent(event);
     }
 
-    private synchronized Map<String, Object> mediaResult(final Map<String, Object> args) {
-        if (closed) {
-            return error("UNAVAILABLE");
+    private Map<String, Object> mediaResult(final Map<String, Object> args) {
+        final int awaitTimeoutMs;
+        try {
+            awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
+        } catch (IllegalArgumentException invalid) {
+            return error("INVALID_ARGUMENT");
         }
-        final MediaJob job =
-                mediaJobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
-        return job == null ? error("NOT_FOUND") : mediaOutput(job);
+        final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
+        final MediaJob job;
+        synchronized (this) {
+            if (closed) {
+                return error("UNAVAILABLE");
+            }
+            job = mediaJobs.get(key);
+            if (job == null) {
+                return error("NOT_FOUND");
+            }
+            if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
+                return mediaOutput(job);
+            }
+        }
+        McpJobAwait.await(job.completed, awaitTimeoutMs);
+        synchronized (this) {
+            if (closed) {
+                return error("UNAVAILABLE");
+            }
+            final MediaJob current = mediaJobs.get(key);
+            return current == null ? error("NOT_FOUND") : mediaOutput(current);
+        }
     }
 
     private synchronized Map<String, Object> mediaCancel(final Map<String, Object> args) {
@@ -1129,6 +1243,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
         final Key key;
         final String fingerprint;
         final String startedAt = Instant.now().toString();
+        final CompletableFuture<Void> completed = new CompletableFuture<>();
         Map<String, Object> request;
         String phase = "QUEUED";
         String outcome = "RUNNING";
@@ -1233,6 +1348,7 @@ final class McpAnimationExportDomain implements AutoCloseable {
         final Key key;
         final String fingerprint;
         final String startedAt = Instant.now().toString();
+        final CompletableFuture<Void> completed = new CompletableFuture<>();
         Map<String, Object> request;
         Map<String, Object> manifest;
         String phase = "QUEUED";

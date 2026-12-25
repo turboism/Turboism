@@ -45,6 +45,8 @@ final class McpMocExportSchemas {
         if (execute) {
             input.put("snapshotId", text(128));
             requiredInput.add("snapshotId");
+        } else if (!plan && !cancel) {
+            input.put(McpJobAwait.PARAM, McpJobAwait.schemaProperty());
         }
         Map<String, Object> success;
         if (plan) {
