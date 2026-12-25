@@ -48,9 +48,9 @@ import org.objectweb.asm.Opcodes;
  * transformer prove they exist before committing patched bytes, so a missing helper can only
  * ever decline the patch, never fail inside a draw call.</p>
  *
- * <p>When the bounding box cannot be computed or is empty, the delegate still performs the
- * same src-side work as the original (copy, edge fill, mask build) and simply skips the
- * composite, matching the original's behavior for degenerate transforms.</p>
+ * <p>When the clipped bounding box is empty (or cannot be computed due to a NaN transform),
+ * the delegate returns immediately before copying the source raster, running edge fill, or
+ * splitting the alpha mask, while still releasing pooled scratch buffers in host order.</p>
  */
 public final class AtlasTileBboxDelegate {
 
@@ -179,8 +179,10 @@ public final class AtlasTileBboxDelegate {
             if (bw > dst.getWidth() - bx) bw = dst.getWidth() - bx;
             if (bh > dst.getHeight() - by) bh = dst.getHeight() - by;
 
-            // Src-side work happens identically regardless of clipping — the
-            // original copies + expands + builds the mask unconditionally.
+            if (bw <= 0 || bh <= 0) {
+                return;
+            }
+
             // When the compositor already pre-applied edgeFill(3) to this exact non-downscaling
             // source image, skip the redundant scanline edge fill while preserving s7/s8 split.
             host.rasterCopy(src, s7, 0); // raw raster copy
@@ -214,10 +216,6 @@ public final class AtlasTileBboxDelegate {
             if (srcH < s8.getHeight()) {
                 final int bottomRow = srcH * stride8;
                 Arrays.fill(b11, bottomRow, bottomRow + logicalSrcW, (byte) 0);
-            }
-
-            if (bw <= 0 || bh <= 0) {
-                return;
             }
 
             s9 = host.poolGet(bw, bh, dst.getType());
