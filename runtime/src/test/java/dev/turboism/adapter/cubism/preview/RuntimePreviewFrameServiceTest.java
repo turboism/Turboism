@@ -371,6 +371,69 @@ class RuntimePreviewFrameServiceTest {
         return null;
     }
 
+    @Test
+    void previewFocusEventsBridgeToEventBusWithRetainedReplayAndListenerCompatibility() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final java.util.concurrent.atomic.AtomicReference<JPanel> focused =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        try (var registry = new RuntimePreviewSurfaceRegistry(component -> component == focused.get())) {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            registry.attachEventBroker(broker);
+
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("preview-bus-observer");
+            final List<PreviewFocusEvent> busEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch focusedBusLatch = new java.util.concurrent.CountDownLatch(1);
+            broker.subscribe(observer.key(), PreviewFocusEvent.class, event -> {
+                busEvents.add(event);
+                if (event.kind() == PreviewFocusEvent.Kind.FOCUSED) {
+                    focusedBusLatch.countDown();
+                }
+            });
+            observer.activate();
+
+            final RuntimePreviewFrameService legacyService =
+                    new RuntimePreviewFrameService(registry, PermissionChecker.allowAll(), new DisposableScope());
+            final List<PreviewFocusEvent> legacyEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final Registration legacyReg = legacyService.subscribeFocusChanges(legacyEvents::add);
+
+            final JPanel surface = surface();
+            focused.set(surface);
+            registry.register(new Panel(surface));
+            flushEdt();
+
+            assertTrue(focusedBusLatch.await(1, TimeUnit.SECONDS));
+            assertEquals(
+                    1,
+                    busEvents.stream()
+                            .filter(e -> e.kind() == PreviewFocusEvent.Kind.FOCUSED)
+                            .count());
+            assertEquals(
+                    1,
+                    legacyEvents.stream()
+                            .filter(e -> e.kind() == PreviewFocusEvent.Kind.FOCUSED)
+                            .count());
+
+            final dev.turboism.core.event.RuntimeEventBroker.Owner lateOwner = broker.admit("preview-bus-late");
+            final java.util.concurrent.CountDownLatch lateLatch = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.atomic.AtomicReference<PreviewFocusEvent> lateEvent =
+                    new java.util.concurrent.atomic.AtomicReference<>();
+            broker.subscribe(lateOwner.key(), PreviewFocusEvent.class, event -> {
+                lateEvent.set(event);
+                lateLatch.countDown();
+            });
+            lateOwner.activate();
+
+            assertTrue(lateLatch.await(1, TimeUnit.SECONDS));
+            assertEquals(PreviewFocusEvent.Kind.FOCUSED, lateEvent.get().kind());
+            assertTrue(lateEvent.get().source().isPresent());
+
+            legacyReg.close();
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static void flushEdt() throws Exception {
         SwingUtilities.invokeAndWait(() -> {});
     }

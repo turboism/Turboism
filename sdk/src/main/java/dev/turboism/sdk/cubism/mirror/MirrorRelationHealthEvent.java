@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.mirror;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 
 /**
@@ -13,7 +14,8 @@ import java.util.Objects;
  */
 @CubismEditor
 public record MirrorRelationHealthEvent(
-        String relationId, String modelGuid, MirrorRelationHealthStatus status, String message) {
+        String relationId, String modelGuid, MirrorRelationHealthStatus status, String message)
+        implements TurboismEvent {
     /**
      * Validates non-null fields.
      *

@@ -130,7 +130,7 @@ public final class RuntimeActionRegistry implements ActionRegistry {
      * method, so no phase is published for an invocation that never ran.</p>
      */
     private void runHandler(final ActionInvocationEvent invocation, final Action handler, final ActionContext context) {
-        publishRuntime(new ActionInvocationEvent.Before(invocation));
+        publishRuntimeSync(new ActionInvocationEvent.Before(invocation));
         publishRuntime(invocation);
         publishRuntime(new ActionInvocationEvent.On(invocation));
         final long startedNanos = System.nanoTime();
@@ -161,6 +161,18 @@ public final class RuntimeActionRegistry implements ActionRegistry {
         if (broker != null) {
             try {
                 broker.publishRuntime(event);
+            } catch (RuntimeException | Error failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                // Observation publication never changes whether the action ran.
+            }
+        }
+    }
+
+    private void publishRuntimeSync(final dev.turboism.sdk.event.TurboismEvent event) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker != null) {
+            try {
+                broker.publishRuntimeSync(event);
             } catch (RuntimeException | Error failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 // Observation publication never changes whether the action ran.

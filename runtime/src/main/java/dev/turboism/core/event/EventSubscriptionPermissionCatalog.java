@@ -30,6 +30,9 @@ import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
+import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
@@ -38,6 +41,8 @@ import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
+import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
+import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.sdk.ui.table.SceneTableHeaderClickEvent;
 import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
@@ -152,9 +157,7 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(DeformerLockEvent.Before.class)
                 || subscriptionType.isAssignableFrom(WarpDeformerGridEvent.Before.class)
                 || subscriptionType.isAssignableFrom(RotationDeformerBaseAngleEvent.Before.class)
-                || subscriptionType.isAssignableFrom(RotationDeformerFormEvent.Before.class)
-                || subscriptionType.isAssignableFrom(CubismOperationLifecycleEvent.Before.class)
-                || subscriptionType.isAssignableFrom(ModelUpdateEvent.Before.class)) {
+                || subscriptionType.isAssignableFrom(RotationDeformerFormEvent.Before.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT);
         }
         if (covers(subscriptionType, AppearanceChangedEvent.class)) {
@@ -204,6 +207,13 @@ public final class EventSubscriptionPermissionCatalog {
         if (covers(subscriptionType, PluginLifecycleEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE);
         }
+        if (subscriptionType.isAssignableFrom(PreviewFocusEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_UI_VIEWPORT_READ);
+        }
+        if (subscriptionType.isAssignableFrom(HostTableEvent.class)
+                || subscriptionType.isAssignableFrom(HostPanelSurfaceEvent.class)) {
+            permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+        }
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.On.class)
                 || subscriptionType.isAssignableFrom(ParameterValueEvent.After.class)
                 || subscriptionType.isAssignableFrom(PartOpacityEvent.On.class)
@@ -230,6 +240,7 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(RotationDeformerBaseAngleEvent.After.class)
                 || subscriptionType.isAssignableFrom(RotationDeformerFormEvent.On.class)
                 || subscriptionType.isAssignableFrom(RotationDeformerFormEvent.After.class)
+                || subscriptionType.isAssignableFrom(CubismOperationLifecycleEvent.Before.class)
                 || subscriptionType.isAssignableFrom(CubismOperationLifecycleEvent.On.class)
                 || subscriptionType.isAssignableFrom(CubismOperationLifecycleEvent.After.class)
                 || subscriptionType.isAssignableFrom(ProjectFileLifecycleEvent.Before.class)
@@ -241,8 +252,11 @@ public final class EventSubscriptionPermissionCatalog {
                 || subscriptionType.isAssignableFrom(EditorExitEvent.Before.class)
                 || subscriptionType.isAssignableFrom(EditorExitEvent.On.class)
                 || subscriptionType.isAssignableFrom(EditorExitEvent.After.class)
+                || subscriptionType.isAssignableFrom(ModelUpdateEvent.Before.class)
                 || subscriptionType.isAssignableFrom(ModelUpdateEvent.On.class)
-                || subscriptionType.isAssignableFrom(ModelUpdateEvent.After.class)) {
+                || subscriptionType.isAssignableFrom(ModelUpdateEvent.After.class)
+                || subscriptionType.isAssignableFrom(MirrorConflictEvent.class)
+                || subscriptionType.isAssignableFrom(MirrorRelationHealthEvent.class)) {
             permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }
         return Set.copyOf(permissions);

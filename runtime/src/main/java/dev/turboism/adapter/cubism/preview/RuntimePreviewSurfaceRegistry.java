@@ -1,9 +1,12 @@
 package dev.turboism.adapter.cubism.preview;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
+import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
@@ -68,6 +71,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     private WeakReference<JComponent> lastFocused = new WeakReference<>(null);
 
     private volatile String lastNotifiedSurfaceId;
+    private volatile RuntimeEventBroker eventBroker;
     private boolean closed;
 
     /** Creates a registry whose focus probe is the host window's focus state. */
@@ -81,6 +85,30 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
      */
     RuntimePreviewSurfaceRegistry(final Predicate<JComponent> focusProbe) {
         this.focusProbe = Objects.requireNonNull(focusProbe, "focusProbe");
+    }
+
+    /**
+     * Attaches the session event broker so {@link PreviewFocusEvent} transitions are published on
+     * the unified {@code EventBus} with retained replay for late subscribers.
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
+        synchronized (lock) {
+            if (eventBroker != null && eventBroker != value) {
+                throw new IllegalStateException("Preview surface registry already belongs to another broker.");
+            }
+            eventBroker = value;
+            if (closed) {
+                return;
+            }
+        }
+        EdtDispatch.runEventually("preview focus event seed", () -> {
+            if (isClosed()) {
+                return;
+            }
+            final Optional<Surface> current = focusOnEdt();
+            publishFocusEvent(current);
+        });
     }
 
     /**
@@ -217,7 +245,11 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
             entries.clear();
         }
         EdtDispatch.runEventually("preview surfaces detach", () -> stale.forEach(this::detachOnEdt));
+        final boolean hadFocused = lastNotifiedSurfaceId != null;
         lastNotifiedSurfaceId = null;
+        if (hadFocused) {
+            publishFocusEvent(Optional.empty());
+        }
         notifyFocusListeners();
         focusListeners.clear();
         readback.shutdownNow();
@@ -338,12 +370,81 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     }
 
     private void evaluateFocusChangeOnEdt() {
-        final String nextId = focusOnEdt().map(Surface::surfaceId).orElse(null);
+        final Optional<Surface> focused = focusOnEdt();
+        final String nextId = focused.map(Surface::surfaceId).orElse(null);
         if (Objects.equals(lastNotifiedSurfaceId, nextId)) {
             return;
         }
         lastNotifiedSurfaceId = nextId;
+        publishFocusEvent(focused);
         notifyFocusListeners();
+    }
+
+    private void publishFocusEvent(final Optional<Surface> focused) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return;
+        }
+        final PreviewFocusEvent event = focused.isPresent()
+                ? PreviewFocusEvent.focused(new RegistryPreviewFrameSource(focused.get()))
+                : PreviewFocusEvent.cleared();
+        try {
+            broker.publishRuntimeRetained(event);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private final class RegistryPreviewFrameSource implements PreviewFrameSource {
+
+        private final Surface surface;
+
+        private RegistryPreviewFrameSource(final Surface surface) {
+            this.surface = surface;
+        }
+
+        @Override
+        public String surfaceId() {
+            return surface.surfaceId();
+        }
+
+        @Override
+        public int width() {
+            return Math.max(1, surface.component().getWidth());
+        }
+
+        @Override
+        public int height() {
+            return Math.max(1, surface.component().getHeight());
+        }
+
+        @Override
+        public CompletionStage<PreviewFrame> capture() {
+            if (isClosed() || !surface.component().isDisplayable()) {
+                final CompletableFuture<PreviewFrame> fenced = new CompletableFuture<>();
+                fenced.completeExceptionally(new PreviewFrameSourceClosedException());
+                return fenced;
+            }
+            return RuntimePreviewSurfaceRegistry.this.capture(surface);
+        }
+
+        @Override
+        public Registration attachControls(
+                final PanelView content, final BiConsumer<String, Optional<UiActionEvent>> actionIds) {
+            if (isClosed()) throw new PreviewFrameSourceClosedException();
+            return RuntimePreviewSurfaceRegistry.this.attachControls(surface, content, actionIds);
+        }
+
+        @Override
+        public void updateControls(final PanelView content) {
+            if (isClosed()) return;
+            RuntimePreviewSurfaceRegistry.this.updateControls(surface, content);
+        }
+
+        @Override
+        public void close() {
+            // Shared registry-scoped handle: lifecycle is owned by the registry itself.
+        }
     }
 
     private void notifyFocusListeners() {
