@@ -6,6 +6,7 @@ import java.nio.ByteBuffer;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /** One bounded PNG read/registration job, with cancellation only before native transaction admission. */
@@ -19,6 +20,7 @@ final class McpImageRegistrationDomain implements AutoCloseable {
     private final McpImageBindingDomain bindings;
     private final McpExecutionBridge execution;
     private final ExecutorService worker;
+    private final Consumer<McpJobEvent> jobObserver;
     private final Map<Key, Job> jobs = new HashMap<>();
     private Job active;
     private boolean closed;
@@ -28,11 +30,17 @@ final class McpImageRegistrationDomain implements AutoCloseable {
             McpFileGrantDomain grants,
             McpImageBindingDomain bindings,
             McpExecutionBridge execution) {
-        this(files, grants, bindings, execution, Executors.newSingleThreadExecutor(task -> {
-            var thread = new Thread(task, "turboism-mcp-image-registration");
-            thread.setDaemon(true);
-            return thread;
-        }));
+        this(
+                files,
+                grants,
+                bindings,
+                execution,
+                Executors.newSingleThreadExecutor(task -> {
+                    var thread = new Thread(task, "turboism-mcp-image-registration");
+                    thread.setDaemon(true);
+                    return thread;
+                }),
+                event -> {});
     }
 
     McpImageRegistrationDomain(
@@ -41,11 +49,22 @@ final class McpImageRegistrationDomain implements AutoCloseable {
             McpImageBindingDomain bindings,
             McpExecutionBridge execution,
             ExecutorService worker) {
+        this(files, grants, bindings, execution, worker, event -> {});
+    }
+
+    McpImageRegistrationDomain(
+            UserFileAccessService files,
+            McpFileGrantDomain grants,
+            McpImageBindingDomain bindings,
+            McpExecutionBridge execution,
+            ExecutorService worker,
+            Consumer<McpJobEvent> jobObserver) {
         this.files = Objects.requireNonNull(files);
         this.grants = Objects.requireNonNull(grants);
         this.bindings = Objects.requireNonNull(bindings);
         this.execution = Objects.requireNonNull(execution);
         this.worker = Objects.requireNonNull(worker);
+        this.jobObserver = Objects.requireNonNull(jobObserver);
     }
 
     McpToolCatalog tools() {
@@ -255,18 +274,35 @@ final class McpImageRegistrationDomain implements AutoCloseable {
         job.phase = phase;
     }
 
-    private synchronized void finish(Job job, String outcome, String code, Map<String, Object> write) {
-        if (job.completedAt != null) return;
-        if (!job.hostAdmitted && (closed || job.cancelRequested || jobs.get(job.key) != job)) {
-            outcome = "CANCELLED";
-            code = "CANCELLED_BEFORE_HOST";
+    private void finish(Job job, String outcome, String code, Map<String, Object> write) {
+        final McpJobEvent event;
+        synchronized (this) {
+            if (job.completedAt != null) return;
+            if (!job.hostAdmitted && (closed || job.cancelRequested || jobs.get(job.key) != job)) {
+                outcome = "CANCELLED";
+                code = "CANCELLED_BEFORE_HOST";
+            }
+            job.outcome = outcome;
+            job.code = code;
+            job.writeResult = write;
+            job.phase = "TERMINAL";
+            job.completedAt = Instant.now().toString();
+            if (active == job) active = null;
+            job.completed.complete(null);
+            final boolean ok = Set.of("APPLIED", "NO_CHANGE", "APPLIED_WITH_READBACK_WARNING")
+                    .contains(job.outcome);
+            event = new McpJobEvent(job.key.session, "assets.images.register", job.key.id, job.outcome, job.code, ok);
         }
-        job.outcome = outcome;
-        job.code = code;
-        job.writeResult = write;
-        job.phase = "TERMINAL";
-        job.completedAt = Instant.now().toString();
-        if (active == job) active = null;
+        emitJobEvent(event);
+    }
+
+    private void emitJobEvent(McpJobEvent event) {
+        if (event == null || event.sessionId().isBlank()) return;
+        try {
+            jobObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // Never let notification listeners disrupt image registration completion.
+        }
     }
 
     private static void release(Job job) {
@@ -276,10 +312,29 @@ final class McpImageRegistrationDomain implements AutoCloseable {
         }
     }
 
-    private synchronized Map<String, Object> result(Map<String, Object> args) {
-        if (closed) return error("UNAVAILABLE");
-        var job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
-        return job == null ? error("NOT_FOUND") : output(job);
+    private Map<String, Object> result(Map<String, Object> args) {
+        final int awaitTimeoutMs;
+        try {
+            awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
+        } catch (IllegalArgumentException invalid) {
+            return error("INVALID_ARGUMENT");
+        }
+        final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
+        final Job job;
+        synchronized (this) {
+            if (closed) return error("UNAVAILABLE");
+            job = jobs.get(key);
+            if (job == null) return error("NOT_FOUND");
+            if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
+                return output(job);
+            }
+        }
+        McpJobAwait.await(job.completed, awaitTimeoutMs);
+        synchronized (this) {
+            if (closed) return error("UNAVAILABLE");
+            final Job current = jobs.get(key);
+            return current == null ? error("NOT_FOUND") : output(current);
+        }
     }
 
     private synchronized Map<String, Object> cancel(Map<String, Object> args) {
@@ -295,6 +350,7 @@ final class McpImageRegistrationDomain implements AutoCloseable {
         jobs.entrySet().removeIf(e -> {
             if (!e.getKey().session.equals(session)) return false;
             e.getValue().cancelRequested = true;
+            e.getValue().completed.complete(null);
             return true;
         });
     }
@@ -303,7 +359,10 @@ final class McpImageRegistrationDomain implements AutoCloseable {
     public synchronized void close() {
         if (closed) return;
         closed = true;
-        jobs.values().forEach(j -> j.cancelRequested = true);
+        jobs.values().forEach(j -> {
+            j.cancelRequested = true;
+            j.completed.complete(null);
+        });
         worker.shutdown();
     }
 
@@ -338,6 +397,7 @@ final class McpImageRegistrationDomain implements AutoCloseable {
         final String fingerprint;
         final Map<String, Object> args;
         final String startedAt = Instant.now().toString();
+        final CompletableFuture<Void> completed = new CompletableFuture<>();
         String phase = "QUEUED", outcome = "RUNNING", code = "QUEUED", completedAt;
         boolean cancelRequested, hostAdmitted;
         Map<String, Object> fileEvidence, writeResult;
