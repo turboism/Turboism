@@ -290,7 +290,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
         support.requireModelingContextSelectors();
-        support.requireResolvable(Aliases.CANVAS_BEGIN_EDIT);
+        support.requireCanvasEditSelectors();
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -345,7 +345,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
         support.requireModelingContextSelectors();
-        support.requireResolvable(Aliases.CANVAS_BEGIN_EDIT);
+        support.requireCanvasEditSelectors();
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -397,6 +397,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         final VerifiedMemberResolver modeling = modelingCommandResolver;
         if (extended == null
                 || modeling == null
+                || !support.resolver().cubismVersion().equals(modeling.cubismVersion())
                 || !extended.authorizesFeature(
                         EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
                         EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
@@ -407,7 +408,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
         support.requireModelingContextSelectors();
-        support.requireResolvable(Aliases.CANVAS_BEGIN_EDIT);
+        support.requireCanvasEditSelectors();
         support.requireResolvable(modeling, Aliases.MODELING_SELECTOR, Aliases.MODELING_SELECTED_OBJECTS);
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
@@ -453,6 +454,10 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                             Float.valueOf(request.blendWeight())))) {
                         throw new VerifiedTypedEditorCommandOperations.InvalidState();
                     }
+                    if (!hasMatchingConstraint(
+                            extended, constraints, resolvedMorphTargetGuid, resolvedConstraintGuid)) {
+                        throw new IllegalStateException("Morph target constraint add readback mismatch");
+                    }
                 }
                 case REMOVE -> {
                     final Object matched = extended.invoke(
@@ -465,6 +470,9 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
                         throw new VerifiedTypedEditorCommandOperations.InvalidState();
                     }
                     extended.invoke(Aliases.EXTENDED_MORPH_CONSTRAINT_REMOVE, constraints, matchedConstraints);
+                    if (hasMatchingConstraint(extended, constraints, resolvedMorphTargetGuid, resolvedConstraintGuid)) {
+                        throw new IllegalStateException("Morph target constraint remove readback mismatch");
+                    }
                 }
             }
             support.endCanvasEditAndMarkDirty(context);
@@ -524,6 +532,17 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
             final VerifiedMemberResolver extended, final Object modelSource, final String parameterId) {
         final Object target = parameter(extended, modelSource, parameterId);
         return target == null ? null : extended.invoke(Aliases.EXTENDED_PARAMETER_GET_GUID, target);
+    }
+
+    /** Reports whether the constraint set currently contains a matching parameter-pair entry. */
+    private static boolean hasMatchingConstraint(
+            final VerifiedMemberResolver extended,
+            final Object constraints,
+            final Object morphTargetGuid,
+            final Object constraintGuid) {
+        final Object matched =
+                extended.invoke(Aliases.EXTENDED_MORPH_CONSTRAINT_FIND, constraints, morphTargetGuid, constraintGuid);
+        return matched instanceof Iterable<?> entries && entries.iterator().hasNext();
     }
 
     /** Picks the first selected modeling object that is a host parameter-controllable source. */

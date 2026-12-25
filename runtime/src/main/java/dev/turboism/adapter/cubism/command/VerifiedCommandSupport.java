@@ -152,6 +152,11 @@ final class VerifiedCommandSupport {
         requireResolvable(resolver, aliases);
     }
 
+    /** Verifies that canvas-edit transaction and dirty-mark selectors resolve before mutation. */
+    void requireCanvasEditSelectors() {
+        requireResolvable(Aliases.CANVAS_BEGIN_EDIT, Aliases.CANVAS_MARK_DIRTY);
+    }
+
     void requireModelingRollbackSelectors() {
         requireResolvable(
                 Aliases.CANVAS_IS_EDITING,

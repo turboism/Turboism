@@ -412,6 +412,23 @@ final class VerifiedExtendedEditorCommandsTest {
                 new EditorMorphTargetConstraintEditRequest(
                         EditorMorphTargetConstraintEditRequest.Action.ADD, "ParamMorph", "ParamAngleZ", 0.6f, 0.75f));
         assertEquals(2, host.constraints.size());
+
+        host.failOnConstraintRemove = true;
+        assertThrows(
+                RuntimeException.class,
+                () -> execute(
+                        executor,
+                        new EditorMorphTargetConstraintEditRequest(
+                                EditorMorphTargetConstraintEditRequest.Action.REMOVE,
+                                "ParamMorph",
+                                "ParamAngleX",
+                                0.5f,
+                                0.25f)),
+                "a silent host remove no-op must fail readback and roll back");
+        host.failOnConstraintRemove = false;
+        assertEquals(2, host.constraints.size());
+        assertFalse(host.editing, "rollback after a remove readback mismatch must close the edit transaction");
+
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 execute(
@@ -506,6 +523,7 @@ final class VerifiedExtendedEditorCommandsTest {
         boolean editing;
         boolean failOnParameterNameWrite;
         boolean failOnGroupDescriptionWrite;
+        boolean failOnConstraintRemove;
         boolean suppressUndo;
 
         FakeHost() {
@@ -1178,6 +1196,9 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public void remove(final Iterable<?> entries) {
+            if (FakeHost.current.failOnConstraintRemove) {
+                return;
+            }
             for (final Object entry : entries) {
                 FakeHost.current.constraints.remove(entry);
             }

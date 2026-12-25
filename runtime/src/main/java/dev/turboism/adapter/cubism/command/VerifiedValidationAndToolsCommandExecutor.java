@@ -19,7 +19,7 @@ import java.util.Set;
 /**
  * Domain-scoped executor for the 3 resolved validation/conversion commands
  * ({@code VALIDATE_DEFORMER_DIALOG}, {@code VALIDATE_PARAMETER_MAPPING_DIALOG},
- * {@code CONVERT_ID_MODEL}), unblocked {@code MODELING_STATISTICS}, and {@code SHOW_VIEWER}.
+ * {@code CONVERT_ID_MODEL}), fail-closed {@code MODELING_STATISTICS}, and {@code SHOW_VIEWER}.
  *
  * <p>All commands are gated on the independent {@link EditorCommandExtendedVerificationManifest}
  * slice and resolve exact version-verified host delegates with zero hardcoded obfuscated names.</p>
