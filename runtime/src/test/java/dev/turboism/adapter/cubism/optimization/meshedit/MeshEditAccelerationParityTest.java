@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -336,6 +337,160 @@ final class MeshEditAccelerationParityTest {
                 }
             }
         }
+    }
+
+    @Test
+    void subdivisionUtilsAcceleratorDirectPathSkipsHostDeformerOnRegularAndHighDensityMeshes() throws Exception {
+        final SyntheticSubdivisionHost host =
+                new SyntheticSubdivisionHost(getClass().getClassLoader());
+        final Object artMesh = new Object();
+
+        // 1. Single isolated triangle (linear barycentric sub-case) across divisions 1, 2, 4, 10.
+        final float[] singleSrc = new float[] {0.0f, 0.0f, 4.0f, 0.0f, 1.0f, 3.0f};
+        final float[] singleUvs = new float[] {0.0f, 0.0f, 1.0f, 0.0f, 0.25f, 1.0f};
+        final float[] singleForm = new float[] {10.0f, -5.0f, 18.0f, -3.0f, 12.0f, 4.0f};
+        final int[] singleIdx = new int[] {0, 1, 2};
+        for (final int div : new int[] {1, 2, 4, 10}) {
+            host.resetDeformerCounts();
+            final Object source = host.newSource(singleSrc, singleIdx, singleUvs);
+            final Object form = host.newForm(singleForm);
+            final Object glMesh = host.newGlMesh();
+            assertTrue(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(source, artMesh, form, glMesh, div));
+            assertEquals(0, host.deformerCtorCount(), "Direct path must skip deformer ctor for div=" + div);
+            assertEquals(0, host.deformerApplyFormCount(), "Direct path must skip applyForm for div=" + div);
+            assertEquals(0, host.deformerTransformCount(), "Direct path must skip deformerTransform for div=" + div);
+            assertEquals(1, host.posBufMarkedCount(glMesh));
+            assertEquals(1, host.uvsBufMarkedCount(glMesh));
+            assertEquals(1, host.idxBufMarkedCount(glMesh));
+
+            final int pts = ((div + 1) * (div + 2)) / 2;
+            final float[] outPos = host.meshPositions(glMesh);
+            final float[] outUvs = host.meshUvs(glMesh);
+            final int[] outIdx = host.meshIndices(glMesh);
+            assertEquals(pts * STRIDE_XY, outPos.length);
+            assertEquals(pts * STRIDE_XY, outUvs.length);
+            assertEquals(div * div * TRI_STRIDE, outIdx.length);
+
+            int cursor = 0;
+            for (int i = 0; i <= div; i++) {
+                final float wu = (float) i / (float) div;
+                for (int j = 0; j <= div - i; j++) {
+                    final float wv = (float) j / (float) div;
+                    final float ww = (float) (div - i - j) / (float) div;
+                    final float expectedX = (singleForm[0] * wu + singleForm[2] * wv) + singleForm[4] * ww;
+                    final float expectedY = (singleForm[1] * wu + singleForm[3] * wv) + singleForm[5] * ww;
+                    assertEquals(expectedX, outPos[cursor * 2], DELTA_TOLERANCE);
+                    assertEquals(expectedY, outPos[cursor * 2 + 1], DELTA_TOLERANCE);
+                    cursor++;
+                }
+            }
+        }
+
+        // 2. High-density non-overlapping 32x32 grid (2,048 triangles) at divisions = 4 and 10.
+        final int gridDim = 33;
+        final MeshFixture dense = buildGridMesh(gridDim, gridDim, STRIDE_XY);
+        final int triCount = dense.indices.length / TRI_STRIDE;
+        assertEquals(2048, triCount);
+        final float[] denseUvs = new float[dense.srcPos.length];
+        final float[] curvedForm = dense.dstPos.clone();
+        for (int v = 0; v < dense.srcPos.length / STRIDE_XY; v++) {
+            final float x = dense.srcPos[v * STRIDE_XY];
+            final float y = dense.srcPos[v * STRIDE_XY + 1];
+            denseUvs[v * STRIDE_XY] = x / (gridDim - 1);
+            denseUvs[v * STRIDE_XY + 1] = y / (gridDim - 1);
+            curvedForm[v * STRIDE_XY] = x + 0.15f * y * y * 0.01f;
+            curvedForm[v * STRIDE_XY + 1] = y + (float) Math.sin(x * 0.2) * 0.5f;
+        }
+        for (final int div : new int[] {4, 10}) {
+            host.resetDeformerCounts();
+            final Object source = host.newSource(dense.srcPos, dense.indices, denseUvs);
+            final Object form = host.newForm(curvedForm);
+            final Object glMesh = host.newGlMesh();
+            assertTrue(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(source, artMesh, form, glMesh, div));
+            assertEquals(0, host.deformerCtorCount(), "High-density direct path must skip deformer ctor");
+            assertEquals(0, host.deformerTransformCount(), "High-density direct path must skip deformerTransform");
+            final int expectedPts = triCount * (((div + 1) * (div + 2)) / 2);
+            assertEquals(expectedPts * STRIDE_XY, host.meshPositions(glMesh).length);
+            assertEquals(expectedPts * STRIDE_XY, host.meshUvs(glMesh).length);
+            assertEquals(triCount * div * div * TRI_STRIDE, host.meshIndices(glMesh).length);
+        }
+
+        // 3. Empty mesh (triCount == 0) succeeds without constructing deformer; invalid inputs return false.
+        host.resetDeformerCounts();
+        final Object emptySrc = host.newSource(new float[0], new int[0], new float[0]);
+        final Object emptyForm = host.newForm(new float[0]);
+        final Object emptyGlMesh = host.newGlMesh();
+        assertTrue(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(emptySrc, artMesh, emptyForm, emptyGlMesh, 3));
+        assertEquals(0, host.deformerCtorCount());
+        assertEquals(0, host.meshPositions(emptyGlMesh).length);
+        assertEquals(1, host.posBufMarkedCount(emptyGlMesh));
+
+        assertFalse(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(emptySrc, artMesh, emptyForm, emptyGlMesh, 0));
+        assertFalse(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(emptySrc, artMesh, emptyForm, emptyGlMesh, -2));
+        assertFalse(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(null, artMesh, emptyForm, emptyGlMesh, 2));
+        final Object badIdxSrc = host.newSource(singleSrc, new int[] {0, 1, 99}, singleUvs);
+        assertFalse(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(
+                badIdxSrc, artMesh, host.newForm(singleForm), host.newGlMesh(), 2));
+    }
+
+    @Test
+    void subdivisionUtilsAcceleratorFallsBackViaInvokeExactOnDegenerateOverlappingAndMismatchedMeshes()
+            throws Exception {
+        final SyntheticSubdivisionHost host =
+                new SyntheticSubdivisionHost(getClass().getClassLoader());
+        final Object artMesh = new Object();
+        final int div = 3;
+        final int ptsPerTri = ((div + 1) * (div + 2)) / 2;
+
+        // 1. Zero-area collinear triangle triggers erased invokeExact host deformer fallback.
+        final float[] degSrc = new float[] {0.0f, 0.0f, 1.0f, 0.0f, 2.0f, 0.0f};
+        final float[] degUvs = new float[] {0.0f, 0.0f, 0.5f, 0.0f, 1.0f, 0.0f};
+        final int[] degIdx = new int[] {0, 1, 2};
+        host.resetDeformerCounts();
+        final Object degMesh = host.newGlMesh();
+        assertTrue(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(
+                host.newSource(degSrc, degIdx, degUvs), artMesh, host.newForm(degSrc.clone()), degMesh, div));
+        assertEquals(1, host.deformerCtorCount());
+        assertEquals(1, host.deformerApplyFormCount());
+        assertEquals(ptsPerTri, host.deformerTransformCount());
+        assertEquals(degSrc[4] + SHIFT_X, host.meshPositions(degMesh)[0], DELTA_TOLERANCE);
+        assertEquals(degSrc[5] + SHIFT_Y, host.meshPositions(degMesh)[1], DELTA_TOLERANCE);
+
+        // 2. Shared-edge folded (self-overlapping) triangles trigger fallback.
+        final float[] foldSrc = new float[] {0.0f, 0.0f, 2.0f, 0.0f, 1.0f, 2.0f, 1.0f, 1.0f};
+        final float[] foldUvs = new float[] {0.0f, 0.0f, 1.0f, 0.0f, 0.5f, 1.0f, 0.5f, 0.5f};
+        final int[] foldIdx = new int[] {0, 1, 2, 0, 1, 3};
+        host.resetDeformerCounts();
+        final Object foldMesh = host.newGlMesh();
+        assertTrue(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(
+                host.newSource(foldSrc, foldIdx, foldUvs), artMesh, host.newForm(foldSrc.clone()), foldMesh, div));
+        assertEquals(1, host.deformerCtorCount());
+        assertEquals(2 * ptsPerTri, host.deformerTransformCount());
+
+        // 3. Disjoint-vertex crossing (self-overlapping) triangles trigger fallback.
+        final float[] crossSrc = new float[] {0.0f, 0.0f, 3.0f, 0.0f, 1.5f, 3.0f, 0.0f, 2.0f, 3.0f, 2.0f, 1.5f, -1.0f};
+        final float[] crossUvs = new float[crossSrc.length];
+        final int[] crossIdx = new int[] {0, 1, 2, 3, 4, 5};
+        host.resetDeformerCounts();
+        final Object crossMesh = host.newGlMesh();
+        assertTrue(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(
+                host.newSource(crossSrc, crossIdx, crossUvs), artMesh, host.newForm(crossSrc.clone()), crossMesh, div));
+        assertEquals(1, host.deformerCtorCount());
+        assertEquals(2 * ptsPerTri, host.deformerTransformCount());
+
+        // 4. Mismatched formPositions length triggers fallback.
+        final float[] okSrc = new float[] {0.0f, 0.0f, 2.0f, 0.0f, 0.0f, 2.0f};
+        final float[] shortForm = new float[] {0.0f, 0.0f, 2.0f, 0.0f};
+        host.resetDeformerCounts();
+        final Object mismatchMesh = host.newGlMesh();
+        assertTrue(SubdivisionUtilsAccelerator.tryBuildSubdividedMesh(
+                host.newSource(okSrc, new int[] {0, 1, 2}, degUvs),
+                artMesh,
+                host.newForm(shortForm),
+                mismatchMesh,
+                div));
+        assertEquals(1, host.deformerCtorCount());
+        assertEquals(ptsPerTri, host.deformerTransformCount());
     }
 
     @Test
@@ -825,6 +980,193 @@ final class MeshEditAccelerationParityTest {
         assertFalse(transformer
                 .diagnosticFor(MeshEditGeometryPatcher.MESH_UTILS_INTERNAL)
                 .isEmpty());
+    }
+
+    @Test
+    void overlayCacheUsesZeroScanEpochWhenTopologyPatchedAndFallsBackWhenUnpatched() throws Exception {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> edgeTypeClass = host.defineEdgeType();
+        final Class<?> edgeClass = host.defineMEdge();
+        final Class<?> pointClass = host.defineMPoint();
+        final Class<?> meshClass = host.defineEditableMesh();
+
+        final Object normalType = edgeTypeClass.getField("NORMAL").get(null);
+        final Object autoType = edgeTypeClass.getField("AUTO_TRIANGULATION").get(null);
+        final Constructor<?> pointCtor = pointClass.getConstructor(float.class, float.class, int.class, long.class);
+        final Constructor<?> edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+        final Constructor<?> meshCtor = meshClass.getConstructor(List.class, List.class, int.class, int.class);
+
+        final List<Object> points = new java.util.ArrayList<>(List.of(
+                pointCtor.newInstance(0.0f, 0.0f, 0, 1L),
+                pointCtor.newInstance(1.0f, 0.0f, 1, 2L),
+                pointCtor.newInstance(0.0f, 1.0f, 2, 3L)));
+        final List<Object> edges = new java.util.ArrayList<>(List.of(edgeCtor.newInstance(0, 1, normalType)));
+        final Object mesh = meshCtor.newInstance(points, edges, 1, 1);
+
+        final Object entity = new Object();
+        final Object baseSetting = new Object();
+        final Object drawSetting = new Object();
+
+        final boolean previousPatched = MeshEditTopologyPatcher.isEditableMeshPatched();
+        try {
+            // 1. Topology instrumentation active -> O(1) epoch hits perform 0 point/edge digest scans.
+            MeshEditTopologyPatcher.setEditableMeshPatched(true);
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            EditableMeshRenderOptimizer.resetScanCountsForTest();
+            for (int i = 0; i < 5; i++) {
+                assertTrue(
+                        EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            }
+            assertEquals(0, EditableMeshRenderOptimizer.pointDigestScanCountForTest());
+            assertEquals(0, EditableMeshRenderOptimizer.edgeDigestScanCountForTest());
+
+            // 2. Topology invalidation events immediately invalidate overlay cache without version bumps.
+            EditableMeshTopologyOptimizer.invalidateMesh(mesh);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            EditableMeshTopologyOptimizer.onEdgeUpdated(mesh);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            EditableMeshTopologyOptimizer.onTypedEdgeChecked(mesh, 0);
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            // 3. SHAPE_REJECTED on GEditableMesh2 disables epoch tracking and forces full digest fallback.
+            final ClassWriter malformedMesh = new ClassWriter(0);
+            malformedMesh.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            malformedMesh.visitEnd();
+            final MeshEditAccelerationTransformer transformer = new MeshEditAccelerationTransformer();
+            assertNull(transformer.transform(
+                    getClass().getClassLoader(),
+                    MeshEditTopologyPatcher.G_EDITABLE_MESH_INTERNAL,
+                    null,
+                    null,
+                    malformedMesh.toByteArray()));
+            assertFalse(MeshEditTopologyPatcher.isEditableMeshPatched());
+
+            EditableMeshRenderOptimizer.resetScanCountsForTest();
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            assertEquals(1, EditableMeshRenderOptimizer.pointDigestScanCountForTest());
+            assertEquals(1, EditableMeshRenderOptimizer.edgeDigestScanCountForTest());
+
+            // Silent in-place point mutation without epoch callback must be detected by fallback digest scan.
+            points.set(0, pointCtor.newInstance(9.0f, -4.0f, 0, 1L));
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+            EditableMeshRenderOptimizer.recordOverlayUpdate(entity, mesh, baseSetting, drawSetting);
+            assertTrue(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+
+            // Silent in-place edge mutation without epoch callback must be detected by fallback digest scan.
+            edges.set(0, edgeCtor.newInstance(0, 1, autoType));
+            assertFalse(EditableMeshRenderOptimizer.isOverlayCacheValid(entity, mesh, baseSetting, drawSetting, null));
+        } finally {
+            EditableMeshRenderOptimizer.invalidateRenderState(entity);
+            MeshEditTopologyPatcher.setEditableMeshPatched(previousPatched);
+        }
+    }
+
+    @Test
+    void compiledFieldSnapshotterDetectsAllPrimitivesAndColorsWithoutRetainingReflectFields() throws Throwable {
+        final SyntheticHostLoader host = new SyntheticHostLoader(getClass().getClassLoader());
+        final Class<?> cColorCls = host.defineCColor();
+        final Constructor<?> cColorCtor = cColorCls.getConstructor(float.class, float.class, float.class, float.class);
+        final Field rField = cColorCls.getDeclaredField("r");
+        rField.setAccessible(true);
+
+        final Object color = cColorCtor.newInstance(0.2f, 0.4f, 0.6f, 1.0f);
+        final AllPrimitivesSetting setting = new AllPrimitivesSetting(color);
+        final long baseline = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertEquals(baseline, EditableMeshRenderOptimizer.snapshotDigestForTest(setting));
+
+        // Static field mutations must be ignored.
+        AllPrimitivesSetting.staticCounter++;
+        assertEquals(baseline, EditableMeshRenderOptimizer.snapshotDigestForTest(setting));
+
+        // Every non-static primitive field mutation must change the digest.
+        setting.intVal++;
+        final long afterInt = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(baseline == afterInt);
+
+        setting.floatVal += 0.5f;
+        final long afterFloat = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterInt == afterFloat);
+
+        setting.boolVal = !setting.boolVal;
+        final long afterBool = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterFloat == afterBool);
+
+        setting.longVal += 100L;
+        final long afterLong = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterBool == afterLong);
+
+        setting.doubleVal += 1.25;
+        final long afterDouble = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterLong == afterDouble);
+
+        setting.shortVal++;
+        final long afterShort = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterDouble == afterShort);
+
+        setting.byteVal++;
+        final long afterByte = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterShort == afterByte);
+
+        setting.charVal++;
+        final long afterChar = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterByte == afterChar);
+
+        // In-place CColor component mutation must change the digest even when object identity is unchanged.
+        rField.setFloat(color, 0.9f);
+        final long afterColorMutation = EditableMeshRenderOptimizer.snapshotDigestForTest(setting);
+        assertFalse(afterChar == afterColorMutation);
+
+        // Also verify a strongly-typed CColor field (FieldKind.CCOLOR fast path) detects in-place component mutation.
+        final Class<?> typedHolderCls = host.defineTypedColorSetting();
+        final Object typedHolder = typedHolderCls.getConstructor(cColorCls).newInstance(color);
+        final long typedBefore = EditableMeshRenderOptimizer.snapshotDigestForTest(typedHolder);
+        assertEquals(typedBefore, EditableMeshRenderOptimizer.snapshotDigestForTest(typedHolder));
+        rField.setFloat(color, 0.15f);
+        final long typedAfter = EditableMeshRenderOptimizer.snapshotDigestForTest(typedHolder);
+        assertFalse(typedBefore == typedAfter);
+
+        // Verify FieldSnapshotter class retains no java.lang.reflect.Field references.
+        for (final Class<?> nested : EditableMeshRenderOptimizer.class.getDeclaredClasses()) {
+            if ("FieldSnapshotter".equals(nested.getSimpleName()) || "FieldSlot".equals(nested.getSimpleName())) {
+                for (final Field f : nested.getDeclaredFields()) {
+                    assertFalse(
+                            f.getType() == Field.class || f.getType() == Field[].class,
+                            "Hot-path snapshotter must not retain java.lang.reflect.Field: " + f);
+                }
+            }
+        }
+    }
+
+    @SuppressWarnings("unused")
+    private static final class AllPrimitivesSetting {
+        static int staticCounter = 1;
+        int intVal = 1;
+        float floatVal = 1.5f;
+        boolean boolVal = true;
+        long longVal = 10L;
+        double doubleVal = 2.5;
+        short shortVal = 3;
+        byte byteVal = 4;
+        char charVal = 'A';
+        Object color;
+
+        AllPrimitivesSetting(final Object color) {
+            this.color = color;
+        }
     }
 
     @Test
@@ -1584,6 +1926,68 @@ final class MeshEditAccelerationParityTest {
             return defineClass(GEDITABLE_MESH2_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
         }
 
+        Class<?> defineCColor() {
+            final String internal = "com/live2d/type/CColor";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internal, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE, "r", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "g", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "b", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "a", "F", null, null).visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(FFFF)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "r", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "g", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 3);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "b", "F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.FLOAD, 4);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "a", "F");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitFieldGetter(cw, internal, "getRed", "r", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, internal, "getGreen", "g", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, internal, "getBlue", "b", "F", Opcodes.FRETURN);
+            emitFieldGetter(cw, internal, "getAlpha", "a", "F", Opcodes.FRETURN);
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(internal.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        Class<?> defineTypedColorSetting() {
+            final String internal = "com/live2d/cubism/view/TypedColorSetting";
+            final String colorDesc = "Lcom/live2d/type/CColor;";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internal, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "color", colorDesc, null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(" + colorDesc + ")V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, internal, "color", colorDesc);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(internal.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
         private static void emitFieldGetter(
                 final ClassWriter cw,
                 final String owner,
@@ -1603,6 +2007,373 @@ final class MeshEditAccelerationParityTest {
 
         private static void emitGetter(final ClassWriter cw, final String methodName, final String fieldName) {
             emitFieldGetter(cw, GVEC2_INTERNAL, methodName, fieldName, "F", Opcodes.FRETURN);
+        }
+    }
+
+    private static final class SyntheticSubdivisionHost extends ClassLoader {
+
+        private static final String SOURCE_INTERNAL = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
+        private static final String FORM_INTERNAL = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm";
+        private static final String GL_MESH_INTERNAL = OptimizationHostNames.GL_MESH_CLASS.replace('.', '/');
+        private static final String FLOAT_BUF_INTERNAL = OptimizationHostNames.FLOAT_BUF_CLASS.replace('.', '/');
+        private static final String INT_BUF_INTERNAL = OptimizationHostNames.INT_BUF_CLASS.replace('.', '/');
+        private static final String DEFORMER_INTERNAL = OptimizationHostNames.SUBDIV_DEFORMER_CLASS.replace('.', '/');
+        private static final String MARK_UPDATED = OptimizationHostNames.MARK_BUFFER_UPDATED;
+        private static final String APPLY_FORM = OptimizationHostNames.DEFORMER_APPLY_FORM;
+
+        private final Class<?> sourceClass;
+        private final Class<?> formClass;
+        private final Class<?> glMeshClass;
+        private final Class<?> deformerClass;
+
+        SyntheticSubdivisionHost(final ClassLoader parent) {
+            super(parent);
+            defineVector2();
+            defineBufferClass(FLOAT_BUF_INTERNAL);
+            defineBufferClass(INT_BUF_INTERNAL);
+            this.deformerClass = defineDeformer();
+            this.sourceClass = defineSource();
+            this.formClass = defineForm();
+            this.glMeshClass = defineGlMesh();
+        }
+
+        Object newSource(final float[] positions, final int[] indices, final float[] uvs) throws Exception {
+            return sourceClass
+                    .getConstructor(float[].class, int[].class, float[].class)
+                    .newInstance(positions, indices, uvs);
+        }
+
+        Object newForm(final float[] positions) throws Exception {
+            return formClass.getConstructor(float[].class).newInstance((Object) positions);
+        }
+
+        Object newGlMesh() throws Exception {
+            return glMeshClass.getConstructor().newInstance();
+        }
+
+        float[] meshPositions(final Object glMesh) throws Exception {
+            return (float[]) glMeshClass.getField("positions").get(glMesh);
+        }
+
+        float[] meshUvs(final Object glMesh) throws Exception {
+            return (float[]) glMeshClass.getField("uvs").get(glMesh);
+        }
+
+        int[] meshIndices(final Object glMesh) throws Exception {
+            return (int[]) glMeshClass.getField("indices").get(glMesh);
+        }
+
+        int posBufMarkedCount(final Object glMesh) throws Exception {
+            final Object buf = glMeshClass.getMethod("getPositionsBuffer").invoke(glMesh);
+            return buf.getClass().getField("markedCount").getInt(buf);
+        }
+
+        int uvsBufMarkedCount(final Object glMesh) throws Exception {
+            final Object buf = glMeshClass.getMethod("getUvsBuffer").invoke(glMesh);
+            return buf.getClass().getField("markedCount").getInt(buf);
+        }
+
+        int idxBufMarkedCount(final Object glMesh) throws Exception {
+            final Object buf = glMeshClass.getMethod("getIndicesBuffer").invoke(glMesh);
+            return buf.getClass().getField("markedCount").getInt(buf);
+        }
+
+        void resetDeformerCounts() throws Exception {
+            deformerClass.getField("ctorCalls").setInt(null, 0);
+            deformerClass.getField("applyFormCalls").setInt(null, 0);
+            deformerClass.getField("transformCalls").setInt(null, 0);
+        }
+
+        int deformerCtorCount() throws Exception {
+            return deformerClass.getField("ctorCalls").getInt(null);
+        }
+
+        int deformerApplyFormCount() throws Exception {
+            return deformerClass.getField("applyFormCalls").getInt(null);
+        }
+
+        int deformerTransformCount() throws Exception {
+            return deformerClass.getField("transformCalls").getInt(null);
+        }
+
+        private Class<?> defineVector2() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    GVEC2_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(Opcodes.ACC_PRIVATE, "x", "F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE, "y", "F", null, null).visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitFloatSetter(cw, GVEC2_INTERNAL, "setX", "x");
+            emitFloatSetter(cw, GVEC2_INTERNAL, "setY", "y");
+            SyntheticHostLoader.emitFieldGetter(cw, GVEC2_INTERNAL, "getX", "x", "F", Opcodes.FRETURN);
+            SyntheticHostLoader.emitFieldGetter(cw, GVEC2_INTERNAL, "getY", "y", "F", Opcodes.FRETURN);
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(GVEC2_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        private Class<?> defineBufferClass(final String internalName) {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PUBLIC, "markedCount", "I", null, null).visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            final MethodVisitor mark = cw.visitMethod(Opcodes.ACC_PUBLIC, MARK_UPDATED, "()V", null, null);
+            mark.visitCode();
+            mark.visitVarInsn(Opcodes.ALOAD, 0);
+            mark.visitInsn(Opcodes.DUP);
+            mark.visitFieldInsn(Opcodes.GETFIELD, internalName, "markedCount", "I");
+            mark.visitInsn(Opcodes.ICONST_1);
+            mark.visitInsn(Opcodes.IADD);
+            mark.visitFieldInsn(Opcodes.PUTFIELD, internalName, "markedCount", "I");
+            mark.visitInsn(Opcodes.RETURN);
+            mark.visitMaxs(0, 0);
+            mark.visitEnd();
+
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(internalName.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        private Class<?> defineDeformer() {
+            final String vecDesc = "L" + GVEC2_INTERNAL + ";";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    DEFORMER_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "ctorCalls", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "applyFormCalls", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "transformCalls", "I", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "([F[II)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            emitStaticInc(init, DEFORMER_INTERNAL, "ctorCalls");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            final MethodVisitor apply = cw.visitMethod(Opcodes.ACC_PUBLIC, APPLY_FORM, "([F)V", null, null);
+            apply.visitCode();
+            emitStaticInc(apply, DEFORMER_INTERNAL, "applyFormCalls");
+            apply.visitInsn(Opcodes.RETURN);
+            apply.visitMaxs(0, 0);
+            apply.visitEnd();
+
+            final MethodVisitor transform = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC, "transform", "(" + vecDesc + vecDesc + "I)" + vecDesc, null, null);
+            transform.visitCode();
+            emitStaticInc(transform, DEFORMER_INTERNAL, "transformCalls");
+            transform.visitVarInsn(Opcodes.ALOAD, 2);
+            transform.visitVarInsn(Opcodes.ALOAD, 1);
+            transform.visitMethodInsn(Opcodes.INVOKEVIRTUAL, GVEC2_INTERNAL, "getX", "()F", false);
+            transform.visitLdcInsn(SHIFT_X);
+            transform.visitInsn(Opcodes.FADD);
+            transform.visitMethodInsn(Opcodes.INVOKEVIRTUAL, GVEC2_INTERNAL, "setX", "(F)V", false);
+
+            transform.visitVarInsn(Opcodes.ALOAD, 2);
+            transform.visitVarInsn(Opcodes.ALOAD, 1);
+            transform.visitMethodInsn(Opcodes.INVOKEVIRTUAL, GVEC2_INTERNAL, "getY", "()F", false);
+            transform.visitLdcInsn(SHIFT_Y);
+            transform.visitInsn(Opcodes.FADD);
+            transform.visitMethodInsn(Opcodes.INVOKEVIRTUAL, GVEC2_INTERNAL, "setY", "(F)V", false);
+
+            transform.visitVarInsn(Opcodes.ALOAD, 2);
+            transform.visitInsn(Opcodes.ARETURN);
+            transform.visitMaxs(0, 0);
+            transform.visitEnd();
+
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(DEFORMER_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        private Class<?> defineSource() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    SOURCE_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "positions", "[F", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "indices", "[I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "uvs", "[F", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "([F[I[F)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, SOURCE_INTERNAL, "positions", "[F");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 2);
+            init.visitFieldInsn(Opcodes.PUTFIELD, SOURCE_INTERNAL, "indices", "[I");
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 3);
+            init.visitFieldInsn(Opcodes.PUTFIELD, SOURCE_INTERNAL, "uvs", "[F");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            SyntheticHostLoader.emitFieldGetter(
+                    cw, SOURCE_INTERNAL, "getPositions", "positions", "[F", Opcodes.ARETURN);
+            SyntheticHostLoader.emitFieldGetter(cw, SOURCE_INTERNAL, "getIndices", "indices", "[I", Opcodes.ARETURN);
+            SyntheticHostLoader.emitFieldGetter(cw, SOURCE_INTERNAL, "getUvs", "uvs", "[F", Opcodes.ARETURN);
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(SOURCE_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        private Class<?> defineForm() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, FORM_INTERNAL, null, "java/lang/Object", null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "positions", "[F", null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "([F)V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitVarInsn(Opcodes.ALOAD, 1);
+            init.visitFieldInsn(Opcodes.PUTFIELD, FORM_INTERNAL, "positions", "[F");
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            SyntheticHostLoader.emitFieldGetter(cw, FORM_INTERNAL, "getPositions", "positions", "[F", Opcodes.ARETURN);
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(FORM_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        private Class<?> defineGlMesh() {
+            final String fBufDesc = "L" + FLOAT_BUF_INTERNAL + ";";
+            final String iBufDesc = "L" + INT_BUF_INTERNAL + ";";
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    GL_MESH_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(Opcodes.ACC_PUBLIC, "positions", "[F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PUBLIC, "uvs", "[F", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PUBLIC, "indices", "[I", null, null).visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "posBuf", fBufDesc, null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "uvsBuf", fBufDesc, null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "idxBuf", iBufDesc, null, null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            emitInitField(init, GL_MESH_INTERNAL, "posBuf", FLOAT_BUF_INTERNAL, fBufDesc);
+            emitInitField(init, GL_MESH_INTERNAL, "uvsBuf", FLOAT_BUF_INTERNAL, fBufDesc);
+            emitInitField(init, GL_MESH_INTERNAL, "idxBuf", INT_BUF_INTERNAL, iBufDesc);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            emitObjectSetter(cw, GL_MESH_INTERNAL, "setPositions", "positions", "[F");
+            emitObjectSetter(cw, GL_MESH_INTERNAL, "setUvs", "uvs", "[F");
+            emitObjectSetter(cw, GL_MESH_INTERNAL, "setIndices", "indices", "[I");
+            SyntheticHostLoader.emitFieldGetter(
+                    cw, GL_MESH_INTERNAL, "getPositionsBuffer", "posBuf", fBufDesc, Opcodes.ARETURN);
+            SyntheticHostLoader.emitFieldGetter(
+                    cw, GL_MESH_INTERNAL, "getUvsBuffer", "uvsBuf", fBufDesc, Opcodes.ARETURN);
+            SyntheticHostLoader.emitFieldGetter(
+                    cw, GL_MESH_INTERNAL, "getIndicesBuffer", "idxBuf", iBufDesc, Opcodes.ARETURN);
+            cw.visitEnd();
+            final byte[] bytes = cw.toByteArray();
+            return defineClass(GL_MESH_INTERNAL.replace('/', '.'), bytes, 0, bytes.length);
+        }
+
+        private static void emitInitField(
+                final MethodVisitor mv,
+                final String owner,
+                final String fieldName,
+                final String fieldTypeInternal,
+                final String fieldDesc) {
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitTypeInsn(Opcodes.NEW, fieldTypeInternal);
+            mv.visitInsn(Opcodes.DUP);
+            mv.visitMethodInsn(Opcodes.INVOKESPECIAL, fieldTypeInternal, "<init>", "()V", false);
+            mv.visitFieldInsn(Opcodes.PUTFIELD, owner, fieldName, fieldDesc);
+        }
+
+        private static void emitFloatSetter(
+                final ClassWriter cw, final String owner, final String methodName, final String fieldName) {
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, "(F)V", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitVarInsn(Opcodes.FLOAD, 1);
+            mv.visitFieldInsn(Opcodes.PUTFIELD, owner, fieldName, "F");
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+
+        private static void emitObjectSetter(
+                final ClassWriter cw,
+                final String owner,
+                final String methodName,
+                final String fieldName,
+                final String desc) {
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, "(" + desc + ")V", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitVarInsn(Opcodes.ALOAD, 1);
+            mv.visitFieldInsn(Opcodes.PUTFIELD, owner, fieldName, desc);
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+
+        private static void emitStaticInc(final MethodVisitor mv, final String owner, final String fieldName) {
+            mv.visitFieldInsn(Opcodes.GETSTATIC, owner, fieldName, "I");
+            mv.visitInsn(Opcodes.ICONST_1);
+            mv.visitInsn(Opcodes.IADD);
+            mv.visitFieldInsn(Opcodes.PUTSTATIC, owner, fieldName, "I");
         }
     }
 }

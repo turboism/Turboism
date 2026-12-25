@@ -3,7 +3,11 @@ package dev.turboism.shell;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.pluginmanagement.PluginAutoUpdateControl;
+import dev.turboism.pluginmanagement.PluginCatalog;
+import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadControl;
 import dev.turboism.pluginmanagement.PluginMarketService;
+import dev.turboism.pluginmanagement.PluginMarketService.PluginMarketStatus;
+import dev.turboism.pluginmanagement.PluginMarketService.StatusType;
 import dev.turboism.pluginmanagement.RuntimePluginManagementService;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -16,7 +20,9 @@ import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -24,6 +30,7 @@ import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -33,6 +40,7 @@ import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JEditorPane;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTabbedPane;
@@ -87,6 +95,7 @@ final class PluginManagementWindows {
     private static final String PLUGINS_FILTER_KEY = "plugins.filter";
     private static final String PLUGINS_FILTER_TOOLTIP_KEY = "plugins.filter.tooltip";
     private static final String PLUGINS_UPDATES_CHECK_KEY = "plugins.updates.check";
+    private static final String PLUGINS_UPDATES_UPDATE_ALL_KEY = "plugins.updates.update-all";
     private static final String PLUGINS_MARKET_OPEN_KEY = "plugins.market.open";
     private static final String PLUGINS_INSTALL_KEY = "plugins.install";
     private static final String PLUGINS_ENABLE_KEY = "plugins.enable";
@@ -113,6 +122,12 @@ final class PluginManagementWindows {
     private static final String PLUGINS_UPDATES_CHECKING_KEY = "plugins.updates.checking";
     private static final String PLUGINS_UPDATES_READY_KEY = "plugins.updates.hint.ready";
     private static final String PLUGINS_UPDATES_UP_TO_DATE_KEY = "plugins.updates.up-to-date";
+    private static final String MARKET_STATUS_LOADING_KEY = "market.status.loading";
+    private static final String MARKET_STATUS_CANCELLED_KEY = "market.status.cancelled";
+    private static final String MARKET_BULK_PROGRESS_KEY = "market.bulk.progress";
+    private static final String MARKET_BULK_SUMMARY_KEY = "market.bulk.summary";
+    private static final String MARKET_BULK_SUMMARY_ISSUES_KEY = "market.bulk.summary.with-issues";
+    private static final String MARKET_BULK_PERMISSIONS_TITLE_KEY = "market.bulk.permissions.title";
     private static final String PLUGINS_OPERATION_FAILED_KEY = "plugins.operation-failed";
     private static final String PLUGINS_EMPTY_KEY = "plugins.empty";
     private static final String PLUGINS_EMPTY_FILTERED_KEY = "plugins.empty.filtered";
@@ -128,9 +143,11 @@ final class PluginManagementWindows {
     private final ShellWindowHost.DialogSlot pluginsSlot;
     private final ShellWindowHost.DialogSlot pluginDetailsSlot;
     private final PluginSettingsWindow pluginSettingsWindow;
+    private final PluginMarketService marketService;
     private final PluginMarketWindow pluginMarketWindow;
     private final ExecutorService pluginDetailsExecutor =
             RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(DETAILS_THREAD_NAME));
+    private final Deque<BulkUpdateItem> bulkUpdateQueue = new ArrayDeque<>();
     private PluginTableModel pluginTableModel;
     private JTable pluginTable;
     private TableRowSorter<PluginTableModel> pluginSorter;
@@ -140,6 +157,7 @@ final class PluginManagementWindows {
     private JTextField pluginFilterField;
     private JComboBox<String> pluginRuntimeFilter;
     private JButton checkUpdatesButton;
+    private JButton updateAllButton;
     private JButton installButton;
     private JButton enableButton;
     private JButton disableButton;
@@ -150,6 +168,10 @@ final class PluginManagementWindows {
     private int busyOperationCount;
     private long pluginDetailsRequest;
     private long pluginRefreshRequest;
+    private BulkUpdateSession activeBulkUpdate;
+    private volatile boolean bulkCancelRequested;
+    private volatile DownloadControl activeBulkDownloadControl;
+    private Predicate<List<PluginMarketReasonView.BulkPermissionItem>> bulkPermissionConfirmer;
 
     PluginManagementWindows(
             final ShellWindowHost windowHost,
@@ -157,6 +179,22 @@ final class PluginManagementWindows {
             final SettingsContributionSource settingsContributions,
             final CorePluginManagement plugins,
             final PluginSettingsWindow.ControlRenderer controlRenderer) {
+        this(
+                windowHost,
+                i18n,
+                settingsContributions,
+                plugins,
+                controlRenderer,
+                plugins instanceof RuntimePluginManagementService rpms ? rpms.marketService() : null);
+    }
+
+    PluginManagementWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final PluginSettingsWindow.ControlRenderer controlRenderer,
+            final PluginMarketService marketService) {
         this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.plugins = Objects.requireNonNull(plugins, "plugins");
@@ -173,8 +211,7 @@ final class PluginManagementWindows {
                 pluginDetailsExecutor,
                 this::showPlugins,
                 this::showPluginMarket);
-        final PluginMarketService marketService =
-                plugins instanceof RuntimePluginManagementService rpms ? rpms.marketService() : null;
+        this.marketService = marketService;
         this.pluginMarketWindow = marketService != null
                 ? new PluginMarketWindow(
                         i18n,
@@ -184,13 +221,25 @@ final class PluginManagementWindows {
                         this::hasPluginSettings,
                         this::showPluginSettingsModal)
                 : null;
+        this.bulkPermissionConfirmer = items -> JOptionPane.showConfirmDialog(
+                        pluginsSlot.current(),
+                        PluginMarketReasonView.bulkPermissions(i18n, items, this::openExternal),
+                        text(MARKET_BULK_PERMISSIONS_TITLE_KEY),
+                        JOptionPane.YES_NO_OPTION,
+                        JOptionPane.WARNING_MESSAGE)
+                == JOptionPane.YES_OPTION;
         windowHost.onCloseSync(pluginDetailsExecutor::shutdownNow);
         windowHost.onCloseEdt(() -> {
+            cancelBulkUpdates();
             pluginSettingsWindow.close();
             if (pluginMarketWindow != null) {
                 pluginMarketWindow.close();
             }
         });
+    }
+
+    void setBulkPermissionConfirmer(final Predicate<List<PluginMarketReasonView.BulkPermissionItem>> confirmer) {
+        this.bulkPermissionConfirmer = Objects.requireNonNull(confirmer, "confirmer");
     }
 
     /** Opens or focuses the plugin management dialog and refreshes installed plugins off the EDT. */
@@ -386,6 +435,10 @@ final class PluginManagementWindows {
         checkUpdatesButton = checkUpdates;
         checkUpdates.setName(PLUGINS_UPDATES_CHECK_KEY);
         checkUpdates.addActionListener(ignored -> checkPluginUpdatesFromDialog());
+        final JButton updateAll = new JButton(text(PLUGINS_UPDATES_UPDATE_ALL_KEY));
+        updateAllButton = updateAll;
+        updateAll.setName(PLUGINS_UPDATES_UPDATE_ALL_KEY);
+        updateAll.addActionListener(ignored -> updateAllPluginsFromDialog());
         final JButton openMarket = new JButton(text(PLUGINS_MARKET_OPEN_KEY));
         openMarket.setName(PLUGINS_MARKET_OPEN_KEY);
         openMarket.addActionListener(ignored -> showPluginMarket());
@@ -424,6 +477,7 @@ final class PluginManagementWindows {
         // Split acquisition and per-selection actions onto separate right-aligned rows to prevent label clipping.
         final JPanel acquire = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
         acquire.add(checkUpdates);
+        acquire.add(updateAll);
         acquire.add(openMarket);
         acquire.add(install);
         final JPanel selection = new JPanel(new FlowLayout(FlowLayout.RIGHT, BUTTON_GAP, 0));
@@ -845,6 +899,202 @@ final class PluginManagementWindows {
         }
     }
 
+    private void updateAllPluginsFromDialog() {
+        if (windowHost.isClosed() || busyOperationCount > 0) {
+            return;
+        }
+        if (marketService == null) {
+            if (pluginFeedback != null) {
+                pluginFeedback.showError(text(PLUGINS_UPDATES_UNAVAILABLE_KEY), this::updateAllPluginsFromDialog);
+            }
+            return;
+        }
+        setOperationBusy(true, text(MARKET_STATUS_LOADING_KEY));
+        try {
+            marketService
+                    .loadSnapshot(false)
+                    .whenComplete((snapshot, failure) -> CoreDialogs.onEdt(() -> {
+                        if (windowHost.isClosed()) {
+                            return;
+                        }
+                        if (failure != null || snapshot == null) {
+                            setOperationBusy(false, null);
+                            if (pluginFeedback != null) {
+                                if (failure != null) {
+                                    pluginFeedback.showFailure(
+                                            PLUGINS_UPDATES_UNAVAILABLE_KEY, failure, this::updateAllPluginsFromDialog);
+                                } else {
+                                    pluginFeedback.showError(
+                                            text(PLUGINS_UPDATES_UNAVAILABLE_KEY), this::updateAllPluginsFromDialog);
+                                }
+                            }
+                            return;
+                        }
+                        final List<BulkUpdateItem> updates = new ArrayList<>();
+                        final List<PluginMarketReasonView.BulkPermissionItem> permissionItems = new ArrayList<>();
+                        final Locale displayLocale = Locale.getDefault(Locale.Category.DISPLAY);
+                        for (PluginCatalog.CatalogPlugin plugin :
+                                snapshot.catalog().plugins()) {
+                            final PluginMarketStatus status =
+                                    snapshot.statuses().get(plugin.id());
+                            if (status != null
+                                    && status.type() == StatusType.UPDATE_AVAILABLE
+                                    && status.targetRelease().isPresent()) {
+                                final PluginCatalog.CatalogRelease release =
+                                        status.targetRelease().get();
+                                final String displayName = PluginMarketService.localizePlugin(plugin, displayLocale)
+                                        .name();
+                                updates.add(new BulkUpdateItem(plugin, displayName, release));
+                                if (!plugin.isOfficial()
+                                        && !release.permissions().isEmpty()) {
+                                    final String baseUrl = PLUGIN_MARKET_PAGE.endsWith("/")
+                                            ? PLUGIN_MARKET_PAGE
+                                            : PLUGIN_MARKET_PAGE + "/";
+                                    permissionItems.add(new PluginMarketReasonView.BulkPermissionItem(
+                                            displayName, release.version(), release, baseUrl + plugin.slug()));
+                                }
+                            }
+                        }
+                        if (updates.isEmpty()) {
+                            setOperationBusy(false, null);
+                            if (pluginFeedback != null) {
+                                pluginFeedback.showSuccess(text(PLUGINS_UPDATES_UP_TO_DATE_KEY));
+                            }
+                            return;
+                        }
+                        if (!permissionItems.isEmpty() && !bulkPermissionConfirmer.test(permissionItems)) {
+                            setOperationBusy(false, text(MARKET_STATUS_CANCELLED_KEY));
+                            return;
+                        }
+                        bulkCancelRequested = false;
+                        bulkUpdateQueue.clear();
+                        bulkUpdateQueue.addAll(updates);
+                        activeBulkUpdate = new BulkUpdateSession(updates.size());
+                        drainNextBulkUpdate();
+                    }));
+        } catch (RuntimeException failure) {
+            setOperationBusy(false, null);
+            if (pluginFeedback != null) {
+                pluginFeedback.showFailure(PLUGINS_UPDATES_UNAVAILABLE_KEY, failure, this::updateAllPluginsFromDialog);
+            }
+        }
+    }
+
+    private void drainNextBulkUpdate() {
+        if (windowHost.isClosed()) {
+            bulkUpdateQueue.clear();
+            activeBulkUpdate = null;
+            return;
+        }
+        final BulkUpdateSession session = activeBulkUpdate;
+        if (session == null) {
+            setOperationBusy(false, null);
+            return;
+        }
+        if (bulkCancelRequested || bulkUpdateQueue.isEmpty()) {
+            if (bulkCancelRequested && !bulkUpdateQueue.isEmpty()) {
+                session.cancelled += bulkUpdateQueue.size();
+                bulkUpdateQueue.clear();
+            }
+            activeBulkUpdate = null;
+            activeBulkDownloadControl = null;
+            setOperationBusy(false, null);
+            if (pluginFeedback != null) {
+                if (session.failed > 0 || session.cancelled > 0) {
+                    final String summary = i18n.format(
+                            MARKET_BULK_SUMMARY_ISSUES_KEY,
+                            session.applied,
+                            session.total,
+                            session.failed,
+                            session.cancelled);
+                    if (session.failed > 0) {
+                        pluginFeedback.showError(summary, null);
+                    } else {
+                        pluginFeedback.showIdle(summary);
+                    }
+                } else {
+                    final String summary = i18n.format(MARKET_BULK_SUMMARY_KEY, session.applied, session.total);
+                    pluginFeedback.showSuccess(summary);
+                }
+            }
+            refreshPlugins(true);
+            return;
+        }
+        final BulkUpdateItem item = bulkUpdateQueue.pollFirst();
+        final int currentIndex = session.completed() + 1;
+        final String progressPrefix =
+                i18n.format(MARKET_BULK_PROGRESS_KEY, currentIndex, session.total, item.displayName());
+        final DownloadControl downloadControl = new DownloadControl();
+        activeBulkDownloadControl = downloadControl;
+        if (pluginFeedback != null) {
+            pluginFeedback.showBusy(progressPrefix, this::cancelBulkUpdates);
+        }
+        marketService
+                .installOrUpdate(
+                        item.plugin(),
+                        item.release(),
+                        downloadControl,
+                        progress -> CoreDialogs.onEdt(() -> {
+                            if (windowHost.isClosed() || pluginFeedback == null || activeBulkUpdate != session) {
+                                return;
+                            }
+                            final long total = progress.totalBytes();
+                            if (total > 0) {
+                                final int itemPct =
+                                        Math.toIntExact(Math.min(100L, (progress.receivedBytes() * 100L) / total));
+                                final int overallPct = Math.min(
+                                        100, ((session.completed() * 100) + itemPct) / Math.max(1, session.total));
+                                pluginFeedback.showProgress(progressPrefix, overallPct, this::cancelBulkUpdates);
+                            } else {
+                                pluginFeedback.showBusy(progressPrefix, this::cancelBulkUpdates);
+                            }
+                        }))
+                .whenComplete((result, failure) -> CoreDialogs.onEdt(() -> {
+                    activeBulkDownloadControl = null;
+                    if (windowHost.isClosed()) {
+                        return;
+                    }
+                    if (downloadControl.isCancelled() || bulkCancelRequested) {
+                        if (result != null && result.accepted()) {
+                            session.applied++;
+                        } else {
+                            session.cancelled++;
+                        }
+                    } else if (failure != null || result == null || !result.accepted()) {
+                        session.failed++;
+                    } else {
+                        session.applied++;
+                    }
+                    drainNextBulkUpdate();
+                }));
+    }
+
+    private void cancelBulkUpdates() {
+        bulkCancelRequested = true;
+        final DownloadControl control = activeBulkDownloadControl;
+        if (control != null) {
+            control.cancel();
+        }
+    }
+
+    private record BulkUpdateItem(
+            PluginCatalog.CatalogPlugin plugin, String displayName, PluginCatalog.CatalogRelease release) {}
+
+    private static final class BulkUpdateSession {
+        final int total;
+        int applied;
+        int failed;
+        int cancelled;
+
+        BulkUpdateSession(final int total) {
+            this.total = total;
+        }
+
+        int completed() {
+            return applied + failed + cancelled;
+        }
+    }
+
     private void setSelectedEnabled(final boolean enabled) {
         final CorePluginManagement.PluginInfo plugin = selectedPlugin();
         if (plugin == null || plugin.core()) {
@@ -925,6 +1175,7 @@ final class PluginManagementWindows {
         final boolean desiredEnabled = hasSelection && "ENABLED".equals(selected.desiredState());
         final boolean desiredDisabled = hasSelection && "DISABLED".equals(selected.desiredState());
         if (checkUpdatesButton != null) checkUpdatesButton.setEnabled(!busy);
+        if (updateAllButton != null) updateAllButton.setEnabled(!busy);
         if (installButton != null) installButton.setEnabled(!busy);
         if (refreshButton != null) refreshButton.setEnabled(!busy);
         if (settingsButton != null) {
