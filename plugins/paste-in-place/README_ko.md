@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.3
+version: 0.1.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.1.3` |
+| 버전 | `0.1.4` |
 | 플러그인 ID | `dev.turboism.plugin.paste-in-place` |
 | 카테고리 | `workflow` |
 | 태그 | paste, duplicate, parts, layers |
@@ -45,7 +45,7 @@ interface: none
 
 <!-- compatibility:begin -->
 **Cubism Editor 버전 지원(자동 생성):** 검토된 모든 버전(5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05, 정확한 버전 21개).
-전체 기능(검토된 버전): 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05.
+전체 기능(검토된 버전): 5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05.
 전체 매트릭스: [compatibility matrix](../../compatibility/cubism/plugins_ko.md)
 <!-- compatibility:end -->
 

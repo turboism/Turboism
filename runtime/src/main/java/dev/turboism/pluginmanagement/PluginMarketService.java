@@ -51,6 +51,8 @@ public final class PluginMarketService implements AutoCloseable {
     /** Default bounded queue capacity for market executor submissions. */
     private static final int DEFAULT_QUEUE_CAPACITY = 64;
 
+    private static final int READ_WORKERS = 2;
+    private static final String READ_THREAD_PREFIX = "Turboism-PluginMarketRead";
     private static final int METRICS_WORKERS = 2;
     private static final int METRICS_QUEUE_CAPACITY = 16;
     private static final String METRICS_THREAD_PREFIX = "Turboism-PluginMetrics";
@@ -133,6 +135,10 @@ public final class PluginMarketService implements AutoCloseable {
             });
         }
 
+        void clearTask() {
+            this.task = null;
+        }
+
         @Override
         public boolean cancel(final boolean mayInterruptIfRunning) {
             if (isCancelled()) {
@@ -168,10 +174,13 @@ public final class PluginMarketService implements AutoCloseable {
     private volatile Supplier<FrameworkBuildInfo.Channel> frameworkChannelSupplier;
     private final Consumer<String> logSink;
     private final ExecutorService marketExecutor;
+    private final ExecutorService readExecutor;
     private final ExecutorService metricsExecutor;
     private final BlockingQueue<Runnable> taskQueue;
+    private final BlockingQueue<Runnable> readQueue;
 
     private final Object lifecycleLock = new Object();
+    private final Object catalogLoadLock = new Object();
     private boolean closed = false;
     private MarketTask<?> runningTask = null;
     private final Map<String, Optional<String>> remoteReadmeCache =
@@ -352,13 +361,21 @@ public final class PluginMarketService implements AutoCloseable {
         this.taskQueue = RuntimeThreads.arrayQueue(queueCapacity);
         this.marketExecutor = RuntimeThreads.serialLane(
                 this.taskQueue, RuntimeThreads.daemonThreadsWithFixedName("Turboism-PluginMarket"));
+        this.readQueue = RuntimeThreads.arrayQueue(queueCapacity);
+        this.readExecutor = RuntimeThreads.fixedLane(
+                READ_WORKERS, this.readQueue, RuntimeThreads.daemonThreads(READ_THREAD_PREFIX));
         this.metricsExecutor = RuntimeThreads.fixedLane(
                 METRICS_WORKERS, METRICS_QUEUE_CAPACITY, RuntimeThreads.daemonThreads(METRICS_THREAD_PREFIX));
     }
 
-    /** Returns the number of tasks currently waiting in the executor queue. */
+    /** Returns the number of tasks currently waiting in the write executor queue. */
     int queueSize() {
         return taskQueue.size();
+    }
+
+    /** Returns the number of tasks currently waiting in the read executor queue. */
+    int readQueueSize() {
+        return readQueue.size();
     }
 
     /**
@@ -394,7 +411,7 @@ public final class PluginMarketService implements AutoCloseable {
     /** Refreshes local installation state once, then resolves every row from that immutable snapshot. */
     public CompletionStage<MarketSnapshot> snapshot(final PluginCatalog catalog) {
         Objects.requireNonNull(catalog, "catalog");
-        return submitTask(() -> executeSnapshot(catalog), null);
+        return submitReadTask(() -> executeSnapshot(catalog));
     }
 
     private MarketSnapshot executeSnapshot(final PluginCatalog catalog) {
@@ -447,7 +464,7 @@ public final class PluginMarketService implements AutoCloseable {
             final long catalogVersion, final String pluginId, final String version, final Locale locale) {
         Objects.requireNonNull(pluginId, "pluginId");
         final Locale effectiveLocale = locale != null ? locale : Locale.ENGLISH;
-        return submitTask(() -> executeLoadReadme(catalogVersion, pluginId, version, effectiveLocale), null);
+        return submitReadTask(() -> executeLoadReadme(catalogVersion, pluginId, version, effectiveLocale));
     }
 
     private Optional<String> executeLoadReadme(
@@ -465,14 +482,13 @@ public final class PluginMarketService implements AutoCloseable {
         }
         String resolvedVersion = version;
         long effectiveCatalogVersion = catalogVersion;
-        if ((resolvedVersion == null || resolvedVersion.isBlank() || effectiveCatalogVersion < 1L)
-                && currentCatalog != null) {
+        final PluginCatalog catalog = currentCatalog;
+        if ((resolvedVersion == null || resolvedVersion.isBlank() || effectiveCatalogVersion < 1L) && catalog != null) {
             if (effectiveCatalogVersion < 1L) {
-                effectiveCatalogVersion = currentCatalog.catalogVersion();
+                effectiveCatalogVersion = catalog.catalogVersion();
             }
             if (resolvedVersion == null || resolvedVersion.isBlank()) {
-                resolvedVersion = currentCatalog
-                        .findPlugin(pluginId)
+                resolvedVersion = catalog.findPlugin(pluginId)
                         .flatMap(p -> p.releases().stream()
                                 .filter(CatalogRelease::isActive)
                                 .max(Comparator.comparing(r -> PluginVersion.parse(r.version())))
@@ -564,13 +580,13 @@ public final class PluginMarketService implements AutoCloseable {
     /** Persists the desired enabled state off the UI thread. */
     public CompletionStage<OperationResult> setEnabled(final String pluginId, final boolean enabled) {
         Objects.requireNonNull(pluginId, "pluginId");
-        return submitTask(() -> managementService.setEnabled(pluginId, enabled), null);
+        return submitWriteTask(() -> managementService.setEnabled(pluginId, enabled), null);
     }
 
     /** Stages removal off the UI thread. */
     public CompletionStage<OperationResult> uninstall(final String pluginId) {
         Objects.requireNonNull(pluginId, "pluginId");
-        return submitTask(() -> managementService.uninstall(pluginId), null);
+        return submitWriteTask(() -> managementService.uninstall(pluginId), null);
     }
 
     /**
@@ -578,66 +594,69 @@ public final class PluginMarketService implements AutoCloseable {
      * then attempts ETag revalidation over HTTPS. Never yields unverified data.
      */
     public CompletionStage<PluginCatalog> loadCatalog(final boolean forceRefresh) {
-        return submitTask(() -> executeLoadCatalog(forceRefresh), null);
+        return submitReadTask(() -> executeLoadCatalog(forceRefresh));
     }
 
     private PluginCatalog executeLoadCatalog(final boolean forceRefresh) {
-        final PluginCatalogStateStore.State persisted = stateStore.read();
-        if (!forceRefresh
-                && persisted.cachedCatalogBytes().isPresent()
-                && persisted.cachedSignatureBytes().isPresent()) {
+        synchronized (catalogLoadLock) {
+            final PluginCatalogStateStore.State persisted = stateStore.read();
+            if (!forceRefresh
+                    && persisted.cachedCatalogBytes().isPresent()
+                    && persisted.cachedSignatureBytes().isPresent()) {
+                try {
+                    final PluginCatalog cached = verifier.verify(
+                            persisted.cachedCatalogBytes().get(),
+                            persisted.cachedSignatureBytes().get());
+                    currentCatalog = cached;
+                } catch (PluginCatalogVerificationException e) {
+                    logSink.accept("Cached catalog verification failed: " + e.getMessage());
+                }
+            }
+
+            final boolean hasCachedPair = persisted.cachedCatalogBytes().isPresent()
+                    && persisted.cachedSignatureBytes().isPresent();
+            final Optional<String> etag = hasCachedPair ? persisted.etag() : Optional.empty();
+            final CatalogFetchResult fetch;
             try {
-                final PluginCatalog cached = verifier.verify(
-                        persisted.cachedCatalogBytes().get(),
-                        persisted.cachedSignatureBytes().get());
-                currentCatalog = cached;
-            } catch (PluginCatalogVerificationException e) {
-                logSink.accept("Cached catalog verification failed: " + e.getMessage());
+                fetch = client.fetchCatalog(etag);
+            } catch (IOException netError) {
+                if (!forceRefresh && currentCatalog != null) {
+                    return currentCatalog;
+                }
+                throw new IllegalStateException("Failed to fetch plugin catalog: " + netError.getMessage(), netError);
             }
-        }
 
-        final boolean hasCachedPair = persisted.cachedCatalogBytes().isPresent()
-                && persisted.cachedSignatureBytes().isPresent();
-        final Optional<String> etag = hasCachedPair ? persisted.etag() : Optional.empty();
-        final CatalogFetchResult fetch;
-        try {
-            fetch = client.fetchCatalog(etag);
-        } catch (IOException netError) {
-            if (!forceRefresh && currentCatalog != null) {
-                return currentCatalog;
+            final byte[] catalogBytes;
+            final byte[] signatureBytes;
+            final String newEtag;
+            if (fetch instanceof CatalogFetchResult.NotModified notModified) {
+                if (persisted.cachedCatalogBytes().isEmpty()
+                        || persisted.cachedSignatureBytes().isEmpty()) {
+                    throw new IllegalStateException("Catalog 304 response with empty local cache");
+                }
+                catalogBytes = persisted.cachedCatalogBytes().get();
+                signatureBytes = persisted.cachedSignatureBytes().get();
+                newEtag = notModified.etag().orElse(persisted.etag().orElse(""));
+            } else if (fetch instanceof CatalogFetchResult.Fetched fetched) {
+                catalogBytes = fetched.catalogBytes();
+                signatureBytes = fetched.signatureBytes();
+                newEtag = fetched.etag().orElse("");
+            } else {
+                throw new IllegalStateException("Unexpected fetch result type");
             }
-            throw new IllegalStateException("Failed to fetch plugin catalog: " + netError.getMessage(), netError);
-        }
 
-        final byte[] catalogBytes;
-        final byte[] signatureBytes;
-        final String newEtag;
-        if (fetch instanceof CatalogFetchResult.NotModified notModified) {
-            if (persisted.cachedCatalogBytes().isEmpty()
-                    || persisted.cachedSignatureBytes().isEmpty()) {
-                throw new IllegalStateException("Catalog 304 response with empty local cache");
+            try {
+                final PluginCatalog verified =
+                        verifier.verifyAndAdvance(catalogBytes, signatureBytes, stateStore, Optional.of(newEtag));
+                currentCatalog = verified;
+                return verified;
+            } catch (PluginCatalogVerificationException verifyError) {
+                if (currentCatalog != null) {
+                    return currentCatalog;
+                }
+                throw new IllegalStateException(
+                        "Catalog verification failed: " + verifyError.getMessage(), verifyError);
             }
-            catalogBytes = persisted.cachedCatalogBytes().get();
-            signatureBytes = persisted.cachedSignatureBytes().get();
-            newEtag = notModified.etag().orElse(persisted.etag().orElse(""));
-        } else if (fetch instanceof CatalogFetchResult.Fetched fetched) {
-            catalogBytes = fetched.catalogBytes();
-            signatureBytes = fetched.signatureBytes();
-            newEtag = fetched.etag().orElse("");
-        } else {
-            throw new IllegalStateException("Unexpected fetch result type");
-        }
-
-        try {
-            final PluginCatalog verified =
-                    verifier.verifyAndAdvance(catalogBytes, signatureBytes, stateStore, Optional.of(newEtag));
-            currentCatalog = verified;
-            return verified;
-        } catch (PluginCatalogVerificationException verifyError) {
-            if (currentCatalog != null) {
-                return currentCatalog;
-            }
-            throw new IllegalStateException("Catalog verification failed: " + verifyError.getMessage(), verifyError);
         }
     }
 
@@ -849,7 +868,7 @@ public final class PluginMarketService implements AutoCloseable {
     public CompletionStage<List<String>> checkRollbackDependents(final String pluginId, final String targetVersion) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(targetVersion, "targetVersion");
-        return submitTask(() -> findBrokenDependentsForVersion(pluginId, targetVersion), null);
+        return submitReadTask(() -> findBrokenDependentsForVersion(pluginId, targetVersion));
     }
 
     /**
@@ -931,7 +950,8 @@ public final class PluginMarketService implements AutoCloseable {
         Objects.requireNonNull(control, "control");
         Objects.requireNonNull(progress, "progress");
 
-        return submitTask(() -> executeInstallOrUpdate(plugin, release, control, progress, allowDowngrade), control);
+        return submitWriteTask(
+                () -> executeInstallOrUpdate(plugin, release, control, progress, allowDowngrade), control);
     }
 
     private OperationResult executeInstallOrUpdate(
@@ -1223,7 +1243,19 @@ public final class PluginMarketService implements AutoCloseable {
      */
     public record CatalogPluginLocalized(String name, String summary) {}
 
-    private <T> MarketFuture<T> submitTask(final Callable<T> callable, final DownloadControl downloadControl) {
+    private <T> MarketFuture<T> submitReadTask(final Callable<T> callable) {
+        return submitTask(readExecutor, readQueue, callable, null);
+    }
+
+    private <T> MarketFuture<T> submitWriteTask(final Callable<T> callable, final DownloadControl downloadControl) {
+        return submitTask(marketExecutor, taskQueue, callable, downloadControl);
+    }
+
+    private <T> MarketFuture<T> submitTask(
+            final ExecutorService executor,
+            final BlockingQueue<Runnable> queue,
+            final Callable<T> callable,
+            final DownloadControl downloadControl) {
         synchronized (lifecycleLock) {
             if (closed) {
                 final MarketFuture<T> failed = new MarketFuture<>();
@@ -1231,9 +1263,9 @@ public final class PluginMarketService implements AutoCloseable {
                 return failed;
             }
             final MarketFuture<T> future = new MarketFuture<>();
-            final MarketTask<T> task = new MarketTask<>(callable, future, downloadControl);
+            final MarketTask<T> task = new MarketTask<>(callable, future, queue, downloadControl);
             try {
-                marketExecutor.execute(task);
+                executor.execute(task);
                 return future;
             } catch (RejectedExecutionException ex) {
                 task.cancelled.set(true);
@@ -1262,6 +1294,7 @@ public final class PluginMarketService implements AutoCloseable {
 
             final List<Runnable> queued = new ArrayList<>();
             taskQueue.drainTo(queued);
+            readQueue.drainTo(queued);
             for (Runnable r : queued) {
                 if (r instanceof MarketTask<?> task) {
                     task.cancelled.set(true);
@@ -1280,19 +1313,26 @@ public final class PluginMarketService implements AutoCloseable {
         }
 
         marketExecutor.shutdown();
+        readExecutor.shutdown();
         metricsExecutor.shutdown();
     }
 
     private final class MarketTask<T> implements Runnable {
         private final Callable<T> callable;
         private final MarketFuture<T> future;
+        private final BlockingQueue<Runnable> queue;
         private final DownloadControl downloadControl;
         private final AtomicBoolean started = new AtomicBoolean(false);
         private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
-        MarketTask(final Callable<T> callable, final MarketFuture<T> future, final DownloadControl downloadControl) {
+        MarketTask(
+                final Callable<T> callable,
+                final MarketFuture<T> future,
+                final BlockingQueue<Runnable> queue,
+                final DownloadControl downloadControl) {
             this.callable = Objects.requireNonNull(callable, "callable");
             this.future = Objects.requireNonNull(future, "future");
+            this.queue = Objects.requireNonNull(queue, "queue");
             this.downloadControl = downloadControl;
             this.future.setTask(this);
         }
@@ -1306,7 +1346,7 @@ public final class PluginMarketService implements AutoCloseable {
                     return false;
                 }
                 cancelled.set(true);
-                taskQueue.remove(this);
+                queue.remove(this);
                 if (downloadControl != null) {
                     downloadControl.cancel();
                 }
@@ -1323,23 +1363,29 @@ public final class PluginMarketService implements AutoCloseable {
             synchronized (lifecycleLock) {
                 if (closed || cancelled.get()) {
                     cancelled.set(true);
+                    future.clearTask();
                     future.completeExceptionally(
                             new CancellationException("PluginMarketService closed before task could execute"));
                     return;
                 }
                 started.set(true);
-                runningTask = this;
+                if (downloadControl != null) {
+                    runningTask = this;
+                }
             }
 
             try {
                 final T result = callable.call();
+                future.clearTask();
                 future.complete(result);
             } catch (Throwable failure) {
                 FatalErrors.rethrowIfFatal(failure);
+                future.clearTask();
                 future.completeExceptionally(failure);
             } finally {
                 if (!future.isDone()) {
                     close();
+                    future.clearTask();
                     future.completeExceptionally(
                             new IllegalStateException("Market task terminated abruptly due to fatal error"));
                 }

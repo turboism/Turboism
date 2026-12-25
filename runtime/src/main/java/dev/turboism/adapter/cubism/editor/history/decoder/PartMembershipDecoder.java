@@ -38,6 +38,15 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
                     "cubism.editor-history.semantic.part-membership.handler.is-add",
                     EditorHistorySemanticSelectorContract.PART_MEMBERSHIP_HANDLER_REQUIRED_ALIASES));
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        for (final PartMembershipVariant variant : VARIANTS) {
+            registrar.register(
+                    variant.classAlias(),
+                    variant.requiredAliases(),
+                    (entry, label, context, depth, registry) -> decodeVariant(entry, label, context, variant));
+        }
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return matchVariant(resolver, entry).isPresent();
     }
@@ -49,8 +58,17 @@ final class PartMembershipDecoder implements NativeHistoryDecoder {
             final NativeHistoryDecodeContext context,
             final int depth,
             final NativeHistoryDecoderRegistry registry) {
+        final PartMembershipVariant variant =
+                matchVariant(context.resolver(), entry).orElseThrow();
+        return decodeVariant(entry, label, context, variant);
+    }
+
+    private NativeHistoryDecodeResult decodeVariant(
+            final Object entry,
+            final String label,
+            final NativeHistoryDecodeContext context,
+            final PartMembershipVariant variant) {
         final VerifiedMemberResolver resolver = context.resolver();
-        final PartMembershipVariant variant = matchVariant(resolver, entry).orElseThrow();
         final Object rawPart = resolver.invoke(variant.partAlias(), entry);
         final Object rawChild = resolver.invoke(variant.childAlias(), entry);
         resolver.invoke(variant.indexAlias(), entry);

@@ -4,6 +4,7 @@ import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.pluginmanagement.PluginAutoUpdateControl;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.runtime.RuntimeSettings;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
@@ -22,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.ExecutorService;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import javax.swing.DefaultListCellRenderer;
@@ -90,6 +92,7 @@ final class SettingsWindows {
     static final String OPEN_HOME_LABEL_KEY = "settings.open-home";
     static final String EXPORT_PROFILE_LABEL_KEY = ProfileTransferController.EXPORT_PROFILE_LABEL_KEY;
     static final String IMPORT_PROFILE_LABEL_KEY = ProfileTransferController.IMPORT_PROFILE_LABEL_KEY;
+    private static final String PROFILE_TRANSFER_THREAD_NAME = "turboism-profile-transfer";
     private static final String SETTINGS_OPEN_HOME_FAILED_KEY = "settings.open-home-failed";
     private static final String[] LOG_LEVEL_OPTIONS = {"TRACE", "DEBUG", "INFO", "WARN", "ERROR", "FATAL"};
 
@@ -128,7 +131,11 @@ final class SettingsWindows {
     private final ShellWindowHost.DialogSlot settingsSlot;
     private final KeybindingsWindow keybindingsWindow;
     private final SettingsControlRenderer controlRenderer;
+    private final ExecutorService profileTransferExecutor =
+            RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(PROFILE_TRANSFER_THREAD_NAME));
     private final ProfileTransferController profileTransfer;
+    private JButton exportProfileButton;
+    private JButton importProfileButton;
 
     SettingsWindows(
             final ShellWindowHost windowHost,
@@ -193,13 +200,17 @@ final class SettingsWindows {
         windowHost.onCloseEdt(keybindingsWindow::close);
         this.controlRenderer =
                 new SettingsControlRenderer(windowHost, i18n, settingsSlot::current, this::reloadSettingsDialogIfOwner);
+        windowHost.onCloseSync(profileTransferExecutor::shutdownNow);
         this.profileTransfer = new ProfileTransferController(
                 i18n,
                 plugins,
                 keybindings,
                 homeDirectory,
                 Objects.requireNonNull(openPluginMarket, "openPluginMarket"),
-                this::reloadSettingsDialogAfterImport);
+                this::reloadSettingsDialogAfterImport,
+                profileTransferExecutor,
+                windowHost::isClosed,
+                this::setProfileTransferBusy);
     }
 
     /** Opens the interactive profile import flow parented to {@code owner}. */
@@ -363,14 +374,19 @@ final class SettingsWindows {
         openHome.addActionListener(ignored -> CoreDialogs.openDirectory(
                 owner, text(COMMON_TURBOISM_KEY), homeDirectory.orElse(null), text(SETTINGS_OPEN_HOME_FAILED_KEY)));
         maintenance.add(openHome);
+        final boolean transferBusy = profileTransfer.isTransferInProgress();
         final JButton exportProfile = new JButton(text(EXPORT_PROFILE_LABEL_KEY));
+        exportProfile.setEnabled(!transferBusy);
         controlRenderer.setControlTooltip(EXPORT_PROFILE_LABEL_KEY + TOOLTIP_SUFFIX, exportProfile);
         exportProfile.addActionListener(ignored -> profileTransfer.exportProfileInteractive(owner));
         maintenance.add(exportProfile);
         final JButton importProfile = new JButton(text(IMPORT_PROFILE_LABEL_KEY));
+        importProfile.setEnabled(!transferBusy);
         controlRenderer.setControlTooltip(IMPORT_PROFILE_LABEL_KEY + TOOLTIP_SUFFIX, importProfile);
         importProfile.addActionListener(ignored -> profileTransfer.importProfileInteractive(owner));
         maintenance.add(importProfile);
+        this.exportProfileButton = exportProfile;
+        this.importProfileButton = importProfile;
         builtins.put(
                 MAINTENANCE_TAB_ID,
                 new BuiltinTab(text(SETTINGS_TAB_MAINTENANCE_KEY), MAINTENANCE_TAB_INDEX, maintenance));
@@ -614,6 +630,16 @@ final class SettingsWindows {
         final JDialog current = settingsSlot.current();
         if (current != null && (owner == null || current == owner || current.isShowing())) {
             settingsSlot.replaceNow(createSettingsDialog());
+        }
+    }
+
+    private void setProfileTransferBusy(final boolean busy) {
+        final boolean enabled = !busy;
+        if (exportProfileButton != null) {
+            exportProfileButton.setEnabled(enabled);
+        }
+        if (importProfileButton != null) {
+            importProfileButton.setEnabled(enabled);
         }
     }
 

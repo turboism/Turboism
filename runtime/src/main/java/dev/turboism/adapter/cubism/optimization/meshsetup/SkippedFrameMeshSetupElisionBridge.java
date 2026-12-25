@@ -9,6 +9,8 @@ import java.lang.ref.WeakReference;
 import java.nio.IntBuffer;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicLongArray;
@@ -98,7 +100,9 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     private volatile AtomicLong skippedFrameEpochSlot;
     private Properties installedProperties;
 
-    private final AtomicLongArray stats = new AtomicLongArray(STAT_COUNT);
+    private final Set<ThreadCounters> threadCounters = ConcurrentHashMap.newKeySet();
+    private final AtomicLongArray retiredStats = new AtomicLongArray(STAT_COUNT);
+    private final ThreadLocal<ThreadCounters> localCounters = ThreadLocal.withInitial(this::registerThreadCounters);
 
     /**
      * Resolves every reviewed member on the admitted host loader.
@@ -177,66 +181,67 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
 
     private boolean test(final Object mesh, final Object frame) {
         if (!active.get()) return false;
-        stats.getAndIncrement(STAT_CALLS);
+        final long[] counts = localCounters.get().counts;
+        counts[STAT_CALLS]++;
         try {
             if (mesh == null || frame == null) {
                 observerFailed();
-                stats.getAndIncrement(STAT_PASSED);
+                counts[STAT_PASSED]++;
                 return false;
             }
             if (!frameSkipped()) {
                 if (validatedEpoch != 0L || validatedFrame != NO_REF) {
                     clearValidatedContext();
                 }
-                stats.getAndIncrement(STAT_PASS_NOT_SKIPPED);
-                stats.getAndIncrement(STAT_PASSED);
+                counts[STAT_PASS_NOT_SKIPPED]++;
+                counts[STAT_PASSED]++;
                 return false;
             }
-            stats.getAndIncrement(STAT_SKIPPED_CALLS);
+            counts[STAT_SKIPPED_CALLS]++;
             final Thread current = Thread.currentThread();
             if (observedThread.get() != current && !claimOrSwitchThread(current)) {
-                stats.getAndIncrement(STAT_PASS_THREAD);
-                stats.getAndIncrement(STAT_PASSED);
+                counts[STAT_PASS_THREAD]++;
+                counts[STAT_PASSED]++;
                 return false;
             }
             if (!validContext(frame)) {
-                stats.getAndIncrement(STAT_PASS_CONTEXT);
-                stats.getAndIncrement(STAT_PASSED);
+                counts[STAT_PASS_CONTEXT]++;
+                counts[STAT_PASSED]++;
                 return false;
             }
             final long currentGeneration = generation;
             if (generations.get(mesh) != currentGeneration) {
-                stats.getAndIncrement(STAT_PASS_NO_BASELINE);
-                stats.getAndIncrement(STAT_PASSED);
+                counts[STAT_PASS_NO_BASELINE]++;
+                counts[STAT_PASSED]++;
                 return false;
             }
             for (final MethodHandle getter : bufferGetters) {
                 final Object wrapper = (Object) getter.invokeExact(mesh);
                 if (wrapper == null) {
                     observerFailed();
-                    stats.getAndIncrement(STAT_PASSED);
+                    counts[STAT_PASSED]++;
                     return false;
                 }
                 if ((boolean) dirtyHandle.invokeExact(wrapper)) {
                     final IntBuffer names = (IntBuffer) nameHandle.invokeExact(wrapper);
                     if (names == null || names.capacity() < 1) {
                         observerFailed();
-                        stats.getAndIncrement(STAT_PASSED);
+                        counts[STAT_PASSED]++;
                         return false;
                     }
                     if (names.get(0) > 0) {
-                        stats.getAndIncrement(STAT_PASS_DIRTY);
-                        stats.getAndIncrement(STAT_PASSED);
+                        counts[STAT_PASS_DIRTY]++;
+                        counts[STAT_PASSED]++;
                         return false;
                     }
                 }
             }
-            stats.getAndIncrement(STAT_ELIDED);
+            counts[STAT_ELIDED]++;
             return true;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             observerFailed();
-            stats.getAndIncrement(STAT_PASSED);
+            counts[STAT_PASSED]++;
             return false;
         }
     }
@@ -252,7 +257,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
                 return true;
             }
             observedThread = new WeakReference<>(current);
-            stats.getAndIncrement(STAT_THREAD_CHANGES);
+            retiredStats.getAndIncrement(STAT_THREAD_CHANGES);
             observerFailedLocked();
             return false;
         }
@@ -266,7 +271,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
             if (ownerRef != NO_THREAD_REF && ownerRef.get() != Thread.currentThread()) return;
             final long currentGeneration = generation;
             generations.put(mesh, currentGeneration);
-            stats.getAndIncrement(STAT_COMPLETIONS);
+            localCounters.get().counts[STAT_COMPLETIONS]++;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             observerFailed();
@@ -276,7 +281,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     /** Removes an instance whose pointer/value refresh failed; the next setup runs natively. */
     private void failed(final Object mesh) {
         if (!active.get()) return;
-        stats.getAndIncrement(STAT_FAILURES);
+        localCounters.get().counts[STAT_FAILURES]++;
         if (mesh != null) generations.remove(mesh);
     }
 
@@ -287,7 +292,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     }
 
     private void observerFailedLocked() {
-        stats.getAndIncrement(STAT_OBSERVER_FAILURES);
+        retiredStats.getAndIncrement(STAT_OBSERVER_FAILURES);
         clearValidatedContext();
         advanceGenerationLocked();
     }
@@ -360,7 +365,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
             observedContext = new WeakReference<>(context);
             observedHandle = handle;
             if (hadPrevious) {
-                stats.getAndIncrement(STAT_CONTEXT_CHANGES);
+                retiredStats.getAndIncrement(STAT_CONTEXT_CHANGES);
                 advanceGenerationLocked();
             }
         }
@@ -394,23 +399,39 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
         }
     }
 
+    /** Returns the number of currently tracked per-thread counter records. */
+    int trackedThreadCounterCount() {
+        return threadCounters.size();
+    }
+
     /** Work counts and live state only; no interaction benefit is inferred from them. */
     public Map<String, Long> snapshot() {
+        pruneDeadThreadCounters();
+        final long[] totals = new long[STAT_COUNT];
+        for (int i = 0; i < STAT_COUNT; i++) {
+            totals[i] = retiredStats.get(i);
+        }
+        for (final ThreadCounters counters : threadCounters) {
+            final long[] counts = counters.counts;
+            for (int i = 0; i < STAT_COUNT; i++) {
+                totals[i] += counts[i];
+            }
+        }
         final Map<String, Long> result = new java.util.LinkedHashMap<>();
-        result.put("calls", stats.get(STAT_CALLS));
-        result.put("skippedCalls", stats.get(STAT_SKIPPED_CALLS));
-        result.put("elided", stats.get(STAT_ELIDED));
-        result.put("passed", stats.get(STAT_PASSED));
-        result.put("passNotSkipped", stats.get(STAT_PASS_NOT_SKIPPED));
-        result.put("passContext", stats.get(STAT_PASS_CONTEXT));
-        result.put("passThread", stats.get(STAT_PASS_THREAD));
-        result.put("passNoBaseline", stats.get(STAT_PASS_NO_BASELINE));
-        result.put("passDirty", stats.get(STAT_PASS_DIRTY));
-        result.put("completions", stats.get(STAT_COMPLETIONS));
-        result.put("failures", stats.get(STAT_FAILURES));
-        result.put("observerFailures", stats.get(STAT_OBSERVER_FAILURES));
-        result.put("contextChanges", stats.get(STAT_CONTEXT_CHANGES));
-        result.put("threadChanges", stats.get(STAT_THREAD_CHANGES));
+        result.put("calls", totals[STAT_CALLS]);
+        result.put("skippedCalls", totals[STAT_SKIPPED_CALLS]);
+        result.put("elided", totals[STAT_ELIDED]);
+        result.put("passed", totals[STAT_PASSED]);
+        result.put("passNotSkipped", totals[STAT_PASS_NOT_SKIPPED]);
+        result.put("passContext", totals[STAT_PASS_CONTEXT]);
+        result.put("passThread", totals[STAT_PASS_THREAD]);
+        result.put("passNoBaseline", totals[STAT_PASS_NO_BASELINE]);
+        result.put("passDirty", totals[STAT_PASS_DIRTY]);
+        result.put("completions", totals[STAT_COMPLETIONS]);
+        result.put("failures", totals[STAT_FAILURES]);
+        result.put("observerFailures", totals[STAT_OBSERVER_FAILURES]);
+        result.put("contextChanges", totals[STAT_CONTEXT_CHANGES]);
+        result.put("threadChanges", totals[STAT_THREAD_CHANGES]);
         result.put("tracked", (long) generations.countLive(generation));
         result.put("active", active.get() ? 1L : 0L);
         return Map.copyOf(result);
@@ -420,6 +441,10 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     @Override
     public synchronized void close() {
         active.set(false);
+        localCounters.remove();
+        for (final ThreadCounters counters : threadCounters) {
+            retireCounters(counters);
+        }
         skippedFrameSlot = null;
         skippedFrameEpochSlot = null;
         synchronized (stateLock) {
@@ -440,6 +465,43 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
                 properties.remove(FAILURE_PROPERTY, failed);
                 properties.remove(STATS_PROPERTY, statistics);
             }
+    }
+
+    private ThreadCounters registerThreadCounters() {
+        pruneDeadThreadCounters();
+        final ThreadCounters counters = new ThreadCounters();
+        threadCounters.add(counters);
+        return counters;
+    }
+
+    private void pruneDeadThreadCounters() {
+        for (final ThreadCounters counters : threadCounters) {
+            if (counters.isDead()) {
+                retireCounters(counters);
+            }
+        }
+    }
+
+    private void retireCounters(final ThreadCounters counters) {
+        if (threadCounters.remove(counters)) {
+            final long[] counts = counters.counts;
+            for (int i = 0; i < STAT_COUNT; i++) {
+                final long value = counts[i];
+                if (value != 0L) {
+                    retiredStats.addAndGet(i, value);
+                }
+            }
+        }
+    }
+
+    private static final class ThreadCounters {
+        final WeakReference<Thread> owner = new WeakReference<>(Thread.currentThread());
+        final long[] counts = new long[STAT_COUNT];
+
+        boolean isDead() {
+            final Thread thread = owner.get();
+            return thread == null || !thread.isAlive();
+        }
     }
 
     /** Open-addressed identity weak-key table mapping live meshes to primitive generation stamps. */

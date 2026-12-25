@@ -194,7 +194,7 @@ final class McpSoftwarePoseEvaluatorTest {
     }
 
     @Test
-    void reportsDiagnosticsForMorphKeysAndClippingMasks() {
+    void evaluatesMorphKeysAndClippingMasksWithoutUnimplementedDiagnostics() {
         var paramX = mockParameter("X", "guid-x", -1f, 1f, 0f, 0f);
         var warpWithMorph = mockWarpDeformer(
                 "warp-morph",
@@ -203,18 +203,25 @@ final class McpSoftwarePoseEvaluatorTest {
                 List.of(),
                 List.of(),
                 List.of(new WarpMorphSnapshot.Key(
-                        "guid-x", 1f, new WarpMorphSnapshot.Form("form-m", grid2x2(0f, 0f, 1000f, 1000f), 1.0f))));
+                        "guid-x", 1f, new WarpMorphSnapshot.Form("form-m", grid2x2(100f, 0f, 1100f, 1000f), 1.0f))));
         var maskedMesh = mockQuadArtMesh(
-                "mesh-masked", null, List.of(), List.of(), List.of(), 0xffff00ff, List.of(new ArtMeshId("mask-1")));
+                "mesh-masked",
+                "warp-morph",
+                List.of(),
+                List.of(),
+                List.of(),
+                0xffff00ff,
+                List.of(new ArtMeshId("mask-1")));
 
         var env = new TestEnv(List.of(paramX), List.of(warpWithMorph), List.of(maskedMesh));
         var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null);
-        assertTrue(
-                snapshot.diagnostics().stream().anyMatch(d -> d.contains("warp-morph") && d.contains("morph")),
-                snapshot.diagnostics().toString());
-        assertTrue(
-                snapshot.diagnostics().stream().anyMatch(d -> d.contains("mesh-masked") && d.contains("clipping")),
-                snapshot.diagnostics().toString());
+        assertTrue(snapshot.diagnostics().isEmpty(), snapshot.diagnostics().toString());
+
+        var atZero = McpSoftwarePoseEvaluator.evaluatePose(snapshot, Map.of("X", 0f));
+        var atOne = McpSoftwarePoseEvaluator.evaluatePose(snapshot, Map.of("X", 1f));
+        assertEquals(1, atOne.size());
+        assertEquals(List.of("mask-1"), atOne.get(0).maskIds());
+        assertTrue(atOne.get(0).positions()[0] > atZero.get(0).positions()[0] + 50f);
     }
 
     @Test
@@ -430,6 +437,514 @@ final class McpSoftwarePoseEvaluatorTest {
             for (int x = 0; x < 64; x++) {
                 assertEquals(
                         fallbackImg.getRGB(x, y), dedupImg.getRGB(x, y), "pixel mismatch at (" + x + "," + y + ")");
+            }
+        }
+    }
+
+    @Test
+    void compiledSnapshotMatchesUncompiledBitForBitAcrossAxesEdgeCasesAndDeepDeformerChains() {
+        var paramX = mockParameter("X", "guid-x", -1f, 1f, 0f, 0f);
+        var paramY = mockParameter("Y", "guid-y", -1f, 1f, 0f, 0f);
+        var paramZ = mockParameter("Z", "guid-z", 0f, 2f, 1f, 0.5f);
+
+        // Unsorted + duplicate keys + negative zero on X, Y, Z.
+        var axisX = new ArtMeshAuthoringSnapshot.Axis(
+                "guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of(1f, -0.0f, -1f, 0.0f, 1f));
+        var axisY =
+                new ArtMeshAuthoringSnapshot.Axis("guid-y", new ParameterId("Y"), -1f, 0f, 1f, List.of(1f, -1f, -1f));
+        var axisZ = new ArtMeshAuthoringSnapshot.Axis(
+                "guid-z", new ParameterId("Z"), 0f, 1f, 2f, List.of(2f, -0.0f, 0.0f, 1f));
+
+        // 3D grid with missing corner (x=1, y=1, z=2) and duplicate cell overriding (-0.0f, -1f, -0.0f)
+        // with (0.0f, -1f, 0.0f) to verify -0.0F normalization + last-write-wins semantics.
+        var forms3d = new ArrayList<ArtMeshAuthoringSnapshot.Form>();
+        var cells3d = new ArrayList<ArtMeshAuthoringSnapshot.Cell>();
+        float[] xs = {-1f, -0.0f, 1f};
+        float[] ys = {-1f, 1f};
+        float[] zs = {-0.0f, 1f, 2f};
+        int formIdx = 0;
+        for (float x : xs) {
+            for (float y : ys) {
+                for (float z : zs) {
+                    // Intentionally leave one corner missing (x=1, y=1, z=2)
+                    if (x == 1f && y == 1f && z == 2f) {
+                        continue;
+                    }
+                    String fGuid = "f3d-" + formIdx++;
+                    float base = 100f + formIdx * 11.25f;
+                    forms3d.add(new ArtMeshAuthoringSnapshot.Form(
+                            fGuid,
+                            quad(base, base + 20f, base + 120f, base + 140f),
+                            100 + formIdx * 7,
+                            Optional.of(0.25f + (formIdx % 5) * 0.15f),
+                            Optional.of(new Color(0.9f - (formIdx % 3) * 0.1f, 0.8f, 0.7f, 1f)),
+                            Optional.of(new Color(0.1f, 0.05f * (formIdx % 4), 0.2f, 1f))));
+                    cells3d.add(new ArtMeshAuthoringSnapshot.Cell(
+                            fGuid,
+                            List.of(
+                                    new ArtMeshAuthoringSnapshot.Coordinate("guid-x", x),
+                                    new ArtMeshAuthoringSnapshot.Coordinate("guid-y", y),
+                                    new ArtMeshAuthoringSnapshot.Coordinate("guid-z", z))));
+                }
+            }
+        }
+        // Duplicate cell at (-0.0f, -1f, 0f) -> last-write-wins with override form.
+        forms3d.add(new ArtMeshAuthoringSnapshot.Form(
+                "f3d-override",
+                quad(222f, 333f, 444f, 555f),
+                777,
+                Optional.of(0.85f),
+                Optional.of(new Color(0.5f, 0.6f, 0.7f, 1f)),
+                Optional.of(new Color(0.2f, 0.3f, 0.1f, 1f))));
+        cells3d.add(new ArtMeshAuthoringSnapshot.Cell(
+                "f3d-override",
+                List.of(
+                        new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 0.0f),
+                        new ArtMeshAuthoringSnapshot.Coordinate("guid-y", -1f),
+                        new ArtMeshAuthoringSnapshot.Coordinate("guid-z", 0.0f))));
+
+        // 4-layer mixed deformer chain: rot4 (root) -> warp3 -> rot2 -> warp1
+        // Mesh A attaches to warp1 (4 active layers: even buffer swaps)
+        // Mesh B attaches to rot2 (3 active layers: odd buffer swaps)
+        var rotAxisX = new RotationAuthoringSnapshot.Axis(
+                "guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of(1f, -0.0f, 0.0f, -1f));
+        var warpAxisY = new WarpAuthoringSnapshot.Axis("guid-y", new ParameterId("Y"), -1f, 0f, 1f, List.of(1f, -1f));
+
+        var rot4 = mockRotationDeformer(
+                "rot-4",
+                null,
+                List.of(rotAxisX),
+                List.of(
+                        new RotationAuthoringSnapshot.Cell(
+                                "r4-0", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", -1f))),
+                        new RotationAuthoringSnapshot.Cell(
+                                "r4-1", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", 0.0f))),
+                        new RotationAuthoringSnapshot.Cell(
+                                "r4-2", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", 1f)))),
+                List.of(
+                        new RotationAuthoringSnapshot.Form(
+                                "r4-0",
+                                new RotationDeformerForm(-15f, 480f, 510f, 0.9f, false, false),
+                                Optional.of(0.95f)),
+                        new RotationAuthoringSnapshot.Form(
+                                "r4-1", new RotationDeformerForm(0f, 500f, 500f, 1.0f, false, false), Optional.of(1f)),
+                        new RotationAuthoringSnapshot.Form(
+                                "r4-2",
+                                new RotationDeformerForm(20f, 520f, 490f, 1.1f, false, false),
+                                Optional.of(0.9f))));
+        var warp3 = mockWarpDeformer(
+                "warp-3",
+                "rot-4",
+                List.of(warpAxisY),
+                List.of(
+                        new WarpAuthoringSnapshot.Cell(
+                                "w3-0", List.of(new WarpAuthoringSnapshot.Coordinate("guid-y", -1f))),
+                        new WarpAuthoringSnapshot.Cell(
+                                "w3-1", List.of(new WarpAuthoringSnapshot.Coordinate("guid-y", 1f)))),
+                List.of(
+                        new WarpAuthoringSnapshot.Form("w3-0", grid2x2(-200f, -200f, 200f, 200f), Optional.of(0.9f)),
+                        new WarpAuthoringSnapshot.Form("w3-1", grid2x2(-180f, -220f, 220f, 180f), Optional.of(1.0f))),
+                List.of());
+        var rot2 = mockRotationDeformer(
+                "rot-2",
+                "warp-3",
+                List.of(rotAxisX),
+                List.of(
+                        new RotationAuthoringSnapshot.Cell(
+                                "r2-0", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", -1f))),
+                        new RotationAuthoringSnapshot.Cell(
+                                "r2-1", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", 1f)))),
+                List.of(
+                        new RotationAuthoringSnapshot.Form(
+                                "r2-0", new RotationDeformerForm(-10f, 0.45f, 0.55f, 0.5f, false, false)),
+                        new RotationAuthoringSnapshot.Form(
+                                "r2-1", new RotationDeformerForm(12f, 0.55f, 0.45f, 0.6f, false, false))));
+        var warp1 = mockWarpDeformer(
+                "warp-1",
+                "rot-2",
+                List.of(warpAxisY),
+                List.of(
+                        new WarpAuthoringSnapshot.Cell(
+                                "w1-0", List.of(new WarpAuthoringSnapshot.Coordinate("guid-y", -1f))),
+                        new WarpAuthoringSnapshot.Cell(
+                                "w1-1", List.of(new WarpAuthoringSnapshot.Coordinate("guid-y", 1f)))),
+                List.of(
+                        new WarpAuthoringSnapshot.Form("w1-0", grid2x2(-0.5f, -0.5f, 0.5f, 0.5f), Optional.of(1f)),
+                        new WarpAuthoringSnapshot.Form("w1-1", grid2x2(-0.4f, -0.6f, 0.6f, 0.4f), Optional.of(0.8f))),
+                List.of());
+
+        var meshEven4 = mockQuadArtMesh(
+                "mesh-even-4",
+                "warp-1",
+                List.of(axisX, axisY, axisZ),
+                cells3d,
+                forms3d,
+                0xffff3344,
+                List.of(),
+                new float[] {0.2f, 0.2f, 0.8f, 0.2f, 0.8f, 0.8f, 0.2f, 0.8f});
+        var meshOdd3 = mockQuadArtMesh(
+                "mesh-odd-3",
+                "rot-2",
+                List.of(axisX, axisY, axisZ),
+                cells3d,
+                forms3d,
+                0xff33aa66,
+                List.of(),
+                new float[] {-0.3f, -0.3f, 0.3f, -0.3f, 0.3f, 0.3f, -0.3f, 0.3f});
+
+        // Empty-key axis drawable (forces fallback to first form when cells are empty)
+        var emptyKeyAxis = new ArtMeshAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of());
+        var meshEmptyKeys = mockQuadArtMesh(
+                "mesh-empty-keys",
+                null,
+                List.of(emptyKeyAxis),
+                List.of(),
+                List.of(new ArtMeshAuthoringSnapshot.Form(
+                        "fe-0", quad(300f, 300f, 450f, 450f), 420, Optional.of(0.75f))),
+                0xff2266ff,
+                List.of());
+
+        var env = new TestEnv(
+                List.of(paramX, paramY, paramZ),
+                List.of(rot4, warp3, rot2, warp1),
+                List.of(meshEven4, meshOdd3, meshEmptyKeys));
+        var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null);
+        var compiled = McpSoftwarePoseEvaluator.compile(snapshot);
+
+        // Evaluate across exact keys, midpoints, -0.0F, missing-corner region, and out-of-bounds clamped values.
+        List<Map<String, Float>> poses = List.of(
+                Map.of("X", -0.0f, "Y", -1f, "Z", 0.0f),
+                Map.of("X", 0.37f, "Y", 0.42f, "Z", 1.65f),
+                Map.of("X", -5.0f, "Y", 5.0f, "Z", 9.0f),
+                Map.of("X", 1.0f, "Y", 1.0f, "Z", 2.0f),
+                Map.of("X", -1.0f, "Y", 1.0f, "Z", 2.0f));
+
+        var crop = new McpRenderDomain.Crop(0, 0, 64, 64);
+        for (Map<String, Float> pose : poses) {
+            var fromSnapshot = McpSoftwarePoseEvaluator.evaluatePose(snapshot, pose);
+            var fromCompiled = McpSoftwarePoseEvaluator.evaluatePose(compiled, pose);
+            assertRenderMeshesBitExact(fromSnapshot, fromCompiled);
+
+            BufferedImage imgSnapshot = McpSoftwarePoseEvaluator.renderPose(snapshot, pose, 64, 64, crop);
+            BufferedImage imgCompiled = McpSoftwarePoseEvaluator.renderPose(compiled, pose, 64, 64, crop);
+            for (int y = 0; y < 64; y++) {
+                for (int x = 0; x < 64; x++) {
+                    assertEquals(
+                            imgSnapshot.getRGB(x, y),
+                            imgCompiled.getRGB(x, y),
+                            "pixel mismatch for pose " + pose + " at (" + x + "," + y + ")");
+                }
+            }
+        }
+
+        // Verify empty-key axis matched the 0.0F cell (not baseline fallback).
+        var emptyAxisRes = McpSoftwarePoseEvaluator.evaluatePose(compiled, Map.of("X", 0.5f)).stream()
+                .filter(m -> m.id().equals("mesh-empty-keys"))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(300f, emptyAxisRes.positions()[0]);
+        assertEquals(420, emptyAxisRes.drawOrder());
+        assertEquals(0.75f, emptyAxisRes.opacity());
+
+        // Verify duplicate cell override at (0, -1, 0) took effect.
+        var overrideRes =
+                McpSoftwarePoseEvaluator.evaluatePose(compiled, Map.of("X", -0.0f, "Y", -1f, "Z", 0.0f)).stream()
+                        .filter(m -> m.id().equals("mesh-odd-3"))
+                        .findFirst()
+                        .orElseThrow();
+        assertEquals(777, overrideRes.drawOrder());
+    }
+
+    @Test
+    void oversizedDenseDimensionFallsBackToSparseGridWithoutBlowup() {
+        // 4 axes * 20 keys each = 160,000 > 65,536 dense threshold -> sparse fallback.
+        List<Float> keys20 = new ArrayList<>(20);
+        for (int i = 0; i < 20; i++) {
+            keys20.add((float) i);
+        }
+        var p1 = mockParameter("P1", "g1", 0f, 19f, 0f, 0f);
+        var p2 = mockParameter("P2", "g2", 0f, 19f, 0f, 0f);
+        var p3 = mockParameter("P3", "g3", 0f, 19f, 0f, 0f);
+        var p4 = mockParameter("P4", "g4", 0f, 19f, 0f, 0f);
+        var axes = List.of(
+                new ArtMeshAuthoringSnapshot.Axis("g1", new ParameterId("P1"), 0f, 0f, 19f, keys20),
+                new ArtMeshAuthoringSnapshot.Axis("g2", new ParameterId("P2"), 0f, 0f, 19f, keys20),
+                new ArtMeshAuthoringSnapshot.Axis("g3", new ParameterId("P3"), 0f, 0f, 19f, keys20),
+                new ArtMeshAuthoringSnapshot.Axis("g4", new ParameterId("P4"), 0f, 0f, 19f, keys20));
+        var forms = List.of(
+                new ArtMeshAuthoringSnapshot.Form("f0", quad(10f, 20f, 110f, 120f), 100, Optional.of(1f)),
+                new ArtMeshAuthoringSnapshot.Form("f1", quad(210f, 220f, 310f, 320f), 200, Optional.of(0.5f)));
+        var cells = List.of(
+                new ArtMeshAuthoringSnapshot.Cell(
+                        "f0",
+                        List.of(
+                                new ArtMeshAuthoringSnapshot.Coordinate("g1", 0f),
+                                new ArtMeshAuthoringSnapshot.Coordinate("g2", 0f),
+                                new ArtMeshAuthoringSnapshot.Coordinate("g3", 0f),
+                                new ArtMeshAuthoringSnapshot.Coordinate("g4", 0f))),
+                new ArtMeshAuthoringSnapshot.Cell(
+                        "f1",
+                        List.of(
+                                new ArtMeshAuthoringSnapshot.Coordinate("g1", 1f),
+                                new ArtMeshAuthoringSnapshot.Coordinate("g2", 0f),
+                                new ArtMeshAuthoringSnapshot.Coordinate("g3", 0f),
+                                new ArtMeshAuthoringSnapshot.Coordinate("g4", 0f))));
+        var mesh = mockQuadArtMesh("mesh-sparse-4d", null, axes, cells, forms, 0xff00ff00, List.of());
+
+        var env = new TestEnv(List.of(p1, p2, p3, p4), List.of(), List.of(mesh));
+        var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null);
+        var compiled = McpSoftwarePoseEvaluator.compile(snapshot);
+
+        var evaluated =
+                McpSoftwarePoseEvaluator.evaluatePose(compiled, Map.of("P1", 0.5f, "P2", 0f, "P3", 0f, "P4", 0f));
+        assertEquals(1, evaluated.size());
+        assertEquals(110f, evaluated.get(0).positions()[0], 1e-4f);
+        assertEquals(120f, evaluated.get(0).positions()[1], 1e-4f);
+        assertEquals(150, evaluated.get(0).drawOrder());
+        assertEquals(0.75f, evaluated.get(0).opacity(), 1e-4f);
+    }
+
+    @Test
+    void compiledSnapshotMultiPoseReuseIsolatesVertexBuffersAcrossPoses() {
+        var paramX = mockParameter("X", "guid-x", -1f, 1f, 0f, 0f);
+        var axisX = new ArtMeshAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of(-1f, 1f));
+        var rotAxis = new RotationAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of(-1f, 1f));
+        var rotParent = mockRotationDeformer(
+                "rot-parent",
+                null,
+                List.of(rotAxis),
+                List.of(
+                        new RotationAuthoringSnapshot.Cell(
+                                "rp0", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", -1f))),
+                        new RotationAuthoringSnapshot.Cell(
+                                "rp1", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", 1f)))),
+                List.of(
+                        new RotationAuthoringSnapshot.Form(
+                                "rp0", new RotationDeformerForm(0f, 100f, 100f, 1f, false, false)),
+                        new RotationAuthoringSnapshot.Form(
+                                "rp1", new RotationDeformerForm(45f, 200f, 200f, 1f, false, false))));
+        var rotChild = mockRotationDeformer(
+                "rot-child",
+                "rot-parent",
+                List.of(rotAxis),
+                List.of(
+                        new RotationAuthoringSnapshot.Cell(
+                                "rc0", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", -1f))),
+                        new RotationAuthoringSnapshot.Cell(
+                                "rc1", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", 1f)))),
+                List.of(
+                        new RotationAuthoringSnapshot.Form(
+                                "rc0", new RotationDeformerForm(0f, 10f, 0f, 1f, false, false)),
+                        new RotationAuthoringSnapshot.Form(
+                                "rc1", new RotationDeformerForm(15f, 20f, 5f, 1f, false, false))));
+
+        var meshWithChain = mockQuadArtMesh(
+                "mesh-chain",
+                "rot-child",
+                List.of(axisX),
+                List.of(
+                        new ArtMeshAuthoringSnapshot.Cell(
+                                "mc0", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", -1f))),
+                        new ArtMeshAuthoringSnapshot.Cell(
+                                "mc1", List.of(new ArtMeshAuthoringSnapshot.Coordinate("guid-x", 1f)))),
+                List.of(
+                        new ArtMeshAuthoringSnapshot.Form("mc0", quad(0f, 0f, 10f, 10f), 100),
+                        new ArtMeshAuthoringSnapshot.Form("mc1", quad(50f, 50f, 60f, 60f), 100)),
+                0xffff0000,
+                List.of());
+        var meshBaselineOnly = mockQuadArtMesh(
+                "mesh-base", "rot-child", List.of(), List.of(), List.of(), 0xff00ff00, List.of(), new float[] {
+                    1f, 2f, 3f, 2f, 3f, 4f, 1f, 4f
+                });
+
+        var env = new TestEnv(List.of(paramX), List.of(rotParent, rotChild), List.of(meshWithChain, meshBaselineOnly));
+        var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null);
+        float[] originalBaseline =
+                snapshot.drawables().get(1).baselinePositions().clone();
+        var compiled = McpSoftwarePoseEvaluator.compile(snapshot);
+
+        var poseAFirst = McpSoftwarePoseEvaluator.evaluatePose(compiled, Map.of("X", -0.5f));
+        float[] poseAChainSnapshot = poseAFirst.get(0).positions().clone();
+        float[] poseABaseSnapshot = poseAFirst.get(1).positions().clone();
+
+        var poseB = McpSoftwarePoseEvaluator.evaluatePose(compiled, Map.of("X", 0.75f));
+        for (int i = 0; i < poseAFirst.size(); i++) {
+            assertNotSame(
+                    poseAFirst.get(i).positions(),
+                    poseB.get(i).positions(),
+                    "Distinct poses must not share vertex position arrays");
+        }
+
+        // Mutate poseA's returned arrays aggressively and verify neither poseB, baselinePositions, nor a re-run
+        // changes.
+        Arrays.fill(poseAFirst.get(0).positions(), -99999f);
+        Arrays.fill(poseAFirst.get(1).positions(), -99999f);
+
+        assertArrayEquals(originalBaseline, snapshot.drawables().get(1).baselinePositions());
+
+        var poseASecond = McpSoftwarePoseEvaluator.evaluatePose(compiled, Map.of("X", -0.5f));
+        assertArrayEquals(poseAChainSnapshot, poseASecond.get(0).positions());
+        assertArrayEquals(poseABaseSnapshot, poseASecond.get(1).positions());
+    }
+
+    @Test
+    void compiledSnapshotSpeedsUpLargeMultiPoseEvaluationFor9And49Poses() {
+        final int meshCount = 500;
+        final int deformerCount = 200;
+        var paramX = mockParameter("X", "guid-x", -1f, 1f, 0f, 0f);
+        var paramY = mockParameter("Y", "guid-y", -1f, 1f, 0f, 0f);
+
+        var warpAxisX =
+                new WarpAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of(-1f, 0f, 1f));
+        var warpAxisY =
+                new WarpAuthoringSnapshot.Axis("guid-y", new ParameterId("Y"), -1f, 0f, 1f, List.of(-1f, 0f, 1f));
+        var rotAxisX =
+                new RotationAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of(-1f, 0f, 1f));
+        var meshAxisX =
+                new ArtMeshAuthoringSnapshot.Axis("guid-x", new ParameterId("X"), -1f, 0f, 1f, List.of(-1f, 0f, 1f));
+        var meshAxisY =
+                new ArtMeshAuthoringSnapshot.Axis("guid-y", new ParameterId("Y"), -1f, 0f, 1f, List.of(-1f, 0f, 1f));
+
+        List<WarpAuthoringSnapshot.Form> warpForms = new ArrayList<>(9);
+        List<WarpAuthoringSnapshot.Cell> warpCells = new ArrayList<>(9);
+        List<ArtMeshAuthoringSnapshot.Form> meshForms = new ArrayList<>(9);
+        List<ArtMeshAuthoringSnapshot.Cell> meshCells = new ArrayList<>(9);
+        float[] keys = {-1f, 0f, 1f};
+        for (int xi = 0; xi < 3; xi++) {
+            for (int yi = 0; yi < 3; yi++) {
+                String fid = "f-" + xi + "-" + yi;
+                warpForms.add(new WarpAuthoringSnapshot.Form(
+                        fid, grid2x2(xi * 10f, yi * 10f, 1000f + xi * 10f, 1000f + yi * 10f)));
+                warpCells.add(new WarpAuthoringSnapshot.Cell(
+                        fid,
+                        List.of(
+                                new WarpAuthoringSnapshot.Coordinate("guid-x", keys[xi]),
+                                new WarpAuthoringSnapshot.Coordinate("guid-y", keys[yi]))));
+                meshForms.add(new ArtMeshAuthoringSnapshot.Form(
+                        fid, quad(0.2f + xi * 0.05f, 0.2f + yi * 0.05f, 0.7f, 0.7f), 500 + xi));
+                meshCells.add(new ArtMeshAuthoringSnapshot.Cell(
+                        fid,
+                        List.of(
+                                new ArtMeshAuthoringSnapshot.Coordinate("guid-x", keys[xi]),
+                                new ArtMeshAuthoringSnapshot.Coordinate("guid-y", keys[yi]))));
+            }
+        }
+        List<RotationAuthoringSnapshot.Form> rotForms = List.of(
+                new RotationAuthoringSnapshot.Form("r0", new RotationDeformerForm(-10f, 500f, 500f, 1f, false, false)),
+                new RotationAuthoringSnapshot.Form("r1", new RotationDeformerForm(0f, 500f, 500f, 1f, false, false)),
+                new RotationAuthoringSnapshot.Form("r2", new RotationDeformerForm(10f, 500f, 500f, 1f, false, false)));
+        List<RotationAuthoringSnapshot.Cell> rotCells = List.of(
+                new RotationAuthoringSnapshot.Cell(
+                        "r0", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", -1f))),
+                new RotationAuthoringSnapshot.Cell(
+                        "r1", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", 0f))),
+                new RotationAuthoringSnapshot.Cell(
+                        "r2", List.of(new RotationAuthoringSnapshot.Coordinate("guid-x", 1f))));
+
+        List<Deformer> deformers = new ArrayList<>(deformerCount);
+        for (int i = 0; i < deformerCount; i++) {
+            String id = "def-" + i;
+            // Create 4-deep chains (root -> d1 -> d2 -> d3)
+            String parentId = (i % 4 == 0) ? null : "def-" + (i - 1);
+            if (i % 2 == 0) {
+                deformers.add(
+                        mockWarpDeformer(id, parentId, List.of(warpAxisX, warpAxisY), warpCells, warpForms, List.of()));
+            } else {
+                deformers.add(mockRotationDeformer(id, parentId, List.of(rotAxisX), rotCells, rotForms));
+            }
+        }
+        List<Drawable> drawables = new ArrayList<>(meshCount);
+        for (int i = 0; i < meshCount; i++) {
+            String parentId = "def-" + ((i % (deformerCount / 4)) * 4 + 3);
+            drawables.add(mockQuadArtMesh(
+                    "mesh-" + i, parentId, List.of(meshAxisX, meshAxisY), meshCells, meshForms, 0xff4488cc, List.of()));
+        }
+
+        var env = new TestEnv(List.of(paramX, paramY), deformers, drawables);
+        var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(env.facade, env.render, null);
+
+        List<Map<String, Float>> poses9 = gridPoses(3);
+        List<Map<String, Float>> poses49 = gridPoses(7);
+
+        // Warmup JIT
+        var warmupCompiled = McpSoftwarePoseEvaluator.compile(snapshot);
+        for (int i = 0; i < 3; i++) {
+            McpSoftwarePoseEvaluator.evaluatePose(warmupCompiled, poses9.get(i));
+            McpSoftwarePoseEvaluator.evaluatePose(snapshot, poses9.get(i));
+        }
+
+        // Verify bit-exact match on sample pose
+        assertRenderMeshesBitExact(
+                McpSoftwarePoseEvaluator.evaluatePose(snapshot, poses49.get(17)),
+                McpSoftwarePoseEvaluator.evaluatePose(warmupCompiled, poses49.get(17)));
+
+        long uncompiled9Start = System.nanoTime();
+        int sink = 0;
+        for (Map<String, Float> p : poses9) {
+            sink += McpSoftwarePoseEvaluator.evaluatePose(snapshot, p).size();
+        }
+        long uncompiled9Ns = System.nanoTime() - uncompiled9Start;
+
+        long compiled9Start = System.nanoTime();
+        var compiled9 = McpSoftwarePoseEvaluator.compile(snapshot);
+        for (Map<String, Float> p : poses9) {
+            sink += McpSoftwarePoseEvaluator.evaluatePose(compiled9, p).size();
+        }
+        long compiled9Ns = System.nanoTime() - compiled9Start;
+
+        long uncompiled49Start = System.nanoTime();
+        for (Map<String, Float> p : poses49) {
+            sink += McpSoftwarePoseEvaluator.evaluatePose(snapshot, p).size();
+        }
+        long uncompiled49Ns = System.nanoTime() - uncompiled49Start;
+
+        long compiled49Start = System.nanoTime();
+        var compiled49 = McpSoftwarePoseEvaluator.compile(snapshot);
+        for (Map<String, Float> p : poses49) {
+            sink += McpSoftwarePoseEvaluator.evaluatePose(compiled49, p).size();
+        }
+        long compiled49Ns = System.nanoTime() - compiled49Start;
+
+        assertTrue(sink > 0);
+        assertTrue(
+                compiled49Ns < uncompiled49Ns,
+                String.format(
+                        "Expected compiled 49-pose scan (%.2f ms) to beat per-pose compile (%.2f ms); "
+                                + "9-pose: compiled=%.2f ms vs uncompiled=%.2f ms",
+                        compiled49Ns / 1e6, uncompiled49Ns / 1e6, compiled9Ns / 1e6, uncompiled9Ns / 1e6));
+    }
+
+    private static List<Map<String, Float>> gridPoses(int side) {
+        List<Map<String, Float>> poses = new ArrayList<>(side * side);
+        for (int xi = 0; xi < side; xi++) {
+            float x = -1f + 2f * xi / (side - 1);
+            for (int yi = 0; yi < side; yi++) {
+                float y = -1f + 2f * yi / (side - 1);
+                poses.add(Map.of("X", x, "Y", y));
+            }
+        }
+        return poses;
+    }
+
+    private static void assertRenderMeshesBitExact(
+            List<McpMeshRasterizer.RenderMesh> expected, List<McpMeshRasterizer.RenderMesh> actual) {
+        assertEquals(expected.size(), actual.size());
+        for (int i = 0; i < expected.size(); i++) {
+            var e = expected.get(i);
+            var a = actual.get(i);
+            assertEquals(e.id(), a.id());
+            assertEquals(e.drawOrder(), a.drawOrder());
+            assertEquals(e.stableOrder(), a.stableOrder());
+            assertEquals(e.visibleInHierarchy(), a.visibleInHierarchy());
+            assertEquals(Float.floatToRawIntBits(e.opacity()), Float.floatToRawIntBits(a.opacity()));
+            assertEquals(e.multiplyColor(), a.multiplyColor());
+            assertEquals(e.screenColor(), a.screenColor());
+            assertEquals(e.positions().length, a.positions().length);
+            for (int v = 0; v < e.positions().length; v++) {
+                assertEquals(
+                        Float.floatToRawIntBits(e.positions()[v]),
+                        Float.floatToRawIntBits(a.positions()[v]),
+                        "vertex bit mismatch at mesh " + e.id() + " index " + v);
             }
         }
     }

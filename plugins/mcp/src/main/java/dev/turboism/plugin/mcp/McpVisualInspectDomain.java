@@ -3,7 +3,10 @@ package dev.turboism.plugin.mcp;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.model.Alias;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
+import dev.turboism.sdk.cubism.model.ArtPath;
+import dev.turboism.sdk.cubism.model.ArtPathPoint;
 import dev.turboism.sdk.cubism.model.AtlasTexture;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -12,6 +15,8 @@ import dev.turboism.sdk.cubism.model.Deformer;
 import dev.turboism.sdk.cubism.model.Drawable;
 import dev.turboism.sdk.cubism.model.FloatSequence;
 import dev.turboism.sdk.cubism.model.IntSequence;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.Part;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -771,43 +776,97 @@ final class McpVisualInspectDomain {
             verifyExpectedStateValue(request.expectedState(), before.state());
 
             final CubismModel model = before.model();
+            final Map<String, ModelObjectReference> aliasMap = resolveAliasMap(model);
+            final Map<String, EffectivePartState> partStates = computePartHierarchy(model);
+
             final Set<String> targetArtMeshSet = new LinkedHashSet<>();
             for (String meshId : request.artMeshIds()) {
-                final Drawable found = model.drawables().find(new ArtMeshId(meshId));
+                final String resolvedId = resolveAliasId(aliasMap, meshId, ModelObjectKind.ART_MESH);
+                final Drawable found = model.drawables().find(new ArtMeshId(resolvedId));
                 targetArtMeshSet.add(found.id().value());
             }
 
             final Set<String> targetDeformerScope = new LinkedHashSet<>();
             for (String deformerId : request.deformerIds()) {
-                final Deformer found = model.deformers().find(new DeformerId(deformerId));
+                final String resolvedId = resolveAliasDeformerId(aliasMap, deformerId);
+                final Deformer found = model.deformers().find(new DeformerId(resolvedId));
                 targetDeformerScope.addAll(
                         collectDeformerSubtree(model, found.id().value(), request.includeChildDeformers()));
             }
 
-            final Set<String> targetPartScope = request.partIds().isEmpty()
+            final List<String> resolvedPartIds = request.partIds().stream()
+                    .map(partId -> resolveAliasId(aliasMap, partId, ModelObjectKind.PART))
+                    .toList();
+            final Set<String> targetPartScope = resolvedPartIds.isEmpty()
                     ? Set.of()
-                    : McpBoundsUtils.expandPartIds(model, request.partIds(), request.includeChildParts());
+                    : McpBoundsUtils.expandPartIds(model, resolvedPartIds, request.includeChildParts());
 
             final boolean hasTargets =
                     !targetArtMeshSet.isEmpty() || !targetDeformerScope.isEmpty() || !targetPartScope.isEmpty();
             final String framingMode = request.roi() != null ? "roi" : hasTargets ? "targets" : "full_model";
 
+            final List<Drawable> allDrawables = model.drawables().all();
+            final List<ArtPath> allArtPaths = safeCall(() -> model.artPaths().all(), List.<ArtPath>of());
+            final Set<String> referencedMaskIds = collectReferencedMaskIds(partStates, allDrawables, allArtPaths);
+
             final List<McpMeshRasterizer.InspectMesh> inspectMeshes = new ArrayList<>();
+            final Map<String, McpMeshRasterizer.RenderMesh> extraMaskMeshes = new LinkedHashMap<>();
             int matchedMeshCount = 0;
             int skippedHidden = 0;
             int skippedNoPixels = 0;
             final boolean needRest = request.overlays().strain();
             final boolean allowPixelLess =
                     request.overlays().wireframe() || request.overlays().strain();
-            final List<Drawable> allDrawables = model.drawables().all();
             final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
                 matchedMeshCount++;
-                final boolean visible = safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
-                final float opacity = Math.max(0.0F, Math.min(1.0F, safeCall(drawable::getOpacity, 1.0F)));
-                if (!request.includeHidden() && (!visible || opacity <= 0.0F)) {
+                final String id = drawable.id().value();
+                final String parentDeformerId = safeCall(drawable::parentDeformerId, Optional.<DeformerId>empty())
+                        .map(DeformerId::value)
+                        .orElse(null);
+                final String parentPartId = safeCall(drawable::parentPartId, Optional.<PartId>empty())
+                        .map(PartId::value)
+                        .orElse(null);
+                final EffectivePartState partState = parentPartId != null ? partStates.get(parentPartId) : null;
+                final boolean drawableVisible =
+                        safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
+                final boolean effectiveVisible =
+                        drawableVisible && (partState == null || partState.visibleInHierarchy());
+                final float drawableOpacity = Math.max(0.0F, Math.min(1.0F, safeCall(drawable::getOpacity, 1.0F)));
+                final float effectiveOpacity = drawableOpacity * (partState == null ? 1.0F : partState.opacity());
+                final List<String> ownMasks = extractArtMeshIds(safeCall(drawable::maskIds, List.<ArtMeshId>of()));
+                final boolean ownInvert = safeCall(drawable::invertedMask, false);
+                final List<String> effectiveMasks = mergeMaskIds(ownMasks, partState);
+                final boolean effectiveInvert =
+                        ownMasks.isEmpty() ? (partState != null && partState.invertClippingMask()) : ownInvert;
+
+                if (!request.includeHidden() && (!effectiveVisible || effectiveOpacity <= 0.0F)) {
                     skippedHidden++;
+                    if (referencedMaskIds.contains(id)) {
+                        final Optional<TexturePixels> maskPixels = textureBatch.pixelsOf(drawable);
+                        if (maskPixels.isPresent()) {
+                            extraMaskMeshes.put(
+                                    id,
+                                    new McpMeshRasterizer.RenderMesh(
+                                            id,
+                                            safeCall(drawable::name, id),
+                                            parentDeformerId,
+                                            safeCall(drawable::drawOrder, 0),
+                                            index,
+                                            1.0F,
+                                            true,
+                                            McpBoundsUtils.evaluatedPositions(drawable, parentDeformerId != null),
+                                            safeFloatSequence(drawable::vertexUvs),
+                                            safeIntSequence(drawable::indices),
+                                            maskPixels.get(),
+                                            BlendMode.NORMAL,
+                                            null,
+                                            null,
+                                            List.of(),
+                                            false));
+                        }
+                    }
                     continue;
                 }
                 final Optional<TexturePixels> pixels = textureBatch.pixelsOf(drawable);
@@ -817,13 +876,6 @@ final class McpVisualInspectDomain {
                         continue;
                     }
                 }
-                final String id = drawable.id().value();
-                final String parentDeformerId = safeCall(drawable::parentDeformerId, Optional.<DeformerId>empty())
-                        .map(DeformerId::value)
-                        .orElse(null);
-                final String parentPartId = safeCall(drawable::parentPartId, Optional.<PartId>empty())
-                        .map(PartId::value)
-                        .orElse(null);
                 final boolean isTarget = targetArtMeshSet.contains(id)
                         || (parentDeformerId != null && targetDeformerScope.contains(parentDeformerId))
                         || (parentPartId != null && targetPartScope.contains(parentPartId));
@@ -831,22 +883,78 @@ final class McpVisualInspectDomain {
                 final float[] uvs = safeFloatSequence(drawable::vertexUvs);
                 final int[] indices = safeIntSequence(drawable::indices);
                 final float[] restPositions = needRest ? McpBoundsUtils.restPositions(drawable) : null;
+                final Color multiply = combineMultiply(
+                        safeCall(drawable::multiplyColor, null), partState != null ? partState.multiplyColor() : null);
+                final Color screen = combineScreen(
+                        safeCall(drawable::screenColor, null), partState != null ? partState.screenColor() : null);
                 final McpMeshRasterizer.RenderMesh renderMesh = new McpMeshRasterizer.RenderMesh(
                         id,
                         safeCall(drawable::name, id),
                         parentDeformerId,
                         safeCall(drawable::drawOrder, 0),
                         index,
-                        opacity,
-                        visible,
+                        effectiveOpacity,
+                        effectiveVisible,
                         positions,
                         uvs,
                         indices,
                         pixels.orElse(null),
                         safeCall(drawable::blendMode, BlendMode.NORMAL),
-                        safeCall(drawable::multiplyColor, null),
-                        safeCall(drawable::screenColor, null));
+                        multiply,
+                        screen,
+                        effectiveMasks,
+                        effectiveInvert);
                 inspectMeshes.add(new McpMeshRasterizer.InspectMesh(renderMesh, parentPartId, restPositions, isTarget));
+            }
+
+            final List<McpMeshRasterizer.RenderArtPath> renderArtPaths = new ArrayList<>();
+            for (int index = 0; index < allArtPaths.size(); index++) {
+                final ArtPath artPath = allArtPaths.get(index);
+                final String id = artPath.id().value();
+                final String parentDeformerId = safeCall(artPath::parentDeformerId, Optional.<DeformerId>empty())
+                        .map(DeformerId::value)
+                        .orElse(null);
+                final String parentPartId = safeCall(artPath::parentPartId, Optional.<PartId>empty())
+                        .map(PartId::value)
+                        .orElse(null);
+                final EffectivePartState partState = parentPartId != null ? partStates.get(parentPartId) : null;
+                final boolean pathVisible = safeCall(artPath::visible, true);
+                final boolean effectiveVisible = pathVisible && (partState == null || partState.visibleInHierarchy());
+                final float pathOpacity = Math.max(0.0F, Math.min(1.0F, safeCall(artPath::getOpacity, 1.0F)));
+                final float effectiveOpacity = pathOpacity * (partState == null ? 1.0F : partState.opacity());
+                if (!request.includeHidden() && (!effectiveVisible || effectiveOpacity <= 0.0F)) {
+                    continue;
+                }
+                final List<ArtPathPoint> points = safeCall(artPath::controlPoints, List.<ArtPathPoint>of());
+                if (points.size() < 2) {
+                    continue;
+                }
+                final List<String> ownMasks =
+                        extractArtMeshIds(safeCall(artPath::clippingMaskIds, List.<ArtMeshId>of()));
+                final boolean ownInvert = safeCall(artPath::invertClippingMask, false);
+                final List<String> effectiveMasks = mergeMaskIds(ownMasks, partState);
+                final boolean effectiveInvert =
+                        ownMasks.isEmpty() ? (partState != null && partState.invertClippingMask()) : ownInvert;
+                final Color multiply = combineMultiply(
+                        safeCall(artPath::multiplyColor, null), partState != null ? partState.multiplyColor() : null);
+                final Color screen = combineScreen(
+                        safeCall(artPath::screenColor, null), partState != null ? partState.screenColor() : null);
+                renderArtPaths.add(new McpMeshRasterizer.RenderArtPath(
+                        id,
+                        safeCall(artPath::name, id),
+                        parentDeformerId,
+                        safeCall(artPath::drawOrder, 0),
+                        allDrawables.size() + index,
+                        effectiveOpacity,
+                        effectiveVisible,
+                        safeCall(artPath::closed, false),
+                        safeCall(artPath::curveType, Optional.<String>empty()).orElse(null),
+                        points,
+                        safeCall(artPath::blendMode, BlendMode.NORMAL),
+                        multiply,
+                        screen,
+                        effectiveMasks,
+                        effectiveInvert));
             }
 
             final List<McpMeshRasterizer.DeformerOverlayNode> deformerNodes =
@@ -854,7 +962,10 @@ final class McpVisualInspectDomain {
                             ? snapshotDeformerOverlayNodes(model, targetDeformerScope)
                             : List.of();
 
-            if (request.roi() == null && inspectMeshes.isEmpty() && deformerNodes.isEmpty()) {
+            if (request.roi() == null
+                    && inspectMeshes.isEmpty()
+                    && renderArtPaths.isEmpty()
+                    && deformerNodes.isEmpty()) {
                 return InspectSnapshot.failed(error(
                         "NO_VISIBLE_MESHES",
                         "No renderable ArtMeshes in model (matched="
@@ -882,6 +993,8 @@ final class McpVisualInspectDomain {
                     skippedHidden,
                     skippedNoPixels,
                     List.copyOf(inspectMeshes),
+                    List.copyOf(renderArtPaths),
+                    Map.copyOf(extraMaskMeshes),
                     deformerNodes,
                     null);
         } catch (RuntimeException failure) {
@@ -902,6 +1015,8 @@ final class McpVisualInspectDomain {
 
             final McpMeshRasterizer.InspectResult result = McpMeshRasterizer.rasterizeFullModelInspect(
                     sorted,
+                    snapshot.artPaths(),
+                    snapshot.extraMaskMeshes(),
                     snapshot.deformers(),
                     request.roi(),
                     request.paddingModel(),
@@ -969,11 +1084,13 @@ final class McpVisualInspectDomain {
                     "includeHidden",
                     "includeTransparent",
                     "maxHitsPerPoint",
+                    "targetIds",
                     "expectedState");
             if (!arguments.containsKey("points") || !allowed.containsAll(arguments.keySet())) {
                 throw new IllegalArgumentException(
                         "pick requires points and optional coordinateSpace, modelToPixelTransform, radiusPx, "
-                                + "radiusModel, includeHidden, includeTransparent, maxHitsPerPoint, expectedState");
+                                + "radiusModel, includeHidden, includeTransparent, maxHitsPerPoint, targetIds, "
+                                + "expectedState");
             }
             final List<McpMeshRasterizer.PickQueryPoint> points = parsePickPoints(arguments.get("points"));
             final boolean hasTransform =
@@ -1029,6 +1146,8 @@ final class McpVisualInspectDomain {
                     DEFAULT_MAX_HITS_PER_POINT,
                     1,
                     McpVisualInspectSchemas.MAX_HITS_PER_POINT);
+            final List<String> targetIds =
+                    optionalIdList(arguments, "targetIds", McpVisualInspectSchemas.MAX_TARGET_ART_MESHES);
             final Object expectedState = arguments.get("expectedState");
             return new McpRegisteredTool.PrepareResult.Ready<>(new PickRequest(
                     points,
@@ -1039,6 +1158,7 @@ final class McpVisualInspectDomain {
                     includeHidden,
                     includeTransparent,
                     maxHitsPerPoint,
+                    targetIds,
                     expectedState));
         } catch (RuntimeException failure) {
             return new McpRegisteredTool.PrepareResult.Complete<>(failure(failure));
@@ -1051,8 +1171,15 @@ final class McpVisualInspectDomain {
             verifyExpectedStateValue(request.expectedState(), before.state());
 
             final CubismModel model = before.model();
-            final List<McpMeshRasterizer.PickMesh> pickMeshes = new ArrayList<>();
+            final Map<String, ModelObjectReference> aliasMap = resolveAliasMap(model);
+            final Map<String, EffectivePartState> partStates = computePartHierarchy(model);
             final List<Drawable> allDrawables = model.drawables().all();
+            final Set<String> referencedMaskIds = collectReferencedMaskIds(partStates, allDrawables, List.of());
+            final Set<String> targetArtMeshIds =
+                    resolvePickTargetArtMeshes(model, aliasMap, request.targetIds(), allDrawables);
+
+            final List<McpMeshRasterizer.PickMesh> pickMeshes = new ArrayList<>();
+            final Map<String, McpMeshRasterizer.PickMesh> extraMaskMeshes = new LinkedHashMap<>();
             final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
             final List<McpMeshRasterizer.PickQueryPoint> queryPoints = request.points();
             final McpMeshRasterizer.ViewTransform transform = request.transform();
@@ -1064,30 +1191,77 @@ final class McpVisualInspectDomain {
                 queryModelX[q] = transform != null ? transform.pixelToModelX(query.x()) : query.x();
                 queryModelY[q] = transform != null ? transform.pixelToModelY(query.y()) : query.y();
             }
+            int evaluatedMeshCount = 0;
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
-                final boolean visible = safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
-                final float opacity = Math.max(0.0F, Math.min(1.0F, safeCall(drawable::getOpacity, 1.0F)));
-                if (!request.includeHidden() && (!visible || opacity <= 0.0F)) {
-                    continue;
-                }
                 final String id = drawable.id().value();
-                final String parentDeformerId = safeCall(drawable::parentDeformerId, Optional.<DeformerId>empty())
-                        .map(DeformerId::value)
-                        .orElse(null);
                 final String parentPartId = safeCall(drawable::parentPartId, Optional.<PartId>empty())
                         .map(PartId::value)
                         .orElse(null);
+                final EffectivePartState partState = parentPartId != null ? partStates.get(parentPartId) : null;
+                final boolean drawableVisible =
+                        safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
+                final boolean effectiveVisible =
+                        drawableVisible && (partState == null || partState.visibleInHierarchy());
+                final float drawableOpacity = Math.max(0.0F, Math.min(1.0F, safeCall(drawable::getOpacity, 1.0F)));
+                final float effectiveOpacity = drawableOpacity * (partState == null ? 1.0F : partState.opacity());
+
+                final boolean isHiddenOrZero = !effectiveVisible || effectiveOpacity <= 0.0F;
+                if (!request.includeHidden() && isHiddenOrZero) {
+                    if (referencedMaskIds.contains(id)) {
+                        final String parentDeformerId = safeCall(
+                                        drawable::parentDeformerId, Optional.<DeformerId>empty())
+                                .map(DeformerId::value)
+                                .orElse(null);
+                        final float[] positions = McpBoundsUtils.evaluatedPositions(drawable, parentDeformerId != null);
+                        final double[] aabb = McpMeshRasterizer.computePositionAabb(positions);
+                        if (intersectsAnyPickPoint(aabb, queryModelX, queryModelY, radiusModel)) {
+                            final float[] uvs = safeFloatSequence(drawable::vertexUvs);
+                            final int[] indices = safeIntSequence(drawable::indices);
+                            final TexturePixels pixels = textureBatch
+                                    .pixelsOf(drawable, () -> safeCall(drawable::texturePixels, Optional.empty()))
+                                    .orElse(null);
+                            extraMaskMeshes.put(
+                                    id,
+                                    new McpMeshRasterizer.PickMesh(
+                                            id,
+                                            safeCall(drawable::name, id),
+                                            parentDeformerId,
+                                            parentPartId,
+                                            safeCall(drawable::drawOrder, 0),
+                                            index,
+                                            1.0F,
+                                            true,
+                                            positions,
+                                            uvs,
+                                            indices,
+                                            pixels,
+                                            List.of(),
+                                            false,
+                                            aabb));
+                        }
+                    }
+                    continue;
+                }
+                evaluatedMeshCount++;
+                final String parentDeformerId = safeCall(drawable::parentDeformerId, Optional.<DeformerId>empty())
+                        .map(DeformerId::value)
+                        .orElse(null);
                 final float[] positions = McpBoundsUtils.evaluatedPositions(drawable, parentDeformerId != null);
+                final double[] aabb = McpMeshRasterizer.computePositionAabb(positions);
+                if (!intersectsAnyPickPoint(aabb, queryModelX, queryModelY, radiusModel)) {
+                    continue;
+                }
+                final List<String> ownMasks = extractArtMeshIds(safeCall(drawable::maskIds, List.<ArtMeshId>of()));
+                final boolean ownInvert = safeCall(drawable::invertedMask, false);
+                final List<String> effectiveMasks = mergeMaskIds(ownMasks, partState);
+                final boolean effectiveInvert =
+                        ownMasks.isEmpty() ? (partState != null && partState.invertClippingMask()) : ownInvert;
                 final float[] uvs = safeFloatSequence(drawable::vertexUvs);
                 final int[] indices = safeIntSequence(drawable::indices);
-                final double[] aabb = McpMeshRasterizer.computePositionAabb(positions);
-                final boolean intersectsQuery = intersectsAnyPickPoint(aabb, queryModelX, queryModelY, radiusModel);
-                final TexturePixels pixels = intersectsQuery
-                        ? textureBatch
-                                .pixelsOf(drawable, () -> safeCall(drawable::texturePixels, Optional.empty()))
-                                .orElse(null)
-                        : null;
+                final TexturePixels pixels = textureBatch
+                        .pixelsOf(drawable, () -> safeCall(drawable::texturePixels, Optional.empty()))
+                        .orElse(null);
                 pickMeshes.add(new McpMeshRasterizer.PickMesh(
                         id,
                         safeCall(drawable::name, id),
@@ -1095,12 +1269,15 @@ final class McpVisualInspectDomain {
                         parentPartId,
                         safeCall(drawable::drawOrder, 0),
                         index,
-                        opacity,
-                        visible,
+                        effectiveOpacity,
+                        effectiveVisible,
                         positions,
                         uvs,
                         indices,
-                        pixels));
+                        pixels,
+                        effectiveMasks,
+                        effectiveInvert,
+                        aabb));
             }
 
             final Map<String, McpMeshRasterizer.ChainNode> deformerNodes = new HashMap<>();
@@ -1132,6 +1309,9 @@ final class McpVisualInspectDomain {
                     request,
                     after.state(),
                     List.copyOf(pickMeshes),
+                    Map.copyOf(extraMaskMeshes),
+                    targetArtMeshIds,
+                    evaluatedMeshCount,
                     Map.copyOf(deformerNodes),
                     Map.copyOf(deformerParents),
                     Map.copyOf(partNodes),
@@ -1169,6 +1349,8 @@ final class McpVisualInspectDomain {
             final PickRequest request = snapshot.request();
             final List<McpMeshRasterizer.PickPointResult> results = McpMeshRasterizer.pickPoints(
                     snapshot.meshes(),
+                    snapshot.extraMaskMeshes(),
+                    snapshot.targetArtMeshIds(),
                     snapshot.deformerNodes(),
                     snapshot.deformerParents(),
                     snapshot.partNodes(),
@@ -1187,7 +1369,7 @@ final class McpVisualInspectDomain {
             output.put("radiusPx", request.radiusPx());
             output.put("includeHidden", request.includeHidden());
             output.put("includeTransparent", request.includeTransparent());
-            output.put("evaluatedMeshCount", snapshot.meshes().size());
+            output.put("evaluatedMeshCount", snapshot.evaluatedMeshCount());
             output.put(
                     "results",
                     results.stream()
@@ -1770,6 +1952,255 @@ final class McpVisualInspectDomain {
             McpMeshRasterizer.InspectOverlays overlays,
             Object expectedState) {}
 
+    private record EffectivePartState(
+            boolean visibleInHierarchy,
+            float opacity,
+            Color multiplyColor,
+            Color screenColor,
+            List<String> maskIds,
+            boolean invertClippingMask) {}
+
+    private static Map<String, ModelObjectReference> resolveAliasMap(final CubismModel model) {
+        final List<Alias> aliases = safeCall(() -> model.aliases().all(), List.<Alias>of());
+        if (aliases.isEmpty()) {
+            return Map.of();
+        }
+        final Map<String, ModelObjectReference> rawById = new HashMap<>();
+        for (Alias alias : aliases) {
+            final Optional<ModelObjectReference> ref = safeCall(alias::referenceObject, Optional.empty());
+            if (ref.isPresent()) {
+                rawById.put(alias.id().value(), ref.get());
+            }
+        }
+        final Map<String, ModelObjectReference> resolved = new HashMap<>();
+        for (String aliasId : rawById.keySet()) {
+            final Set<String> visited = new LinkedHashSet<>();
+            visited.add(aliasId);
+            ModelObjectReference current = rawById.get(aliasId);
+            while (current != null && current.kind() == ModelObjectKind.ALIAS) {
+                if (!visited.add(current.id())) {
+                    current = null;
+                    break;
+                }
+                current = rawById.get(current.id());
+            }
+            if (current != null) {
+                resolved.put(aliasId, current);
+            }
+        }
+        return resolved;
+    }
+
+    private static String resolveAliasId(
+            final Map<String, ModelObjectReference> aliasMap, final String id, final ModelObjectKind expectedKind) {
+        final ModelObjectReference ref = aliasMap.get(id);
+        if (ref != null && ref.kind() == expectedKind) {
+            return ref.id();
+        }
+        return id;
+    }
+
+    private static String resolveAliasDeformerId(final Map<String, ModelObjectReference> aliasMap, final String id) {
+        final ModelObjectReference ref = aliasMap.get(id);
+        if (ref != null
+                && (ref.kind() == ModelObjectKind.WARP_DEFORMER || ref.kind() == ModelObjectKind.ROTATION_DEFORMER)) {
+            return ref.id();
+        }
+        return id;
+    }
+
+    private static Set<String> resolvePickTargetArtMeshes(
+            final CubismModel model,
+            final Map<String, ModelObjectReference> aliasMap,
+            final List<String> targetIds,
+            final List<Drawable> allDrawables) {
+        if (targetIds == null || targetIds.isEmpty()) {
+            return null;
+        }
+        final Set<String> drawableIds = new LinkedHashSet<>();
+        for (Drawable d : allDrawables) {
+            drawableIds.add(d.id().value());
+        }
+        final Set<String> deformerIds = new LinkedHashSet<>();
+        for (Deformer def : safeCall(() -> model.deformers().all(), List.<Deformer>of())) {
+            deformerIds.add(def.id().value());
+        }
+        final Set<String> partIds = new LinkedHashSet<>();
+        for (Part part : safeCall(() -> model.parts().all(), List.<Part>of())) {
+            partIds.add(part.id().value());
+        }
+        final Set<String> targetArtMeshes = new LinkedHashSet<>();
+        final Set<String> targetDeformers = new LinkedHashSet<>();
+        final List<String> targetParts = new ArrayList<>();
+        for (String rawId : targetIds) {
+            final ModelObjectReference aliasRef = aliasMap.get(rawId);
+            final String resolvedId = aliasRef != null ? aliasRef.id() : rawId;
+            if (aliasRef != null) {
+                switch (aliasRef.kind()) {
+                    case ART_MESH -> targetArtMeshes.add(resolvedId);
+                    case WARP_DEFORMER, ROTATION_DEFORMER ->
+                        targetDeformers.addAll(collectDeformerSubtree(model, resolvedId, true));
+                    case PART -> targetParts.add(resolvedId);
+                    default -> {
+                        // Non-mesh alias target ignored.
+                    }
+                }
+            } else if (drawableIds.contains(resolvedId)) {
+                targetArtMeshes.add(resolvedId);
+            } else if (deformerIds.contains(resolvedId)) {
+                targetDeformers.addAll(collectDeformerSubtree(model, resolvedId, true));
+            } else if (partIds.contains(resolvedId)) {
+                targetParts.add(resolvedId);
+            } else {
+                throw new NoSuchElementException("Target ID not found: " + rawId);
+            }
+        }
+        final Set<String> expandedParts =
+                targetParts.isEmpty() ? Set.of() : McpBoundsUtils.expandPartIds(model, targetParts, true);
+        if (!targetDeformers.isEmpty() || !expandedParts.isEmpty()) {
+            for (Drawable d : allDrawables) {
+                final String parentDef = safeCall(d::parentDeformerId, Optional.<DeformerId>empty())
+                        .map(DeformerId::value)
+                        .orElse(null);
+                final String parentPart = safeCall(d::parentPartId, Optional.<PartId>empty())
+                        .map(PartId::value)
+                        .orElse(null);
+                if ((parentDef != null && targetDeformers.contains(parentDef))
+                        || (parentPart != null && expandedParts.contains(parentPart))) {
+                    targetArtMeshes.add(d.id().value());
+                }
+            }
+        }
+        return Set.copyOf(targetArtMeshes);
+    }
+
+    private static Map<String, EffectivePartState> computePartHierarchy(final CubismModel model) {
+        final List<Part> allParts = safeCall(() -> model.parts().all(), List.<Part>of());
+        if (allParts.isEmpty()) {
+            return Map.of();
+        }
+        final Map<String, Part> byId = new HashMap<>();
+        for (Part part : allParts) {
+            byId.put(part.id().value(), part);
+        }
+        final Map<String, EffectivePartState> memo = new HashMap<>();
+        for (Part part : allParts) {
+            resolvePartState(part.id().value(), byId, memo, new LinkedHashSet<>());
+        }
+        return memo;
+    }
+
+    private static EffectivePartState resolvePartState(
+            final String partId,
+            final Map<String, Part> byId,
+            final Map<String, EffectivePartState> memo,
+            final Set<String> visiting) {
+        final EffectivePartState cached = memo.get(partId);
+        if (cached != null) {
+            return cached;
+        }
+        final Part part = byId.get(partId);
+        if (part == null || !visiting.add(partId)) {
+            return new EffectivePartState(true, 1.0F, null, null, List.of(), false);
+        }
+        final String parentId = safeCall(part::parentId, Optional.<PartId>empty())
+                .map(PartId::value)
+                .orElse(null);
+        final EffectivePartState parentState = parentId != null && byId.containsKey(parentId)
+                ? resolvePartState(parentId, byId, memo, visiting)
+                : null;
+        final boolean ownVisible = safeCall(part::visible, true);
+        final float ownOpacity = Math.max(0.0F, Math.min(1.0F, safeCall(part::getOpacity, 1.0F)));
+        final Color ownMultiply = safeCall(part::multiplyColor, null);
+        final Color ownScreen = safeCall(part::screenColor, null);
+        final List<String> ownMasks = extractArtMeshIds(safeCall(part::maskIds, List.<ArtMeshId>of()));
+        final boolean ownInvert = safeCall(part::invertClippingMask, false);
+
+        final boolean visible = ownVisible && (parentState == null || parentState.visibleInHierarchy());
+        final float opacity = ownOpacity * (parentState == null ? 1.0F : parentState.opacity());
+        final Color multiply = combineMultiply(ownMultiply, parentState != null ? parentState.multiplyColor() : null);
+        final Color screen = combineScreen(ownScreen, parentState != null ? parentState.screenColor() : null);
+        final List<String> masks = mergeMaskIds(ownMasks, parentState);
+        final boolean invert =
+                ownMasks.isEmpty() ? (parentState != null && parentState.invertClippingMask()) : ownInvert;
+
+        final EffectivePartState state = new EffectivePartState(visible, opacity, multiply, screen, masks, invert);
+        memo.put(partId, state);
+        visiting.remove(partId);
+        return state;
+    }
+
+    private static Set<String> collectReferencedMaskIds(
+            final Map<String, EffectivePartState> partStates,
+            final List<Drawable> drawables,
+            final List<ArtPath> artPaths) {
+        final Set<String> ids = new LinkedHashSet<>();
+        for (EffectivePartState state : partStates.values()) {
+            ids.addAll(state.maskIds());
+        }
+        for (Drawable d : drawables) {
+            ids.addAll(extractArtMeshIds(safeCall(d::maskIds, List.<ArtMeshId>of())));
+        }
+        for (ArtPath ap : artPaths) {
+            ids.addAll(extractArtMeshIds(safeCall(ap::clippingMaskIds, List.<ArtMeshId>of())));
+        }
+        return ids;
+    }
+
+    private static List<String> extractArtMeshIds(final List<ArtMeshId> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return List.of();
+        }
+        final List<String> out = new ArrayList<>(ids.size());
+        for (ArtMeshId id : ids) {
+            if (id != null && id.value() != null && !id.value().isBlank()) {
+                out.add(id.value());
+            }
+        }
+        return out.isEmpty() ? List.of() : List.copyOf(out);
+    }
+
+    private static List<String> mergeMaskIds(final List<String> ownMasks, final EffectivePartState partState) {
+        final List<String> partMasks = partState == null ? List.of() : partState.maskIds();
+        if (ownMasks.isEmpty()) {
+            return partMasks;
+        }
+        if (partMasks.isEmpty()) {
+            return ownMasks;
+        }
+        final Set<String> merged = new LinkedHashSet<>(ownMasks);
+        merged.addAll(partMasks);
+        return List.copyOf(merged);
+    }
+
+    private static Color combineMultiply(final Color a, final Color b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return new Color(
+                Math.max(0.0F, Math.min(1.0F, a.red() * b.red())),
+                Math.max(0.0F, Math.min(1.0F, a.green() * b.green())),
+                Math.max(0.0F, Math.min(1.0F, a.blue() * b.blue())),
+                Math.max(0.0F, Math.min(1.0F, a.alpha() * b.alpha())));
+    }
+
+    private static Color combineScreen(final Color a, final Color b) {
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return new Color(
+                Math.max(0.0F, Math.min(1.0F, a.red() + b.red() - a.red() * b.red())),
+                Math.max(0.0F, Math.min(1.0F, a.green() + b.green() - a.green() * b.green())),
+                Math.max(0.0F, Math.min(1.0F, a.blue() + b.blue() - a.blue() * b.blue())),
+                Math.max(0.0F, Math.min(1.0F, Math.max(a.alpha(), b.alpha()))));
+    }
+
     private record InspectSnapshot(
             InspectRequest request,
             Map<String, Object> state,
@@ -1782,11 +2213,14 @@ final class McpVisualInspectDomain {
             int skippedHidden,
             int skippedNoPixels,
             List<McpMeshRasterizer.InspectMesh> meshes,
+            List<McpMeshRasterizer.RenderArtPath> artPaths,
+            Map<String, McpMeshRasterizer.RenderMesh> extraMaskMeshes,
             List<McpMeshRasterizer.DeformerOverlayNode> deformers,
             Map<String, Object> error) {
         static InspectSnapshot failed(final Map<String, Object> error) {
             return new InspectSnapshot(
-                    null, null, null, null, List.of(), List.of(), List.of(), 0, 0, 0, List.of(), List.of(), error);
+                    null, null, null, null, List.of(), List.of(), List.of(), 0, 0, 0, List.of(), List.of(), Map.of(),
+                    List.of(), error);
         }
     }
 
@@ -1799,19 +2233,24 @@ final class McpVisualInspectDomain {
             boolean includeHidden,
             boolean includeTransparent,
             int maxHitsPerPoint,
+            List<String> targetIds,
             Object expectedState) {}
 
     private record PickSnapshot(
             PickRequest request,
             Map<String, Object> state,
             List<McpMeshRasterizer.PickMesh> meshes,
+            Map<String, McpMeshRasterizer.PickMesh> extraMaskMeshes,
+            Set<String> targetArtMeshIds,
+            int evaluatedMeshCount,
             Map<String, McpMeshRasterizer.ChainNode> deformerNodes,
             Map<String, String> deformerParents,
             Map<String, McpMeshRasterizer.ChainNode> partNodes,
             Map<String, String> partParents,
             Map<String, Object> error) {
         static PickSnapshot failed(final Map<String, Object> error) {
-            return new PickSnapshot(null, null, List.of(), Map.of(), Map.of(), Map.of(), Map.of(), error);
+            return new PickSnapshot(
+                    null, null, List.of(), Map.of(), null, 0, Map.of(), Map.of(), Map.of(), Map.of(), error);
         }
     }
 

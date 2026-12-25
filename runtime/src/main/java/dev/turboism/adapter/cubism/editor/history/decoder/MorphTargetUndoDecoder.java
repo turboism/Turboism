@@ -28,6 +28,24 @@ final class MorphTargetUndoDecoder implements NativeHistoryDecoder {
 
     private static final String TYPE_MORPH_TARGET = "MORPH_TARGET";
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        registrar.register(
+                ADD_CLASS,
+                EditorHistorySemanticSelectorContract.MORPH_TARGET_ADD_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeAdd(context.resolver(), entry, context.boundedLabel(label)));
+        registrar.register(
+                PARAM_CLASS,
+                EditorHistorySemanticSelectorContract.MORPH_TARGET_PARAM_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeParam(context.resolver(), entry, context.boundedLabel(label)));
+        registrar.register(
+                BASE_MAP_CLASS,
+                EditorHistorySemanticSelectorContract.MORPH_TARGET_BASE_PARAM_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeBaseMap(context.resolver(), entry, context.boundedLabel(label)));
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return isAddEntry(resolver, entry) || isParamEntry(resolver, entry) || isBaseMapEntry(resolver, entry);
     }

@@ -1,10 +1,14 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
+import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Zero-allocation point-in-triangle lookup and cached uniform triangle grid matching Cubism float
@@ -28,11 +32,23 @@ public final class PointInTriangleAccelerator {
     private static final double MIN_CELL_SPAN = 1.0e-5;
     private static final double AABB_MARGIN_RATIO = 1.0e-4;
     private static final double AABB_MIN_MARGIN = 1.0e-5;
+    private static final double THIRD = 1.0 / 3.0;
+    private static final double TWO = 2.0;
+    private static final double DOUBLE_PRUNE_SAFETY = 0.999999;
+    private static final double DOUBLE_PRUNE_EPS = 1.0e-9;
+    private static final double FLOAT_PRUNE_SAFETY = 0.999;
+    private static final double FLOAT_PRUNE_EPS = 1.0e-4;
+    private static final double PRUNE_SUM_LIMIT_DOUBLE = Double.MAX_VALUE * 0.5;
+    private static final float PRUNE_SUM_LIMIT_FLOAT = Float.MAX_VALUE * 0.5f;
 
     private static final String POINT_IN_TRIANGLE_D_CLASS =
             "com.live2d.cubism.doc.model.drawable.artMesh.PointInTriangleD";
     private static final String POINT_IN_TRIANGLE_CLASS =
             "com.live2d.cubism.doc.model.drawable.artMesh.PointInTriangle";
+
+    private static final WeakIdentityMap<float[], AtomicLong> MANAGED_POSITIONS_EPOCH = new WeakIdentityMap<>();
+    private static final WeakIdentityMap<int[], AtomicLong> MANAGED_INDICES_EPOCH = new WeakIdentityMap<>();
+    private static final AtomicInteger FINGERPRINT_SCAN_COUNT = new AtomicInteger();
 
     private static final ClassValue<VectorAccess> VECTOR_ACCESS = new ClassValue<>() {
         @Override
@@ -65,8 +81,102 @@ public final class PointInTriangleAccelerator {
             ThreadLocal.withInitial(() -> new GridCacheEntry[THREAD_CACHE_SLOTS]);
     private static final ThreadLocal<PendingGridSlot[]> PENDING_CACHE =
             ThreadLocal.withInitial(() -> new PendingGridSlot[THREAD_CACHE_SLOTS]);
+    private static final ThreadLocal<double[]> DOUBLE_WEIGHTS =
+            ThreadLocal.withInitial(() -> new double[TRI_INDICES_STRIDE]);
+    private static final ThreadLocal<double[]> DOUBLE_TMP_WEIGHTS =
+            ThreadLocal.withInitial(() -> new double[TRI_INDICES_STRIDE]);
+    private static final ThreadLocal<float[]> FLOAT_WEIGHTS =
+            ThreadLocal.withInitial(() -> new float[TRI_INDICES_STRIDE]);
+    private static final ThreadLocal<float[]> FLOAT_TMP_WEIGHTS =
+            ThreadLocal.withInitial(() -> new float[TRI_INDICES_STRIDE]);
 
     private PointInTriangleAccelerator() {}
+
+    /**
+     * Registers a host-managed vertex position array for event-driven epoch tracking.
+     *
+     * @param positions host-managed vertex position array
+     */
+    public static void registerManagedPositions(final float[] positions) {
+        if (positions == null) {
+            return;
+        }
+        if (MANAGED_POSITIONS_EPOCH.get(positions) == null) {
+            MANAGED_POSITIONS_EPOCH.computeIfAbsent(positions, ignored -> new AtomicLong());
+        }
+    }
+
+    /**
+     * Registers a host-managed triangle index array for event-driven epoch tracking.
+     *
+     * @param indices host-managed triangle index array
+     */
+    public static void registerManagedIndices(final int[] indices) {
+        if (indices == null) {
+            return;
+        }
+        if (MANAGED_INDICES_EPOCH.get(indices) == null) {
+            MANAGED_INDICES_EPOCH.computeIfAbsent(indices, ignored -> new AtomicLong());
+        }
+    }
+
+    /**
+     * Records an in-place coordinate or replacement mutation on a host-managed position array by
+     * monotonically advancing its invalidation epoch.
+     *
+     * @param positions mutated host vertex position array
+     */
+    public static void onPositionsMutated(final float[] positions) {
+        if (positions == null) {
+            return;
+        }
+        final AtomicLong epoch = MANAGED_POSITIONS_EPOCH.get(positions);
+        if (epoch != null) {
+            epoch.incrementAndGet();
+        } else {
+            MANAGED_POSITIONS_EPOCH
+                    .computeIfAbsent(positions, ignored -> new AtomicLong())
+                    .incrementAndGet();
+        }
+    }
+
+    /**
+     * Records an in-place topology or replacement mutation on a host-managed index array by
+     * monotonically advancing its invalidation epoch.
+     *
+     * @param indices mutated host triangle index array
+     */
+    public static void onIndicesMutated(final int[] indices) {
+        if (indices == null) {
+            return;
+        }
+        final AtomicLong epoch = MANAGED_INDICES_EPOCH.get(indices);
+        if (epoch != null) {
+            epoch.incrementAndGet();
+        } else {
+            MANAGED_INDICES_EPOCH
+                    .computeIfAbsent(indices, ignored -> new AtomicLong())
+                    .incrementAndGet();
+        }
+    }
+
+    static void resetFingerprintScanCountForTest() {
+        FINGERPRINT_SCAN_COUNT.set(0);
+    }
+
+    static int fingerprintScanCountForTest() {
+        return FINGERPRINT_SCAN_COUNT.get();
+    }
+
+    static void clearCurrentThreadCacheForTest() {
+        Arrays.fill(GRID_CACHE.get(), null);
+        final PendingGridSlot[] pending = PENDING_CACHE.get();
+        for (final PendingGridSlot slot : pending) {
+            if (slot != null) {
+                slot.clear();
+            }
+        }
+    }
 
     /**
      * Resolves an enclosing triangle and double-precision barycentric coordinates without temporary
@@ -97,8 +207,8 @@ public final class PointInTriangleAccelerator {
                 return null;
             }
             final VectorAccess vec = VECTOR_ACCESS.get(queryPoint.getClass());
-            final float px = (float) vec.getX.invoke(queryPoint);
-            final float py = (float) vec.getY.invoke(queryPoint);
+            final float px = (float) vec.getX.invokeExact(queryPoint);
+            final float py = (float) vec.getY.invokeExact(queryPoint);
             return findDoubleCoords(px, py, positions, indices, step, skipFallback, ctor);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -135,8 +245,8 @@ public final class PointInTriangleAccelerator {
                 return null;
             }
             final VectorAccess vec = VECTOR_ACCESS.get(queryPoint.getClass());
-            final float px = (float) vec.getX.invoke(queryPoint);
-            final float py = (float) vec.getY.invoke(queryPoint);
+            final float px = (float) vec.getX.invokeExact(queryPoint);
+            final float py = (float) vec.getY.invokeExact(queryPoint);
             return findFloatCoords(px, py, positions, indices, step, skipFallback, ctor);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -166,8 +276,8 @@ public final class PointInTriangleAccelerator {
         }
         try {
             final VectorAccess vec = VECTOR_ACCESS.get(queryPoint.getClass());
-            final float px = (float) vec.getX.invoke(queryPoint);
-            final float py = (float) vec.getY.invoke(queryPoint);
+            final float px = (float) vec.getX.invokeExact(queryPoint);
+            final float py = (float) vec.getY.invokeExact(queryPoint);
             final int triCount = indices.length / TRI_INDICES_STRIDE;
             final int hitTri = findSinglePointTriangle(px, py, positions, indices, step, triCount, true);
             if (hitTri == Integer.MIN_VALUE) {
@@ -228,7 +338,7 @@ public final class PointInTriangleAccelerator {
             return null;
         }
         final int queryCount = inputs.length >>> 1;
-        final double[] weights = new double[TRI_INDICES_STRIDE];
+        final double[] weights = DOUBLE_WEIGHTS.get();
         final boolean aliased =
                 outputs.length > 0 && (outputs == inputs || outputs == srcPositions || outputs == dstPositions);
         final float[] writeTarget = aliased ? new float[outputs.length] : outputs;
@@ -267,7 +377,7 @@ public final class PointInTriangleAccelerator {
                 }
             } else {
                 final int bestTri =
-                        findNearestWeightTriangleDouble(px, py, srcPositions, indices, step, triCount, weights);
+                        findNearestWeightTriangleDouble(px, py, srcPositions, indices, step, triCount, grid, weights);
                 if (bestTri == Integer.MIN_VALUE) {
                     return null;
                 }
@@ -314,11 +424,15 @@ public final class PointInTriangleAccelerator {
             final MethodHandle ctor)
             throws Throwable {
         final int triCount = indices.length / TRI_INDICES_STRIDE;
-        final int hit = findSinglePointTriangle(px, py, positions, indices, step, triCount, false);
+        final TriangleGrid grid =
+                triCount >= MIN_TRIS_FOR_GRID ? resolveSinglePointGrid(positions, indices, step) : null;
+        final int hit = grid != null
+                ? queryFirstTriangle(px, py, positions, indices, step, grid, false)
+                : scanFirstTriangle(px, py, positions, indices, step, triCount, false);
         if (hit == Integer.MIN_VALUE) {
             return null;
         }
-        final double[] weights = new double[TRI_INDICES_STRIDE];
+        final double[] weights = DOUBLE_WEIGHTS.get();
         if (hit >= 0) {
             final int base = hit * TRI_INDICES_STRIDE;
             final int i0 = indices[base];
@@ -339,12 +453,12 @@ public final class PointInTriangleAccelerator {
                     weights)) {
                 return null;
             }
-            return ctor.invoke(i0, weights[0], i1, weights[1], i2, weights[2]);
+            return ctor.invokeExact(i0, weights[0], i1, weights[1], i2, weights[2]);
         }
         if (skipFallback) {
             return NULL_SENTINEL;
         }
-        final int best = findNearestWeightTriangleDouble(px, py, positions, indices, step, triCount, weights);
+        final int best = findNearestWeightTriangleDouble(px, py, positions, indices, step, triCount, grid, weights);
         if (best == Integer.MIN_VALUE) {
             return null;
         }
@@ -352,7 +466,8 @@ public final class PointInTriangleAccelerator {
             return NULL_SENTINEL;
         }
         final int base = best * TRI_INDICES_STRIDE;
-        return ctor.invoke(indices[base], weights[0], indices[base + 1], weights[1], indices[base + 2], weights[2]);
+        return ctor.invokeExact(
+                indices[base], weights[0], indices[base + 1], weights[1], indices[base + 2], weights[2]);
     }
 
     private static Object findFloatCoords(
@@ -365,11 +480,15 @@ public final class PointInTriangleAccelerator {
             final MethodHandle ctor)
             throws Throwable {
         final int triCount = indices.length / TRI_INDICES_STRIDE;
-        final int hit = findSinglePointTriangle(px, py, positions, indices, step, triCount, false);
+        final TriangleGrid grid =
+                triCount >= MIN_TRIS_FOR_GRID ? resolveSinglePointGrid(positions, indices, step) : null;
+        final int hit = grid != null
+                ? queryFirstTriangle(px, py, positions, indices, step, grid, false)
+                : scanFirstTriangle(px, py, positions, indices, step, triCount, false);
         if (hit == Integer.MIN_VALUE) {
             return null;
         }
-        final float[] weights = new float[TRI_INDICES_STRIDE];
+        final float[] weights = FLOAT_WEIGHTS.get();
         if (hit >= 0) {
             final int base = hit * TRI_INDICES_STRIDE;
             final int i0 = indices[base];
@@ -390,12 +509,12 @@ public final class PointInTriangleAccelerator {
                     weights)) {
                 return null;
             }
-            return ctor.invoke(i0, weights[0], i1, weights[1], i2, weights[2]);
+            return ctor.invokeExact(i0, weights[0], i1, weights[1], i2, weights[2]);
         }
         if (skipFallback) {
             return NULL_SENTINEL;
         }
-        final int best = findNearestWeightTriangleFloat(px, py, positions, indices, step, triCount, weights);
+        final int best = findNearestWeightTriangleFloat(px, py, positions, indices, step, triCount, grid, weights);
         if (best == Integer.MIN_VALUE) {
             return null;
         }
@@ -403,7 +522,8 @@ public final class PointInTriangleAccelerator {
             return NULL_SENTINEL;
         }
         final int base = best * TRI_INDICES_STRIDE;
-        return ctor.invoke(indices[base], weights[0], indices[base + 1], weights[1], indices[base + 2], weights[2]);
+        return ctor.invokeExact(
+                indices[base], weights[0], indices[base + 1], weights[1], indices[base + 2], weights[2]);
     }
 
     private static int findNearestWeightTriangleDouble(
@@ -413,10 +533,240 @@ public final class PointInTriangleAccelerator {
             final int[] indices,
             final int step,
             final int triCount,
+            final TriangleGrid grid,
             final double[] bestWeights) {
+        final double[] tmp = DOUBLE_TMP_WEIGHTS.get();
+        if (grid == null || !Float.isFinite(px) || !Float.isFinite(py)) {
+            return findNearestWeightTriangleDoubleLinear(px, py, positions, indices, step, triCount, bestWeights, tmp);
+        }
+        if (grid.hasSentinelTri) {
+            return Integer.MIN_VALUE;
+        }
         double minSum = Double.MAX_VALUE;
         int bestTri = -1;
-        final double[] tmp = new double[TRI_INDICES_STRIDE];
+        for (final int t : grid.overflowTris) {
+            final double sum = evalTriangleWeightDouble(px, py, positions, indices, step, t, tmp);
+            if (sum < minSum || (sum == minSum && t < bestTri)) {
+                minSum = sum;
+                bestTri = t;
+                bestWeights[0] = tmp[0];
+                bestWeights[1] = tmp[1];
+                bestWeights[2] = tmp[2];
+            }
+        }
+        final int startCx = clampCell((int) Math.floor((px - grid.minX) * grid.invCellW), grid.gridW);
+        final int startCy = clampCell((int) Math.floor((py - grid.minY) * grid.invCellH), grid.gridH);
+        final int maxRadius =
+                Math.max(Math.max(startCx, grid.gridW - 1 - startCx), Math.max(startCy, grid.gridH - 1 - startCy));
+        for (int r = 0; r <= maxRadius; r++) {
+            if (r == 0) {
+                final int cellId = startCy * grid.gridW + startCx;
+                if (grid.ownerCells[cellId] != null
+                        && !(minSum < PRUNE_SUM_LIMIT_DOUBLE && canPruneCellDouble(px, py, grid, cellId, minSum))) {
+                    for (final int t : grid.ownerCells[cellId]) {
+                        final double sum = evalTriangleWeightDouble(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+                continue;
+            }
+            final int minCx = Math.max(0, startCx - r);
+            final int maxCx = Math.min(grid.gridW - 1, startCx + r);
+            final int topCy = startCy - r;
+            if (topCy >= 0) {
+                final int row = topCy * grid.gridW;
+                for (int cx = minCx; cx <= maxCx; cx++) {
+                    final int cellId = row + cx;
+                    final int[] cellTris = grid.ownerCells[cellId];
+                    if (cellTris == null
+                            || (minSum < PRUNE_SUM_LIMIT_DOUBLE && canPruneCellDouble(px, py, grid, cellId, minSum))) {
+                        continue;
+                    }
+                    for (final int t : cellTris) {
+                        final double sum = evalTriangleWeightDouble(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+            }
+            final int bottomCy = startCy + r;
+            if (bottomCy < grid.gridH) {
+                final int row = bottomCy * grid.gridW;
+                for (int cx = minCx; cx <= maxCx; cx++) {
+                    final int cellId = row + cx;
+                    final int[] cellTris = grid.ownerCells[cellId];
+                    if (cellTris == null
+                            || (minSum < PRUNE_SUM_LIMIT_DOUBLE && canPruneCellDouble(px, py, grid, cellId, minSum))) {
+                        continue;
+                    }
+                    for (final int t : cellTris) {
+                        final double sum = evalTriangleWeightDouble(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+            }
+            final int minCy = Math.max(0, startCy - r + 1);
+            final int maxCy = Math.min(grid.gridH - 1, startCy + r - 1);
+            final int leftCx = startCx - r;
+            if (leftCx >= 0) {
+                for (int cy = minCy; cy <= maxCy; cy++) {
+                    final int cellId = cy * grid.gridW + leftCx;
+                    final int[] cellTris = grid.ownerCells[cellId];
+                    if (cellTris == null
+                            || (minSum < PRUNE_SUM_LIMIT_DOUBLE && canPruneCellDouble(px, py, grid, cellId, minSum))) {
+                        continue;
+                    }
+                    for (final int t : cellTris) {
+                        final double sum = evalTriangleWeightDouble(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+            }
+            final int rightCx = startCx + r;
+            if (rightCx < grid.gridW) {
+                for (int cy = minCy; cy <= maxCy; cy++) {
+                    final int cellId = cy * grid.gridW + rightCx;
+                    final int[] cellTris = grid.ownerCells[cellId];
+                    if (cellTris == null
+                            || (minSum < PRUNE_SUM_LIMIT_DOUBLE && canPruneCellDouble(px, py, grid, cellId, minSum))) {
+                        continue;
+                    }
+                    for (final int t : cellTris) {
+                        final double sum = evalTriangleWeightDouble(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+            }
+        }
+        return bestTri;
+    }
+
+    private static double evalTriangleWeightDouble(
+            final float px,
+            final float py,
+            final float[] positions,
+            final int[] indices,
+            final int step,
+            final int tri,
+            final double[] tmp) {
+        final int base = tri * TRI_INDICES_STRIDE;
+        final int p0 = indices[base] * step;
+        final int p1 = indices[base + 1] * step;
+        final int p2 = indices[base + 2] * step;
+        if (!computeBarycentricDouble(
+                px,
+                py,
+                positions[p0],
+                positions[p0 + 1],
+                positions[p1],
+                positions[p1 + 1],
+                positions[p2],
+                positions[p2 + 1],
+                tmp)) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return Math.abs(tmp[0]) + Math.abs(tmp[1]) + Math.abs(tmp[2]);
+    }
+
+    private static boolean canPruneCellDouble(
+            final float px, final float py, final TriangleGrid grid, final int cellId, final double minSum) {
+        return canPruneCell(px, py, grid, cellId, minSum, DOUBLE_PRUNE_SAFETY, DOUBLE_PRUNE_EPS);
+    }
+
+    private static boolean canPruneCellFloat(
+            final float px, final float py, final TriangleGrid grid, final int cellId, final float minSum) {
+        return canPruneCell(px, py, grid, cellId, minSum, FLOAT_PRUNE_SAFETY, FLOAT_PRUNE_EPS);
+    }
+
+    private static boolean canPruneCell(
+            final float px,
+            final float py,
+            final TriangleGrid grid,
+            final int cellId,
+            final double minSum,
+            final double safety,
+            final double eps) {
+        final double cMinX = grid.ownerMinX[cellId];
+        final double cMaxX = grid.ownerMaxX[cellId];
+        final double dx;
+        if (px < cMinX) {
+            dx = cMinX - px;
+        } else if (px > cMaxX) {
+            dx = px - cMaxX;
+        } else {
+            dx = 0.0;
+        }
+        if (dx > 0.0) {
+            final double spanX = grid.ownerMaxSpanX[cellId];
+            if (spanX > 0.0) {
+                final double lb = 1.0 + (TWO * dx / spanX) * safety;
+                if (lb > minSum + eps) {
+                    return true;
+                }
+            }
+        }
+        final double cMinY = grid.ownerMinY[cellId];
+        final double cMaxY = grid.ownerMaxY[cellId];
+        final double dy;
+        if (py < cMinY) {
+            dy = cMinY - py;
+        } else if (py > cMaxY) {
+            dy = py - cMaxY;
+        } else {
+            dy = 0.0;
+        }
+        if (dy > 0.0) {
+            final double spanY = grid.ownerMaxSpanY[cellId];
+            if (spanY > 0.0) {
+                final double lb = 1.0 + (TWO * dy / spanY) * safety;
+                if (lb > minSum + eps) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static int findNearestWeightTriangleDoubleLinear(
+            final float px,
+            final float py,
+            final float[] positions,
+            final int[] indices,
+            final int step,
+            final int triCount,
+            final double[] bestWeights,
+            final double[] tmp) {
+        double minSum = Double.MAX_VALUE;
+        int bestTri = -1;
         for (int t = 0; t < triCount; t++) {
             final int base = t * TRI_INDICES_STRIDE;
             final int i0 = indices[base];
@@ -460,10 +810,181 @@ public final class PointInTriangleAccelerator {
             final int[] indices,
             final int step,
             final int triCount,
+            final TriangleGrid grid,
             final float[] bestWeights) {
+        final float[] tmp = FLOAT_TMP_WEIGHTS.get();
+        if (grid == null || !Float.isFinite(px) || !Float.isFinite(py)) {
+            return findNearestWeightTriangleFloatLinear(px, py, positions, indices, step, triCount, bestWeights, tmp);
+        }
+        if (grid.hasSentinelTri) {
+            return Integer.MIN_VALUE;
+        }
         float minSum = Float.MAX_VALUE;
         int bestTri = -1;
-        final float[] tmp = new float[TRI_INDICES_STRIDE];
+        for (final int t : grid.overflowTris) {
+            final float sum = evalTriangleWeightFloat(px, py, positions, indices, step, t, tmp);
+            if (sum < minSum || (sum == minSum && t < bestTri)) {
+                minSum = sum;
+                bestTri = t;
+                bestWeights[0] = tmp[0];
+                bestWeights[1] = tmp[1];
+                bestWeights[2] = tmp[2];
+            }
+        }
+        final int startCx = clampCell((int) Math.floor((px - grid.minX) * grid.invCellW), grid.gridW);
+        final int startCy = clampCell((int) Math.floor((py - grid.minY) * grid.invCellH), grid.gridH);
+        final int maxRadius =
+                Math.max(Math.max(startCx, grid.gridW - 1 - startCx), Math.max(startCy, grid.gridH - 1 - startCy));
+        for (int r = 0; r <= maxRadius; r++) {
+            if (r == 0) {
+                final int cellId = startCy * grid.gridW + startCx;
+                if (grid.ownerCells[cellId] != null
+                        && !(minSum < PRUNE_SUM_LIMIT_FLOAT && canPruneCellFloat(px, py, grid, cellId, minSum))) {
+                    for (final int t : grid.ownerCells[cellId]) {
+                        final float sum = evalTriangleWeightFloat(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+                continue;
+            }
+            final int minCx = Math.max(0, startCx - r);
+            final int maxCx = Math.min(grid.gridW - 1, startCx + r);
+            final int topCy = startCy - r;
+            if (topCy >= 0) {
+                final int row = topCy * grid.gridW;
+                for (int cx = minCx; cx <= maxCx; cx++) {
+                    final int cellId = row + cx;
+                    final int[] cellTris = grid.ownerCells[cellId];
+                    if (cellTris == null
+                            || (minSum < PRUNE_SUM_LIMIT_FLOAT && canPruneCellFloat(px, py, grid, cellId, minSum))) {
+                        continue;
+                    }
+                    for (final int t : cellTris) {
+                        final float sum = evalTriangleWeightFloat(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+            }
+            final int bottomCy = startCy + r;
+            if (bottomCy < grid.gridH) {
+                final int row = bottomCy * grid.gridW;
+                for (int cx = minCx; cx <= maxCx; cx++) {
+                    final int cellId = row + cx;
+                    final int[] cellTris = grid.ownerCells[cellId];
+                    if (cellTris == null
+                            || (minSum < PRUNE_SUM_LIMIT_FLOAT && canPruneCellFloat(px, py, grid, cellId, minSum))) {
+                        continue;
+                    }
+                    for (final int t : cellTris) {
+                        final float sum = evalTriangleWeightFloat(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+            }
+            final int minCy = Math.max(0, startCy - r + 1);
+            final int maxCy = Math.min(grid.gridH - 1, startCy + r - 1);
+            final int leftCx = startCx - r;
+            if (leftCx >= 0) {
+                for (int cy = minCy; cy <= maxCy; cy++) {
+                    final int cellId = cy * grid.gridW + leftCx;
+                    final int[] cellTris = grid.ownerCells[cellId];
+                    if (cellTris == null
+                            || (minSum < PRUNE_SUM_LIMIT_FLOAT && canPruneCellFloat(px, py, grid, cellId, minSum))) {
+                        continue;
+                    }
+                    for (final int t : cellTris) {
+                        final float sum = evalTriangleWeightFloat(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+            }
+            final int rightCx = startCx + r;
+            if (rightCx < grid.gridW) {
+                for (int cy = minCy; cy <= maxCy; cy++) {
+                    final int cellId = cy * grid.gridW + rightCx;
+                    final int[] cellTris = grid.ownerCells[cellId];
+                    if (cellTris == null
+                            || (minSum < PRUNE_SUM_LIMIT_FLOAT && canPruneCellFloat(px, py, grid, cellId, minSum))) {
+                        continue;
+                    }
+                    for (final int t : cellTris) {
+                        final float sum = evalTriangleWeightFloat(px, py, positions, indices, step, t, tmp);
+                        if (sum < minSum || (sum == minSum && t < bestTri)) {
+                            minSum = sum;
+                            bestTri = t;
+                            bestWeights[0] = tmp[0];
+                            bestWeights[1] = tmp[1];
+                            bestWeights[2] = tmp[2];
+                        }
+                    }
+                }
+            }
+        }
+        return bestTri;
+    }
+
+    private static float evalTriangleWeightFloat(
+            final float px,
+            final float py,
+            final float[] positions,
+            final int[] indices,
+            final int step,
+            final int tri,
+            final float[] tmp) {
+        final int base = tri * TRI_INDICES_STRIDE;
+        final int p0 = indices[base] * step;
+        final int p1 = indices[base + 1] * step;
+        final int p2 = indices[base + 2] * step;
+        if (!computeBarycentricFloat(
+                px,
+                py,
+                positions[p0],
+                positions[p0 + 1],
+                positions[p1],
+                positions[p1 + 1],
+                positions[p2],
+                positions[p2 + 1],
+                tmp)) {
+            return Float.POSITIVE_INFINITY;
+        }
+        return Math.abs(tmp[0]) + Math.abs(tmp[1]) + Math.abs(tmp[2]);
+    }
+
+    private static int findNearestWeightTriangleFloatLinear(
+            final float px,
+            final float py,
+            final float[] positions,
+            final int[] indices,
+            final int step,
+            final int triCount,
+            final float[] bestWeights,
+            final float[] tmp) {
+        float minSum = Float.MAX_VALUE;
+        int bestTri = -1;
         for (int t = 0; t < triCount; t++) {
             final int base = t * TRI_INDICES_STRIDE;
             final int i0 = indices[base];
@@ -762,8 +1283,7 @@ public final class PointInTriangleAccelerator {
                     return null;
                 }
                 removePendingSlot(pendingRing, i);
-                final long digest = MeshArrayFingerprint.fingerprint(positions, indices, step);
-                return buildAndCacheGrid(positions, indices, step, digest);
+                return buildAndCacheGrid(positions, indices, step);
             }
         }
         PendingGridSlot recycled = pendingRing[pendingRing.length - 1];
@@ -799,19 +1319,25 @@ public final class PointInTriangleAccelerator {
         if (cached != null) {
             return cached;
         }
-        final long digest = MeshArrayFingerprint.fingerprint(positions, indices, step);
-        return buildAndCacheGrid(positions, indices, step, digest);
+        return buildAndCacheGrid(positions, indices, step);
     }
 
     private static TriangleGrid findCachedGrid(final float[] positions, final int[] indices, final int step) {
         final GridCacheEntry[] ring = GRID_CACHE.get();
+        final boolean epochHooksActive = MeshEditMutationPatcher.isArtMeshMutationHooksActive();
         for (int i = 0; i < ring.length; i++) {
             final GridCacheEntry entry = ring[i];
             if (entry != null
                     && entry.step == step
                     && entry.posRef.get() == positions
                     && entry.idxRef.get() == indices) {
-                if (entry.digest != MeshArrayFingerprint.fingerprint(positions, indices, step)) {
+                if (entry.epochTrusted && epochHooksActive) {
+                    if (entry.posEpoch.get() != entry.capturedPosEpoch
+                            || entry.idxEpoch.get() != entry.capturedIdxEpoch) {
+                        ring[i] = null;
+                        return null;
+                    }
+                } else if (entry.epochTrusted || entry.digest != computeFingerprint(positions, indices, step)) {
                     ring[i] = null;
                     return null;
                 }
@@ -825,16 +1351,37 @@ public final class PointInTriangleAccelerator {
         return null;
     }
 
-    private static TriangleGrid buildAndCacheGrid(
-            final float[] positions, final int[] indices, final int step, final long digest) {
+    private static TriangleGrid buildAndCacheGrid(final float[] positions, final int[] indices, final int step) {
+        final boolean epochHooksActive = MeshEditMutationPatcher.isArtMeshMutationHooksActive();
+        final AtomicLong posEpoch = epochHooksActive ? MANAGED_POSITIONS_EPOCH.get(positions) : null;
+        final AtomicLong idxEpoch = epochHooksActive && posEpoch != null ? MANAGED_INDICES_EPOCH.get(indices) : null;
+        final boolean epochTrusted = posEpoch != null && idxEpoch != null;
+        final long capturedPosEpoch = epochTrusted ? posEpoch.get() : 0L;
+        final long capturedIdxEpoch = epochTrusted ? idxEpoch.get() : 0L;
+        final long digest = epochTrusted ? 0L : computeFingerprint(positions, indices, step);
         final TriangleGrid built = buildGrid(positions, indices, step);
         if (built == null) {
             return null;
         }
         final GridCacheEntry[] ring = GRID_CACHE.get();
         System.arraycopy(ring, 0, ring, 1, ring.length - 1);
-        ring[0] = new GridCacheEntry(positions, indices, step, digest, built);
+        ring[0] = new GridCacheEntry(
+                positions,
+                indices,
+                step,
+                digest,
+                epochTrusted,
+                posEpoch,
+                idxEpoch,
+                capturedPosEpoch,
+                capturedIdxEpoch,
+                built);
         return built;
+    }
+
+    private static long computeFingerprint(final float[] positions, final int[] indices, final int step) {
+        FINGERPRINT_SCAN_COUNT.incrementAndGet();
+        return MeshArrayFingerprint.fingerprint(positions, indices, step);
     }
 
     private static TriangleGrid buildGrid(final float[] positions, final int[] indices, final int step) {
@@ -844,12 +1391,14 @@ public final class PointInTriangleAccelerator {
         double maxX = Double.NEGATIVE_INFINITY;
         double maxY = Double.NEGATIVE_INFINITY;
         int validCount = 0;
+        boolean hasSentinelTri = false;
         for (int t = 0; t < triCount; t++) {
             final int base = t * TRI_INDICES_STRIDE;
             final int i0 = indices[base];
             final int i1 = indices[base + 1];
             final int i2 = indices[base + 2];
             if (i0 == SENTINEL_INDEX && i1 == SENTINEL_INDEX && i2 == SENTINEL_INDEX) {
+                hasSentinelTri = true;
                 continue;
             }
             if (!validateVertexOffset(positions, i0, step)
@@ -886,7 +1435,24 @@ public final class PointInTriangleAccelerator {
         }
         if (validCount == 0) {
             return new TriangleGrid(
-                    0.0, 0.0, 0.0, 0.0, 1, 1, 1.0, 1.0, new int[1][], collectAllIds(indices, step, positions));
+                    0.0,
+                    0.0,
+                    0.0,
+                    0.0,
+                    1,
+                    1,
+                    1.0,
+                    1.0,
+                    new int[1][],
+                    collectAllIds(indices, step, positions),
+                    hasSentinelTri,
+                    new int[1][],
+                    new float[] {Float.POSITIVE_INFINITY},
+                    new float[] {Float.NEGATIVE_INFINITY},
+                    new float[] {Float.POSITIVE_INFINITY},
+                    new float[] {Float.NEGATIVE_INFINITY},
+                    new float[1],
+                    new float[1]);
         }
 
         final double spanX = Math.max(maxX - minX, MIN_CELL_SPAN);
@@ -906,6 +1472,7 @@ public final class PointInTriangleAccelerator {
         final int totalCells = gridW * gridH;
 
         final int[] counts = new int[totalCells];
+        final int[] ownerCounts = new int[totalCells];
         int overflowCount = 0;
 
         for (int t = 0; t < triCount; t++) {
@@ -953,13 +1520,33 @@ public final class PointInTriangleAccelerator {
                     counts[row + cxIdx]++;
                 }
             }
+            final int ownerCx =
+                    clampCell((int) Math.floor((((double) ax + bx + cx) * THIRD - gMinX) * invCellW), gridW);
+            final int ownerCy =
+                    clampCell((int) Math.floor((((double) ay + by + cy) * THIRD - gMinY) * invCellH), gridH);
+            ownerCounts[ownerCy * gridW + ownerCx]++;
         }
 
         final int[][] cells = new int[totalCells][];
         final int[] writePos = new int[totalCells];
+        final int[][] ownerCells = new int[totalCells][];
+        final int[] ownerWritePos = new int[totalCells];
+        final float[] ownerMinX = new float[totalCells];
+        final float[] ownerMaxX = new float[totalCells];
+        final float[] ownerMinY = new float[totalCells];
+        final float[] ownerMaxY = new float[totalCells];
+        final float[] ownerMaxSpanX = new float[totalCells];
+        final float[] ownerMaxSpanY = new float[totalCells];
+        Arrays.fill(ownerMinX, Float.POSITIVE_INFINITY);
+        Arrays.fill(ownerMaxX, Float.NEGATIVE_INFINITY);
+        Arrays.fill(ownerMinY, Float.POSITIVE_INFINITY);
+        Arrays.fill(ownerMaxY, Float.NEGATIVE_INFINITY);
         for (int c = 0; c < totalCells; c++) {
             if (counts[c] > 0) {
                 cells[c] = new int[counts[c]];
+            }
+            if (ownerCounts[c] > 0) {
+                ownerCells[c] = new int[ownerCounts[c]];
             }
         }
         final int[] overflow = new int[overflowCount];
@@ -991,14 +1578,14 @@ public final class PointInTriangleAccelerator {
                 overflow[overflowPos++] = t;
                 continue;
             }
-            final int minCx =
-                    clampCell((int) Math.floor((Math.min(ax, Math.min(bx, cx)) - padX - gMinX) * invCellW), gridW);
-            final int maxCx =
-                    clampCell((int) Math.floor((Math.max(ax, Math.max(bx, cx)) + padX - gMinX) * invCellW), gridW);
-            final int minCy =
-                    clampCell((int) Math.floor((Math.min(ay, Math.min(by, cy)) - padY - gMinY) * invCellH), gridH);
-            final int maxCy =
-                    clampCell((int) Math.floor((Math.max(ay, Math.max(by, cy)) + padY - gMinY) * invCellH), gridH);
+            final float tMinX = Math.min(ax, Math.min(bx, cx));
+            final float tMaxX = Math.max(ax, Math.max(bx, cx));
+            final float tMinY = Math.min(ay, Math.min(by, cy));
+            final float tMaxY = Math.max(ay, Math.max(by, cy));
+            final int minCx = clampCell((int) Math.floor((tMinX - padX - gMinX) * invCellW), gridW);
+            final int maxCx = clampCell((int) Math.floor((tMaxX + padX - gMinX) * invCellW), gridW);
+            final int minCy = clampCell((int) Math.floor((tMinY - padY - gMinY) * invCellH), gridH);
+            final int maxCy = clampCell((int) Math.floor((tMaxY + padY - gMinY) * invCellH), gridH);
             final int cellSpan = (maxCx - minCx + 1) * (maxCy - minCy + 1);
             if (cellSpan > MAX_CELLS_PER_TRIANGLE) {
                 overflow[overflowPos++] = t;
@@ -1011,8 +1598,40 @@ public final class PointInTriangleAccelerator {
                     cells[cellId][writePos[cellId]++] = t;
                 }
             }
+            final int ownerCx =
+                    clampCell((int) Math.floor((((double) ax + bx + cx) * THIRD - gMinX) * invCellW), gridW);
+            final int ownerCy =
+                    clampCell((int) Math.floor((((double) ay + by + cy) * THIRD - gMinY) * invCellH), gridH);
+            final int ownerId = ownerCy * gridW + ownerCx;
+            ownerCells[ownerId][ownerWritePos[ownerId]++] = t;
+            if (tMinX < ownerMinX[ownerId]) ownerMinX[ownerId] = tMinX;
+            if (tMaxX > ownerMaxX[ownerId]) ownerMaxX[ownerId] = tMaxX;
+            if (tMinY < ownerMinY[ownerId]) ownerMinY[ownerId] = tMinY;
+            if (tMaxY > ownerMaxY[ownerId]) ownerMaxY[ownerId] = tMaxY;
+            final float triSpanX = tMaxX - tMinX;
+            final float triSpanY = tMaxY - tMinY;
+            if (triSpanX > ownerMaxSpanX[ownerId]) ownerMaxSpanX[ownerId] = triSpanX;
+            if (triSpanY > ownerMaxSpanY[ownerId]) ownerMaxSpanY[ownerId] = triSpanY;
         }
-        return new TriangleGrid(gMinX, gMaxX, gMinY, gMaxY, gridW, gridH, invCellW, invCellH, cells, overflow);
+        return new TriangleGrid(
+                gMinX,
+                gMaxX,
+                gMinY,
+                gMaxY,
+                gridW,
+                gridH,
+                invCellW,
+                invCellH,
+                cells,
+                overflow,
+                hasSentinelTri,
+                ownerCells,
+                ownerMinX,
+                ownerMaxX,
+                ownerMinY,
+                ownerMaxY,
+                ownerMaxSpanX,
+                ownerMaxSpanY);
     }
 
     private static int[] collectAllIds(final int[] indices, final int step, final float[] positions) {
@@ -1066,7 +1685,9 @@ public final class PointInTriangleAccelerator {
         }
         try {
             final Class<?> target = Class.forName(className, false, loader);
-            return MethodHandles.publicLookup().findConstructor(target, signature);
+            return MethodHandles.publicLookup()
+                    .findConstructor(target, signature)
+                    .asType(signature.changeReturnType(Object.class));
         } catch (final ReflectiveOperationException | RuntimeException ignored) {
             return null;
         }
@@ -1085,9 +1706,12 @@ public final class PointInTriangleAccelerator {
         static VectorAccess resolve(final Class<?> type) {
             try {
                 final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                final MethodType exactGetter = MethodType.methodType(float.class, Object.class);
                 return new VectorAccess(
-                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class)),
-                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class)));
+                        lookup.findVirtual(type, "getX", MethodType.methodType(float.class))
+                                .asType(exactGetter),
+                        lookup.findVirtual(type, "getY", MethodType.methodType(float.class))
+                                .asType(exactGetter));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException("Failed to bind vector coordinate accessors for " + type, failure);
             }
@@ -1121,15 +1745,39 @@ public final class PointInTriangleAccelerator {
     }
 
     private record GridCacheEntry(
-            WeakReference<float[]> posRef, WeakReference<int[]> idxRef, int step, long digest, TriangleGrid grid) {
+            WeakReference<float[]> posRef,
+            WeakReference<int[]> idxRef,
+            int step,
+            long digest,
+            boolean epochTrusted,
+            AtomicLong posEpoch,
+            AtomicLong idxEpoch,
+            long capturedPosEpoch,
+            long capturedIdxEpoch,
+            TriangleGrid grid) {
 
         GridCacheEntry(
                 final float[] positions,
                 final int[] indices,
                 final int step,
                 final long digest,
+                final boolean epochTrusted,
+                final AtomicLong posEpoch,
+                final AtomicLong idxEpoch,
+                final long capturedPosEpoch,
+                final long capturedIdxEpoch,
                 final TriangleGrid grid) {
-            this(new WeakReference<>(positions), new WeakReference<>(indices), step, digest, grid);
+            this(
+                    new WeakReference<>(positions),
+                    new WeakReference<>(indices),
+                    step,
+                    digest,
+                    epochTrusted,
+                    posEpoch,
+                    idxEpoch,
+                    capturedPosEpoch,
+                    capturedIdxEpoch,
+                    grid);
         }
     }
 
@@ -1143,5 +1791,13 @@ public final class PointInTriangleAccelerator {
             double invCellW,
             double invCellH,
             int[][] cells,
-            int[] overflowTris) {}
+            int[] overflowTris,
+            boolean hasSentinelTri,
+            int[][] ownerCells,
+            float[] ownerMinX,
+            float[] ownerMaxX,
+            float[] ownerMinY,
+            float[] ownerMaxY,
+            float[] ownerMaxSpanX,
+            float[] ownerMaxSpanY) {}
 }

@@ -41,6 +41,19 @@ final class BrushAndExtensionUndoDecoder implements NativeHistoryDecoder {
                 "history.detail.native-target-unavailable");
     }
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        registrar.register(
+                BRUSH_CLASS,
+                EditorHistorySemanticSelectorContract.ART_PATH_BRUSH_ADD_REMOVE_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeBrush(context.resolver(), entry, context.boundedLabel(label)));
+        registrar.register(
+                EXT_CLASS,
+                EditorHistorySemanticSelectorContract.EDITOR_EXTENSION_ADD_REMOVE_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeExtension(context.resolver(), entry, context.boundedLabel(label)));
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return isBrush(resolver, entry) || isExtension(resolver, entry);
     }

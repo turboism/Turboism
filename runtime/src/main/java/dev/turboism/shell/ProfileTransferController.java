@@ -22,6 +22,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -83,6 +87,20 @@ final class ProfileTransferController {
     private final Optional<Path> homeDirectory;
     private final Runnable openPluginMarket;
     private final Consumer<Window> onImportApplied;
+    private final Executor transferExecutor;
+    private final BooleanSupplier isClosed;
+    private final Consumer<Boolean> onBusyChanged;
+    private final DialogHost dialogHost;
+    private final AtomicBoolean transferInProgress = new AtomicBoolean();
+
+    /** Dialog presentation seam for modal alerts and import preview confirmation on the EDT. */
+    interface DialogHost {
+        void showMessage(Window owner, String title, String message);
+
+        void showError(Window owner, String title, String message);
+
+        boolean confirmImportPreview(Window owner, ProfileBundle.ImportPreview preview);
+    }
 
     ProfileTransferController(
             final PluginLocalization i18n,
@@ -90,19 +108,77 @@ final class ProfileTransferController {
             final KeybindingService keybindings,
             final Optional<Path> homeDirectory,
             final Runnable openPluginMarket,
-            final Consumer<Window> onImportApplied) {
+            final Consumer<Window> onImportApplied,
+            final Executor transferExecutor,
+            final BooleanSupplier isClosed,
+            final Consumer<Boolean> onBusyChanged) {
+        this(
+                i18n,
+                plugins,
+                keybindings,
+                homeDirectory,
+                openPluginMarket,
+                onImportApplied,
+                transferExecutor,
+                isClosed,
+                onBusyChanged,
+                null);
+    }
+
+    ProfileTransferController(
+            final PluginLocalization i18n,
+            final CorePluginManagement plugins,
+            final KeybindingService keybindings,
+            final Optional<Path> homeDirectory,
+            final Runnable openPluginMarket,
+            final Consumer<Window> onImportApplied,
+            final Executor transferExecutor,
+            final BooleanSupplier isClosed,
+            final Consumer<Boolean> onBusyChanged,
+            final DialogHost dialogHost) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.plugins = Objects.requireNonNull(plugins, "plugins");
         this.keybindings = Objects.requireNonNull(keybindings, "keybindings");
         this.homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory");
         this.openPluginMarket = Objects.requireNonNull(openPluginMarket, "openPluginMarket");
         this.onImportApplied = Objects.requireNonNull(onImportApplied, "onImportApplied");
+        this.transferExecutor = Objects.requireNonNull(transferExecutor, "transferExecutor");
+        this.isClosed = Objects.requireNonNull(isClosed, "isClosed");
+        this.onBusyChanged = Objects.requireNonNull(onBusyChanged, "onBusyChanged");
+        this.dialogHost = dialogHost != null ? dialogHost : defaultDialogHost();
     }
 
-    /** Opens a save chooser and exports the portable profile to `.zip` or `.json`. */
+    private DialogHost defaultDialogHost() {
+        return new DialogHost() {
+            @Override
+            public void showMessage(final Window owner, final String title, final String message) {
+                CoreDialogs.message(owner, title, message);
+            }
+
+            @Override
+            public void showError(final Window owner, final String title, final String message) {
+                CoreDialogs.error(owner, title, message);
+            }
+
+            @Override
+            public boolean confirmImportPreview(final Window owner, final ProfileBundle.ImportPreview preview) {
+                return showPreviewDialog(owner, preview);
+            }
+        };
+    }
+
+    /** Reports whether an asynchronous profile export or import is currently in progress. */
+    boolean isTransferInProgress() {
+        return transferInProgress.get();
+    }
+
+    /** Opens a save chooser and exports the portable profile to `.zip` or `.json` off the EDT. */
     void exportProfileInteractive(final Window owner) {
+        if (isClosed.getAsBoolean() || transferInProgress.get()) {
+            return;
+        }
         if (homeDirectory.isEmpty()) {
-            CoreDialogs.error(owner, text(COMMON_TURBOISM_KEY), text(HOME_UNAVAILABLE_KEY));
+            dialogHost.showError(resolveDialogOwner(owner), text(COMMON_TURBOISM_KEY), text(HOME_UNAVAILABLE_KEY));
             return;
         }
         final JFileChooser chooser = new JFileChooser();
@@ -128,19 +204,31 @@ final class ProfileTransferController {
         } else if (!wantsJson && !lowerName.endsWith(".zip")) {
             selected = new File(selected.getParentFile(), selected.getName() + ".zip");
         }
+        exportProfileFromPath(owner, selected.toPath(), wantsJson);
+    }
+
+    /** Starts an asynchronous profile export to {@code destination} on the background serial lane. */
+    boolean exportProfileFromPath(final Window owner, final Path destination, final boolean jsonFormat) {
+        Objects.requireNonNull(destination, "destination");
+        if (isClosed.getAsBoolean() || !tryBeginTransfer()) {
+            return false;
+        }
         try {
-            exportProfile(selected.toPath(), wantsJson);
-            CoreDialogs.message(
-                    owner, text(COMMON_TURBOISM_KEY), text(EXPORT_SUCCESS_KEY) + "\n" + selected.getAbsolutePath());
-        } catch (IOException | RuntimeException failure) {
-            CoreDialogs.error(owner, text(COMMON_TURBOISM_KEY), localizedFailureMessage(EXPORT_FAILED_KEY, failure));
+            transferExecutor.execute(() -> runExportOnWorker(owner, destination, jsonFormat));
+            return true;
+        } catch (RejectedExecutionException rejected) {
+            finishTransfer();
+            return false;
         }
     }
 
-    /** Opens a file chooser, validates the bundle, shows conflict preview, and commits on confirmation. */
+    /** Opens a file chooser, validates the bundle off the EDT, shows conflict preview, and commits on confirmation. */
     void importProfileInteractive(final Window owner) {
+        if (isClosed.getAsBoolean() || transferInProgress.get()) {
+            return;
+        }
         if (homeDirectory.isEmpty()) {
-            CoreDialogs.error(owner, text(COMMON_TURBOISM_KEY), text(HOME_UNAVAILABLE_KEY));
+            dialogHost.showError(resolveDialogOwner(owner), text(COMMON_TURBOISM_KEY), text(HOME_UNAVAILABLE_KEY));
             return;
         }
         final JFileChooser chooser = new JFileChooser();
@@ -158,31 +246,193 @@ final class ProfileTransferController {
         importProfileFromPath(owner, selected.toPath());
     }
 
-    /** Validates {@code source}, opens the conflict preview modal, and commits if accepted. */
+    /**
+     * Starts a two-stage asynchronous import for {@code source}: previews off the EDT, prompts for
+     * confirmation on the EDT, and applies off the EDT before notifying the UI.
+     */
     boolean importProfileFromPath(final Window owner, final Path source) {
-        final ProfileBundle.ImportPreview preview;
-        try {
-            preview = previewImport(source);
-        } catch (IOException | RuntimeException failure) {
-            CoreDialogs.error(owner, text(COMMON_TURBOISM_KEY), localizedFailureMessage(IMPORT_FAILED_KEY, failure));
-            return false;
-        }
-        final boolean accepted = showPreviewDialog(owner, preview);
-        if (!accepted) {
+        Objects.requireNonNull(source, "source");
+        if (isClosed.getAsBoolean() || !tryBeginTransfer()) {
             return false;
         }
         try {
-            applyImport(preview);
+            transferExecutor.execute(() -> runPreviewOnWorker(owner, source));
+            return true;
+        } catch (RejectedExecutionException rejected) {
+            finishTransfer();
+            return false;
+        }
+    }
+
+    private void runExportOnWorker(final Window owner, final Path destination, final boolean jsonFormat) {
+        boolean handedOff = false;
+        try {
+            if (isClosed.getAsBoolean()) {
+                return;
+            }
+            Exception failure = null;
+            try {
+                exportProfile(destination, jsonFormat);
+            } catch (IOException | RuntimeException ex) {
+                failure = ex;
+            }
+            final Exception capturedFailure = failure;
+            CoreDialogs.onEdt(() -> completeExportOnEdt(owner, destination, capturedFailure));
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void completeExportOnEdt(final Window owner, final Path destination, final Exception failure) {
+        try {
+            if (isClosed.getAsBoolean()) {
+                return;
+            }
+            final Window dialogOwner = resolveDialogOwner(owner);
+            if (failure == null) {
+                dialogHost.showMessage(
+                        dialogOwner,
+                        text(COMMON_TURBOISM_KEY),
+                        text(EXPORT_SUCCESS_KEY) + "\n" + destination.toAbsolutePath());
+            } else {
+                dialogHost.showError(
+                        dialogOwner, text(COMMON_TURBOISM_KEY), localizedFailureMessage(EXPORT_FAILED_KEY, failure));
+            }
+        } finally {
+            finishTransfer();
+        }
+    }
+
+    private void runPreviewOnWorker(final Window owner, final Path source) {
+        boolean handedOff = false;
+        try {
+            if (isClosed.getAsBoolean()) {
+                return;
+            }
+            ProfileBundle.ImportPreview preview = null;
+            Exception failure = null;
+            try {
+                preview = previewImport(source);
+            } catch (IOException | RuntimeException ex) {
+                failure = ex;
+            }
+            final ProfileBundle.ImportPreview capturedPreview = preview;
+            final Exception capturedFailure = failure;
+            CoreDialogs.onEdt(() -> handlePreviewResultOnEdt(owner, capturedPreview, capturedFailure));
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void handlePreviewResultOnEdt(
+            final Window owner, final ProfileBundle.ImportPreview preview, final Exception failure) {
+        boolean handedOffToApply = false;
+        try {
+            if (isClosed.getAsBoolean()) {
+                return;
+            }
+            final Window dialogOwner = resolveDialogOwner(owner);
+            if (failure != null) {
+                dialogHost.showError(
+                        dialogOwner, text(COMMON_TURBOISM_KEY), localizedFailureMessage(IMPORT_FAILED_KEY, failure));
+                return;
+            }
+            final boolean accepted = dialogHost.confirmImportPreview(dialogOwner, preview);
+            if (!accepted || isClosed.getAsBoolean()) {
+                return;
+            }
+            try {
+                transferExecutor.execute(() -> runApplyOnWorker(owner, preview));
+                handedOffToApply = true;
+            } catch (RejectedExecutionException rejected) {
+                // Host closed or executor shut down between preview and apply; finally releases busy state silently.
+            }
+        } finally {
+            if (!handedOffToApply) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void runApplyOnWorker(final Window owner, final ProfileBundle.ImportPreview preview) {
+        boolean handedOff = false;
+        try {
+            if (isClosed.getAsBoolean()) {
+                return;
+            }
+            Exception failure = null;
+            try {
+                applyImport(preview);
+            } catch (IOException | RuntimeException ex) {
+                failure = ex;
+            }
+            final Exception capturedFailure = failure;
+            CoreDialogs.onEdt(() -> completeImportOnEdt(owner, preview, capturedFailure));
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void completeImportOnEdt(
+            final Window owner, final ProfileBundle.ImportPreview preview, final Exception failure) {
+        try {
+            if (isClosed.getAsBoolean()) {
+                return;
+            }
+            if (failure != null) {
+                dialogHost.showError(
+                        resolveDialogOwner(owner),
+                        text(COMMON_TURBOISM_KEY),
+                        localizedFailureMessage(IMPORT_FAILED_KEY, failure));
+                return;
+            }
             onImportApplied.accept(owner);
-            CoreDialogs.message(
-                    owner,
+            dialogHost.showMessage(
+                    resolveDialogOwner(owner),
                     text(COMMON_TURBOISM_KEY),
                     text(preview.restartRequired() ? IMPORT_SUCCESS_RESTART_KEY : IMPORT_SUCCESS_KEY));
-            return true;
-        } catch (IOException | RuntimeException failure) {
-            CoreDialogs.error(owner, text(COMMON_TURBOISM_KEY), localizedFailureMessage(IMPORT_FAILED_KEY, failure));
+        } finally {
+            finishTransfer();
+        }
+    }
+
+    private boolean tryBeginTransfer() {
+        if (!transferInProgress.compareAndSet(false, true)) {
             return false;
         }
+        CoreDialogs.onEdt(() -> {
+            if (!isClosed.getAsBoolean()) {
+                onBusyChanged.accept(true);
+            }
+        });
+        return true;
+    }
+
+    private void finishTransfer() {
+        transferInProgress.set(false);
+        if (!isClosed.getAsBoolean()) {
+            CoreDialogs.onEdt(() -> {
+                if (!isClosed.getAsBoolean()) {
+                    onBusyChanged.accept(false);
+                }
+            });
+        }
+    }
+
+    private static Window resolveDialogOwner(final Window owner) {
+        if (owner != null && owner.isDisplayable()) {
+            return owner;
+        }
+        return CoreDialogs.owner();
     }
 
     /** Exports the current profile directly to {@code destination} (package-private test seam). */

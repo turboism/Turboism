@@ -956,9 +956,10 @@ final class McpArtMeshGeometryDomain {
             String firstFailureId = null;
             Map<String, Object> firstFailureQuality = null;
 
+            final McpTexturePixelBatch textureBatch = new McpTexturePixelBatch(model);
             for (final DeclarativeTargetSpec target : plannedTargets) {
                 final String id = target.drawable().id().value();
-                final Optional<TexturePixels> maybeTexture = target.drawable().texturePixels();
+                final Optional<TexturePixels> maybeTexture = textureBatch.pixelsOf(target.drawable());
                 if (maybeTexture.isEmpty()) {
                     if (!isBatchScope || !skipUnavailable) {
                         return declarativeError(
@@ -1614,6 +1615,7 @@ final class McpArtMeshGeometryDomain {
             int skipped = 0;
             final var preview = new ArrayList<Map<String, Object>>();
             final var transactions = cubism.authoringTransactions();
+            final McpTexturePixelBatch textureBatch = useRegisteredAlgorithm ? new McpTexturePixelBatch(model) : null;
             for (int start = 0; start < targets.size(); start += AUTO_MESH_BATCH_SIZE) {
                 final int end = Math.min(targets.size(), start + AUTO_MESH_BATCH_SIZE);
                 final List<Drawable> batch = targets.subList(start, end);
@@ -1622,7 +1624,8 @@ final class McpArtMeshGeometryDomain {
                     for (Drawable drawable : batch) {
                         final boolean applied;
                         if (useRegisteredAlgorithm) {
-                            applied = runRegisteredAlgorithm(drawable, registeredAlgorithm, algorithmParams);
+                            applied = runRegisteredAlgorithm(
+                                    drawable, registeredAlgorithm, algorithmParams, textureBatch);
                         } else if (hasCustomOverrides) {
                             applied = drawable.autoGenerateMesh(resolvedOptions);
                         } else {
@@ -1733,10 +1736,13 @@ final class McpArtMeshGeometryDomain {
     }
 
     private static boolean runRegisteredAlgorithm(
-            final Drawable drawable, final AutoMeshAlgorithm algorithm, final Map<String, String> params) {
+            final Drawable drawable,
+            final AutoMeshAlgorithm algorithm,
+            final Map<String, String> params,
+            final McpTexturePixelBatch textureBatch) {
         final ArtMeshGeometry sourceGeom = sourceGeometry(drawable);
         final AutoMeshRequest request =
-                new AutoMeshRequest(drawable.id().value(), sourceGeom, drawable.texturePixels(), 1, params);
+                new AutoMeshRequest(drawable.id().value(), sourceGeom, textureBatch.pixelsOf(drawable), 1, params);
         final AutoMeshResult result;
         try {
             result = algorithm.compute().compute(request, new CancellationToken() {

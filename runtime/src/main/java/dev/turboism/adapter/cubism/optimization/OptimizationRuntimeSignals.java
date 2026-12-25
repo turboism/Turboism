@@ -1,7 +1,10 @@
 package dev.turboism.adapter.cubism.optimization;
 
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 /**
  * Lightweight, zero-allocation runtime signals shared across isolated optimization sub-packages.
@@ -15,6 +18,10 @@ public final class OptimizationRuntimeSignals {
 
     private static volatile BooleanSupplier canvasDraggingSupplier = ALWAYS_FALSE;
     private static final AtomicBoolean asyncReadbackActive = new AtomicBoolean();
+    private static final AtomicLong paletteModelEpoch = new AtomicLong(1L);
+    private static final WeakIdentityMap<Object, AtomicLong> paletteDocumentEpochs = new WeakIdentityMap<>();
+    private static final ThreadLocal<int[]> parameterRefreshDepth = ThreadLocal.withInitial(() -> new int[1]);
+    private static final AtomicReference<Function<Object, Object>> cameraMatrixCacheGetter = new AtomicReference<>();
 
     private OptimizationRuntimeSignals() {}
 
@@ -36,5 +43,104 @@ public final class OptimizationRuntimeSignals {
     /** Returns whether the async GL readback pipeline is currently active. */
     public static boolean isAsyncReadbackActive() {
         return asyncReadbackActive.get();
+    }
+
+    /**
+     * Returns the current global monotonic epoch for palette-visible model structure and attributes.
+     *
+     * @return current global palette model epoch
+     */
+    public static long currentPaletteModelEpoch() {
+        return paletteModelEpoch.get();
+    }
+
+    /**
+     * Advances the global monotonic epoch after a palette-visible model structure or attribute mutation.
+     *
+     * @return incremented global palette model epoch
+     */
+    public static long bumpPaletteModelEpoch() {
+        return paletteModelEpoch.incrementAndGet();
+    }
+
+    /**
+     * Returns the current per-document monotonic epoch for {@code document}, or {@code 0L} if unbumped.
+     *
+     * @param document modeling document instance (may be {@code null})
+     * @return current per-document epoch, or {@code 0L}
+     */
+    public static long currentPaletteDocumentEpoch(final Object document) {
+        if (document == null) {
+            return 0L;
+        }
+        final AtomicLong counter = paletteDocumentEpochs.get(document);
+        return counter == null ? 0L : counter.get();
+    }
+
+    /**
+     * Advances the per-document monotonic epoch for {@code document}.
+     *
+     * @param document modeling document instance (if {@code null}, advances the global epoch)
+     * @return incremented epoch value
+     */
+    public static long bumpPaletteDocumentEpoch(final Object document) {
+        if (document == null) {
+            return bumpPaletteModelEpoch();
+        }
+        AtomicLong counter = paletteDocumentEpochs.get(document);
+        if (counter == null) {
+            counter = new AtomicLong();
+            paletteDocumentEpochs.put(document, counter);
+        }
+        return counter.incrementAndGet();
+    }
+
+    /** Increments the current thread's active parameter-refresh callback depth. */
+    public static void enterParameterRefresh() {
+        parameterRefreshDepth.get()[0]++;
+    }
+
+    /** Decrements the current thread's active parameter-refresh callback depth, clamped at zero. */
+    public static void exitParameterRefresh() {
+        final int[] depth = parameterRefreshDepth.get();
+        if (depth[0] > 0) {
+            depth[0]--;
+        }
+    }
+
+    /**
+     * Returns whether the current thread is synchronously inside a deferred parameter-refresh callback.
+     *
+     * @return {@code true} when parameter-refresh depth is greater than zero on the current thread
+     */
+    public static boolean isInParameterRefresh() {
+        return parameterRefreshDepth.get()[0] > 0;
+    }
+
+    /**
+     * Publishes or clears the active camera-matrix cache lookup callback on bridge lifecycle changes.
+     *
+     * @param getter active camera-matrix cache lookup callback, or {@code null} when uninstalled
+     */
+    public static void setCameraMatrixCacheGetter(final Function<Object, Object> getter) {
+        cameraMatrixCacheGetter.set(getter);
+    }
+
+    /**
+     * Clears the published camera-matrix cache lookup callback only when it still matches {@code expected}.
+     *
+     * @param expected callback instance being uninstalled
+     */
+    public static void clearCameraMatrixCacheGetter(final Function<Object, Object> expected) {
+        cameraMatrixCacheGetter.compareAndSet(expected, null);
+    }
+
+    /**
+     * Returns the currently published camera-matrix cache lookup callback, or {@code null}.
+     *
+     * @return active camera-matrix cache lookup callback, or {@code null}
+     */
+    public static Function<Object, Object> cameraMatrixCacheGetter() {
+        return cameraMatrixCacheGetter.get();
     }
 }

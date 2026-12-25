@@ -34,6 +34,29 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
     private static final String ORIGINAL_SHAPE_DEFORMER =
             "cubism.editor-history.semantic.deformer-original-shape.deformer";
 
+    void registerExactRoutes(final NativeHistoryDecoderRegistry.ExactRouteRegistrar registrar) {
+        registrar.register(
+                AUTO_FACE_CLASS,
+                EditorHistorySemanticSelectorContract.AUTO_FACE_SLIDER_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeAutoFace(context.resolver(), entry, context.boundedLabel(label)));
+        registrar.register(
+                AUTO_YURE_MANAGER_CLASS,
+                EditorHistorySemanticSelectorContract.AUTO_YURE_MANAGER_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeAutoYureManager(context.resolver(), entry, context.boundedLabel(label)));
+        registrar.register(
+                AUTO_YURE_STATUS_CLASS,
+                EditorHistorySemanticSelectorContract.AUTO_YURE_STATUS_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeAutoYureStatus(context.resolver(), entry, context.boundedLabel(label)));
+        registrar.register(
+                ORIGINAL_SHAPE_CLASS,
+                EditorHistorySemanticSelectorContract.DEFORMER_ORIGINAL_SHAPE_REQUIRED_ALIASES,
+                (entry, label, context, depth, registry) ->
+                        decodeOriginalShape(context.resolver(), entry, context.boundedLabel(label)));
+    }
+
     boolean supports(final VerifiedMemberResolver resolver, final Object entry) {
         return isAutoFace(resolver, entry)
                 || isAutoYureManager(resolver, entry)

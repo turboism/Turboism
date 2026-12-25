@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
 import java.awt.image.DataBufferInt;
@@ -17,8 +18,14 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Content-signature guard for {@code CTextureAtlas.updateTexture(boolean, boolean, a.a)}.
@@ -96,7 +103,6 @@ public final class AtlasCacheReuseDelegate {
     private static final long DEFAULT_MAX_RETAINED_BYTES = 1024L * 1024L * 1024L;
     private static final long MAX_HEAP_DIVISOR = 8L;
     private static final int AFFINE_MATRIX_LENGTH = 6;
-    private static final int SHORT_DIGEST_LENGTH = 8;
     private static final int HEX_DIGITS_PER_LONG = 16;
     private static final int HEX_RADIX = 16;
     private static final int NIBBLE_BITS = 4;
@@ -110,9 +116,20 @@ public final class AtlasCacheReuseDelegate {
     private static volatile HostAccess access;
 
     private static final long BYTES_PER_PIXEL = 4L;
+    private static final int ASYNC_RECORD_WORKERS = 2;
+    private static final int ASYNC_RECORD_QUEUE_CAPACITY = 64;
+    private static final String ASYNC_RECORD_THREAD_PREFIX = RuntimeThreads.THREAD_NAME_PREFIX + "-atlas-cache-digest";
     private static final Object UNCOMPUTABLE_DIGEST = new Object();
     private static final ThreadLocal<PreparedPageReuse> ACTIVE_PREPARED = new ThreadLocal<>();
     private static final ThreadLocal<PendingSinglePage> PENDING_SINGLE_PAGE = new ThreadLocal<>();
+    private static final Map<Object, AtomicLong> GENERATIONS = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final AtomicLong DOCUMENT_EPOCH = new AtomicLong();
+    private static final Set<CompletableFuture<Void>> IN_FLIGHT_RECORDS = ConcurrentHashMap.newKeySet();
+    private static final ExecutorService ASYNC_RECORD_EXECUTOR = RuntimeThreads.fixedLane(
+            ASYNC_RECORD_WORKERS,
+            ASYNC_RECORD_QUEUE_CAPACITY,
+            RuntimeThreads.daemonThreads(
+                    ASYNC_RECORD_THREAD_PREFIX, RuntimeThreads.contextClassLoader(AtlasCacheReuseDelegate.class)));
 
     /**
      * Optional file mirror for verdicts; set once via {@link #EVIDENCE_FILE_PROPERTY}.
@@ -313,57 +330,102 @@ public final class AtlasCacheReuseDelegate {
                     return fastResult;
                 }
             }
-            final CapturedSignature captured = captureSignature(host, atlas, privatePath, newBatchDigestCache());
-            if (captured == null) return report(atlas, "miss:unreadable-signature");
-            final AtlasSignature current = captured.signature;
+            final MetadataSnapshot metadata = captureMetadata(host, atlas, privatePath);
+            if (metadata == null) {
+                nextGeneration(atlas);
+                RECORDS.remove(atlas);
+                return report(atlas, "miss:unreadable-signature");
+            }
             final Object cache = host.cachedAtlasImage.invokeExact(atlas);
             final Record stored = RECORDS.get(atlas);
             if (cache == null) {
                 // Fresh deep copies arrive with no cache at all; when a recorded build
                 // for the same inputs still retains its output image, install a copy of
                 // it — the rebuild would reproduce those exact pixels.
-                final Output output = output(current);
-                if (output != null && output.image != null && supply(host, atlas, output.image)) {
-                    RECORDS.put(atlas, new Record(host.cachedAtlasImage.invokeExact(atlas), current));
-                    return report(atlas, "reuse:supplied");
+                if (hasOutputs()) {
+                    final AtlasSignature current = buildSignatureFromMetadata(metadata, newBatchDigestCache());
+                    if (current == null) {
+                        nextGeneration(atlas);
+                        RECORDS.remove(atlas);
+                        return report(atlas, "miss:unreadable-signature");
+                    }
+                    final Output output = output(current);
+                    if (output != null && output.image != null && supply(host, atlas, output.image)) {
+                        nextGeneration(atlas);
+                        RECORDS.put(atlas, new Record(host.cachedAtlasImage.invokeExact(atlas), current));
+                        return report(atlas, "reuse:supplied");
+                    }
                 }
-                PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, captured));
+                nextGeneration(atlas);
+                RECORDS.remove(atlas);
+                PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
                 return report(atlas, stored == null ? "miss:no-cache" : "miss:cache-cleared");
             }
             if (stored != null) {
                 if (stored.cache != cache) {
-                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, captured));
+                    nextGeneration(atlas);
+                    RECORDS.remove(atlas);
+                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
                     return report(atlas, "miss:cache-replaced");
+                }
+                if (!metadataMatches(metadata, stored.signature)) {
+                    nextGeneration(atlas);
+                    RECORDS.remove(atlas);
+                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
+                    return report(atlas, "miss:signature-changed");
+                }
+                final AtlasSignature current = buildSignatureFromMetadata(metadata, newBatchDigestCache());
+                if (current == null) {
+                    nextGeneration(atlas);
+                    RECORDS.remove(atlas);
+                    return report(atlas, "miss:unreadable-signature");
                 }
                 if (current.equals(stored.signature)) {
                     host.setDirty.invokeExact(atlas, false);
                     return report(atlas, "reuse");
                 }
-                PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, captured));
+                nextGeneration(atlas);
+                RECORDS.remove(atlas);
+                PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
                 return report(atlas, "miss:signature-changed");
             }
             // Unknown instance with an installed cache — a deep copy carrying the
-            // source's pixels. Reuse when the installed pixels already equal the
-            // recorded output; when they differ the recorded output is still the
-            // correct result for these inputs, so a supplied copy is equally sound.
-            final BufferedImage installed = bufferedImage(host, cache);
-            final String installedDigest = installed == null ? null : pixelDigest(installed);
-            final Output output = output(current);
-            if (output == null) {
-                PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, captured));
-                return report(atlas, "miss:first-build installed=" + shortDigest(installedDigest));
+            // source's pixels. Look up OUTPUTS first (matching prepareReuseOffEdt) so
+            // an unrecorded build never pays for scanning the installed atlas page.
+            if (hasOutputs()) {
+                final AtlasSignature current = buildSignatureFromMetadata(metadata, newBatchDigestCache());
+                if (current == null) {
+                    nextGeneration(atlas);
+                    return report(atlas, "miss:unreadable-signature");
+                }
+                final Output output = output(current);
+                if (output == null) {
+                    nextGeneration(atlas);
+                    PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
+                    return report(atlas, "miss:first-build");
+                }
+                if (output.digest != null) {
+                    final BufferedImage installed = bufferedImage(host, cache);
+                    final String installedDigest = installed == null ? null : pixelDigest(installed);
+                    if (output.digest.equals(installedDigest)) {
+                        nextGeneration(atlas);
+                        RECORDS.put(atlas, new Record(cache, current));
+                        host.setDirty.invokeExact(atlas, false);
+                        return report(atlas, "reuse:content");
+                    }
+                }
+                if (output.image != null && supply(host, atlas, output.image)) {
+                    nextGeneration(atlas);
+                    RECORDS.put(atlas, new Record(host.cachedAtlasImage.invokeExact(atlas), current));
+                    return report(atlas, "reuse:supplied");
+                }
+                nextGeneration(atlas);
+                PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
+                return report(atlas, "miss:cache-content-differs");
             }
-            if (output.digest != null && output.digest.equals(installedDigest)) {
-                RECORDS.put(atlas, new Record(cache, current));
-                host.setDirty.invokeExact(atlas, false);
-                return report(atlas, "reuse:content");
-            }
-            if (output.image != null && supply(host, atlas, output.image)) {
-                RECORDS.put(atlas, new Record(host.cachedAtlasImage.invokeExact(atlas), current));
-                return report(atlas, "reuse:supplied installed=" + shortDigest(installedDigest));
-            }
-            PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, captured));
-            return report(atlas, "miss:cache-content-differs installed=" + shortDigest(installedDigest));
+            nextGeneration(atlas);
+            PENDING_SINGLE_PAGE.set(new PendingSinglePage(hostClass, atlas, privatePath, metadata));
+            return report(atlas, "miss:first-build");
         } catch (Throwable unreadable) {
             FatalErrors.rethrowIfFatal(unreadable);
             PENDING_SINGLE_PAGE.remove();
@@ -383,31 +445,31 @@ public final class AtlasCacheReuseDelegate {
         try {
             final HostAccess host = resolve(hostClass);
             final Object cache = host.cachedAtlasImage.invokeExact(atlas);
-            if (cache == null) return;
             final PreparedPageReuse prepared = ACTIVE_PREPARED.get();
             if (prepared != null && prepared.matches(hostClass, atlas, privatePath)) {
+                if (cache == null) {
+                    RECORDS.remove(atlas);
+                    nextGeneration(atlas);
+                    return;
+                }
                 rebuiltPrepared(host, atlas, cache, prepared);
                 return;
             }
-            final AtlasSignature signature;
-            if (pending != null && pending.matches(hostClass, atlas, privatePath)) {
-                signature = privatePath
-                        ? refreshSignature(pending.captured.signature, pending.captured.entries, newBatchDigestCache())
-                        : pending.captured.signature;
-            } else {
-                signature = signature(host, atlas, privatePath, newBatchDigestCache());
+            RECORDS.remove(atlas);
+            final long generation = nextGeneration(atlas);
+            if (cache == null) {
+                return;
             }
-            if (signature != null) {
-                RECORDS.put(atlas, new Record(cache, signature));
-                final BufferedImage produced = bufferedImage(host, cache);
-                if (produced != null) {
-                    recordOutput(
-                            signature,
-                            pixelDigest(produced),
-                            host.resImage.invokeExact(cache),
-                            (long) produced.getWidth() * produced.getHeight() * BYTES_PER_PIXEL);
-                }
+            final long epoch = DOCUMENT_EPOCH.get();
+            final MetadataSnapshot metadata = pending != null && pending.matches(hostClass, atlas, privatePath)
+                    ? pending.metadata
+                    : captureMetadata(host, atlas, privatePath);
+            if (metadata == null) {
+                return;
             }
+            final Object resWritable = host.resImage.invokeExact(cache);
+            final BufferedImage produced = resWritable == null ? null : bufferedImageFromWritable(host, resWritable);
+            submitAsyncRecord(host, atlas, cache, resWritable, produced, metadata, generation, epoch);
         } catch (Throwable unrecordable) {
             FatalErrors.rethrowIfFatal(unrecordable);
             // Losing the record only loses reuse; the host rebuild stays correct.
@@ -426,6 +488,7 @@ public final class AtlasCacheReuseDelegate {
             }
             case VERIFIED -> {
                 if (host.cachedAtlasImage.invokeExact(atlas) == prepared.expectedCache) {
+                    nextGeneration(atlas);
                     RECORDS.put(atlas, new Record(prepared.expectedCache, prepared.signature));
                     host.setDirty.invokeExact(atlas, false);
                     return report(atlas, "reuse:content");
@@ -435,6 +498,7 @@ public final class AtlasCacheReuseDelegate {
             case SUPPLIED -> {
                 final Object copy = prepared.takeSuppliedWritable();
                 if (installSuppliedWritable(host, atlas, copy)) {
+                    nextGeneration(atlas);
                     RECORDS.put(atlas, new Record(host.cachedAtlasImage.invokeExact(atlas), prepared.signature));
                     return report(atlas, "reuse:supplied");
                 }
@@ -453,6 +517,7 @@ public final class AtlasCacheReuseDelegate {
     private static void rebuiltPrepared(
             final HostAccess host, final Object atlas, final Object cache, final PreparedPageReuse prepared)
             throws Throwable {
+        nextGeneration(atlas);
         final AtlasSignature signature = prepared.signature;
         if (signature == null) {
             RECORDS.remove(atlas);
@@ -471,6 +536,86 @@ public final class AtlasCacheReuseDelegate {
                     pixelDigest(produced),
                     resWritable,
                     (long) produced.getWidth() * produced.getHeight() * BYTES_PER_PIXEL);
+        }
+    }
+
+    private static void submitAsyncRecord(
+            final HostAccess host,
+            final Object atlas,
+            final Object cache,
+            final Object resWritable,
+            final BufferedImage produced,
+            final MetadataSnapshot metadata,
+            final long generation,
+            final long epoch) {
+        final CompletableFuture<Void> completion = new CompletableFuture<>();
+        IN_FLIGHT_RECORDS.add(completion);
+        try {
+            ASYNC_RECORD_EXECUTOR.execute(() -> {
+                try {
+                    completeAsyncRecord(host, atlas, cache, resWritable, produced, metadata, generation, epoch);
+                } catch (final Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                } finally {
+                    IN_FLIGHT_RECORDS.remove(completion);
+                    completion.complete(null);
+                }
+            });
+        } catch (final RejectedExecutionException rejected) {
+            IN_FLIGHT_RECORDS.remove(completion);
+            completion.complete(null);
+        }
+    }
+
+    private static void completeAsyncRecord(
+            final HostAccess host,
+            final Object atlas,
+            final Object cache,
+            final Object resWritable,
+            final BufferedImage produced,
+            final MetadataSnapshot metadata,
+            final long generation,
+            final long epoch)
+            throws Throwable {
+        if (DOCUMENT_EPOCH.get() != epoch || currentGeneration(atlas) != generation) {
+            return;
+        }
+        final AtlasSignature signature = buildSignatureFromMetadata(metadata, newBatchDigestCache());
+        if (signature == null) {
+            return;
+        }
+        if (DOCUMENT_EPOCH.get() != epoch || currentGeneration(atlas) != generation) {
+            return;
+        }
+        final String outputDigest = produced == null ? null : pixelDigest(produced);
+        final long outputBytes =
+                produced == null ? 0L : (long) produced.getWidth() * produced.getHeight() * BYTES_PER_PIXEL;
+        synchronized (OUTPUTS) {
+            if (DOCUMENT_EPOCH.get() != epoch || currentGeneration(atlas) != generation) {
+                return;
+            }
+            if (host.cachedAtlasImage.invokeExact(atlas) != cache) {
+                return;
+            }
+            RECORDS.put(atlas, new Record(cache, signature));
+            if (produced != null) {
+                recordOutputLocked(signature, outputDigest, resWritable, outputBytes);
+            }
+        }
+    }
+
+    private static long nextGeneration(final Object atlas) {
+        synchronized (GENERATIONS) {
+            return GENERATIONS
+                    .computeIfAbsent(atlas, ignored -> new AtomicLong())
+                    .incrementAndGet();
+        }
+    }
+
+    private static long currentGeneration(final Object atlas) {
+        synchronized (GENERATIONS) {
+            final AtomicLong generation = GENERATIONS.get(atlas);
+            return generation == null ? 0L : generation.get();
         }
     }
 
@@ -502,10 +647,10 @@ public final class AtlasCacheReuseDelegate {
         return verdict.startsWith("reuse");
     }
 
-    /** First 8 hex chars of a digest for bounded verdict diagnostics. */
-    private static String shortDigest(final String digest) {
-        if (digest == null) return "null";
-        return digest.length() <= SHORT_DIGEST_LENGTH ? digest : digest.substring(0, SHORT_DIGEST_LENGTH);
+    private static boolean hasOutputs() {
+        synchronized (OUTPUTS) {
+            return !OUTPUTS.isEmpty();
+        }
     }
 
     private static Output output(final Object signature) {
@@ -523,25 +668,28 @@ public final class AtlasCacheReuseDelegate {
     private static void recordOutput(
             final Object signature, final String digest, final Object image, final long bytes) {
         synchronized (OUTPUTS) {
-            final Output previous = OUTPUTS.remove(signature);
-            if (previous != null) retainedBytes -= previous.bytes;
-            final boolean retain = image != null && bytes <= MAX_RETAINED_BYTES;
-            OUTPUTS.put(signature, new Output(digest, retain ? image : null, retain ? bytes : 0));
-            if (retain) retainedBytes += bytes;
-            final Iterator<Map.Entry<Object, Output>> eldest =
-                    OUTPUTS.entrySet().iterator();
-            while (retainedBytes > MAX_RETAINED_BYTES && eldest.hasNext()) {
-                final Map.Entry<Object, Output> entry = eldest.next();
-                if (entry.getValue().image == null) continue;
-                retainedBytes -= entry.getValue().bytes;
-                entry.setValue(new Output(entry.getValue().digest, null, 0));
-            }
-            final Iterator<Map.Entry<Object, Output>> excess =
-                    OUTPUTS.entrySet().iterator();
-            while (OUTPUTS.size() > MAX_OUTPUTS && excess.hasNext()) {
-                retainedBytes -= excess.next().getValue().bytes;
-                excess.remove();
-            }
+            recordOutputLocked(signature, digest, image, bytes);
+        }
+    }
+
+    private static void recordOutputLocked(
+            final Object signature, final String digest, final Object image, final long bytes) {
+        final Output previous = OUTPUTS.remove(signature);
+        if (previous != null) retainedBytes -= previous.bytes;
+        final boolean retain = image != null && bytes <= MAX_RETAINED_BYTES;
+        OUTPUTS.put(signature, new Output(digest, retain ? image : null, retain ? bytes : 0));
+        if (retain) retainedBytes += bytes;
+        final Iterator<Map.Entry<Object, Output>> eldest = OUTPUTS.entrySet().iterator();
+        while (retainedBytes > MAX_RETAINED_BYTES && eldest.hasNext()) {
+            final Map.Entry<Object, Output> entry = eldest.next();
+            if (entry.getValue().image == null) continue;
+            retainedBytes -= entry.getValue().bytes;
+            entry.setValue(new Output(entry.getValue().digest, null, 0));
+        }
+        final Iterator<Map.Entry<Object, Output>> excess = OUTPUTS.entrySet().iterator();
+        while (OUTPUTS.size() > MAX_OUTPUTS && excess.hasNext()) {
+            retainedBytes -= excess.next().getValue().bytes;
+            excess.remove();
         }
     }
 
@@ -606,6 +754,7 @@ public final class AtlasCacheReuseDelegate {
      */
     public static void releaseRetainedOutputs() {
         synchronized (OUTPUTS) {
+            DOCUMENT_EPOCH.incrementAndGet();
             OUTPUTS.clear();
             retainedBytes = 0;
         }
@@ -618,7 +767,9 @@ public final class AtlasCacheReuseDelegate {
 
     /** Test-only visibility into the output-digest table size. */
     static int outputCount() {
-        return OUTPUTS.size();
+        synchronized (OUTPUTS) {
+            return OUTPUTS.size();
+        }
     }
 
     /** Test-only removal of all recorded signatures. */
@@ -626,6 +777,15 @@ public final class AtlasCacheReuseDelegate {
         RECORDS.clear();
         releaseRetainedOutputs();
         PENDING_SINGLE_PAGE.remove();
+    }
+
+    /** Test-only barrier waiting for all currently submitted async single-page records to finish. */
+    static void awaitPendingAsyncRecords() {
+        final List<CompletableFuture<Void>> snapshot = new ArrayList<>(IN_FLIGHT_RECORDS);
+        if (snapshot.isEmpty()) {
+            return;
+        }
+        CompletableFuture.allOf(snapshot.toArray(new CompletableFuture<?>[0])).join();
     }
 
     /** Test-only visibility into whether a single-page ThreadLocal snapshot is bound. */
@@ -645,18 +805,15 @@ public final class AtlasCacheReuseDelegate {
     }
 
     /**
-     * Captures the complete draw-input signature together with resolved entry snapshots so
-     * post-edge-fill signature refreshes can re-hash only the resolved {@link BufferedImage}
-     * instances without re-traversing {@code atlas.modelImages}.
+     * Captures lightweight structural metadata for an atlas page without accessing any pixel
+     * raster arrays.
      */
-    private static CapturedSignature captureSignature(
-            final HostAccess host, final Object atlas, final boolean privatePath, final BatchDigestCache batchCache)
-            throws Throwable {
+    private static MetadataSnapshot captureMetadata(
+            final HostAccess host, final Object atlas, final boolean privatePath) throws Throwable {
         final int width = (int) host.width.invokeExact(atlas);
         final int height = (int) host.height.invokeExact(atlas);
         final Object entries = host.modelImages.invokeExact(atlas);
         if (!(entries instanceof Iterable<?> list)) return null;
-        final List<EntryTerm> terms = new ArrayList<>();
         final List<EntrySnapshot> snapshots = new ArrayList<>();
         for (final Object entry : list) {
             if (entry == null) return null;
@@ -666,42 +823,67 @@ public final class AtlasCacheReuseDelegate {
             final AffineKey transform = affine == null ? null : matrixKey(host, affine);
             if (transform == null) return null;
             final Object modelImage = host.entryModelImage.invokeExact(entry);
-            final ModelImageTerm imageTerm;
             final EntrySnapshot snapshot;
             if (modelImage == null) {
-                imageTerm = null;
                 snapshot = new EntrySnapshot(guidKey, transform, null, 0, 0, null);
             } else {
                 final Object resource = host.miFiltered.invokeExact(modelImage);
                 if (resource == null) return null;
                 final BufferedImage pixels = bufferedImage(host, resource);
                 if (pixels == null) return null;
-                final Long digest = batchCache == null ? computePixelDigest(pixels) : batchCache.digestOf(pixels);
-                if (digest == null) return null;
                 final Object version = host.miVersion.invokeExact(modelImage);
-                final int pixelWidth = pixels.getWidth();
-                final int pixelHeight = pixels.getHeight();
-                imageTerm = new ModelImageTerm(version, pixelWidth, pixelHeight, digest);
-                snapshot = new EntrySnapshot(guidKey, transform, version, pixelWidth, pixelHeight, pixels);
+                snapshot =
+                        new EntrySnapshot(guidKey, transform, version, pixels.getWidth(), pixels.getHeight(), pixels);
             }
-            terms.add(new EntryTerm(guidKey, transform, imageTerm));
             snapshots.add(snapshot);
         }
-        return new CapturedSignature(
-                new AtlasSignature(width, height, privatePath, List.copyOf(terms)), List.copyOf(snapshots));
+        return new MetadataSnapshot(width, height, privatePath, List.copyOf(snapshots));
     }
 
     /**
-     * Rebuilds an {@link AtlasSignature} from previously captured entry snapshots by refreshing
-     * only the source image pixel digests through {@code batchCache}.
+     * Checks whether lightweight structural metadata matches a previously recorded signature
+     * without scanning any source pixels.
      */
-    private static AtlasSignature refreshSignature(
-            final AtlasSignature base, final List<EntrySnapshot> snapshots, final BatchDigestCache batchCache) {
-        if (base == null || snapshots == null) {
+    private static boolean metadataMatches(final MetadataSnapshot metadata, final AtlasSignature signature) {
+        if (metadata.width != signature.width
+                || metadata.height != signature.height
+                || metadata.privatePath != signature.privatePath
+                || metadata.entries.size() != signature.entries.size()) {
+            return false;
+        }
+        for (int i = 0; i < metadata.entries.size(); i++) {
+            final EntrySnapshot snap = metadata.entries.get(i);
+            final EntryTerm term = signature.entries.get(i);
+            if (!Objects.equals(snap.guid, term.guid) || !Objects.equals(snap.transform, term.transform)) {
+                return false;
+            }
+            if (snap.pixels == null) {
+                if (term.modelImage != null) {
+                    return false;
+                }
+            } else {
+                if (term.modelImage == null
+                        || !Objects.equals(snap.version, term.modelImage.version)
+                        || snap.width != term.modelImage.width
+                        || snap.height != term.modelImage.height) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Computes full source-image pixel digests from a previously captured structural metadata
+     * snapshot.
+     */
+    private static AtlasSignature buildSignatureFromMetadata(
+            final MetadataSnapshot metadata, final BatchDigestCache batchCache) {
+        if (metadata == null) {
             return null;
         }
-        final List<EntryTerm> refreshedTerms = new ArrayList<>(snapshots.size());
-        for (final EntrySnapshot snapshot : snapshots) {
+        final List<EntryTerm> terms = new ArrayList<>(metadata.entries.size());
+        for (final EntrySnapshot snapshot : metadata.entries) {
             final ModelImageTerm imageTerm;
             if (snapshot.pixels == null) {
                 imageTerm = null;
@@ -713,14 +895,47 @@ public final class AtlasCacheReuseDelegate {
                 }
                 imageTerm = new ModelImageTerm(snapshot.version, snapshot.width, snapshot.height, digest);
             }
-            refreshedTerms.add(new EntryTerm(snapshot.guid, snapshot.transform, imageTerm));
+            terms.add(new EntryTerm(snapshot.guid, snapshot.transform, imageTerm));
         }
-        return new AtlasSignature(base.width, base.height, base.privatePath, List.copyOf(refreshedTerms));
+        return new AtlasSignature(metadata.width, metadata.height, metadata.privatePath, List.copyOf(terms));
+    }
+
+    /**
+     * Captures the complete draw-input signature together with resolved entry snapshots so
+     * post-edge-fill signature refreshes can re-hash only the resolved {@link BufferedImage}
+     * instances without re-traversing {@code atlas.modelImages}.
+     */
+    private static CapturedSignature captureSignature(
+            final HostAccess host, final Object atlas, final boolean privatePath, final BatchDigestCache batchCache)
+            throws Throwable {
+        final MetadataSnapshot metadata = captureMetadata(host, atlas, privatePath);
+        if (metadata == null) {
+            return null;
+        }
+        final AtlasSignature signature = buildSignatureFromMetadata(metadata, batchCache);
+        return signature == null ? null : new CapturedSignature(signature, metadata.entries);
+    }
+
+    /**
+     * Rebuilds an {@link AtlasSignature} from previously captured entry snapshots by refreshing
+     * only the source image pixel digests through {@code batchCache}.
+     */
+    private static AtlasSignature refreshSignature(
+            final AtlasSignature base, final List<EntrySnapshot> snapshots, final BatchDigestCache batchCache) {
+        if (base == null || snapshots == null) {
+            return null;
+        }
+        return buildSignatureFromMetadata(
+                new MetadataSnapshot(base.width, base.height, base.privatePath, snapshots), batchCache);
     }
 
     private static BufferedImage bufferedImage(final HostAccess host, final Object resource) throws Throwable {
         final Object writable = host.resImage.invokeExact(resource);
-        if (writable == null) return null;
+        return writable == null ? null : bufferedImageFromWritable(host, writable);
+    }
+
+    private static BufferedImage bufferedImageFromWritable(final HostAccess host, final Object writable)
+            throws Throwable {
         final Object image = host.wiBuffered.invokeExact(writable);
         return image instanceof BufferedImage buffered ? buffered : null;
     }
@@ -795,10 +1010,12 @@ public final class AtlasCacheReuseDelegate {
     private record EntrySnapshot(
             String guid, AffineKey transform, Object version, int width, int height, BufferedImage pixels) {}
 
+    private record MetadataSnapshot(int width, int height, boolean privatePath, List<EntrySnapshot> entries) {}
+
     private record CapturedSignature(AtlasSignature signature, List<EntrySnapshot> entries) {}
 
     private record PendingSinglePage(
-            Class<?> atlasClass, Object atlas, boolean privatePath, CapturedSignature captured) {
+            Class<?> atlasClass, Object atlas, boolean privatePath, MetadataSnapshot metadata) {
         private boolean matches(final Class<?> targetClass, final Object targetAtlas, final boolean targetPrivate) {
             return this.atlasClass == targetClass && this.atlas == targetAtlas && this.privatePath == targetPrivate;
         }
@@ -908,9 +1125,9 @@ public final class AtlasCacheReuseDelegate {
 
     private static final class Record {
         private final Object cache;
-        private final Object signature;
+        private final AtlasSignature signature;
 
-        private Record(final Object cache, final Object signature) {
+        private Record(final Object cache, final AtlasSignature signature) {
             this.cache = cache;
             this.signature = signature;
         }

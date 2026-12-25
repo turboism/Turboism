@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.36
+version: 0.68.37
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.36` |
+| 版本 | `0.68.37` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -51,7 +51,6 @@ interface: swing
 - 部件 Alpha 合成写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增混合模式（RGB 与 Alpha 独立合成）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 部件剪贴蒙版写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
 - 部件不透明度写入 仅 5.3.00–5.3.05（[Cubism 5.3.00 新增部件离屏绘制（可设部件不透明度与剪贴蒙版）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/)）
-- 外部编辑会话 API（edit()） 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增外部应用联动（WebSocket API）](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自动摇动（摆锤） 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自动摇动绑定 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
 - 自动摇动配置 不适用于 5.0.00–5.0.06（[Cubism 5.1.00 新增自动摇动（Auto Sway/Yure）生成](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/)）
@@ -378,6 +377,10 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.37
+
+- 新增由 `MotionSyncService` 与 `UserFileAccessService` 文件授权支持的 MotionSync 预设管理（`turboism.motion_sync.presets`）、独立 `.motionsync3.json` 导出/导入（`turboism.motion_sync.io`）以及事件驱动的 Original Workflow Viewer 音频预览与分析工具（`turboism.motion_sync.ow_preview`）。
 
 ### 0.68.36
 

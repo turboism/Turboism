@@ -21,6 +21,7 @@ final class AtlasInteractiveRenderHostAccess {
     private static final Color LEGACY_FILL_COLOR = new Color(AtlasInteractiveRenderTarget.LEGACY_FILL_ARGB, true);
     private static final Color LEGACY_STROKE_COLOR = new Color(AtlasInteractiveRenderTarget.LEGACY_STROKE_ARGB, true);
 
+    private final Class<?> editLayerClass;
     private final MethodHandle drawDataShapesGetter;
     private final MethodHandle texRelocModelGetter;
     private final MethodHandle dataModelFillColorGetter;
@@ -40,8 +41,7 @@ final class AtlasInteractiveRenderHostAccess {
         Objects.requireNonNull(target, "target");
 
         final AtlasInteractiveRenderTarget.Generation gen = target.generation();
-        final Class<?> editLayerClass =
-                Class.forName(toBinary(AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER), false, loader);
+        this.editLayerClass = Class.forName(toBinary(AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER), false, loader);
         final Class<?> eventClass =
                 Class.forName(toBinary(AtlasInteractiveRenderTarget.LAYER_UPDATE_EVENT_OWNER), false, loader);
         final Class<?> cameraClass = Class.forName(toBinary(gen.cameraOwner()), false, loader);
@@ -129,6 +129,10 @@ final class AtlasInteractiveRenderHostAccess {
                 throw new IllegalStateException("unable to resolve default atlas overlay colors", t);
             }
         }
+    }
+
+    boolean isEditLayer(final Object candidate) {
+        return editLayerClass.isInstance(candidate);
     }
 
     ArrayList<?> drawDataShapes(final Object layer) {
