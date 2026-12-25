@@ -7,6 +7,7 @@ import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventSubscriberHandler;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.Objects;
@@ -20,7 +21,11 @@ public record EventSubscriberDescriptor(
         int entrypointOrdinal,
         int methodOrdinal,
         String canonicalSignature,
-        EventSubscriberHandler<EventBus.TurboismEvent> handler) {
+        EventSubscriberHandler<EventBus.TurboismEvent> handler,
+        String explicitFailureBoundary,
+        boolean explicitNoFailureInterception,
+        String customProviderId,
+        String customEventId) {
     public EventSubscriberDescriptor(
             final Object entrypoint,
             final Method method,
@@ -37,7 +42,35 @@ public record EventSubscriberDescriptor(
                 entrypointOrdinal,
                 methodOrdinal,
                 canonicalSignature,
-                reflective(entrypoint, method, canonicalSignature));
+                reflective(entrypoint, method, canonicalSignature),
+                null,
+                false,
+                null,
+                null);
+    }
+
+    public EventSubscriberDescriptor(
+            final Object entrypoint,
+            final Method method,
+            final Class<? extends EventBus.TurboismEvent> eventType,
+            final EventPriority priority,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final String canonicalSignature,
+            final EventSubscriberHandler<EventBus.TurboismEvent> handler) {
+        this(
+                entrypoint,
+                method,
+                eventType,
+                priority,
+                entrypointOrdinal,
+                methodOrdinal,
+                canonicalSignature,
+                handler,
+                null,
+                false,
+                null,
+                null);
     }
 
     public EventSubscriberDescriptor {
@@ -49,6 +82,80 @@ public record EventSubscriberDescriptor(
         if (entrypointOrdinal < 0 || methodOrdinal < 0) {
             throw new IllegalArgumentException("subscriber ordinals must not be negative");
         }
+        if (explicitFailureBoundary != null) {
+            explicitFailureBoundary = Requirements.text(explicitFailureBoundary, "explicitFailureBoundary");
+        }
+        if ((customProviderId == null) != (customEventId == null)) {
+            throw new IllegalArgumentException("customProviderId and customEventId must both be set or both be null");
+        }
+        if (customProviderId != null) {
+            customProviderId = Requirements.text(customProviderId, "customProviderId");
+            customEventId = Requirements.text(customEventId, "customEventId");
+            if (eventType != PluginCustomEvent.class) {
+                throw new IllegalArgumentException(
+                        "Custom event subscriber must target PluginCustomEvent: " + eventType.getName());
+            }
+        }
+    }
+
+    /** Creates a bridged typed event subscriber descriptor without a reflective Java {@link Method}. */
+    public static <T extends EventBus.TurboismEvent> EventSubscriberDescriptor bridged(
+            final Object entrypoint,
+            final Class<T> eventType,
+            final EventPriority priority,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final String canonicalSignature,
+            final String failureBoundary,
+            final boolean noFailureInterception,
+            final EventSubscriberHandler<T> handler) {
+        final Class<T> resolvedType = Objects.requireNonNull(eventType, "eventType");
+        final EventSubscriberHandler<T> delegate = Objects.requireNonNull(handler, "handler");
+        final EventSubscriberHandler<EventBus.TurboismEvent> untyped =
+                event -> delegate.handle(resolvedType.cast(event));
+        return new EventSubscriberDescriptor(
+                entrypoint,
+                null,
+                resolvedType,
+                priority,
+                entrypointOrdinal,
+                methodOrdinal,
+                canonicalSignature,
+                untyped,
+                failureBoundary,
+                noFailureInterception,
+                null,
+                null);
+    }
+
+    /** Creates a bridged custom-topic event subscriber descriptor without a reflective Java {@link Method}. */
+    public static EventSubscriberDescriptor bridgedCustom(
+            final Object entrypoint,
+            final String providerId,
+            final String eventId,
+            final EventPriority priority,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final String canonicalSignature,
+            final String failureBoundary,
+            final boolean noFailureInterception,
+            final EventSubscriberHandler<PluginCustomEvent> handler) {
+        final EventSubscriberHandler<PluginCustomEvent> delegate = Objects.requireNonNull(handler, "handler");
+        final EventSubscriberHandler<EventBus.TurboismEvent> untyped =
+                event -> delegate.handle(PluginCustomEvent.class.cast(event));
+        return new EventSubscriberDescriptor(
+                entrypoint,
+                null,
+                PluginCustomEvent.class,
+                priority,
+                entrypointOrdinal,
+                methodOrdinal,
+                canonicalSignature,
+                untyped,
+                failureBoundary,
+                noFailureInterception,
+                Requirements.text(providerId, "providerId"),
+                Requirements.text(eventId, "eventId"));
     }
 
     static <T extends EventBus.TurboismEvent> EventSubscriberDescriptor generated(
@@ -72,11 +179,21 @@ public record EventSubscriberDescriptor(
                 untyped);
     }
 
-    /** Returns the subscriber failure boundary declared on its method or entrypoint type. */
+    /** Returns {@code true} when this descriptor subscribes to a contracted custom event topic. */
+    public boolean isCustomEvent() {
+        return customProviderId != null && customEventId != null;
+    }
+
+    /** Returns the subscriber failure boundary declared on its bridge metadata, method, or entrypoint type. */
     public String failureBoundary() {
-        final FailureBoundary methodBoundary = method.getAnnotation(FailureBoundary.class);
-        if (methodBoundary != null) {
-            return Requirements.text(methodBoundary.value(), "@FailureBoundary value");
+        if (explicitFailureBoundary != null) {
+            return explicitFailureBoundary;
+        }
+        if (method != null) {
+            final FailureBoundary methodBoundary = method.getAnnotation(FailureBoundary.class);
+            if (methodBoundary != null) {
+                return Requirements.text(methodBoundary.value(), "@FailureBoundary value");
+            }
         }
         final FailureBoundary typeBoundary = entrypoint.getClass().getAnnotation(FailureBoundary.class);
         return typeBoundary == null
@@ -86,7 +203,8 @@ public record EventSubscriberDescriptor(
 
     /** Returns whether centralized failure interception is disabled for this subscriber. */
     public boolean noFailureInterception() {
-        return entrypoint.getClass().isAnnotationPresent(NoFailureInterception.class)
+        return explicitNoFailureInterception
+                || entrypoint.getClass().isAnnotationPresent(NoFailureInterception.class)
                 || (method != null && method.isAnnotationPresent(NoFailureInterception.class));
     }
 
