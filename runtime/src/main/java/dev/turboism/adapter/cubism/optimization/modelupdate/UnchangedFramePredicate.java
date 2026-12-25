@@ -327,6 +327,10 @@ public final class UnchangedFramePredicate {
      * Compares two selection lists element-by-element without allocating a {@link java.util.ListIterator}
      * or array copy when both lists support {@link RandomAccess}; falls back to {@link Objects#equals}
      * for non-{@link RandomAccess} lists.
+     *
+     * @param current the current frame's selection list, or {@code null}
+     * @param previous the baseline frame's selection list, or {@code null}
+     * @return {@code true} if both references are identical or contain equal elements in the same order
      */
     public static boolean selectionEquals(final List<Object> current, final List<Object> previous) {
         if (current == previous) {
