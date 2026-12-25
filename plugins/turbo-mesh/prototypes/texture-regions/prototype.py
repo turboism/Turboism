@@ -259,7 +259,7 @@ def average_merge_sites(points, edges, rings, boundary_count, radius):
             if len(cells)!=faces:continue
             noded=unary_union(newlines)
             geoms=noded.geoms if hasattr(noded,'geoms') else [noded]
-            if sum(len(l.coords)-1 for l in geoms)!=len(newedges):continue
+            if sum(len(geom.coords)-1 for geom in geoms)!=len(newedges):continue
             points=proposed;mass[a]+=mass[b];edges=newedges;rings=newrings;active.remove(b)
             if b in boundary:boundary.add(a)
             boundary.discard(b);merged+=1;accepted=True
@@ -302,7 +302,7 @@ def render(rgba, labels, paths, points, triangles, output, levels, stats):
     for pair,path in paths:
         if 0 in pair:d.line([xy(p) for p in path],fill='#ffd166',width=2)
     im.save(output/'01-outline.png');panels.append(im)
-    rng=np.random.default_rng(15);palette=rng.integers(65,230,(max(int(l.max()) for l in levels)+1,3),dtype=np.uint8)
+    rng=np.random.default_rng(15);palette=rng.integers(65,230,(max(int(level.max()) for level in levels)+1,3),dtype=np.uint8)
     for idx,lab in enumerate(levels):
         im,d=make(['02 一级区域','03 二级子区域','04 三级子区域'][idx],f'{len(np.unique(lab[lab>0]))} 个连通区域；粗 → 细保持父子归属')
         col=rgb.copy();inside=lab>0;col[inside]=.30*col[inside]+.70*palette[lab[inside]]
@@ -400,7 +400,7 @@ def main():
     yy,xx=np.indices(mask.shape);vector_mask=contains_xy(domain,xx,yy)
     alpha_iou=float(np.sum(mask&vector_mask)/np.sum(mask|vector_mask))
     stats={'alpha_silhouette_iou':alpha_iou, 'source_sha256':hashlib.sha256(args.image.read_bytes()).hexdigest(),'crop_origin':[int(x0),int(y0)],'alpha_threshold':128,
-           'region_counts':[len(np.unique(l[mask])) for l in levels], 'selected_regions':len(np.unique(labels[mask])), 'flow_family':family, 'shape_aspect':aspect, 'flow_tracks':args.tracks, 'flow_curve_pieces':len(flows), 'vertices_before_merge':before_merge, 'merge_rule':'weighted mean of original sites', 'merged_nearby_vertices':merged, 'parameters':vars(args)|{'image':str(args.image),'output':str(args.output)},'boundary_vertices':boundary,'interior_vertices':len(points)-boundary,
+           'region_counts':[len(np.unique(level[mask])) for level in levels], 'selected_regions':len(np.unique(labels[mask])), 'flow_family':family, 'shape_aspect':aspect, 'flow_tracks':args.tracks, 'flow_curve_pieces':len(flows), 'vertices_before_merge':before_merge, 'merge_rule':'weighted mean of original sites', 'merged_nearby_vertices':merged, 'parameters':vars(args)|{'image':str(args.image),'output':str(args.output)},'boundary_vertices':boundary,'interior_vertices':len(points)-boundary,
            'input_vertices':len(points),'output_vertices':len(verts),'triangles':len(tris),'constraints':len(edges),'missing_constraints':len(missing), 'subdivided_constraints':subdivided, 'domain_holes':len(rings)-1, 'numeric_area_tolerance_px2':.001,
            'triangles_crossing_vector_regions':crossing,'uncovered_vector_area':domain.difference(union).area,'outside_vector_area':union.difference(domain).area,
            'overlapping_triangle_area':max(0.,overlap),'alpha_area_pixels':int(mask.sum()),'vector_area':domain.area,'polygon_regions':polygon_count}

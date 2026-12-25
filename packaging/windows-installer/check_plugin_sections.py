@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import difflib
-import json
 import os
 from pathlib import Path
 import subprocess
@@ -190,8 +189,8 @@ def report_mismatch(tracked: Path, fresh: Path) -> None:
     diff = list(difflib.unified_diff(tracked_lines, fresh_lines, "tracked", "regenerated", n=1, lineterm=""))
     print(f"error: {tracked} is stale: it differs from a fresh regeneration.", file=sys.stderr)
     print(
-        f"error: regenerate it with packaging/windows-installer/assemble-release.sh <version> "
-        f"and commit the result.",
+        "error: regenerate it with packaging/windows-installer/assemble-release.sh <version> "
+        "and commit the result.",
         file=sys.stderr,
     )
     for line in diff[:60]:
