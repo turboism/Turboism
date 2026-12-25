@@ -41,6 +41,7 @@ final class PluginClassLoader {
     private final PluginLifecyclePolicy policy;
     private final PluginLifecycleEvents lifecycleEvents;
     private final AdmittedGeneration.Admission admission;
+    private final RuntimeCrashFaultRegistry crashFaults;
     private final java.util.concurrent.atomic.AtomicLong consumedLoadMillis =
             new java.util.concurrent.atomic.AtomicLong();
 
@@ -54,7 +55,8 @@ final class PluginClassLoader {
             final ProjectLifecycleHookRegistry projectLifecycleHookRegistry,
             final PluginLifecycleLane lane,
             final PluginLifecyclePolicy policy,
-            final RetainedPluginGenerations retention) {
+            final RetainedPluginGenerations retention,
+            final RuntimeCrashFaultRegistry crashFaults) {
         this.contextFactory = contextFactory;
         this.log = log;
         this.loaded = loaded;
@@ -71,6 +73,7 @@ final class PluginClassLoader {
                 java.util.Objects.requireNonNull(lane, "lane"),
                 java.util.Objects.requireNonNull(retention, "retention"),
                 log);
+        this.crashFaults = java.util.Objects.requireNonNull(crashFaults, "crashFaults");
     }
 
     LocalPluginRuntime.LoadedPluginSummary load(
@@ -126,6 +129,7 @@ final class PluginClassLoader {
             case SUCCEEDED -> {
                 final LocalPluginRuntime.LoadedPlugin value = outcome.value();
                 loaded.add(value);
+                crashFaults.clear(descriptor.id());
                 log.info(
                         descriptor.id(),
                         "Plugin lifecycle: load succeeded name=" + descriptor.name()

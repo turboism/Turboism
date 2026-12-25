@@ -283,6 +283,27 @@ def repack(source: Path, output: Path, version: str) -> None:
     print(json.dumps(provenance, indent=2))
 
 
+def protocol_registration_test() -> None:
+    """Verify installer.nsi registers and cleanly removes the per-user turboism:// protocol."""
+    nsi = (PACKAGE / "installer.nsi").read_text(encoding="utf-8-sig")
+    assert "RequestExecutionLevel user" in nsi, "installer must remain per-user without UAC elevation"
+    start_menu_section = nsi.split('Section "-StartMenuAndRegistry" SecStartMenuReg', 1)[1].split("SectionEnd", 1)[0]
+    uninstall_section = nsi.split('Section "Uninstall"', 1)[1].split("SectionEnd", 1)[0]
+    expected_writes = (
+        'WriteRegStr HKCU "Software\\Classes\\turboism" "" "URL:Turboism Protocol"',
+        'WriteRegStr HKCU "Software\\Classes\\turboism" "URL Protocol" ""',
+        'WriteRegStr HKCU "Software\\Classes\\turboism\\DefaultIcon" "" "$\\"$INSTDIR\\turboism.ico$\\",0"',
+        'WriteRegStr HKCU "Software\\Classes\\turboism\\shell\\open\\command" "" "$\\"$WINDIR\\System32\\WindowsPowerShell\\v1.0\\powershell.exe$\\" -WindowStyle Hidden -NoProfile -ExecutionPolicy Bypass -File $\\"$INSTDIR\\launch-cubism-turboism.ps1$\\" -Gui -ProtocolUri $\\"%1$\\""',
+    )
+    for line in expected_writes:
+        assert line in start_menu_section, f"missing HKCU protocol registration line: {line}"
+    assert 'DeleteRegKey HKCU "Software\\Classes\\turboism"' in uninstall_section, (
+        "uninstaller must remove HKCU\\Software\\Classes\\turboism"
+    )
+    assert "HKLM" not in start_menu_section, "protocol registration must not write to HKLM"
+    print("PROTOCOL_REGISTRATION_PASS: HKCU turboism:// URL protocol install and uninstall verified")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repack-existing", type=Path)
@@ -290,6 +311,7 @@ if __name__ == "__main__":
     parser.add_argument("--version", default="0.67.0")
     args = parser.parse_args()
     payload_upgrade_test()
+    protocol_registration_test()
     synthetic_test()
     if args.repack_existing:
         if args.output is None:

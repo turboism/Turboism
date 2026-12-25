@@ -7,7 +7,9 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
 /**
@@ -47,6 +49,7 @@ final class McpPoseGridDomain {
     private final LongSupplier clock;
     private final McpHead3dLibrary head3d;
     private final PoseRenderer poseRenderer;
+    private final Consumer<McpJobEvent> jobObserver;
     private final LinkedHashMap<Key, Job> jobs = new LinkedHashMap<>();
 
     McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render) {
@@ -56,16 +59,33 @@ final class McpPoseGridDomain {
                 render,
                 System::nanoTime,
                 McpHead3dLibrary.presetsOnly(),
-                McpSoftwarePoseEvaluator::renderPose);
+                McpSoftwarePoseEvaluator::renderPose,
+                event -> {});
     }
 
     McpPoseGridDomain(
             CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, McpHead3dLibrary head3d) {
-        this(cubism, execution, render, System::nanoTime, head3d, McpSoftwarePoseEvaluator::renderPose);
+        this(cubism, execution, render, System::nanoTime, head3d, McpSoftwarePoseEvaluator::renderPose, event -> {});
+    }
+
+    McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            McpHead3dLibrary head3d,
+            Consumer<McpJobEvent> jobObserver) {
+        this(cubism, execution, render, System::nanoTime, head3d, McpSoftwarePoseEvaluator::renderPose, jobObserver);
     }
 
     McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, LongSupplier clock) {
-        this(cubism, execution, render, clock, McpHead3dLibrary.presetsOnly(), McpSoftwarePoseEvaluator::renderPose);
+        this(
+                cubism,
+                execution,
+                render,
+                clock,
+                McpHead3dLibrary.presetsOnly(),
+                McpSoftwarePoseEvaluator::renderPose,
+                event -> {});
     }
 
     McpPoseGridDomain(
@@ -74,7 +94,7 @@ final class McpPoseGridDomain {
             McpRenderDomain render,
             LongSupplier clock,
             McpHead3dLibrary head3d) {
-        this(cubism, execution, render, clock, head3d, McpSoftwarePoseEvaluator::renderPose);
+        this(cubism, execution, render, clock, head3d, McpSoftwarePoseEvaluator::renderPose, event -> {});
     }
 
     McpPoseGridDomain(
@@ -84,12 +104,34 @@ final class McpPoseGridDomain {
             LongSupplier clock,
             McpHead3dLibrary head3d,
             PoseRenderer poseRenderer) {
+        this(cubism, execution, render, clock, head3d, poseRenderer, event -> {});
+    }
+
+    McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d,
+            Consumer<McpJobEvent> jobObserver) {
+        this(cubism, execution, render, clock, head3d, McpSoftwarePoseEvaluator::renderPose, jobObserver);
+    }
+
+    McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d,
+            PoseRenderer poseRenderer,
+            Consumer<McpJobEvent> jobObserver) {
         this.cubism = Objects.requireNonNull(cubism);
         this.execution = Objects.requireNonNull(execution);
         this.render = Objects.requireNonNull(render);
         this.clock = Objects.requireNonNull(clock);
         this.head3d = Objects.requireNonNull(head3d);
         this.poseRenderer = Objects.requireNonNull(poseRenderer);
+        this.jobObserver = Objects.requireNonNull(jobObserver);
     }
 
     McpToolCatalog tools() {
@@ -314,6 +356,7 @@ final class McpPoseGridDomain {
             final Job running = job;
             final long start = clock.getAsLong();
             final int timeMs = prepared.timeMs();
+            String outcome;
             try {
                 for (int i = 0; i < poses.size(); i++) {
                     running.boundary(cancellation, clock.getAsLong() - start, timeMs);
@@ -354,12 +397,20 @@ final class McpPoseGridDomain {
                     running.addFrame(i, pose, frameMeta, frameImage, desired, targets, headRefMetrics);
                     running.boundary(cancellation, clock.getAsLong() - start, timeMs);
                 }
-                running.complete("COMPLETED", true, null, null, null);
+                outcome = "COMPLETED";
+                running.complete(outcome, true, null, null, null);
             } catch (RuntimeException failure) {
                 running.failureCode = failure instanceof ScanFailed scan ? scan.code : "RENDER_FAILED";
-                final String outcome = running.stopReason != null ? running.stopReason : "FAILED";
+                outcome = running.stopReason != null ? running.stopReason : "FAILED";
                 running.complete(outcome, true, null, null, null);
             }
+            emitJobEvent(new McpJobEvent(
+                    prepared.sessionId(),
+                    "render.pose_grid",
+                    id,
+                    outcome,
+                    running.failureCode == null ? "" : running.failureCode,
+                    outcome.equals("COMPLETED")));
             final Map<String, Object> response = running.result();
             if (prepared.autoRelease()) {
                 running.release();
@@ -368,6 +419,13 @@ final class McpPoseGridDomain {
         } catch (RuntimeException failure) {
             if (admitted && job != null) {
                 job.complete("FAILED", true, null, null, null);
+                emitJobEvent(new McpJobEvent(
+                        prepared.sessionId(),
+                        "render.pose_grid",
+                        id,
+                        "FAILED",
+                        job.failureCode == null ? "FAILED" : job.failureCode,
+                        false));
                 return job.result();
             }
             return preflightError(id, failure, null);
@@ -461,7 +519,28 @@ final class McpPoseGridDomain {
     /** Releases every scan identity a closed or expired session owns. */
     void dropSession(String session) {
         synchronized (jobs) {
-            jobs.keySet().removeIf(key -> key.session().equals(session));
+            jobs.entrySet().removeIf(entry -> {
+                if (!entry.getKey().session().equals(session)) return false;
+                entry.getValue().done.complete(null);
+                return true;
+            });
+        }
+    }
+
+    boolean awaitJob(String session, String operationId, int timeoutMs) {
+        final Job job;
+        synchronized (jobs) {
+            job = jobs.get(new Key(session, operationId));
+        }
+        return job != null && McpJobAwait.await(job.done, timeoutMs);
+    }
+
+    private void emitJobEvent(McpJobEvent event) {
+        if (event == null || event.sessionId().isBlank()) return;
+        try {
+            jobObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // Never let notification listeners disrupt pose grid completion.
         }
     }
 
@@ -528,6 +607,7 @@ final class McpPoseGridDomain {
         final List<Pose> poses;
         final List<String> diagnostics;
         final AtomicBoolean cancel = new AtomicBoolean();
+        final CompletableFuture<Void> done = new CompletableFuture<>();
         final List<Map<String, Object>> frames = new ArrayList<>(), images = new ArrayList<>();
         volatile String phase = "STARTING", stopReason, failureCode;
         volatile int currentPose = -1;
@@ -612,6 +692,7 @@ final class McpPoseGridDomain {
             completed = metadata(outcome, restored, tx, receipt, diagnostic);
             terminal = true;
             phase = "TERMINAL";
+            done.complete(null);
         }
 
         synchronized Map<String, Object> result() {

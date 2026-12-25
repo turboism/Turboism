@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
-import dev.turboism.adapter.cubism.optimization.image.FastPngEncoder;
+import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
+import dev.turboism.adapter.cubism.optimization.PreparedPngExportHook;
 import java.awt.image.BufferedImage;
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -25,11 +26,10 @@ public final class ImageSaveFastPngSupport {
 
     private static final String PNG_FORMAT = "png";
     private static final int FILE_BUFFER_BYTES = 64 * 1024;
-    private static volatile PreparedPngConsumer preparedPngConsumer;
 
     /** Consumes an already encoded PNG payload prepared by the export pipeline. */
     @FunctionalInterface
-    public interface PreparedPngConsumer {
+    public interface PreparedPngConsumer extends PreparedPngExportHook.PreparedPngConsumer {
         /**
          * Writes a prepared PNG payload to {@code output} if one is available.
          *
@@ -37,6 +37,7 @@ public final class ImageSaveFastPngSupport {
          * @return {@code true} if a prepared PNG payload was written
          * @throws IOException if writing to {@code output} fails
          */
+        @Override
         boolean tryConsume(OutputStream output) throws IOException;
     }
 
@@ -48,7 +49,7 @@ public final class ImageSaveFastPngSupport {
      * @param consumer consumer callback, or {@code null} to clear registration
      */
     public static void registerPreparedPngConsumer(final PreparedPngConsumer consumer) {
-        preparedPngConsumer = consumer;
+        PreparedPngExportHook.registerPreparedPngConsumer(consumer);
     }
 
     /**
@@ -66,8 +67,7 @@ public final class ImageSaveFastPngSupport {
         }
         try {
             if (output instanceof OutputStream out) {
-                final PreparedPngConsumer consumer = preparedPngConsumer;
-                if (consumer != null && consumer.tryConsume(out)) {
+                if (PreparedPngExportHook.tryConsume(out)) {
                     out.flush();
                     return RESULT_WRITTEN;
                 }

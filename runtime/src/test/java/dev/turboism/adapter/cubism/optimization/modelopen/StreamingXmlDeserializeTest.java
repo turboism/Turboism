@@ -20,7 +20,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
-import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
+import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import java.awt.geom.AffineTransform;
 import java.io.IOException;
 import java.io.InputStream;

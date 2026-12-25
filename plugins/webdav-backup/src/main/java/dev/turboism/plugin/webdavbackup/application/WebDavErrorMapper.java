@@ -64,6 +64,31 @@ public final class WebDavErrorMapper {
             cursor = cursor.getCause();
         }
 
+        // Check specific structural/integrity/validation errors before HTTP status regexes
+        // so byte counts like expected=100 or actual=404 are never misread as HTTP status codes.
+        cursor = failure;
+        while (cursor != null) {
+            final String msg = cursor.getMessage();
+            if (msg != null) {
+                final String lower = msg.toLowerCase(Locale.ROOT);
+                if (lower.contains("invalid xml")) {
+                    return localization.text(
+                            "error.invalid-xml",
+                            "The server returned an unreadable WebDAV directory listing. Verify the Server URL points to a WebDAV endpoint.");
+                }
+                if (lower.contains("incomplete") || lower.contains("size mismatch")) {
+                    return localization.text(
+                            "error.restore-incomplete",
+                            "The downloaded backup was incomplete and was discarded. Check your connection and try restoring again.");
+                }
+                if (lower.contains("invalid remote file name") || lower.contains("remote file name is invalid")) {
+                    return localization.text(
+                            "error.invalid-filename", "The selected remote filename is unsafe and cannot be restored.");
+                }
+            }
+            cursor = cursor.getCause();
+        }
+
         // Inspect message chain for HTTP status codes reported by WebDavSyncTarget.
         final Integer statusCode = extractHttpStatus(failure);
         if (statusCode != null) {
@@ -105,6 +130,20 @@ public final class WebDavErrorMapper {
                     return localization.text(
                             "error.artifact-unreadable",
                             "The backup file could not be read. Save the project again and retry.");
+                }
+                if (lower.contains("invalid xml")) {
+                    return localization.text(
+                            "error.invalid-xml",
+                            "The server returned an unreadable WebDAV directory listing. Verify the Server URL points to a WebDAV endpoint.");
+                }
+                if (lower.contains("incomplete stream") || lower.contains("size mismatch")) {
+                    return localization.text(
+                            "error.restore-incomplete",
+                            "The downloaded backup was incomplete and was discarded. Check your connection and try restoring again.");
+                }
+                if (lower.contains("invalid remote file name")) {
+                    return localization.text(
+                            "error.invalid-filename", "The selected remote filename is unsafe and cannot be restored.");
                 }
                 if (lower.contains("interrupted")) {
                     return localization.text("error.interrupted", "The operation was interrupted. Please try again.");

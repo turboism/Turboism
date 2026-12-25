@@ -57,6 +57,11 @@ final class PluginLifecycleEvents {
         publish(pluginId, generation, PluginLifecycleEvent.Phase.UNLOAD, PluginLifecycleEvent.Outcome.SUCCEEDED);
     }
 
+    /** Published when a generation is unloaded due to an unexpected worker crash or required-dependency crash. */
+    void unloadedCrashed(final String pluginId, final long generation) {
+        publish(pluginId, generation, PluginLifecycleEvent.Phase.UNLOAD, PluginLifecycleEvent.Outcome.CRASHED);
+    }
+
     /** Close reached a terminal failure verdict. */
     void unloadFailed(final String pluginId, final long generation) {
         publish(pluginId, generation, PluginLifecycleEvent.Phase.UNLOAD, PluginLifecycleEvent.Outcome.FAILED);

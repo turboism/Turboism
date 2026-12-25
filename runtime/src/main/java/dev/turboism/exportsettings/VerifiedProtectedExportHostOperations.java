@@ -270,62 +270,10 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     /** Aliases independently required by this implementation, not copied from its trust manifest. */
     public static final Set<String> REQUIRED_ALIASES = requiredAliases();
 
-    /**
-     * Selectors that only exist on Cubism 5.3.x builds: {@code contain*} gates
-     * whose gated features did not ship in 5.2.03, the alias family
-     * ({@code CAliasSource} is absent from the 5.2.03 jar), and the part
-     * detail members (clip/invert/offscreen/composition) that 5.2.03
-     * {@code CPartSource} does not declare. The reviewed 5.2.03 record omits
-     * them; they remain mandatory on every 5.3.x admission.
-     */
-    private static final Set<String> CUBISM_5_3_ONLY_ALIASES = Set.of(
-            MS_CONTAIN_ADVANCED_BLEND,
-            MS_CONTAIN_ALIAS,
-            MS_CONTAIN_OFFSCREEN,
-            ALIAS_CLASS,
-            ALIAS_REFERENCE,
-            ALIAS_CLIP_GUIDS,
-            ALIAS_INVERT_CLIP,
-            ALIAS_USE_OFFSCREEN,
-            ALIAS_COLOR_COMPOSITION,
-            ALIAS_ALPHA_COMPOSITION,
-            ALIAS_CIRCULATED,
-            PART_CLIP_GUIDS,
-            PART_INVERT_CLIP,
-            PART_USE_OFFSCREEN,
-            PART_COLOR_COMPOSITION,
-            PART_ALPHA_COMPOSITION);
-
-    private static final Set<String> CUBISM_5_2_METHOD_ALIASES_USED =
-            without(METHOD_ALIASES_USED, CUBISM_5_3_ONLY_ALIASES);
-
-    /**
-     * MotionSync correction selectors gated to Cubism 5.1.00+ (absent on 5.0.00
-     * and gated uniformly across 5.0.x).
-     */
-    private static final Set<String> CUBISM_5_0_OMITTED_ALIASES =
-            Set.of(MS_CONTAIN_MOTION_SYNC_FIX, MOTION_SYNC_VERSION);
-
-    private static final Set<String> CUBISM_5_0_METHOD_ALIASES_USED =
-            without(CUBISM_5_2_METHOD_ALIASES_USED, CUBISM_5_0_OMITTED_ALIASES);
-
-    /** Exact alias roster this implementation requires on the reviewed 5.0.x builds. */
-    public static final Set<String> CUBISM_5_0_REQUIRED_ALIASES =
-            without(without(REQUIRED_ALIASES, CUBISM_5_3_ONLY_ALIASES), CUBISM_5_0_OMITTED_ALIASES);
-
-    /** Exact alias roster this implementation requires on the reviewed 5.2.03 build. */
-    public static final Set<String> CUBISM_5_2_REQUIRED_ALIASES = without(REQUIRED_ALIASES, CUBISM_5_3_ONLY_ALIASES);
-
     private static Set<String> requiredAliases() {
         final java.util.HashSet<String> aliases = new java.util.HashSet<>(METHOD_ALIASES_USED);
         aliases.addAll(CLASS_ALIASES_REQUIRED);
         return Set.copyOf(aliases);
-    }
-
-    private static Set<String> without(final Set<String> aliases, final Set<String> excluded) {
-        final java.util.HashSet<String> remaining = new java.util.HashSet<>(aliases);
-        remaining.removeAll(excluded);
-        return Set.copyOf(remaining);
     }
 
     /** Exact non-class aliases invoked by this implementation. */
@@ -333,22 +281,59 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         return METHOD_ALIASES_USED;
     }
 
-    /** Exact non-class aliases invoked by this implementation on the reviewed 5.2.03 build. */
-    public static Set<String> cubism52MethodAliasesUsed() {
-        return CUBISM_5_2_METHOD_ALIASES_USED;
-    }
-
-    private static final Set<String> CUBISM_5_2_CLASS_ALIASES_USED =
-            without(CLASS_ALIASES_REQUIRED, CUBISM_5_3_ONLY_ALIASES);
-
     /** Exact class aliases used for runtime type validation by this implementation. */
     public static Set<String> classAliasesUsed() {
         return CLASS_ALIASES_REQUIRED;
     }
 
-    /** Exact class aliases used on the reviewed 5.2.03 build (no {@code CAliasSource}). */
-    public static Set<String> cubism52ClassAliasesUsed() {
-        return CUBISM_5_2_CLASS_ALIASES_USED;
+    /**
+     * Exact required alias roster for a reviewed Cubism Editor version, derived from the
+     * verified manifest records. Unreviewed versions fall back to the full roster so
+     * {@link VerifiedMemberResolver#authorizes} continues to fail closed.
+     *
+     * @param cubismVersion exact Cubism Editor version string
+     * @return immutable required alias roster for {@code cubismVersion}
+     */
+    public static Set<String> requiredAliasesFor(final String cubismVersion) {
+        Objects.requireNonNull(cubismVersion, "cubismVersion");
+        return ProtectedExportVerificationManifest.aliasesForVersion(cubismVersion)
+                .orElse(REQUIRED_ALIASES);
+    }
+
+    /**
+     * Exact non-class aliases invoked by this implementation on {@code cubismVersion}.
+     *
+     * @param cubismVersion exact Cubism Editor version string
+     * @return immutable non-class alias set admitted for {@code cubismVersion}
+     */
+    public static Set<String> methodAliasesUsedFor(final String cubismVersion) {
+        return intersect(METHOD_ALIASES_USED, requiredAliasesFor(cubismVersion));
+    }
+
+    /**
+     * Exact class aliases used for runtime type validation on {@code cubismVersion}.
+     *
+     * @param cubismVersion exact Cubism Editor version string
+     * @return immutable class alias set admitted for {@code cubismVersion}
+     */
+    public static Set<String> classAliasesUsedFor(final String cubismVersion) {
+        return intersect(CLASS_ALIASES_REQUIRED, requiredAliasesFor(cubismVersion));
+    }
+
+    /**
+     * Admitted {@code contain*} feature gates for {@code cubismVersion}.
+     *
+     * @param cubismVersion exact Cubism Editor version string
+     * @return immutable map of admitted feature-gate aliases to stable feature tokens
+     */
+    public static Map<String, String> featureGatesFor(final String cubismVersion) {
+        return featureGatesForAliases(requiredAliasesFor(cubismVersion));
+    }
+
+    private static Set<String> intersect(final Set<String> aliases, final Set<String> admitted) {
+        final java.util.HashSet<String> retained = new java.util.HashSet<>(aliases);
+        retained.retainAll(admitted);
+        return Set.copyOf(retained);
     }
 
     /**
@@ -359,16 +344,9 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
      */
     private static final Map<String, String> FEATURE_GATES = featureGates();
 
-    private static final Map<String, String> CUBISM_5_2_FEATURE_GATES =
-            withoutGates(FEATURE_GATES, CUBISM_5_3_ONLY_ALIASES);
-
-    private static final Map<String, String> CUBISM_5_0_FEATURE_GATES =
-            withoutGates(CUBISM_5_2_FEATURE_GATES, CUBISM_5_0_OMITTED_ALIASES);
-
     /**
      * Table flag stating the reviewed record carries the legacy protected-export surface — the
-     * {@code cubism52} selector roster without the 5.3-only alias family, matching
-     * {@code ProtectedExportVerificationManifest#cubism52Aliases()}.
+     * selector roster without the alias and part-clipping family.
      *
      * <p>The {@code protected-export} table states the admission per version, so a newly reviewed
      * release declares its own row instead of inheriting an inlined range.</p>
@@ -376,7 +354,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     private static final String LEGACY_SURFACE_FLAG = "legacySurface";
 
     /**
-     * Table flag stating the reviewed record carries the 5.1.00+ MotionSync correction selectors
+     * Table flag stating the reviewed record carries the MotionSync correction selectors
      * ({@code containMotionSyncSettingNeedCorrection} and {@code getMotionSyncVersion}).
      */
     private static final String MOTION_SYNC_CORRECTION_FLAG = "motionSyncCorrection";
@@ -423,10 +401,14 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         return java.util.Collections.unmodifiableMap(gates);
     }
 
-    private static Map<String, String> withoutGates(final Map<String, String> gates, final Set<String> excluded) {
-        final Map<String, String> remaining = new LinkedHashMap<>(gates);
-        excluded.forEach(remaining::remove);
-        return java.util.Collections.unmodifiableMap(remaining);
+    private static Map<String, String> featureGatesForAliases(final Set<String> admittedAliases) {
+        final Map<String, String> admitted = new LinkedHashMap<>();
+        for (Map.Entry<String, String> entry : FEATURE_GATES.entrySet()) {
+            if (admittedAliases.contains(entry.getKey())) {
+                admitted.put(entry.getKey(), entry.getValue());
+            }
+        }
+        return java.util.Collections.unmodifiableMap(admitted);
     }
 
     private final VerifiedMemberResolver resolver;
@@ -441,23 +423,14 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
     public VerifiedProtectedExportHostOperations(
             final VerifiedMemberResolver resolver, final EditorMocExportAccess mocExportAccess) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
-        // Only an exact binding admits the legacy roster: a compatibility-bound plan keeps the
-        // full alias family even when its contract generation is flagged.
-        final boolean cubism52 = !resolver.isCompatibilityBinding() && legacySurface(resolver.cubismVersion());
-        final boolean hasMotionSyncCorrection =
-                resolver.isCompatibilityBinding() || motionSyncCorrection(resolver.cubismVersion());
-        final Set<String> requiredAliases;
-        final Map<String, String> admittedFeatureGates;
-        if (cubism52 && !hasMotionSyncCorrection) {
-            requiredAliases = CUBISM_5_0_REQUIRED_ALIASES;
-            admittedFeatureGates = CUBISM_5_0_FEATURE_GATES;
-        } else if (cubism52) {
-            requiredAliases = CUBISM_5_2_REQUIRED_ALIASES;
-            admittedFeatureGates = CUBISM_5_2_FEATURE_GATES;
-        } else {
-            requiredAliases = REQUIRED_ALIASES;
-            admittedFeatureGates = FEATURE_GATES;
-        }
+        // Only an exact binding admits a narrowed version roster: a compatibility-bound plan keeps
+        // the full alias family even when its contract generation is flagged.
+        final boolean compatibilityBinding = resolver.isCompatibilityBinding();
+        final Set<String> requiredAliases =
+                compatibilityBinding ? REQUIRED_ALIASES : requiredAliasesFor(resolver.cubismVersion());
+        final Map<String, String> admittedFeatureGates = featureGatesForAliases(requiredAliases);
+        final boolean legacySurface = !compatibilityBinding && legacySurface(resolver.cubismVersion());
+        final boolean hasMotionSyncCorrection = compatibilityBinding || motionSyncCorrection(resolver.cubismVersion());
         if (!resolver.authorizes(
                 ProtectedExportVerificationManifest.ADAPTER_SLICE_ID,
                 ProtectedExportVerificationManifest.CAPABILITY_IDS,
@@ -466,7 +439,7 @@ public final class VerifiedProtectedExportHostOperations implements ProtectedExp
         }
         // The halves are built only after the plan is authorized, so a rejected plan can never
         // expose a partially wired host surface.
-        this.modelOps = new ProtectedExportHostModelReadWriteOps(resolver, cubism52, admittedFeatureGates);
+        this.modelOps = new ProtectedExportHostModelReadWriteOps(resolver, legacySurface, admittedFeatureGates);
         this.settingsOps = new ProtectedExportHostSettingsOps(resolver, modelOps, hasMotionSyncCorrection);
         this.exportSurfaceOps = new ProtectedExportHostExportSurfaceOps(resolver, mocExportAccess);
     }

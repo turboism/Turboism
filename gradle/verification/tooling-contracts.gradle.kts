@@ -133,6 +133,20 @@ val checkHostToolingSelfTest by
         commandLine("python3", "scripts/test/run_host_tooling_selftest.py")
     }
 
+val checkPythonSdkSelfTest by
+    tasks.registering(Exec::class) {
+        group = "verification"
+        description = "Runs lightweight offline Python SDK generator and worker sandbox unit tests."
+        dependsOn(":sdk:classes")
+        workingDir(rootDir)
+        commandLine(
+            "python3",
+            "scripts/test/run_host_tooling_selftest.py",
+            "--suite",
+            "python-sdk",
+        )
+    }
+
 val modelImport3dHostToolingTest by
     tasks.registering(Exec::class) {
         group = "host verification"

@@ -389,3 +389,44 @@ tasks.register<Exec>("checkExternalPluginTemplate") {
         )
     }
 }
+
+tasks.register<Exec>("checkExternalPythonPluginTemplate") {
+    group = "verification"
+    description =
+        "Installs the freshly built turboism_sdk wheel in an isolated offline venv, runs init/validate/package, and validates the ZIP via PythonPluginZipValidationCli."
+    dependsOn(":runtime:generatePythonSdkBindings", ":runtime:classes")
+    workingDir(rootDir)
+    inputs.files("scripts/test/check_external_python_template.py")
+    val wheelDistDir = rootProject.layout.buildDirectory.dir("python-sdk-dist/dist")
+    val runtimeClasspath =
+        project(":runtime").extensions.getByType<SourceSetContainer>().named("main").map {
+            it.runtimeClasspath.asPath
+        }
+    val runtimeMainClasspath =
+        project(":runtime").extensions.getByType<SourceSetContainer>().named("main").map { set ->
+            set.runtimeClasspath.filter { !it.path.endsWith("/resources/main") }
+        }
+    inputs.dir(wheelDistDir).withPathSensitivity(org.gradle.api.tasks.PathSensitivity.RELATIVE)
+    inputs
+        .files(runtimeMainClasspath)
+        .withNormalizer(org.gradle.api.tasks.ClasspathNormalizer::class)
+    inputs.property("turboismCodeQualityJavaHome", codeQualityJavaHome)
+    VerificationStamps.apply(this)
+    val workDirectory = layout.buildDirectory.dir("tmp/external-python-plugin-template/check")
+    val javaExecutable = codeQualityJavaHome.map { home -> File(home, "bin/java").absolutePath }
+    doFirst {
+        commandLine(
+            "python3",
+            "scripts/test/check_external_python_template.py",
+            "check",
+            "--wheel-dir",
+            wheelDistDir.get().asFile.absolutePath,
+            "--runtime-classpath",
+            runtimeClasspath.get(),
+            "--java",
+            javaExecutable.get(),
+            "--work-dir",
+            workDirectory.get().asFile.absolutePath,
+        )
+    }
+}

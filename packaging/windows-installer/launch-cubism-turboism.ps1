@@ -6,6 +6,7 @@ param(
     [string]$CubismRoot = "",
     [string]$CubismJava = "",
     [string]$ProjectPath = "",
+    [string]$ProtocolUri = "",
     [ValidateSet("normal", "d3d")]
     [string]$Variant = "normal",
     [switch]$ProbeOnly,
@@ -58,6 +59,8 @@ $messages = @{
         AutoDiscoveredNotice = "Detected {0} new supported Cubism installation(s)."
         BatSyncCanceledNotice = "BAT integration for new Cubism versions was skipped (elevation canceled)."
         LaunchCanceled = "Launch canceled."
+        ProtocolUriInvalid = "Invalid Turboism protocol link: {0}. Expected turboism://plugin/<plugin-id>."
+        ProtocolForwarded = "Opened plugin '{0}' in the running Turboism instance."
     }
     zh = @{
         HomeMissing = "Turboism home 不存在：{0}"
@@ -91,6 +94,8 @@ $messages = @{
         AutoDiscoveredNotice = "已自动发现并接入 {0} 个受支持的新 Cubism 版本。"
         BatSyncCanceledNotice = "已跳过新版本的原生 BAT 接入（提权已取消）。"
         LaunchCanceled = "已取消启动。"
+        ProtocolUriInvalid = "无效的 Turboism 协议链接：{0}。格式应为 turboism://plugin/<plugin-id>。"
+        ProtocolForwarded = "已在运行中的 Turboism 实例中打开插件“{0}”。"
     }
     ja = @{
         HomeMissing = "Turboism home が存在しません：{0}"
@@ -124,6 +129,8 @@ $messages = @{
         AutoDiscoveredNotice = "対応する新しい Cubism を {0} 件検出し、登録しました。"
         BatSyncCanceledNotice = "新しい Cubism の公式 BAT 連携はスキップされました（権限昇格がキャンセルされました）。"
         LaunchCanceled = "起動をキャンセルしました。"
+        ProtocolUriInvalid = "無効な Turboism プロトコルリンクです：{0}。turboism://plugin/<plugin-id> 形式で指定してください。"
+        ProtocolForwarded = "実行中の Turboism インスタンスでプラグイン「{0}」を開きました。"
     }
     ko = @{
         HomeMissing = "Turboism 홈이 존재하지 않습니다: {0}"
@@ -157,6 +164,8 @@ $messages = @{
         AutoDiscoveredNotice = "지원되는 새 Cubism 설치 {0}개를 자동으로 감지했습니다."
         BatSyncCanceledNotice = "새 Cubism의 공식 BAT 연동이 건너뛰어졌습니다 (권한 상승 취소됨)."
         LaunchCanceled = "시작이 취소되었습니다."
+        ProtocolUriInvalid = "유효하지 않은 Turboism 프로토콜 링크입니다: {0}. turboism://plugin/<plugin-id> 형식이어야 합니다."
+        ProtocolForwarded = "실행 중인 Turboism 인스턴스에서 '{0}' 플러그인을 열었습니다."
     }
 }
 if (-not $messages.ContainsKey($uiLang)) { $uiLang = "en" }
@@ -187,6 +196,21 @@ if (-not (Test-Path -LiteralPath $turboismHome -PathType Container)) { throw ($M
 $agent = Join-Path $turboismHome "turboism-agent.jar"
 if (-not (Test-Path -LiteralPath $agent -PathType Leaf)) { throw ($M.AgentMissing -f $agent) }
 $statePath = Join-Path $turboismHome "cubism-installations.json"
+
+$protocolPluginId = $null
+if (-not [string]::IsNullOrWhiteSpace($ProtocolUri)) {
+    $protocolPluginId = Resolve-TurboismProtocolPluginId -ProtocolUri $ProtocolUri
+    if ([string]::IsNullOrWhiteSpace($protocolPluginId)) {
+        throw ($M.ProtocolUriInvalid -f $ProtocolUri)
+    }
+    if (Send-TurboismProtocolPluginToRunningInstance -TurboismHome $turboismHome -PluginId $protocolPluginId) {
+        Write-Host ($M.ProtocolForwarded -f $protocolPluginId)
+        exit 0
+    }
+    if (-not $ProbeOnly) {
+        Write-TurboismPendingProtocolPlugin -TurboismHome $turboismHome -PluginId $protocolPluginId | Out-Null
+    }
+}
 
 function Get-TurboismLauncherVersion {
     $readme = Join-Path $turboismHome "README.txt"

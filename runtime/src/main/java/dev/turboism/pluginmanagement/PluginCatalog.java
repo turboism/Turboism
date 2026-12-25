@@ -62,6 +62,20 @@ public record PluginCatalog(
     }
 
     /**
+     * Finds a cataloged plugin by exact plugin identifier first, then by exact slug.
+     *
+     * @param idOrSlug exact plugin identifier or catalog slug
+     * @return matching cataloged plugin, if present
+     */
+    public Optional<CatalogPlugin> findPluginByIdOrSlug(final String idOrSlug) {
+        Objects.requireNonNull(idOrSlug, "idOrSlug");
+        return findPlugin(idOrSlug)
+                .or(() -> plugins.stream()
+                        .filter(plugin -> plugin.slug().equals(idOrSlug))
+                        .findFirst());
+    }
+
+    /**
      * One plugin entry in the verified v2 catalog.
      *
      * @param id unique dotted plugin identifier

@@ -1,6 +1,7 @@
 package dev.turboism.plugin.webdavbackup;
 
 import dev.turboism.plugin.webdavbackup.application.ConfigBindingResult;
+import dev.turboism.plugin.webdavbackup.application.RemoteBackupRestoreWriter;
 import dev.turboism.plugin.webdavbackup.application.WebDavConfigSchema;
 import dev.turboism.plugin.webdavbackup.application.WebDavConfigWriter;
 import dev.turboism.plugin.webdavbackup.application.WebDavErrorMapper;
@@ -9,6 +10,7 @@ import dev.turboism.plugin.webdavbackup.application.WebDavSettingsContribution;
 import dev.turboism.plugin.webdavbackup.application.WebDavSyncEvent;
 import dev.turboism.plugin.webdavbackup.application.WebDavSyncHistory;
 import dev.turboism.plugin.webdavbackup.ui.WebDavBackupWindow;
+import dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavSyncTarget;
 import dev.turboism.sdk.action.ActionRegistry;
@@ -27,6 +29,8 @@ import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.storage.StoragePath;
+import dev.turboism.sdk.storage.StorageRoot;
 import dev.turboism.sdk.task.PluginTaskKind;
 import dev.turboism.sdk.task.PluginTaskPriority;
 import dev.turboism.sdk.task.PluginTaskRequest;
@@ -67,6 +71,7 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
     static final String TEST_CONNECTION_ACTION_ID = "backup.webdav.test-connection";
     static final String CONNECTION_DIALOG_ID = "backup.webdav.test-connection.result";
     static final String STATUS_NOTIFICATION_ID = "webdav-backup.sync-error";
+    static final String RESTORED_SUBDIR = "restored";
 
     /** Immutable target-rebuild retry delays, in attempt order.
      * @param delays positive retry delays
@@ -292,7 +297,9 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
         return new WebDavSyncTarget(
                 config,
                 reason -> {
-                    if (reason.startsWith("webdav:put-ok")) {
+                    if (reason.startsWith("webdav:put-ok")
+                            || reason.startsWith("webdav:get-ok")
+                            || reason.startsWith("webdav:list-ok")) {
                         logger.info("webdav-sync " + reason);
                     } else {
                         logger.warn("webdav-sync " + reason);
@@ -731,7 +738,143 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             public void retryAllFailed() {
                 retryFailedEvents();
             }
+
+            @Override
+            public void listRemoteBackups(
+                    final WebDavConfig candidate, final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
+                BackupPlugin.this.listRemoteBackups(candidate, onResult);
+            }
+
+            @Override
+            public void restoreRemoteBackup(
+                    final WebDavConfig candidate,
+                    final RemoteBackupEntry entry,
+                    final Consumer<WebDavBackupWindow.RestoreResult> onResult) {
+                BackupPlugin.this.restoreRemoteBackup(candidate, entry, onResult);
+            }
         };
+    }
+
+    /**
+     * Lists remote backup snapshots from {@code candidate} on the long-running
+     * task lane and invokes {@code onResult} with sorted entries or a localized
+     * error message.
+     */
+    void listRemoteBackups(final WebDavConfig candidate, final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
+        Objects.requireNonNull(candidate, "candidate");
+        Objects.requireNonNull(onResult, "onResult");
+        final PluginContext active = currentContext();
+        if (active == null) {
+            onResult.accept(new WebDavBackupWindow.RemoteListResult(false, List.of(), "WebDAV plugin is not active."));
+            return;
+        }
+        final TaskSubmission submission = active.tasks()
+                .submit(new PluginTaskRequest(
+                        new TaskId("webdav-list-" + uploadSequence.incrementAndGet()),
+                        PluginTaskKind.LONG_RUNNING,
+                        PluginTaskPriority.NORMAL,
+                        token -> {
+                            try (WebDavSyncTarget listTarget = new WebDavSyncTarget(
+                                    candidate, reason -> active.logger().warn("webdav-list " + reason))) {
+                                final List<RemoteBackupEntry> entries = listTarget.listSnapshots();
+                                onResult.accept(new WebDavBackupWindow.RemoteListResult(true, entries, ""));
+                            } catch (ThreadDeath | VirtualMachineError fatal) {
+                                throw fatal;
+                            } catch (RuntimeException | Error failure) {
+                                onResult.accept(new WebDavBackupWindow.RemoteListResult(
+                                        false,
+                                        List.of(),
+                                        WebDavErrorMapper.toUserMessage(active.localization(), failure)));
+                            }
+                        }));
+        if (!submission.accepted()) {
+            active.logger()
+                    .warn("WEBDAV_LIST_REJECTED reason="
+                            + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
+            onResult.accept(new WebDavBackupWindow.RemoteListResult(
+                    false,
+                    List.of(),
+                    active.localization()
+                            .text(
+                                    "window.status.list-rejected",
+                                    "Could not load remote backups right now. Please try again.")));
+        }
+    }
+
+    /**
+     * Downloads {@code entry} from {@code candidate} on the long-running task
+     * lane into the plugin's {@code restored} data directory as a
+     * non-destructive copy, then opens that directory in the host file manager
+     * when available.
+     */
+    void restoreRemoteBackup(
+            final WebDavConfig candidate,
+            final RemoteBackupEntry entry,
+            final Consumer<WebDavBackupWindow.RestoreResult> onResult) {
+        Objects.requireNonNull(candidate, "candidate");
+        Objects.requireNonNull(entry, "entry");
+        Objects.requireNonNull(onResult, "onResult");
+        final PluginContext active = currentContext();
+        if (active == null) {
+            onResult.accept(new WebDavBackupWindow.RestoreResult(false, "", "WebDAV plugin is not active."));
+            return;
+        }
+        final TaskSubmission submission = active.tasks()
+                .submit(new PluginTaskRequest(
+                        new TaskId("webdav-restore-" + uploadSequence.incrementAndGet()),
+                        PluginTaskKind.LONG_RUNNING,
+                        PluginTaskPriority.NORMAL,
+                        token -> {
+                            try (WebDavSyncTarget restoreTarget = new WebDavSyncTarget(
+                                    candidate, reason -> active.logger().warn("webdav-restore " + reason))) {
+                                final Path restoreDir = active.paths().dataDir().resolve(RESTORED_SUBDIR);
+                                final RemoteBackupRestoreWriter.RestoredCopy restored =
+                                        RemoteBackupRestoreWriter.restoreCopy(restoreTarget, entry, restoreDir);
+                                active.logger()
+                                        .info("WEBDAV_RESTORE_OK file=" + restored.fileName() + " bytes="
+                                                + restored.bytesWritten());
+                                openRestoredDirectoryQuietly(active);
+                                onResult.accept(new WebDavBackupWindow.RestoreResult(
+                                        true,
+                                        restored.fileName(),
+                                        active.localization().format("window.status.restored", restored.fileName())));
+                            } catch (ThreadDeath | VirtualMachineError fatal) {
+                                throw fatal;
+                            } catch (IOException | RuntimeException | Error failure) {
+                                active.logger()
+                                        .warn("WEBDAV_RESTORE_FAILED "
+                                                + failure.getClass().getSimpleName());
+                                onResult.accept(new WebDavBackupWindow.RestoreResult(
+                                        false, "", WebDavErrorMapper.toUserMessage(active.localization(), failure)));
+                            }
+                        }));
+        if (!submission.accepted()) {
+            active.logger()
+                    .warn("WEBDAV_RESTORE_REJECTED reason="
+                            + submission.rejectionReason().map(Enum::name).orElse("UNKNOWN"));
+            onResult.accept(new WebDavBackupWindow.RestoreResult(
+                    false,
+                    "",
+                    active.localization()
+                            .text(
+                                    "window.status.restore-rejected",
+                                    "Could not start backup restore right now. Please try again.")));
+        }
+    }
+
+    private static void openRestoredDirectoryQuietly(final PluginContext active) {
+        final UiHostCapabilityService ui = uiHost(active);
+        if (ui == null) {
+            return;
+        }
+        try {
+            ui.openDirectory(new StoragePath(StorageRoot.DATA, RESTORED_SUBDIR));
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException | Error failure) {
+            active.logger()
+                    .warn("WEBDAV_RESTORE_OPEN_DIR_FAILED " + failure.getClass().getSimpleName());
+        }
     }
 
     /**

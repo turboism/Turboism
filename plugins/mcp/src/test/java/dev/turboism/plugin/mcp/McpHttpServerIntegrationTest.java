@@ -680,8 +680,17 @@ final class McpHttpServerIntegrationTest {
                                     .GET()
                                     .build(),
                             HttpResponse.BodyHandlers.ofByteArray());
-            assertEquals(405, get.statusCode());
-            assertTrue(get.headers().firstValue("Allow").orElse("").contains("POST"));
+            assertEquals(404, get.statusCode());
+
+            final HttpResponse<byte[]> put = HttpClient.newHttpClient()
+                    .send(
+                            HttpRequest.newBuilder(server.endpoint())
+                                    .PUT(HttpRequest.BodyPublishers.noBody())
+                                    .build(),
+                            HttpResponse.BodyHandlers.ofByteArray());
+            assertEquals(405, put.statusCode());
+            final String allow = put.headers().firstValue("Allow").orElse("");
+            assertTrue(allow.contains("GET") && allow.contains("POST") && allow.contains("DELETE"));
 
             final HttpResponse<byte[]> initialize = request(
                     server.endpoint(),

@@ -69,6 +69,8 @@ final class McpAtlasSchemas {
         if (apply) {
             input.put("layout", layout(true));
             requiredInput.add("layout");
+        } else if (!read && !plan && !cancel) {
+            input.put(McpJobAwait.PARAM, McpJobAwait.schemaProperty());
         }
         Map<String, Object> success;
         if (read) {

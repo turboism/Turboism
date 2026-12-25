@@ -6,8 +6,8 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "findParameter": {
-      "owner": "*",
-      "method": "*",
+      "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+      "method": "a",
       "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/type/CParameterGuid;)Lcom/live2d/cubism/doc/model/param/CParameter;",
       "hostSlots": {
         "this": 0,
@@ -20,8 +20,8 @@
       }
     },
     "resetVertices": {
-      "owner": "*",
-      "method": "*",
+      "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+      "method": "a",
       "descriptor": "(Lcom/live2d/type/CArrayList;Lcom/live2d/graphics3d/type/GVector2;)V",
       "hostSlots": {
         "this": 0,
@@ -35,8 +35,8 @@
       }
     },
     "stepVertices": {
-      "owner": "*",
-      "method": "*",
+      "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+      "method": "a",
       "descriptor": "(Lcom/live2d/type/CArrayList;Lcom/live2d/graphics3d/type/GVector2;FLcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;FF)V",
       "hostSlots": {
         "this": 0,
@@ -54,9 +54,9 @@
       }
     },
     "evaluateSource": {
-      "owner": "*",
-      "method": "*",
-      "descriptor": "*",
+      "owner": "@cubism.doc.gameData.physics.angleInterpolation",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/gameData/physics/CPhysicsSettingsSource;Lcom/live2d/cubism/doc/model/param/CParameterSet;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;FLkotlin/jvm/functions/Function1;ZLjava/util/HashMap;Lcom/live2d/cubism/doc/modeling/ui/viewer/c;Ljava/util/ArrayList;)V",
       "hostSlots": {
         "this": 0,
         "source": 1,
