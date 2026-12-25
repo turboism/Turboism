@@ -15,6 +15,34 @@ public interface AtlasPageScheduler {
     /** Runs each page's rebuild task; serial implementations run them in list order. */
     void runPages(List<? extends Runnable> pageRebuilds);
 
+    /**
+     * Opens a streaming batch submission session so the caller can submit page tasks incrementally
+     * as owner-thread prewarm completes, then await completion or cancel remaining tasks.
+     *
+     * @return new batch session backed by this scheduler
+     */
+    BatchSession openBatch();
+
+    /** Streaming submission handle for a single multi-page rebuild batch. */
+    interface BatchSession {
+
+        /**
+         * Submits one page rebuild task to this batch session.
+         *
+         * @param pageRebuild page rebuild runnable to schedule
+         */
+        void submit(Runnable pageRebuild);
+
+        /**
+         * Blocks until all submitted tasks finish, cancelling remaining tasks on the first failure
+         * or interruption and propagating the first failure.
+         */
+        void awaitAll();
+
+        /** Cancels all submitted tasks that have not yet started. */
+        void cancelAll();
+    }
+
     /** Available scheduling strategies for multi-page atlas rebuilds. */
     enum Policy {
         /** Run page rebuilds one at a time on the caller's thread — host-identical order. */

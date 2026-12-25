@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.atlas.cache;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -42,36 +43,64 @@ final class ParallelAtlasPageScheduler implements AtlasPageScheduler {
             return;
         }
 
-        final List<Future<?>> futures = new ArrayList<>(pageRebuilds.size());
+        final BatchSession batch = openBatch();
         for (final Runnable task : pageRebuilds) {
-            futures.add(executor.submit(task));
+            batch.submit(task);
+        }
+        batch.awaitAll();
+    }
+
+    @Override
+    public BatchSession openBatch() {
+        return new ParallelBatchSession(executor);
+    }
+
+    private static final class ParallelBatchSession implements BatchSession {
+        private final ExecutorService executor;
+        private final List<Future<?>> futures = new ArrayList<>();
+
+        private ParallelBatchSession(final ExecutorService executor) {
+            this.executor = executor;
         }
 
-        Throwable firstFailure = null;
-        for (final Future<?> future : futures) {
-            try {
-                future.get();
-            } catch (final InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                cancelRemaining(futures);
-                if (firstFailure == null) {
-                    firstFailure = new IllegalStateException("Atlas page rebuild interrupted", interrupted);
-                }
-                break;
-            } catch (final ExecutionException failed) {
-                if (firstFailure == null) {
-                    firstFailure = failed.getCause() != null ? failed.getCause() : failed;
+        @Override
+        public void submit(final Runnable pageRebuild) {
+            futures.add(executor.submit(Objects.requireNonNull(pageRebuild, "pageRebuild")));
+        }
+
+        @Override
+        public void awaitAll() {
+            Throwable firstFailure = null;
+            for (final Future<?> future : futures) {
+                try {
+                    future.get();
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
                     cancelRemaining(futures);
-                }
-            } catch (final CancellationException cancelled) {
-                // A cancelled sibling must never hide the first real failure.
-                if (firstFailure == null) {
-                    firstFailure = cancelled;
+                    if (firstFailure == null) {
+                        firstFailure = new IllegalStateException("Atlas page rebuild interrupted", interrupted);
+                    }
+                    break;
+                } catch (final ExecutionException failed) {
+                    if (firstFailure == null) {
+                        firstFailure = failed.getCause() != null ? failed.getCause() : failed;
+                        cancelRemaining(futures);
+                    }
+                } catch (final CancellationException cancelled) {
+                    // A cancelled sibling must never hide the first real failure.
+                    if (firstFailure == null) {
+                        firstFailure = cancelled;
+                    }
                 }
             }
+            if (firstFailure != null) {
+                rethrow(firstFailure);
+            }
         }
-        if (firstFailure != null) {
-            rethrow(firstFailure);
+
+        @Override
+        public void cancelAll() {
+            cancelRemaining(futures);
         }
     }
 
