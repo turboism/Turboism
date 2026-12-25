@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.adapter.cubism.optimization.export.RuntimeExportScope;
+import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 
 /**
  * Single-pass zero-substring deserializer for serialized Cubism integer array elements.

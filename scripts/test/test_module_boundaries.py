@@ -39,14 +39,23 @@ def write_buildsrc(root: Path) -> None:
         shutil.copy2(source, boundary / source.name)
 
 
-def write_project(project: Path, source: str = "", extra_src_dirs: tuple[str, ...] = ()) -> None:
+def write_project(
+    project: Path,
+    source: str = "",
+    extra_src_dirs: tuple[str, ...] = (),
+    project_deps: tuple[str, ...] = (),
+) -> None:
     project.mkdir(parents=True, exist_ok=True)
     extra_block = ""
     if extra_src_dirs:
         lines = "\n".join(f'    java.srcDir("{src_dir}")' for src_dir in extra_src_dirs)
         extra_block = f"\nsourceSets.main {{\n{lines}\n}}\n"
+    deps_block = ""
+    if project_deps:
+        dep_lines = "\n".join(f'    implementation(project("{dep}"))' for dep in project_deps)
+        deps_block = f"\ndependencies {{\n{dep_lines}\n}}\n"
     (project / "build.gradle.kts").write_text(
-        "plugins {\n    `java-library`\n}\n" + extra_block,
+        "plugins {\n    `java-library`\n}\n" + extra_block + deps_block,
         encoding="utf-8",
     )
     if source:
@@ -72,6 +81,8 @@ def write_fixture_build(
     resource_source: str,
     runtime_sources: tuple[tuple[str, str], ...] = (),
     shared_plugin_sources: tuple[tuple[str, str], ...] = (),
+    bootstrap_deps: tuple[str, ...] = (":runtime", ":sdk", ":core-contract"),
+    event_processor_deps: tuple[str, ...] = (":sdk",),
 ) -> None:
     policy = root / "gradle/module-boundaries.gradle.kts"
     policy.parent.mkdir()
@@ -79,12 +90,13 @@ def write_fixture_build(
     write_buildsrc(root)
     (root / "settings.gradle.kts").write_text(
         'rootProject.name = "boundary-fixture"\n'
-        'include(":sdk", ":runtime", ":core-contract", ":persistence-core", '
-        '":compatibility-policy", ":plugins:fixture")\n'
+        'include(":bootstrap", ":event-processor", ":sdk", ":runtime", ":core-contract", '
+        '":persistence-core", ":compatibility-policy", ":plugins:fixture")\n'
         # The kernel and admission-policy gates read the consolidated ``core/`` layout, so the
         # fixture projects have to live there too instead of at the top level.
         'project(":persistence-core").projectDir = file("core/persistence")\n'
-        'project(":compatibility-policy").projectDir = file("core/compatibility-policy")\n',
+        'project(":compatibility-policy").projectDir = file("core/compatibility-policy")\n'
+        'project(":event-processor").projectDir = file("core/event-processor")\n',
         encoding="utf-8",
     )
     (root / "build.gradle.kts").write_text(
@@ -92,6 +104,8 @@ def write_fixture_build(
         'apply(from = "gradle/module-boundaries.gradle.kts")\n',
         encoding="utf-8",
     )
+    write_project(root / "bootstrap", project_deps=bootstrap_deps)
+    write_project(root / "core/event-processor", project_deps=event_processor_deps)
     write_project(root / "sdk")
     write_project(root / "runtime")
     write_project(root / "core-contract")
@@ -131,11 +145,21 @@ def run_gradle(
     resource_source: str = "",
     runtime_sources: tuple[tuple[str, str], ...] = (),
     shared_plugin_sources: tuple[tuple[str, str], ...] = (),
+    bootstrap_deps: tuple[str, ...] = (":runtime", ":sdk", ":core-contract"),
+    event_processor_deps: tuple[str, ...] = (":sdk",),
 ) -> None:
     """Run one fixture build; ``expected`` empty means the boundary task must pass."""
     with tempfile.TemporaryDirectory(prefix=f"turboism-boundary-{name}-") as directory:
         root = Path(directory)
-        write_fixture_build(root, plugin_source, resource_source, runtime_sources, shared_plugin_sources)
+        write_fixture_build(
+            root,
+            plugin_source,
+            resource_source,
+            runtime_sources,
+            shared_plugin_sources,
+            bootstrap_deps=bootstrap_deps,
+            event_processor_deps=event_processor_deps,
+        )
         result = subprocess.run(
             [str(GRADLEW), "-p", str(root), "--offline", "--no-daemon", "checkModuleBoundaries", "--console=plain"],
             cwd=ROOT,
@@ -497,7 +521,30 @@ def main() -> None:
             ),
             expected="Runtime sub-package violation in runtime/.../adapter/cubism/mesh/UnwaivedFixture.java",
         ),
-        # Exhaustive classification and sibling isolation for ``adapter/cubism/optimization/``.
+        # Project-dependency boundary gates for :bootstrap and :event-processor.
+        lambda: run_gradle(
+            "bootstrap-allowed-deps-ok",
+            "class Fixture {}\n",
+            bootstrap_deps=(":runtime", ":sdk", ":core-contract"),
+        ),
+        lambda: run_gradle(
+            "bootstrap-plugin-dep-rejected",
+            "class Fixture {}\n",
+            bootstrap_deps=(":runtime", ":sdk", ":core-contract", ":plugins:fixture"),
+            expected="Bootstrap :bootstrap may not depend on project component :plugins:fixture",
+        ),
+        lambda: run_gradle(
+            "event-processor-allowed-deps-ok",
+            "class Fixture {}\n",
+            event_processor_deps=(":sdk",),
+        ),
+        lambda: run_gradle(
+            "event-processor-runtime-dep-rejected",
+            "class Fixture {}\n",
+            event_processor_deps=(":sdk", ":runtime"),
+            expected="Event-processor :event-processor may not depend on project component :runtime",
+        ),
+        # Exhaustive classification, sibling isolation, and one-way root for ``adapter/cubism/optimization/``.
         lambda: run_gradle(
             "optimization-unclassified-subpackage",
             "class Fixture {}\n",
@@ -523,18 +570,18 @@ def main() -> None:
             ),
             expected="Runtime sub-package violation in runtime/.../adapter/cubism/optimization/camera/Fixture.java",
         ),
-        # Stale waiver ratchet: removing a waived import without deleting the waiver must fail.
         lambda: run_gradle(
-            "runtime-subpackage-stale-waiver",
+            "optimization-root-subpackage-import-rejected",
             "class Fixture {}\n",
             runtime_sources=(
                 (
-                    "adapter/cubism/mesh/MeshToolCoordinator.java",
-                    "package dev.turboism.adapter.cubism.mesh;\n\n"
-                    "final class MeshToolCoordinator {}\n",
+                    "adapter/cubism/optimization/Fixture.java",
+                    "package dev.turboism.adapter.cubism.optimization;\n\n"
+                    "import dev.turboism.adapter.cubism.optimization.shader.ShaderHelper;\n\n"
+                    "final class Fixture {}\n",
                 ),
             ),
-            expected="Stale runtimeSubPackageWaivers entry for runtime/.../adapter/cubism/mesh/MeshToolCoordinator.java -> ui/mesh/",
+            expected="Runtime sub-package violation in runtime/.../adapter/cubism/optimization/Fixture.java",
         ),
         # Inline fully-qualified references in :runtime must be caught across top-package,
         # bytecode, and sub-package rules, while comments/strings stay ignored.
@@ -610,10 +657,10 @@ def main() -> None:
             ),
             expected="Forbidden fully-qualified reference 'dev.turboism.core.mesh.MeshOps.apply'",
         ),
-        # Positive cases: excluded source prefixes, allowed target prefixes, shared root
-        # optimization imports, and active waivers must all pass cleanly.
+        # Positive cases: excluded source prefixes, allowed target prefixes, and shared root
+        # optimization imports must all pass cleanly with zero waivers.
         lambda: run_gradle(
-            "runtime-subpackage-allowed-and-waived-ok",
+            "runtime-subpackage-allowed-ok",
             "class Fixture {}\n",
             runtime_sources=(
                 (
@@ -651,7 +698,7 @@ def main() -> None:
                 (
                     "adapter/cubism/mesh/MeshToolCoordinator.java",
                     "package dev.turboism.adapter.cubism.mesh;\n\n"
-                    "import dev.turboism.ui.mesh.MeshToolToolbarCoordinator;\n\n"
+                    "import dev.turboism.ui.contribution.MeshToolToolbarCoordinator;\n\n"
                     "final class MeshToolCoordinator {}\n",
                 ),
             ),

@@ -101,6 +101,7 @@ member devCheck :testing:integration-tests:admissionUnitTests
 aggregate checkIntegration group="verification" owner="via:checkCompletedCommit" description="Runs packaged runtime, plugin, preview-agent, and affected cross-module integration verification." harm="a packaged, cross-module or preview-agent seam breaks in a shipped build because integration behaviour was only ever exercised in isolation"
 member checkIntegration devCheck
 member checkIntegration checkExternalPluginTemplate
+member checkIntegration checkExternalPythonPluginTemplate
 member checkIntegration checkAsyncHostReadFoundation
 member checkIntegration checkCubismCoreApiInventory
 member checkIntegration checkCubismCoreMemberPolicy
@@ -197,3 +198,5 @@ opt-in verifySelectionBrushJar reason="module check anchor of :plugins:selection
 opt-in verifyGeometricMeshLayoutJar reason="module check anchor of :plugins:geometric-mesh-layout, reached through checkPluginBoundaries contractTaskNames (a dynamic cross-project edge)" doc="plugins/geometric-mesh-layout/build.gradle.kts:8"
 opt-in checkJavaInstaller reason="builds the Java installer, so only the macOS packaging verification workflow launches it" doc=".github/workflows/macos-packaging-verification.yml:48"
 opt-in checkInstallerPluginJsonUnicodeEscapes reason="runs inside checkJavaInstaller; no aggregate launches the installer build" doc=".github/workflows/macos-packaging-verification.yml:48"
+opt-in checkPythonSdkSelfTest reason="on-demand PR Python SDK unit-test gate routed by scripts/select_affected_tests.py; covered on main pushes by checkHostToolingSelfTest" doc=".github/workflows/ci.yml:94"
+opt-in :runtime:pythonRuntimeTests reason="on-demand PR Python runtime integration gate routed by scripts/select_affected_tests.py; covered on main pushes by @all-module-tests" doc=".github/workflows/ci.yml:94"

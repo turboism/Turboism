@@ -38,6 +38,11 @@ class WebDavSyncTargetTest {
     private final List<String> putContentLengths = new CopyOnWriteArrayList<>();
     private Function<String, Integer> statusOverride = path -> null;
     private volatile String redirectLocation;
+    private volatile String propfindBody;
+    private volatile String lastPropfindDepth;
+    private volatile byte[] getBody;
+    private volatile Long getDeclaredContentLength;
+    private final AtomicInteger getCalls = new AtomicInteger();
     private final AtomicInteger putCalls = new AtomicInteger();
     private final List<String> diagnostics = new CopyOnWriteArrayList<>();
 
@@ -63,6 +68,8 @@ class WebDavSyncTargetTest {
                 + (requestUri.getRawQuery() == null ? "" : "?" + requestUri.getRawQuery()));
         if ("PUT".equals(method)) {
             putCalls.incrementAndGet();
+        } else if ("GET".equals(method)) {
+            getCalls.incrementAndGet();
         }
         if (redirectLocation != null) {
             exchange.getResponseHeaders().set("Location", redirectLocation);
@@ -83,7 +90,27 @@ class WebDavSyncTargetTest {
                 exchange.sendResponseHeaders(405, -1);
             }
             case "PROPFIND" -> {
-                exchange.sendResponseHeaders(207, -1);
+                lastPropfindDepth = exchange.getRequestHeaders().getFirst("Depth");
+                final String xml = propfindBody;
+                if (xml != null) {
+                    final byte[] bytes = xml.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    exchange.getResponseHeaders().set("Content-Type", "application/xml; charset=utf-8");
+                    exchange.sendResponseHeaders(207, bytes.length);
+                    exchange.getResponseBody().write(bytes);
+                } else {
+                    exchange.sendResponseHeaders(207, -1);
+                }
+            }
+            case "GET" -> {
+                final byte[] payload = getBody != null ? getBody : new byte[0];
+                final Long declared = getDeclaredContentLength;
+                if (declared != null) {
+                    exchange.sendResponseHeaders(200, declared);
+                    exchange.getResponseBody().write(payload);
+                } else {
+                    exchange.sendResponseHeaders(200, payload.length);
+                    exchange.getResponseBody().write(payload);
+                }
             }
             case "PUT" -> {
                 putContentLengths.add(exchange.getRequestHeaders().getFirst("Content-Length"));
@@ -626,6 +653,178 @@ class WebDavSyncTargetTest {
         assertEquals(1, countMethod("MKCOL"), "concurrent cold-cache uploads must send at most 1 MKCOL");
         assertEquals(1, countMethod("PROPFIND"), "concurrent cold-cache uploads must send at most 1 PROPFIND");
         assertEquals(workers, countMethod("PUT"), "every concurrent upload must send 1 PUT");
+    }
+
+    @Test
+    void listSnapshotsSendsDepthOnePropfindParsesMetadataDecodesNamesAndSortsNewestFirst() {
+        propfindBody = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <D:multistatus xmlns:D="DAV:">
+                  <D:response>
+                    <D:href>/turboism-backup/</D:href>
+                    <D:propstat>
+                      <D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+                      <D:status>HTTP/1.1 200 OK</D:status>
+                    </D:propstat>
+                  </D:response>
+                  <D:response>
+                    <D:href>/turboism-backup/subfolder/</D:href>
+                    <D:propstat>
+                      <D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop>
+                      <D:status>HTTP/1.1 200 OK</D:status>
+                    </D:propstat>
+                  </D:response>
+                  <D:response>
+                    <D:href>/turboism-backup/older.cmo3</D:href>
+                    <D:propstat>
+                      <D:prop>
+                        <D:getcontentlength>1024</D:getcontentlength>
+                        <D:getlastmodified>Sat, 08 Aug 2026 10:00:00 GMT</D:getlastmodified>
+                        <D:resourcetype/>
+                      </D:prop>
+                      <D:status>HTTP/1.1 200 OK</D:status>
+                    </D:propstat>
+                  </D:response>
+                  <D:response>
+                    <D:href>/turboism-backup/model%20%E5%A4%87%E4%BB%BD+v2.cmo3</D:href>
+                    <D:propstat>
+                      <D:prop>
+                        <D:getcontentlength>4096</D:getcontentlength>
+                        <D:getlastmodified>Sun, 09 Aug 2026 12:30:00 GMT</D:getlastmodified>
+                      </D:prop>
+                      <D:status>HTTP/1.1 200 OK</D:status>
+                    </D:propstat>
+                  </D:response>
+                  <D:response>
+                    <D:href>/turboism-backup/no-metadata.cmo3</D:href>
+                    <D:propstat>
+                      <D:prop><D:resourcetype/></D:prop>
+                      <D:status>HTTP/1.1 200 OK</D:status>
+                    </D:propstat>
+                  </D:response>
+                  <D:response>
+                    <D:href>/turboism-backup/sub/nested.cmo3</D:href>
+                    <D:propstat>
+                      <D:prop><D:getcontentlength>10</D:getcontentlength></D:prop>
+                      <D:status>HTTP/1.1 200 OK</D:status>
+                    </D:propstat>
+                  </D:response>
+                </D:multistatus>
+                """;
+        final WebDavSyncTarget target =
+                new WebDavSyncTarget(config(true, 0, 0, "/turboism-backup", "", ""), diagnostics::add);
+
+        final List<RemoteBackupEntry> entries = target.listSnapshots();
+
+        assertEquals("1", lastPropfindDepth, "listSnapshots must send Depth: 1");
+        assertEquals(3, entries.size(), "must exclude self, subcollections, and nested paths");
+        assertEquals("model 备份+v2.cmo3", entries.get(0).fileName());
+        assertEquals(4096L, entries.get(0).sizeBytes());
+        assertEquals(
+                java.util.Optional.of(java.time.Instant.parse("2026-08-09T12:30:00Z")),
+                entries.get(0).lastModified());
+        assertEquals("older.cmo3", entries.get(1).fileName());
+        assertEquals(1024L, entries.get(1).sizeBytes());
+        assertEquals("no-metadata.cmo3", entries.get(2).fileName());
+        assertEquals(-1L, entries.get(2).sizeBytes());
+        assertTrue(entries.get(2).lastModified().isEmpty());
+    }
+
+    @Test
+    void listSnapshotsRejectsXxeAndMalformedXml() {
+        final WebDavSyncTarget target =
+                new WebDavSyncTarget(config(true, 0, 0, "/turboism-backup", "", ""), diagnostics::add);
+
+        propfindBody = """
+                <?xml version="1.0" encoding="utf-8"?>
+                <!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
+                <D:multistatus xmlns:D="DAV:">
+                  <D:response><D:href>/turboism-backup/&xxe;.cmo3</D:href></D:response>
+                </D:multistatus>
+                """;
+        final IllegalStateException xxeFailure = assertThrows(IllegalStateException.class, target::listSnapshots);
+        assertTrue(xxeFailure.getMessage().contains("invalid xml"));
+
+        propfindBody = "<D:multistatus xmlns:D=\"DAV:\"><D:response>";
+        final IllegalStateException malformedFailure = assertThrows(IllegalStateException.class, target::listSnapshots);
+        assertTrue(malformedFailure.getMessage().contains("invalid xml"));
+    }
+
+    @Test
+    void listSnapshotsAndDownloadFailClosedOnRedirectsWithoutLeakingLocationTokenOrCredentials() {
+        redirectLocation = "https://other.example/redirect?token=topsecret-token-value";
+        final WebDavSyncTarget target =
+                new WebDavSyncTarget(config(true, 0, 0, "/backup", "alice", "s3cret!"), diagnostics::add);
+
+        final IllegalStateException propfindRedirect = assertThrows(IllegalStateException.class, target::listSnapshots);
+        assertTrue(propfindRedirect.getMessage().contains("302"));
+        assertFalse(propfindRedirect.getMessage().contains("topsecret-token-value"));
+        assertFalse(propfindRedirect.getMessage().contains("s3cret!"));
+
+        final IllegalStateException getRedirect = assertThrows(
+                IllegalStateException.class, () -> target.download("model.cmo3", java.io.ByteArrayOutputStream::new));
+        assertTrue(getRedirect.getMessage().contains("302"));
+        assertFalse(getRedirect.getMessage().contains("topsecret-token-value"));
+        assertFalse(getRedirect.getMessage().contains("s3cret!"));
+        for (String line : diagnostics) {
+            assertFalse(line.contains("topsecret-token-value"));
+            assertFalse(line.contains("s3cret!"));
+        }
+    }
+
+    @Test
+    void downloadStreamsPayloadAndRetriesTransientFiveHundred() throws Exception {
+        final byte[] expected = "streamed-remote-snapshot-content".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        getBody = expected;
+        statusOverride = req -> req.startsWith("GET ") && getCalls.get() == 1 ? 503 : null;
+        final WebDavSyncTarget target = new WebDavSyncTarget(config(true, 2, 5, "/backup", "", ""), diagnostics::add);
+        final java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();
+
+        final long bytes = target.download("model 备份.cmo3", () -> {
+            captured.reset();
+            return captured;
+        });
+
+        assertEquals(expected.length, bytes);
+        assertEquals(2, getCalls.get(), "transient 503 must be retried");
+        org.junit.jupiter.api.Assertions.assertArrayEquals(expected, captured.toByteArray());
+        assertTrue(rawRequests.contains("GET /backup/model%20%E5%A4%87%E4%BB%BD.cmo3"));
+    }
+
+    @Test
+    void downloadDoesNotRetryClientErrorsAndRejectsPathTraversal() {
+        statusOverride = req -> req.startsWith("GET ") ? 404 : null;
+        final WebDavSyncTarget target = new WebDavSyncTarget(config(true, 2, 5, "/backup", "", ""), diagnostics::add);
+
+        final IllegalStateException notFound = assertThrows(
+                IllegalStateException.class, () -> target.download("missing.cmo3", java.io.ByteArrayOutputStream::new));
+        assertTrue(notFound.getMessage().contains("404"));
+        assertEquals(1, getCalls.get(), "404 must fail immediately without retry");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> target.download("../escape.cmo3", java.io.ByteArrayOutputStream::new));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> target.download("sub/file.cmo3", java.io.ByteArrayOutputStream::new));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> target.download("sub\\file.cmo3", java.io.ByteArrayOutputStream::new));
+    }
+
+    @Test
+    void downloadDetectsIncompleteBodyAgainstContentLength() {
+        getBody = "short".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        getDeclaredContentLength = 100L;
+        final WebDavSyncTarget target = new WebDavSyncTarget(config(true, 0, 0, "/backup", "", ""), diagnostics::add);
+
+        final IllegalStateException incomplete = assertThrows(
+                IllegalStateException.class,
+                () -> target.download("truncated.cmo3", java.io.ByteArrayOutputStream::new));
+        assertTrue(
+                incomplete.getMessage().contains("incomplete")
+                        || incomplete.getMessage().contains("exhausted"),
+                "truncated stream must fail closed, got: " + incomplete.getMessage());
     }
 
     private long countMethod(final String method) {

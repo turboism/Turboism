@@ -34,6 +34,7 @@ import java.text.MessageFormat;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
@@ -123,7 +124,8 @@ final class CommandPaletteDialog {
     private List<CommandMatcher.Entry> entries = List.of();
     private boolean showing;
     private boolean disposed;
-    private long suppressFocusLossUntilNanos;
+    private boolean closeOnFocusLossArmed;
+    private CompletableFuture<Void> pendingExecution = CompletableFuture.completedFuture(null);
 
     CommandPaletteDialog(final PluginContext context, final java.util.function.Supplier<String> hintText) {
         this(
@@ -234,6 +236,9 @@ final class CommandPaletteDialog {
         dismissErrorButton.setToolTipText(text("palette.action.dismiss.tooltip", "Dismiss"));
         dismissErrorButton.addActionListener(event -> {
             hideErrorBanner();
+            if (showing && dialog.isFocused()) {
+                closeOnFocusLossArmed = true;
+            }
             relayout();
             input.requestFocusInWindow();
         });
@@ -371,15 +376,16 @@ final class CommandPaletteDialog {
         dialog.addWindowFocusListener(new WindowAdapter() {
             @Override
             public void windowGainedFocus(final WindowEvent event) {
-                suppressFocusLossUntilNanos = 0L;
+                if (showing && !errorBanner.isVisible()) {
+                    closeOnFocusLossArmed = true;
+                }
             }
 
             @Override
             public void windowLostFocus(final WindowEvent event) {
-                if (showing && System.nanoTime() < suppressFocusLossUntilNanos) {
-                    return;
+                if (showing && closeOnFocusLossArmed && !errorBanner.isVisible()) {
+                    close();
                 }
-                close();
             }
         });
     }
@@ -429,6 +435,7 @@ final class CommandPaletteDialog {
         refreshLocalizedChrome();
         if (!showing) {
             hideErrorBanner();
+            closeOnFocusLossArmed = false;
             input.setText("");
             clearInputButton.setVisible(false);
             populateRows(null);
@@ -472,6 +479,7 @@ final class CommandPaletteDialog {
     /** Hides and releases the dialog; safe to call repeatedly. */
     void close() {
         showing = false;
+        closeOnFocusLossArmed = false;
         if (layoutTimer != null) {
             layoutTimer.stop();
         }
@@ -484,12 +492,14 @@ final class CommandPaletteDialog {
     void dispose() {
         disposed = true;
         showing = false;
+        closeOnFocusLossArmed = false;
         if (layoutTimer != null) {
             layoutTimer.stop();
         }
         if (dialog != null) {
             dialog.dispose();
         }
+        pendingExecution.complete(null);
     }
 
     /** Clears the search input, restores focus to {@link HintField}, and shows categorized rows. */
@@ -511,6 +521,7 @@ final class CommandPaletteDialog {
         if (errorBanner == null || errorLabel == null) {
             return;
         }
+        closeOnFocusLossArmed = false;
         errorLabel.setText(message);
         errorLabel.setToolTipText(message);
         errorBanner.setVisible(true);
@@ -706,14 +717,14 @@ final class CommandPaletteDialog {
         input.setCaretPosition(input.getText().length());
     }
 
-    void executeSelection() {
+    CompletableFuture<Void> executeSelection() {
         CommandMatcher.Entry entry = selectedEntry();
         if (entry == null) {
             entry = exactIdMatch(input.getText());
         }
         if (entry == null) {
             Toolkit.getDefaultToolkit().beep();
-            return;
+            return CompletableFuture.completedFuture(null);
         }
         // Verify service availability before closing the palette so unavailable services
         // never cause a silent close.
@@ -724,7 +735,7 @@ final class CommandPaletteDialog {
                         "palette.error.command-service-unavailable",
                         "Could not run {0}: Editor command service is unavailable.",
                         entry.name()));
-                return;
+                return CompletableFuture.completedFuture(null);
             }
         } else {
             if (availableActionCatalog() == null) {
@@ -733,7 +744,7 @@ final class CommandPaletteDialog {
                         "palette.error.action-service-unavailable",
                         "Could not run {0}: action catalog service is unavailable.",
                         entry.name()));
-                return;
+                return CompletableFuture.completedFuture(null);
             }
         }
 
@@ -741,21 +752,32 @@ final class CommandPaletteDialog {
         final String savedQuery = input.getText();
         hideErrorBanner();
         close();
+        final CompletableFuture<Void> completion = new CompletableFuture<>();
+        pendingExecution = completion;
         // Fire after the palette is hidden so a modal native dialog raised by the command
         // never races with the closing window's focus-loss listener.
-        SwingUtilities.invokeLater(() -> executeAfterHide(chosen, savedQuery));
+        SwingUtilities.invokeLater(() -> executeAfterHide(chosen, savedQuery, completion));
+        return completion;
     }
 
-    private void executeAfterHide(final CommandMatcher.Entry entry, final String savedQuery) {
-        final String error =
-                switch (entry.kind()) {
-                    case COMMAND -> executeCommand(entry);
-                    case ACTION -> invokeAction(entry);
-                };
-        if (error == null) {
-            recentStore.record(entry.id());
-        } else {
-            reopenWithError(savedQuery, entry.id(), error);
+    private void executeAfterHide(
+            final CommandMatcher.Entry entry, final String savedQuery, final CompletableFuture<Void> completion) {
+        try {
+            if (disposed) {
+                return;
+            }
+            final String error =
+                    switch (entry.kind()) {
+                        case COMMAND -> executeCommand(entry);
+                        case ACTION -> invokeAction(entry);
+                    };
+            if (error == null) {
+                recentStore.record(entry.id());
+            } else {
+                reopenWithError(savedQuery, entry.id(), error);
+            }
+        } finally {
+            completion.complete(null);
         }
     }
 
@@ -828,7 +850,7 @@ final class CommandPaletteDialog {
         clearInputButton.setVisible(!input.getText().isEmpty());
         populateRows(preferredEntryId);
         showErrorBanner(errorMessage);
-        suppressFocusLossUntilNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(250);
+        closeOnFocusLossArmed = false;
         showing = true;
         relayout();
         dialog.setLocationRelativeTo(null);

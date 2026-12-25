@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
+import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.awt.Dialog;
 import java.awt.EventQueue;
@@ -50,6 +51,10 @@ public final class TextureAtlasLoading {
             }
         }
     };
+
+    static {
+        TextureAtlasLoadingState.registerInitializingSupplier(TextureAtlasLoading::isInitializing);
+    }
 
     private TextureAtlasLoading() {}
 

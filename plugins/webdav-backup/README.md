@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.10
+version: 0.68.11
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.10` |
+| Version | `0.68.11` |
 | Plugin ID | `dev.turboism.plugin.webdav` |
 | Category | `workflow` |
 | Tags | backup, webdav, automation |
@@ -30,7 +30,7 @@ Uploads Cubism backup artifacts to a WebDAV endpoint configured by the user.
 
 ## What it does
 
-- Opens a plugin-owned **WebDAV Backup** window from the Command Palette action for connection settings, masked credentials, inline connection tests, and recent sync activity.
+- Opens a plugin-owned **WebDAV Backup** window from the Command Palette action for connection settings, masked credentials, inline connection tests, recent sync activity, and remote backup browsing with non-destructive **Restore as Copy**.
 - Contributes a password-free settings note to the shared **Plugin Settings** window; the password is entered or cleared only in the WebDAV Backup window.
 - Can upload save-triggered or host auto-backup `.cmo3` artifacts with bounded retries and reports failures in the host status bar.
 - Uses JDK `HttpClient`; the stored password stays out of logs and diagnostics.
@@ -57,7 +57,7 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 1. Open the **WebDAV Backup** window from the Command Palette (`WebDAV Backup` action).
 2. Enter the HTTP(S) endpoint, remote path, optional username and password, trigger mode, timeout, TLS, and retry settings. The password field starts empty; leave it empty to keep the saved password, type a new value to replace it, or press **Clear** and save to remove it.
 3. Select **Test connection** to probe the entered settings inline; the result appears in the window.
-4. Select **Save Settings** to persist the changes; use the Recent Sync Activity list to retry failed uploads.
+4. Select **Save Settings** to persist the changes; use the **Recent Sync Activity** tab to retry failed uploads, or open the **Remote Backups** tab to refresh remote snapshots, filter by filename, and download a safe copy via **Restore as Copy** into plugin data storage (`restored/`).
 
 ## Capabilities
 
@@ -76,13 +76,14 @@ No capabilities are declared in the plugin manifest.
 | `turboism.ui.dialog.contribute` | `application` | Reports the connection-test outcome through a runtime-rendered dialog. |
 | `turboism.ui.status.notify` | `application` | Alerts the user in the host status bar when a WebDAV backup or upload fails. |
 | `turboism.cubism.model.observe` | `application` | Observes model and animation save lifecycle to trigger save-triggered backups. |
-| `turboism.network.fetch` | `application` | Uploads backup artifacts to the user-configured WebDAV endpoint through the JDK HttpClient (MKCOL/PROPFIND/PUT/DELETE); redirects are never followed. |
+| `turboism.network.fetch` | `application` | Uploads, lists, and downloads backup artifacts against the user-configured WebDAV endpoint through the JDK HttpClient (MKCOL/PROPFIND/PUT/GET/DELETE); redirects are never followed. |
+| `turboism.file.write` | `application` | Writes downloaded remote backup copies into plugin data storage using a temporary file before non-destructive placement so existing local files are never overwritten. |
 
 ## Privacy and data
 
 ### Network
 
-Connects to the user-configured WebDAV HTTP(S) endpoint and uses `MKCOL`, `PROPFIND`, and `PUT`. Optional Basic authentication sends the configured username and password to that endpoint. Transfers can run automatically after the configured save or auto-backup trigger. Disabling TLS verification makes the client accept any certificate, so a network attacker can intercept the backup traffic (MITM); keep it enabled except for trusted private endpoints.
+Connects to the user-configured WebDAV HTTP(S) endpoint and uses `MKCOL`, `PROPFIND`, `PUT`, and `GET`. Optional Basic authentication sends the configured username and password to that endpoint. Transfers can run automatically after the configured save or auto-backup trigger. Disabling TLS verification makes the client accept any certificate, so a network attacker can intercept the backup traffic (MITM); keep it enabled except for trusted private endpoints.
 
 ### Local data
 
@@ -110,6 +111,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Two WebDAV entries after an upgrade | The plugin was renamed to `plugins/webdav-backup.jar`; a managed upgrade deletes the stale pre-rename `backup.jar` by its embedded plugin id, and the old id `dev.turboism.plugin.backup` is refused by the runtime. Delete a leftover `backup.jar` manually only if the installer could not remove a locked file. |
 
 ## Changelog
+
+### 0.68.11
+
+- Add remote backup snapshot browsing (`PROPFIND` `Depth: 1`) with event-driven filename filtering and non-destructive **Restore as Copy** streaming downloads (`GET`) in the WebDAV Backup window.
 
 ### 0.68.10
 

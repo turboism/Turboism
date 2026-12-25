@@ -41,6 +41,50 @@ final class McpResourceCatalog {
         return templates;
     }
 
+    /**
+     * Reports whether {@code uri} matches a registered static resource, supported query variant,
+     * or resource template in this catalog.
+     */
+    boolean supportsUri(final String uri) {
+        if (uri == null || uri.isBlank()) return false;
+        final String base = McpListQuery.base(uri);
+        for (Map<String, Object> resource : resources) {
+            final Object registered = resource.get("uri");
+            if (!(registered instanceof String resourceUri)) continue;
+            if (uri.equals(resourceUri)) return true;
+            if (uri.equals(McpProductionDomainCatalog.ACTIVE_DOCUMENT + "?view=full")
+                    && McpProductionDomainCatalog.ACTIVE_DOCUMENT.equals(resourceUri)) {
+                return true;
+            }
+            if (base.equals(resourceUri)
+                    && (McpProductionDomainCatalog.MODEL_OVERVIEW.equals(resourceUri)
+                            || McpProductionDomainCatalog.CLIP_MASKS.equals(resourceUri)
+                            || McpParameterDomain.PARAMETERS_URI.equals(resourceUri))) {
+                return true;
+            }
+        }
+        for (Map<String, Object> template : templates) {
+            final Object rawTemplate = template.get("uriTemplate");
+            if (rawTemplate instanceof String uriTemplate && matchesTemplate(uriTemplate, uri)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean matchesTemplate(final String template, final String uri) {
+        if (uri.indexOf('?') >= 0 || uri.indexOf('#') >= 0) return false;
+        final int open = template.indexOf('{');
+        final int close = template.indexOf('}', open + 1);
+        if (open < 0 || close < 0) return template.equals(uri);
+        final String prefix = template.substring(0, open);
+        final String suffix = template.substring(close + 1);
+        if (!uri.startsWith(prefix) || !uri.endsWith(suffix)) return false;
+        if (uri.length() <= prefix.length() + suffix.length()) return false;
+        final String segment = uri.substring(prefix.length(), uri.length() - suffix.length());
+        return !segment.isEmpty() && segment.indexOf('/') < 0;
+    }
+
     static McpResourceCatalog combine(final McpResourceCatalog... catalogs) {
         Objects.requireNonNull(catalogs, "catalogs");
         final java.util.ArrayList<Map<String, Object>> resources = new java.util.ArrayList<>();

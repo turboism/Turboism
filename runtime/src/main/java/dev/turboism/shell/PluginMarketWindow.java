@@ -48,6 +48,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 import javax.swing.BorderFactory;
@@ -141,6 +142,8 @@ final class PluginMarketWindow {
     private long windowGeneration;
     private CompletableFuture<?> pendingReadme;
     private DownloadControl currentDownload;
+    private String pendingDeepLinkTarget;
+    private BiPredicate<CatalogPlugin, CatalogRelease> permissionConfirmer;
     private final Set<String> activeOperations = new HashSet<>();
     private final Deque<QueuedOperation> operationQueue = new ArrayDeque<>();
     private QueuedOperation currentOperation;
@@ -171,6 +174,12 @@ final class PluginMarketWindow {
         this.currentLocale = currentLocale != null ? currentLocale : Locale.getDefault();
         this.hasPluginSettings = hasPluginSettings != null ? hasPluginSettings : pluginId -> false;
         this.openPluginSettings = openPluginSettings != null ? openPluginSettings : (owner, pluginId) -> {};
+        this.permissionConfirmer = this::confirmPermissions;
+    }
+
+    /** Test seam to replace the interactive permission confirmation dialog. */
+    void setPermissionConfirmer(final BiPredicate<CatalogPlugin, CatalogRelease> confirmer) {
+        this.permissionConfirmer = Objects.requireNonNull(confirmer, "confirmer");
     }
 
     void show() {
@@ -187,11 +196,42 @@ final class PluginMarketWindow {
         });
     }
 
+    /**
+     * Opens or focuses the Plugin Market window for a validated {@code turboism://plugin/<id>} deep
+     * link, refreshes the verified catalog, selects the plugin by {@code id} or {@code slug}, and
+     * prompts confirmation before installing or updating.
+     */
+    void openForDeepLink(final String pluginIdOrSlug) {
+        final String validated = ProtocolDeepLink.isValidPluginId(pluginIdOrSlug)
+                ? pluginIdOrSlug
+                : ProtocolDeepLink.parsePluginId(pluginIdOrSlug).orElse(null);
+        CoreDialogs.onEdt(() -> {
+            if (dialog == null) {
+                dialog = createDialog();
+                CoreDialogs.show(dialog);
+            } else {
+                dialog.setVisible(true);
+                dialog.toFront();
+                dialog.requestFocus();
+            }
+            if (validated == null) {
+                pendingDeepLinkTarget = null;
+                if (actionFeedback != null) {
+                    actionFeedback.showError(i18n.text("market.deeplink.invalid"), null);
+                }
+                return;
+            }
+            pendingDeepLinkTarget = validated;
+            refreshCatalog(false);
+        });
+    }
+
     void close() {
         CoreDialogs.onEdt(() -> {
             refreshGeneration++;
             detailGeneration++;
             windowGeneration++;
+            pendingDeepLinkTarget = null;
             if (pendingReadme != null) pendingReadme.cancel(false);
             cancelAllQueuedOperations();
             if (dialog != null) {
@@ -468,6 +508,12 @@ final class PluginMarketWindow {
                 actionFeedback.showIdle(feedback);
             }
         }
+        if (pendingDeepLinkTarget != null) {
+            final String target = pendingDeepLinkTarget;
+            pendingDeepLinkTarget = null;
+            handleDeepLinkSelection(value, target);
+            return;
+        }
         for (int row = 0; row < table.getRowCount(); row++) {
             if (Objects.equals(
                     selection,
@@ -480,6 +526,61 @@ final class PluginMarketWindow {
         else {
             selectedPlugin = null;
             updateDetailPane(null);
+        }
+    }
+
+    private void handleDeepLinkSelection(final MarketSnapshot value, final String target) {
+        final CatalogPlugin matched =
+                value.catalog().findPluginByIdOrSlug(target).orElse(null);
+        if (matched == null) {
+            if (table.getRowCount() > 0) {
+                table.setRowSelectionInterval(0, 0);
+            } else {
+                selectedPlugin = null;
+                updateDetailPane(null);
+            }
+            if (actionFeedback != null) {
+                actionFeedback.showError(i18n.format("market.deeplink.not-found", target), null);
+            }
+            return;
+        }
+        clearFilters();
+        int matchedViewRow = -1;
+        for (int row = 0; row < table.getRowCount(); row++) {
+            if (matched.id()
+                    .equals(tableModel
+                            .getPlugin(table.convertRowIndexToModel(row))
+                            .id())) {
+                matchedViewRow = row;
+                break;
+            }
+        }
+        if (matchedViewRow >= 0) {
+            table.setRowSelectionInterval(matchedViewRow, matchedViewRow);
+            table.scrollRectToVisible(table.getCellRect(matchedViewRow, 0, true));
+        }
+        selectedPlugin = matched;
+        updateDetailPane(matched);
+        if (dialog != null) {
+            dialog.toFront();
+            dialog.requestFocus();
+        }
+        final PluginMarketStatus status = value.statuses().get(matched.id());
+        if (status == null) {
+            return;
+        }
+        final CatalogPluginLocalized loc = PluginMarketService.localizePlugin(matched, currentLocale);
+        if (status.type() == StatusType.NOT_INSTALLED || status.type() == StatusType.UPDATE_AVAILABLE) {
+            final CatalogRelease targetRel =
+                    status.targetRelease().orElse(matched.releases().get(0));
+            startDeepLinkInstallOrUpdate(matched, loc, targetRel);
+        } else if (status.type() == StatusType.INSTALLED) {
+            if (actionFeedback != null) {
+                actionFeedback.showIdle(i18n.format("market.deeplink.already-installed", loc.name()));
+            }
+        } else if (actionFeedback != null) {
+            actionFeedback.showError(
+                    i18n.format("market.deeplink.unavailable", loc.name(), formatStatusText(status)), null);
         }
     }
 
@@ -1351,7 +1452,17 @@ final class PluginMarketWindow {
     private void startInstallOrUpdate(
             final CatalogPlugin plugin, final CatalogPluginLocalized loc, final CatalogRelease targetRel) {
         if (activeOperations.contains(plugin.id())) return;
-        if (!plugin.isOfficial() && !confirmPermissions(plugin, targetRel)) {
+        if (!plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
+            return;
+        }
+        enqueueInstallOrUpdate(plugin, loc, targetRel, false, false);
+    }
+
+    private void startDeepLinkInstallOrUpdate(
+            final CatalogPlugin plugin, final CatalogPluginLocalized loc, final CatalogRelease targetRel) {
+        if (activeOperations.contains(plugin.id())) return;
+        // Protocol deep links must never install silently: always require explicit user confirmation.
+        if (!permissionConfirmer.test(plugin, targetRel)) {
             return;
         }
         enqueueInstallOrUpdate(plugin, loc, targetRel, false, false);

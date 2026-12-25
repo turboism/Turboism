@@ -10,6 +10,7 @@ import static org.objectweb.asm.Opcodes.ASM9;
 import static org.objectweb.asm.Opcodes.ILOAD;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 
+import dev.turboism.adapter.cubism.OptimizationTransformers;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
 import dev.turboism.adapter.cubism.optimization.modelopen.ModelOpenAccelerationTransformer;
@@ -90,7 +91,8 @@ public final class SaveOptimizationRealHostVerificationTest {
                 jars.size() == EXPECTED_TOTAL_JARS,
                 "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
 
-        final RuntimeExportAccelerationTransformer transformer = new RuntimeExportAccelerationTransformer();
+        final RuntimeExportAccelerationTransformer transformer =
+                OptimizationTransformers.createRuntimeExportAccelerationTransformer();
         final List<String> manifestLines = new ArrayList<>();
 
         for (final Path jarPath : jars) {
@@ -126,8 +128,10 @@ public final class SaveOptimizationRealHostVerificationTest {
                 jars.size() == EXPECTED_TOTAL_JARS,
                 "All 21 Cubism JARs (5.0.00-5.3.05) must exist locally; found " + jars.size());
 
-        final ModelOpenAccelerationTransformer openTransformer = new ModelOpenAccelerationTransformer();
-        final RuntimeExportAccelerationTransformer exportTransformer = new RuntimeExportAccelerationTransformer();
+        final ModelOpenAccelerationTransformer openTransformer =
+                OptimizationTransformers.createModelOpenAccelerationTransformer();
+        final RuntimeExportAccelerationTransformer exportTransformer =
+                OptimizationTransformers.createRuntimeExportAccelerationTransformer();
         final List<String> manifestLines = new ArrayList<>();
 
         for (final Path jarPath : jars) {
@@ -194,7 +198,8 @@ public final class SaveOptimizationRealHostVerificationTest {
         Assumptions.assumeTrue(!jars.isEmpty(), "Host Cubism JAR absent");
         final Path jarPath = jars.get(jars.size() - 1);
 
-        final RuntimeExportAccelerationTransformer transformer = new RuntimeExportAccelerationTransformer();
+        final RuntimeExportAccelerationTransformer transformer =
+                OptimizationTransformers.createRuntimeExportAccelerationTransformer();
         final Path patchRoot = tempDir.resolve("patched-5305");
         Files.createDirectories(patchRoot);
 

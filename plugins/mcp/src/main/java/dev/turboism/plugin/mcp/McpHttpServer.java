@@ -18,10 +18,12 @@ import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.diagnostics.DiagnosticReport;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.json.Json;
 import dev.turboism.sdk.mcp.McpStdioLaunch;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.UserFileAccessService;
 import dev.turboism.sdk.ui.workspace.WorkspaceService;
@@ -29,9 +31,11 @@ import dev.turboism.sdk.ui.workspace.layout.WorkspaceLayoutService;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -43,9 +47,11 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -89,6 +95,8 @@ final class McpHttpServer implements AutoCloseable {
             METHOD_RESOURCES_READ,
             "resources/list",
             "resources/templates/list",
+            "resources/subscribe",
+            "resources/unsubscribe",
             "tools/list",
             "prompts/list",
             "prompts/get");
@@ -97,8 +105,8 @@ final class McpHttpServer implements AutoCloseable {
     private static final String METHOD_POST = "POST";
     private static final String METHOD_DELETE = "DELETE";
     private static final String ALLOW_HEADER = "Allow";
-    /** Methods this endpoint serves; a streamable-HTTP endpoint never streams a bare GET. */
-    private static final String ALLOWED_METHODS = METHOD_POST + ", " + METHOD_DELETE;
+    /** Methods this streamable-HTTP endpoint serves. */
+    private static final String ALLOWED_METHODS = METHOD_GET + ", " + METHOD_POST + ", " + METHOD_DELETE;
 
     static final int DEFAULT_REQUESTS_PER_MINUTE = 2400;
     static final int MIN_REQUESTS_PER_MINUTE = 10;
@@ -119,6 +127,7 @@ final class McpHttpServer implements AutoCloseable {
 
     private final HttpServer server;
     private final ExecutorService executor;
+    private final ExecutorService sseExecutor;
     private final PluginLogger logger;
     /**
      * Tool surface, installed by {@link #installGraph} on a warm-up thread after the server is
@@ -147,6 +156,8 @@ final class McpHttpServer implements AutoCloseable {
     private volatile McpAnimationExportDomain animationExport;
     private volatile McpLabelStyleSupport labelStyles;
     private volatile McpConnectionHistory history;
+    private volatile McpEventBroker eventBroker;
+    private volatile McpEventBusBridge eventBusBridge;
     private final McpHostWorkLane hostWork;
     /**
      * Session-scoped state released when a session closes or idles out. Every stateful domain
@@ -160,6 +171,7 @@ final class McpHttpServer implements AutoCloseable {
     private McpHttpServer(
             final HttpServer server,
             final ExecutorService executor,
+            final ExecutorService sseExecutor,
             final PluginLogger logger,
             final McpProtocol protocol,
             final McpToolCatalog tools,
@@ -178,6 +190,7 @@ final class McpHttpServer implements AutoCloseable {
             final List<Consumer<String>> sessionCleanups) {
         this.server = server;
         this.executor = executor;
+        this.sseExecutor = sseExecutor;
         this.logger = logger;
         this.protocol = protocol;
         this.tools = Objects.requireNonNull(tools, "tools");
@@ -207,6 +220,7 @@ final class McpHttpServer implements AutoCloseable {
     private McpHttpServer(
             final HttpServer server,
             final ExecutorService executor,
+            final ExecutorService sseExecutor,
             final PluginLogger logger,
             final McpAccessToken accessToken,
             final Path connectionFile,
@@ -218,6 +232,7 @@ final class McpHttpServer implements AutoCloseable {
             final Duration sessionIdleTimeout) {
         this.server = server;
         this.executor = executor;
+        this.sseExecutor = sseExecutor;
         this.logger = logger;
         this.accessToken = Objects.requireNonNull(accessToken, "accessToken");
         this.connectionFile = connectionFile;
@@ -243,10 +258,14 @@ final class McpHttpServer implements AutoCloseable {
             final McpAnimationExportDomain animationExport,
             final McpLabelStyleSupport labelStyles,
             final McpConnectionHistory history,
+            final McpEventBroker eventBroker,
+            final McpEventBusBridge eventBusBridge,
             final List<Consumer<String>> sessionCleanups) {
         if (closed.get()) {
             // The transport closed while the surface was warming: release what was built instead
             // of installing it onto a stopped server.
+            eventBusBridge.close();
+            eventBroker.close();
             fileGrants.close();
             atlas.close();
             psdRoundTrip.close();
@@ -267,6 +286,8 @@ final class McpHttpServer implements AutoCloseable {
         this.animationExport = animationExport;
         this.labelStyles = labelStyles;
         this.history = history;
+        this.eventBroker = eventBroker;
+        this.eventBusBridge = eventBusBridge;
         this.sessionCleanups = List.copyOf(sessionCleanups);
         graphReady.countDown();
     }
@@ -349,6 +370,8 @@ final class McpHttpServer implements AutoCloseable {
             final UiScheduler uiScheduler = context.uiScheduler();
             stage.enter("context.userFiles()");
             final UserFileAccessService userFiles = context.userFiles();
+            stage.enter("context.eventBus()");
+            final EventBus eventBus = optionalEventBus(context);
             stage.enter("context.paths().stateDir()");
             final Path stateDir = context.paths().stateDir();
             stage.enter("port property");
@@ -399,7 +422,8 @@ final class McpHttpServer implements AutoCloseable {
                             objectMirror,
                             artMeshMirror,
                             autoMeshAlgorithms,
-                            meshEdit),
+                            meshEdit,
+                            eventBus),
                     stage);
         } catch (McpStartupFailure failure) {
             throw failure;
@@ -419,6 +443,7 @@ final class McpHttpServer implements AutoCloseable {
         final PluginLogger logger = checked.logger();
         HttpServer server = null;
         ExecutorService executor = null;
+        ExecutorService sseExecutor = null;
         McpHttpServer transport = null;
         try {
             stage.enter("numeric loopback resolution");
@@ -430,6 +455,8 @@ final class McpHttpServer implements AutoCloseable {
 
             stage.enter("executor/transport construction");
             executor = Executors.newFixedThreadPool(HTTP_THREADS, new DaemonThreadFactory("turboism-mcp-http-"));
+            sseExecutor = Executors.newFixedThreadPool(
+                    McpEventBroker.MAX_TOTAL_STREAMS, new DaemonThreadFactory("turboism-mcp-sse-"));
             server.setExecutor(executor);
             final int actualPort = server.getAddress().getPort();
             final URI endpoint = URI.create("http://127.0.0.1:" + actualPort + "/mcp");
@@ -444,6 +471,7 @@ final class McpHttpServer implements AutoCloseable {
             transport = new McpHttpServer(
                     server,
                     executor,
+                    sseExecutor,
                     logger,
                     accessToken,
                     connectionFile,
@@ -472,6 +500,15 @@ final class McpHttpServer implements AutoCloseable {
         } catch (Throwable failure) {
             final String profile = stage.profile();
             closeAfterStartupFailure(transport, server, executor, failure);
+            if (sseExecutor != null) {
+                try {
+                    sseExecutor.shutdownNow();
+                } catch (RuntimeException cleanup) {
+                    if (cleanup != failure) {
+                        failure.addSuppressed(cleanup);
+                    }
+                }
+            }
             final McpStartupFailure reported = stage.failure(failure, profile);
             throw reported;
         }
@@ -502,6 +539,8 @@ final class McpHttpServer implements AutoCloseable {
                                 parts.animationExport(),
                                 parts.labelStyles(),
                                 parts.history(),
+                                parts.eventBroker(),
+                                parts.eventBusBridge(),
                                 parts.sessionCleanups());
                         transport.logger.info("Turboism MCP tool surface ready after "
                                 + ((System.nanoTime() - startedNanos) / 1_000_000L) + "ms");
@@ -529,11 +568,15 @@ final class McpHttpServer implements AutoCloseable {
             McpAnimationExportDomain animationExport,
             McpLabelStyleSupport labelStyles,
             McpConnectionHistory history,
+            McpEventBroker eventBroker,
+            McpEventBusBridge eventBusBridge,
             List<Consumer<String>> sessionCleanups) {}
 
     private static GraphParts buildGraph(final Dependencies checked) {
         final PluginLogger logger = checked.logger();
         final McpExecutionBridge execution = new McpExecutionBridge(checked.uiScheduler());
+        final McpEventBroker eventBroker = new McpEventBroker();
+        final McpEventBusBridge eventBusBridge = McpEventBusBridge.attach(checked.eventBus(), eventBroker);
         final McpLabelStyleSupport labelStyles = new McpLabelStyleSupport();
         final McpTools legacyTools = new McpTools(
                 checked.modelObjects(),
@@ -550,13 +593,16 @@ final class McpHttpServer implements AutoCloseable {
         final McpGlueDomain glues = new McpGlueDomain(checked.cubism(), execution);
         final McpArtPathDomain artPaths = new McpArtPathDomain(checked.cubism(), execution);
         final McpTextureDomain textures = new McpTextureDomain(checked.cubism());
-        final McpPsdRoundTripDomain psdRoundTrip = new McpPsdRoundTripDomain(checked.cubism(), execution);
+        final McpPsdRoundTripDomain psdRoundTrip =
+                new McpPsdRoundTripDomain(checked.cubism(), execution, eventBroker::publishJobCompleted);
         final McpDrawableDomain drawables = new McpDrawableDomain(checked.cubism(), execution);
-        final McpFileGrantDomain fileGrants = new McpFileGrantDomain(checked.userFiles(), execution);
+        final McpFileGrantDomain fileGrants =
+                new McpFileGrantDomain(checked.userFiles(), execution, eventBroker::publishJobCompleted);
         final McpHead3dLibrary head3d = new McpHead3dLibrary(checked.userFiles(), fileGrants, execution);
         final McpRenderDomain render = new McpRenderDomain(checked.cubism(), execution);
         final McpVisualInspectDomain visualInspect = new McpVisualInspectDomain(checked.cubism(), execution, render);
-        final McpPoseGridDomain poses = new McpPoseGridDomain(checked.cubism(), execution, render, head3d);
+        final McpPoseGridDomain poses =
+                new McpPoseGridDomain(checked.cubism(), execution, render, head3d, eventBroker::publishJobCompleted);
         final McpAuthoringSnapshotStore authoringSnapshots = new McpAuthoringSnapshotStore();
         final McpStoredAuthoringDomain storedAuthoring =
                 new McpStoredAuthoringDomain(checked.cubism(), execution, authoringSnapshots);
@@ -588,12 +634,23 @@ final class McpHttpServer implements AutoCloseable {
                 documents);
         final McpSourcePropertiesDomain properties = new McpSourcePropertiesDomain(
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, labelStyles);
-        final McpAtlasDomain atlas = new McpAtlasDomain(checked.cubism(), execution, storedAuthoring::context);
+        final McpAtlasDomain atlas = new McpAtlasDomain(
+                checked.cubism(), execution, storedAuthoring::context, eventBroker::publishJobCompleted);
         final McpMocExportDomain mocExport = new McpMocExportDomain(
-                checked.cubism(), checked.userFiles(), fileGrants, execution, storedAuthoring::context);
+                checked.cubism(),
+                checked.userFiles(),
+                fileGrants,
+                execution,
+                storedAuthoring::context,
+                eventBroker::publishJobCompleted);
         final McpAnimationDomain animations = new McpAnimationDomain(checked.cubism(), execution, fileGrants);
         final McpAnimationExportDomain animationExport = new McpAnimationExportDomain(
-                checked.cubism(), checked.userFiles(), fileGrants, execution, checked.editorCommands());
+                checked.cubism(),
+                checked.userFiles(),
+                fileGrants,
+                execution,
+                checked.editorCommands(),
+                eventBroker::publishJobCompleted);
         final McpParameterStructureDomain parameterStructure =
                 new McpParameterStructureDomain(execution, storedAuthoring::context);
         final McpArtMeshGeometryDomain meshGeometry = new McpArtMeshGeometryDomain(
@@ -695,6 +752,7 @@ final class McpHttpServer implements AutoCloseable {
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();
         final List<Consumer<String>> sessionCleanups = List.of(
+                eventBroker::dropSession,
                 fileGrants::dropSession,
                 head3d::dropSession,
                 atlas::dropSession,
@@ -717,7 +775,8 @@ final class McpHttpServer implements AutoCloseable {
                     history.record(McpConnectionHistory.Event.SESSION_EXPIRED, "", "idle timeout");
                 });
         return new GraphParts(
-                McpProtocol.forCatalogs(tools, resources, McpPromptCatalog.defaults()),
+                McpProtocol.forCatalogs(
+                        tools, resources, McpPromptCatalog.defaults(), new McpRequestRegistry(), eventBroker),
                 tools,
                 sessions,
                 fileGrants,
@@ -727,6 +786,8 @@ final class McpHttpServer implements AutoCloseable {
                 animationExport,
                 labelStyles,
                 history,
+                eventBroker,
+                eventBusBridge,
                 sessionCleanups);
     }
 
@@ -851,7 +912,8 @@ final class McpHttpServer implements AutoCloseable {
     }
 
     private void handle(final HttpExchange exchange) throws IOException {
-        try (exchange) {
+        boolean handedOff = false;
+        try {
             final Headers responseHeaders = exchange.getResponseHeaders();
             awaitGraph();
             responseHeaders.set("Cache-Control", "no-store");
@@ -870,8 +932,7 @@ final class McpHttpServer implements AutoCloseable {
             }
             final String method = exchange.getRequestMethod();
             if (METHOD_GET.equalsIgnoreCase(method)) {
-                responseHeaders.set(ALLOW_HEADER, ALLOWED_METHODS);
-                sendEmpty(exchange, 405);
+                handedOff = handleSseGet(exchange);
                 return;
             }
             if (METHOD_DELETE.equalsIgnoreCase(method)) {
@@ -1027,7 +1088,155 @@ final class McpHttpServer implements AutoCloseable {
                     // The client may already have disconnected.
                 }
             }
+        } finally {
+            if (!handedOff) {
+                exchange.close();
+            }
         }
+    }
+
+    /**
+     * Opens a session-bound Server-Sent Events stream on {@code GET /mcp} and hands off the
+     * {@link HttpExchange} to {@link #sseExecutor} so the bounded {@link #HTTP_THREADS} pool is
+     * never occupied by long-lived streams.
+     */
+    private boolean handleSseGet(final HttpExchange exchange) throws IOException {
+        if (!acceptsEventStream(exchange.getRequestHeaders().getFirst("Accept"))) {
+            sendEmpty(exchange, 406);
+            return false;
+        }
+        if (!rateLimiter.acquire(false)) {
+            rejectRateLimited(exchange);
+            return false;
+        }
+        final String sessionId = exchange.getRequestHeaders().getFirst("MCP-Session-Id");
+        final McpSessionRegistry.Session session =
+                sessionId == null ? null : sessions.find(sessionId).orElse(null);
+        if (session == null) {
+            sendEmpty(exchange, 404);
+            return false;
+        }
+        final String protocolVersion = exchange.getRequestHeaders().getFirst("MCP-Protocol-Version");
+        final String requestedProtocolVersion = protocolVersion == null ? null : protocolVersion.strip();
+        if (requestedProtocolVersion == null || requestedProtocolVersion.isEmpty()) {
+            sendEmpty(exchange, 400);
+            return false;
+        }
+        if (!ACCEPTED_PROTOCOL_VERSIONS.contains(requestedProtocolVersion)) {
+            sendJson(
+                    exchange,
+                    400,
+                    McpProtocol.unsupportedProtocolVersion(requestedProtocolVersion, PREFERRED_PROTOCOL_VERSIONS));
+            return false;
+        }
+        if (!session.protocolVersion().equals(requestedProtocolVersion) || !session.initialized()) {
+            sendEmpty(exchange, 400);
+            return false;
+        }
+        if (requireAuthForRead && !authorized(exchange)) {
+            unauthorized(exchange);
+            return false;
+        }
+        final OptionalLong lastEventId;
+        final String rawLastEventId = exchange.getRequestHeaders().getFirst("Last-Event-ID");
+        if (rawLastEventId == null || rawLastEventId.isBlank()) {
+            lastEventId = OptionalLong.empty();
+        } else {
+            try {
+                final long parsed = Long.parseLong(rawLastEventId.strip());
+                if (parsed < 0L) {
+                    sendEmpty(exchange, 400);
+                    return false;
+                }
+                lastEventId = OptionalLong.of(parsed);
+            } catch (NumberFormatException invalid) {
+                sendEmpty(exchange, 400);
+                return false;
+            }
+        }
+        final McpEventBroker broker = eventBroker;
+        if (broker == null) {
+            sendEmpty(exchange, 503);
+            return false;
+        }
+        final McpEventBroker.OpenResult open = broker.openStream(session.id(), lastEventId);
+        if (open instanceof McpEventBroker.OpenResult.Gap gap) {
+            final Map<String, Object> body = new LinkedHashMap<>();
+            body.put("error", "EVENT_GAP");
+            body.put("requestedLastEventId", gap.requestedLastEventId());
+            body.put("earliestAvailableEventId", gap.earliestAvailableEventId());
+            body.put("latestEventId", gap.latestEventId());
+            body.put(
+                    "message",
+                    "Requested Last-Event-ID has been evicted from the bounded session buffer; refresh resource snapshots.");
+            sendJson(exchange, 409, body);
+            return false;
+        }
+        if (open instanceof McpEventBroker.OpenResult.CapacityExceeded) {
+            exchange.getResponseHeaders().set(RETRY_AFTER_HEADER, "1");
+            sendEmpty(exchange, 503);
+            return false;
+        }
+        final McpEventBroker.StreamHandle handle = ((McpEventBroker.OpenResult.Opened) open).handle();
+        try {
+            final Headers responseHeaders = exchange.getResponseHeaders();
+            responseHeaders.set("Content-Type", "text/event-stream; charset=utf-8");
+            responseHeaders.set("Cache-Control", "no-cache, no-store");
+            responseHeaders.set("X-Accel-Buffering", "no");
+            exchange.sendResponseHeaders(200, 0);
+            final OutputStream out = exchange.getResponseBody();
+            out.write(": connected\n\n".getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            handle.setOnForceClose(exchange::close);
+            sseExecutor.execute(() -> runSseStream(exchange, handle));
+            return true;
+        } catch (RejectedExecutionException | IOException failure) {
+            handle.close();
+            if (failure instanceof IOException io) {
+                throw io;
+            }
+            return false;
+        }
+    }
+
+    private void runSseStream(final HttpExchange exchange, final McpEventBroker.StreamHandle handle) {
+        try (exchange;
+                handle) {
+            final OutputStream out = exchange.getResponseBody();
+            for (McpEventBroker.SequencedEvent event : handle.replay()) {
+                writeSseEvent(out, event.id(), "message", event.data());
+            }
+            while (!closed.get() && !Thread.currentThread().isInterrupted()) {
+                final McpEventBroker.StreamFrame frame = handle.take();
+                if (frame.kind() == McpEventBroker.FrameKind.CLOSE) {
+                    break;
+                }
+                if (frame.kind() == McpEventBroker.FrameKind.GAP) {
+                    writeSseEvent(out, frame.id(), "gap", frame.data());
+                    break;
+                }
+                writeSseEvent(out, frame.id(), "message", frame.data());
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (IOException ignored) {
+            // Client disconnected or session closed; try-with-resources releases the stream handle.
+        }
+    }
+
+    private static void writeSseEvent(final OutputStream out, final long id, final String eventType, final String json)
+            throws IOException {
+        final StringBuilder frame = new StringBuilder(json.length() + 48);
+        frame.append("id: ").append(id).append('\n');
+        frame.append("event: ").append(eventType).append('\n');
+        frame.append("data: ").append(json).append("\n\n");
+        out.write(frame.toString().getBytes(StandardCharsets.UTF_8));
+        out.flush();
+    }
+
+    private static boolean acceptsEventStream(final String accept) {
+        if (accept == null) return false;
+        return accept.toLowerCase(Locale.ROOT).contains("text/event-stream");
     }
 
     /**
@@ -1097,6 +1306,11 @@ final class McpHttpServer implements AutoCloseable {
     /** @return session-scoped cleanup callbacks registered by the tool surface; test support only */
     int sessionCleanupCount() {
         return sessionCleanups.size();
+    }
+
+    /** @return event broker registered by the tool surface; test and diagnostics support only */
+    McpEventBroker eventBroker() {
+        return eventBroker;
     }
 
     /** @return maximum concurrent host-work waits; test and diagnostics support only */
@@ -1326,6 +1540,10 @@ final class McpHttpServer implements AutoCloseable {
     @Override
     public void close() {
         if (!closed.compareAndSet(false, true)) return;
+        final McpEventBusBridge currentBridge = eventBusBridge;
+        if (currentBridge != null) currentBridge.close();
+        final McpEventBroker currentBroker = eventBroker;
+        if (currentBroker != null) currentBroker.close();
         server.stop(0);
         // The tool surface may still be warming: every domain is released only when it exists,
         // and a warm-up that finishes after this point sees a closed server and exits.
@@ -1341,6 +1559,7 @@ final class McpHttpServer implements AutoCloseable {
         if (currentGrants != null) currentGrants.close();
         final McpLabelStyleSupport currentLabelStyles = labelStyles;
         if (currentLabelStyles != null) currentLabelStyles.close();
+        sseExecutor.shutdownNow();
         executor.shutdownNow();
         try {
             if (Files.isRegularFile(connectionFile, LinkOption.NOFOLLOW_LINKS)
@@ -1449,6 +1668,15 @@ final class McpHttpServer implements AutoCloseable {
         }
     }
 
+    static EventBus optionalEventBus(final PluginContext context) {
+        try {
+            final EventBus bus = context.eventBus();
+            return bus != null ? bus : Dependencies.noopEventBus();
+        } catch (RuntimeException unavailable) {
+            return Dependencies.noopEventBus();
+        }
+    }
+
     record Dependencies(
             PluginLogger logger,
             ModelObjectService modelObjects,
@@ -1472,7 +1700,87 @@ final class McpHttpServer implements AutoCloseable {
             ObjectMirrorRelationService objectMirror,
             ArtMeshMirrorService artMeshMirror,
             AutoMeshAlgorithmRegistry autoMeshAlgorithms,
-            MeshEditService meshEdit) {
+            MeshEditService meshEdit,
+            EventBus eventBus) {
+        Dependencies(
+                PluginLogger logger,
+                ModelObjectService modelObjects,
+                ModelHierarchyQueryService hierarchyQuery,
+                SelectionQueryService selectionQuery,
+                CubismReadCapabilityService read,
+                CubismClipMaskService clipMasks,
+                CubismFacade cubism,
+                CubismHistory history,
+                WorkspaceService workspace,
+                WorkspaceLayoutService workspaceLayout,
+                DiagnosticReport diagnostics,
+                EditorCommandService editorCommands,
+                UiScheduler uiScheduler,
+                Path stateDir,
+                int port,
+                int requestsPerMinute,
+                boolean requireAuthForRead,
+                UserFileAccessService userFiles,
+                int sessionIdleTimeoutMinutes,
+                ObjectMirrorRelationService objectMirror,
+                ArtMeshMirrorService artMeshMirror,
+                AutoMeshAlgorithmRegistry autoMeshAlgorithms,
+                MeshEditService meshEdit) {
+            this(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    objectMirror,
+                    artMeshMirror,
+                    autoMeshAlgorithms,
+                    meshEdit,
+                    noopEventBus());
+        }
+
+        Dependencies withEventBus(final EventBus bus) {
+            return new Dependencies(
+                    logger,
+                    modelObjects,
+                    hierarchyQuery,
+                    selectionQuery,
+                    read,
+                    clipMasks,
+                    cubism,
+                    history,
+                    workspace,
+                    workspaceLayout,
+                    diagnostics,
+                    editorCommands,
+                    uiScheduler,
+                    stateDir,
+                    port,
+                    requestsPerMinute,
+                    requireAuthForRead,
+                    userFiles,
+                    sessionIdleTimeoutMinutes,
+                    objectMirror,
+                    artMeshMirror,
+                    autoMeshAlgorithms,
+                    meshEdit,
+                    bus);
+        }
+
         Dependencies(
                 PluginLogger logger,
                 ModelObjectService modelObjects,
@@ -1719,6 +2027,21 @@ final class McpHttpServer implements AutoCloseable {
             };
         }
 
+        static EventBus noopEventBus() {
+            return new EventBus() {
+                @Override
+                public <T extends TurboismEvent> Registration subscribe(
+                        final Class<T> type, final Consumer<T> listener) {
+                    return () -> {};
+                }
+
+                @Override
+                public <T extends TurboismEvent> void publish(final T event) {
+                    // No-op when no host EventBus is supplied.
+                }
+            };
+        }
+
         Dependencies {
             logger = Objects.requireNonNull(logger, "logger");
             modelObjects = Objects.requireNonNull(modelObjects, "modelObjects");
@@ -1737,6 +2060,7 @@ final class McpHttpServer implements AutoCloseable {
             artMeshMirror = Objects.requireNonNull(artMeshMirror, "artMeshMirror");
             autoMeshAlgorithms = Objects.requireNonNull(autoMeshAlgorithms, "autoMeshAlgorithms");
             meshEdit = Objects.requireNonNull(meshEdit, "meshEdit");
+            eventBus = Objects.requireNonNull(eventBus, "eventBus");
             uiScheduler = Objects.requireNonNull(uiScheduler, "uiScheduler");
             stateDir = Objects.requireNonNull(stateDir, "stateDir")
                     .toAbsolutePath()

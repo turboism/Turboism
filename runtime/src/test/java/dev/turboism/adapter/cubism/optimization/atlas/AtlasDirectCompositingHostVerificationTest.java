@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.OptimizationTransformers;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseTransformer;
 import dev.turboism.adapter.cubism.optimization.atlas.image.AtlasTileBboxTransformer;
 import dev.turboism.adapter.cubism.optimization.export.RuntimeExportAccelerationTransformer;
@@ -65,7 +66,8 @@ final class AtlasDirectCompositingHostVerificationTest {
         final AtlasCacheReuseTransformer reuseTransformer = new AtlasCacheReuseTransformer();
         final AtlasTileBboxTransformer bboxTransformer = new AtlasTileBboxTransformer();
         final TextureAtlasLoadingTransformer loadingTransformer = new TextureAtlasLoadingTransformer(true);
-        final RuntimeExportAccelerationTransformer exportTransformer = new RuntimeExportAccelerationTransformer();
+        final RuntimeExportAccelerationTransformer exportTransformer =
+                OptimizationTransformers.createRuntimeExportAccelerationTransformer();
 
         for (final Map.Entry<String, Path> entry : releaseJars.entrySet()) {
             final String version = entry.getKey();

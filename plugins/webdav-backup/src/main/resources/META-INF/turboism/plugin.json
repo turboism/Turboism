@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.webdav",
   "name": "WebDAV Auto-Backup Sync Plugin",
-  "version": "0.68.10",
+  "version": "0.68.11",
   "description": "Uploads Cubism auto-backup artifacts to a WebDAV server.",
   "entrypoints": [ "dev.turboism.plugin.webdavbackup.BackupPlugin" ],
   "turboismApi": "[0.70.19,)",
@@ -57,7 +57,11 @@
   }, {
     "id": "turboism.network.fetch",
     "scope": "application",
-    "reason": "Uploads backup artifacts to the user-configured WebDAV endpoint through the JDK HttpClient (MKCOL/PROPFIND/PUT/DELETE); redirects are never followed."
+    "reason": "Syncs and restores backup artifacts with the user-configured WebDAV endpoint through the JDK HttpClient (MKCOL/PROPFIND/PUT/GET/DELETE); redirects are never followed."
+  }, {
+    "id": "turboism.file.write",
+    "scope": "application",
+    "reason": "Writes restored remote backup copies atomically into the plugin data directory without overwriting existing local files."
   } ],
   "capabilities": [ ],
   "environment": {
