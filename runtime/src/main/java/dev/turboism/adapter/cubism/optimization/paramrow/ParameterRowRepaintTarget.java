@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -27,9 +28,55 @@ public record ParameterRowRepaintTarget(
     public static final String MORPH_TARGET_SET_IMPL_OWNER =
             "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTargetSet";
     public static final String MORPH_TARGET_IMPL_OWNER = "com/live2d/cubism/doc/model/morphTarget/KeyFormMorphTarget";
+    /** JVM internal owner of {@code ExtendedKeyFormMorphTargetSet}. */
+    public static final String EXT_MORPH_TARGET_SET_IMPL_OWNER =
+            "com/live2d/cubism/doc/model/morphTarget/extendedInterpolation/ExtendedKeyFormMorphTargetSet";
+
     public static final String MORPH_ROW_INFO_METHOD = OptimizationHostNames.MORPH_ROW_INFO_METHOD;
     public static final String MORPH_ROW_INFO_DESCRIPTOR =
             "(Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/type/CParameterGuid;)V";
+
+    /** Shared {@code reinit(ICopyable, a)} method name across keyform and morph-target owners. */
+    public static final String REINIT_METHOD = "reinit";
+
+    /** JVM descriptor of {@code reinit(ICopyable, a)} sourced from reviewed host names. */
+    public static final String KEYFORM_REINIT_DESCRIPTOR = OptimizationHostNames.KEYFORM_REINIT_DESCRIPTOR;
+
+    /** Exact mutator method names and descriptors on {@code KeyformGridSource}. */
+    public static final Map<String, String> KEYFORM_GRID_MUTATOR_DESCRIPTORS = Map.ofEntries(
+            Map.entry(REINIT_METHOD, KEYFORM_REINIT_DESCRIPTOR),
+            Map.entry("reverseKeyformsOnParameter", "(Lcom/live2d/type/CParameterGuid;)V"),
+            Map.entry(
+                    "rearrangeKeyformsOnParameter",
+                    "(Lcom/live2d/type/CParameterGuid;Ljava/util/List;Ljava/util/List;)V"),
+            Map.entry(
+                    "changeKeyformsOnParameter", "(Lcom/live2d/type/CParameterGuid;Lcom/live2d/type/CParameterGuid;)V"),
+            Map.entry(
+                    "addKey_internal",
+                    "(FLcom/live2d/type/CParameterGuid;"
+                            + "Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/"
+                            + "CExtendedInterpolationExtension;)V"),
+            Map.entry("removeKey", "(FLcom/live2d/type/CParameterGuid;)V"),
+            Map.entry("importCubism21", OptimizationHostNames.KEYFORM_GRID_MUTATOR_DESCRIPTORS),
+            Map.entry("import", "(Lcom/live2d/cubism/doc/model/CModelSource;Ljava/util/List;Ljava/util/List;)V"),
+            Map.entry("addKeyformBinding", "(Lcom/live2d/cubism/doc/model/interpolator/KeyformBindingSource;)V"),
+            Map.entry("deserialize", "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)V"));
+
+    /** Exact mutator method names and descriptors on {@code KeyformBindingSource}. */
+    public static final Map<String, String> KEYFORM_BINDING_MUTATOR_DESCRIPTORS = Map.ofEntries(
+            Map.entry("setKeys", "(Ljava/util/List;)V"), Map.entry(REINIT_METHOD, KEYFORM_REINIT_DESCRIPTOR));
+
+    /** Exact mutator method names and descriptors on {@code ExtendedKeyFormMorphTargetSet}. */
+    public static final Map<String, String> EXT_MORPH_TARGET_SET_MUTATOR_DESCRIPTORS = Map.ofEntries(
+            Map.entry(
+                    "addAll",
+                    "(Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/"
+                            + "CExtendedInterpolationExtension;Ljava/lang/Iterable;)V"),
+            Map.entry(
+                    "clear",
+                    "(Lcom/live2d/cubism/doc/model/interpolator/extendedInterpolation/"
+                            + "CExtendedInterpolationExtension;)V"),
+            Map.entry(REINIT_METHOD, KEYFORM_REINIT_DESCRIPTOR));
 
     /** Target-class table carrying every version-varying selector of this family. */
     private static final String TABLE = "parameter-row-repaint";
@@ -54,6 +101,9 @@ public record ParameterRowRepaintTarget(
     private static final int MORPH_TARGET_SET_SITES = 7;
     private static final int MORPH_TARGET_LEGACY_SITES = 4;
     private static final int MORPH_TARGET_MODERN_SITES = 5;
+    private static final int KEYFORM_GRID_SITES = KEYFORM_GRID_MUTATOR_DESCRIPTORS.size();
+    private static final int KEYFORM_BINDING_SITES = KEYFORM_BINDING_MUTATOR_DESCRIPTORS.size();
+    private static final int EXT_MORPH_TARGET_SET_SITES = EXT_MORPH_TARGET_SET_MUTATOR_DESCRIPTORS.size();
 
     /** Explicit system-property switch overriding the derived preference. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.parameterRowRepaint";
@@ -537,14 +587,47 @@ public record ParameterRowRepaintTarget(
         return usesLegacyMorphTargetBind() ? MORPH_TARGET_LEGACY_SITES : MORPH_TARGET_MODERN_SITES;
     }
 
+    /**
+     * Returns the expected weave site count for {@link #KEYFORM_GRID_SOURCE_OWNER}.
+     *
+     * @return expected weave site count on {@code KeyformGridSource}
+     */
+    public int keyformGridExpectedSites() {
+        return KEYFORM_GRID_SITES;
+    }
+
+    /**
+     * Returns the expected weave site count for {@link #KEYFORM_BINDING_SOURCE_OWNER}.
+     *
+     * @return expected weave site count on {@code KeyformBindingSource}
+     */
+    public int keyformBindingExpectedSites() {
+        return KEYFORM_BINDING_SITES;
+    }
+
+    /**
+     * Returns the expected weave site count for {@link #EXT_MORPH_TARGET_SET_IMPL_OWNER}.
+     *
+     * @return expected weave site count on {@code ExtendedKeyFormMorphTargetSet}
+     */
+    public int extendedMorphTargetSetExpectedSites() {
+        return EXT_MORPH_TARGET_SET_SITES;
+    }
+
     /** Returns all class owners rewritten by {@link ParameterRowRepaintTransformer} in stable order. */
     public List<String> rewrittenOwners() {
         return TargetClassTable.classes(TABLE, version);
     }
 
-    /** Returns the total expected weave sites across all four rewritten owners. */
+    /** Returns the total expected weave sites across all seven rewritten owners. */
     public int expectedSites() {
-        return CONTROLLER_SITES + MORPH_INFO_SITES + MORPH_TARGET_SET_SITES + morphTargetExpectedSites();
+        return CONTROLLER_SITES
+                + MORPH_INFO_SITES
+                + MORPH_TARGET_SET_SITES
+                + morphTargetExpectedSites()
+                + KEYFORM_GRID_SITES
+                + KEYFORM_BINDING_SITES
+                + EXT_MORPH_TARGET_SET_SITES;
     }
 
     /** Returns all host methods verified before arming the weave. */

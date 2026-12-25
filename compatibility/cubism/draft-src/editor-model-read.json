@@ -13033,6 +13033,54 @@
         "template": 16
       }
     ],
+    "cubism.editor-model.writable-image.create-reduced": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.official-export.export-type-sdk": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.export-type-nizima": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.model-viewer-setting": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.track-cursor-settings": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.track-cursor-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.track-cursor-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 63
+      }
+    ],
+    "cubism.editor-model.official-export.track-cursor-weight": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 63
+      }
+    ],
     "cubism.editor-model.texture-input-extension.remove-input": [
       {
         "versions": "5.0.00-5.3.05",
