@@ -514,6 +514,103 @@ final class SwingUndoIngressTest {
         assertFalse(SwingUndoBridge.hasPending());
     }
 
+    @Test
+    void endGroupRefreshesSnapshotWithoutPublishingDuplicateOperationAndSkipsSpuriousEvents() throws Exception {
+        final DynamicLoader loader = new DynamicLoader();
+        final VerifiedMemberResolver swingResolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+        final String managerInternal = swingResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)
+                .ownerInternalName();
+        final String endGroupName = swingResolver
+                .verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_END_GROUP_ALIAS)
+                .memberName();
+        final StaticSelector recordingSelector =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_RECORDING_ENABLED_ALIAS);
+        final StaticSelector groupActiveSelector =
+                swingResolver.verifiedSelector(EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS);
+
+        final byte[] originalBytes = SwingUndoTransformerTest.generateSwingUndoManagerClass(managerInternal);
+        final SwingUndoTransformer transformer = new SwingUndoTransformer(
+                managerInternal,
+                List.of(
+                        new SwingUndoTransformer.MethodTarget(
+                                "addEdit", "(Ljavax/swing/undo/UndoableEdit;)Z", SwingUndoBridge.OP_ADD_EDIT),
+                        new SwingUndoTransformer.MethodTarget("undo", "()V", SwingUndoBridge.OP_UNDO),
+                        new SwingUndoTransformer.MethodTarget("redo", "()V", SwingUndoBridge.OP_REDO),
+                        new SwingUndoTransformer.MethodTarget("undoOrRedo", "()V", SwingUndoBridge.OP_UNDO_OR_REDO),
+                        new SwingUndoTransformer.MethodTarget(
+                                "discardAllEdits", "()V", SwingUndoBridge.OP_DISCARD_ALL_EDITS),
+                        new SwingUndoTransformer.MethodTarget(endGroupName, "()V", SwingUndoBridge.OP_END_GROUP)),
+                loader,
+                VerifiedSwingUndoHookInstaller.CALLBACK_KEY,
+                recordingSelector.memberName(),
+                recordingSelector.descriptor());
+        final byte[] patchedBytes = transformer.transform(null, loader, managerInternal, null, null, originalBytes);
+        final Class<?> managerClass = loader.define(managerInternal.replace('/', '.'), patchedBytes);
+        final UndoManager manager =
+                (UndoManager) managerClass.getDeclaredConstructor().newInstance();
+        final Field recordingField = managerClass.getDeclaredField(recordingSelector.memberName());
+        recordingField.setAccessible(true);
+        final Field groupActiveField = managerClass.getDeclaredField(groupActiveSelector.memberName());
+        groupActiveField.setAccessible(true);
+        final java.lang.reflect.Method endGroupMethod = managerClass.getDeclaredMethod(endGroupName);
+
+        final EditorHistorySnapshotProvider provider = new EditorHistorySnapshotProvider(Optional::empty, () -> 88L);
+        final List<PublishedCall> published = new ArrayList<>();
+        final List<Runnable> drains = new ArrayList<>();
+        System.getProperties().put(VerifiedSwingUndoHookInstaller.CALLBACK_KEY, SwingUndoBridge.ingress());
+        try (SwingUndoIngress ingress = new SwingUndoIngress(
+                swingResolver,
+                provider,
+                (op, origin, subject, label) -> published.add(new PublishedCall(op, origin, subject, label)),
+                drains::add)) {
+            ingress.attach();
+
+            // Paused addEdit and failing undo/redo must emit nothing
+            recordingField.setBoolean(manager, false);
+            assertTrue(manager.addEdit(new AbstractUndoableEdit() {}));
+            org.junit.jupiter.api.Assertions.assertThrows(javax.swing.undo.CannotUndoException.class, manager::undo);
+            org.junit.jupiter.api.Assertions.assertThrows(javax.swing.undo.CannotRedoException.class, manager::redo);
+            assertTrue(drains.isEmpty());
+            assertTrue(published.isEmpty());
+
+            // Normal edit
+            recordingField.setBoolean(manager, true);
+            assertTrue(manager.addEdit(new AbstractUndoableEdit() {}));
+            drains.remove(0).run();
+            assertEquals(1L, ingress.publishedCount());
+            assertEquals(1, provider.swingSnapshot(manager, swingResolver).position());
+
+            // Simulate active group transaction (a = true) where child edit triggers drain before commit
+            groupActiveField.setBoolean(manager, true);
+            assertTrue(manager.addEdit(new AbstractUndoableEdit() {}));
+            drains.remove(0).run();
+            assertEquals(2L, ingress.publishedCount());
+
+            final HistorySnapshot duringGroup = provider.swingSnapshot(manager, swingResolver);
+            assertFalse(duringGroup.canUndo(), "host canUndo() is false during active group");
+            assertEquals(2, duringGroup.position(), "position must not collapse to 0 during active group");
+
+            // Commit group via verified end-group method -> refreshes snapshot without publishing a new CubismOperation
+            final long observationsBeforeCommit = provider.swingObservationCount();
+            endGroupMethod.invoke(manager);
+            assertEquals(1, drains.size(), "end-group commit must schedule an event-driven drain");
+            drains.remove(0).run();
+
+            assertEquals(
+                    observationsBeforeCommit + 1L,
+                    provider.swingObservationCount(),
+                    "end-group commit must trigger a snapshot observation");
+            assertEquals(2L, ingress.publishedCount(), "end-group commit must not publish a duplicate operation");
+            final HistorySnapshot afterCommit = provider.swingSnapshot(manager, swingResolver);
+            assertTrue(afterCommit.canUndo(), "canUndo must be restored after end-group commit");
+            assertEquals(2, afterCommit.position());
+        } finally {
+            System.getProperties().remove(VerifiedSwingUndoHookInstaller.CALLBACK_KEY);
+        }
+    }
+
     private static HistoryEntryDetail detailWithTarget(final String targetType) {
         return new HistoryEntryDetail(
                 "SWING.TEST",
