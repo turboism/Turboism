@@ -175,8 +175,12 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             }
             final float newValue = deformer.getOpacity();
             if (broker != null) {
+                final boolean emitOn = hasOn && Float.compare(oldValue, newValue) != 0;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Deformer detached = DetachedDeformer.capture(deformer, newValue);
-                if (hasOn && Float.compare(oldValue, newValue) != 0) {
+                if (emitOn) {
                     broker.publishRuntime(new DeformerOpacityEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {
@@ -257,8 +261,12 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             }
             final boolean newValue = deformer.visible();
             if (broker != null) {
+                final boolean emitOn = hasOn && oldValue != newValue;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
-                if (hasOn && oldValue != newValue) {
+                if (emitOn) {
                     broker.publishRuntime(new DeformerVisibilityEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {
@@ -339,8 +347,12 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             }
             final boolean newValue = deformer.locked();
             if (broker != null) {
+                final boolean emitOn = hasOn && oldValue != newValue;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
-                if (hasOn && oldValue != newValue) {
+                if (emitOn) {
                     broker.publishRuntime(new DeformerLockEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {
@@ -426,8 +438,12 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             }
             final WarpGrid newValue = deformer.grid();
             if (broker != null) {
+                final boolean emitOn = hasOn && !oldValue.equals(newValue);
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final WarpDeformer detached = DetachedWarpDeformer.capture(deformer, deformer.getOpacity(), newValue);
-                if (hasOn && !oldValue.equals(newValue)) {
+                if (emitOn) {
                     broker.publishRuntime(new WarpDeformerGridEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {
@@ -516,9 +532,13 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             }
             final float newValue = deformer.baseAngle();
             if (broker != null) {
+                final boolean emitOn = hasOn && Float.compare(oldValue, newValue) != 0;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final RotationDeformer detached =
                         DetachedRotationDeformer.capture(deformer, deformer.getOpacity(), newValue, deformer.form());
-                if (hasOn && Float.compare(oldValue, newValue) != 0) {
+                if (emitOn) {
                     broker.publishRuntime(new RotationDeformerBaseAngleEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {
@@ -609,9 +629,13 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             }
             final RotationDeformerForm newValue = deformer.form();
             if (broker != null) {
+                final boolean emitOn = hasOn && !oldValue.equals(newValue);
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
                         deformer, deformer.getOpacity(), deformer.baseAngle(), newValue);
-                if (hasOn && !oldValue.equals(newValue)) {
+                if (emitOn) {
                     broker.publishRuntime(new RotationDeformerFormEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {

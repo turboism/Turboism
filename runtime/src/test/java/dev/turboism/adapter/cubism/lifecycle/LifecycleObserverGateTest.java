@@ -264,6 +264,60 @@ class LifecycleObserverGateTest {
     }
 
     @Test
+    void partWriteDoesNotEmitFabricatedOldValueWhenOnSubscribesDuringNativeOperation() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            try (PartLifecycleCoordinator coordinator = new PartLifecycleCoordinator()) {
+                coordinator.attachEventBroker(broker);
+                final RuntimeEventBroker.Owner owner = broker.admit("gate.part-mid-write-on");
+                final List<String> delivered = new CopyOnWriteArrayList<>();
+                final CountDownLatch afterDelivered = new CountDownLatch(1);
+                broker.subscribe(owner.key(), PartOpacityEvent.After.class, event -> {
+                    delivered.add("after:" + event.finalOpacity());
+                    afterDelivered.countDown();
+                });
+                owner.activate();
+                final CountingPart part = new CountingPart(0.5F, "PartArmL");
+
+                coordinator.setOpacity(part, 0.75F, value -> {
+                    broker.subscribe(
+                            owner.key(),
+                            PartOpacityEvent.On.class,
+                            event -> delivered.add("on:" + event.oldOpacity() + "->" + event.newOpacity()));
+                    part.writeOpacity(value);
+                });
+
+                assertTrue(afterDelivered.await(1, TimeUnit.SECONDS));
+                assertEquals(List.of("after:0.75"), delivered);
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void onOnlyUnchangedWriteSkipsCompletionSnapshotCapture() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            try (DrawableLifecycleCoordinator coordinator = new DrawableLifecycleCoordinator()) {
+                coordinator.attachEventBroker(broker);
+                final RuntimeEventBroker.Owner owner = broker.admit("gate.on-only-unchanged");
+                broker.subscribe(owner.key(), DrawableOpacityEvent.On.class, event -> {});
+                owner.activate();
+                final CountingDrawable drawable = new CountingDrawable(0.4F, true, false, geometry(1.0F));
+
+                coordinator.setOpacity(drawable, 0.4F, drawable::writeOpacity);
+
+                assertEquals(0, drawable.snapshotReads, "unchanged On-only write must not capture a detached snapshot");
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void subscribedWriteDeliversTheSameOrderedPayloadAsBeforeTheGate() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {

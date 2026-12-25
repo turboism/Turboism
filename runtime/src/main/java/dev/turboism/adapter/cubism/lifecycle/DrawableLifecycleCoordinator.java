@@ -168,8 +168,12 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             }
             final float newValue = drawable.getOpacity();
             if (broker != null) {
+                final boolean emitOn = hasOn && Float.compare(oldValue, newValue) != 0;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Drawable detached = DetachedDrawable.capture(drawable, newValue);
-                if (hasOn && Float.compare(oldValue, newValue) != 0) {
+                if (emitOn) {
                     broker.publishRuntime(new DrawableOpacityEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {
@@ -251,8 +255,12 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             }
             final boolean newValue = drawable.visible();
             if (broker != null) {
+                final boolean emitOn = hasOn && oldValue != newValue;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                if (hasOn && oldValue != newValue) {
+                if (emitOn) {
                     broker.publishRuntime(new DrawableVisibilityEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {
@@ -334,8 +342,12 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             }
             final boolean newValue = drawable.locked();
             if (broker != null) {
+                final boolean emitOn = hasOn && oldValue != newValue;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                if (hasOn && oldValue != newValue) {
+                if (emitOn) {
                     broker.publishRuntime(new DrawableLockEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {
@@ -422,8 +434,12 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
             }
             final ArtMeshGeometry newValue = drawable.geometry();
             if (broker != null) {
+                final boolean emitOn = hasOn && !oldValue.equals(newValue);
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                if (hasOn && !oldValue.equals(newValue)) {
+                if (emitOn) {
                     broker.publishRuntime(new DrawableGeometryEvent.On(detached, oldValue, newValue));
                 }
                 if (hasAfter) {

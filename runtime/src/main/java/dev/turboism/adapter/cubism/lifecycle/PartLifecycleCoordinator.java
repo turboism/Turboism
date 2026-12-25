@@ -207,7 +207,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         final float oldOpacity = legacy || hasOn ? part.getOpacity() : 0.0F;
         nativeOperation.accept(effectiveOpacity);
         final float finalOpacity = part.getOpacity();
-        publishCompletion(part, oldOpacity, finalOpacity);
+        publishCompletion(broker, part, oldOpacity, finalOpacity, hasOn, hasAfter);
     }
 
     @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
@@ -264,21 +264,25 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         final String oldName = legacy || hasOn ? part.name() : "";
         nativeOperation.accept(effectiveName);
         final String finalName = part.name();
-        publishNameCompletion(part, oldName, finalName);
+        publishNameCompletion(broker, part, oldName, finalName, hasOn, hasAfter);
     }
 
     @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
-    private void publishCompletion(final Part part, final float oldOpacity, final float finalOpacity) {
+    private void publishCompletion(
+            final RuntimeEventBroker broker,
+            final Part part,
+            final float oldOpacity,
+            final float finalOpacity,
+            final boolean hasOn,
+            final boolean hasAfter) {
         final boolean changed = Float.compare(oldOpacity, finalOpacity) != 0;
-        final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            final boolean hasOn = changed && observed(broker, PartOpacityEvent.On.class);
-            final boolean hasAfter = observed(broker, PartOpacityEvent.After.class);
-            if (!hasOn && !hasAfter) {
+            final boolean emitOn = hasOn && changed;
+            if (!emitOn && !hasAfter) {
                 return;
             }
             final Part detached = DetachedPart.capture(part, part.name(), finalOpacity);
-            if (hasOn) {
+            if (emitOn) {
                 broker.publishRuntime(new PartOpacityEvent.On(detached, oldOpacity, finalOpacity));
             }
             if (hasAfter) {
@@ -312,17 +316,21 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
     }
 
     @SuppressWarnings("deprecation") // Dispatches legacy PartHooks in standalone mode
-    private void publishNameCompletion(final Part part, final String oldName, final String finalName) {
+    private void publishNameCompletion(
+            final RuntimeEventBroker broker,
+            final Part part,
+            final String oldName,
+            final String finalName,
+            final boolean hasOn,
+            final boolean hasAfter) {
         final boolean changed = !oldName.equals(finalName);
-        final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            final boolean hasOn = changed && observed(broker, PartNameEvent.On.class);
-            final boolean hasAfter = observed(broker, PartNameEvent.After.class);
-            if (!hasOn && !hasAfter) {
+            final boolean emitOn = hasOn && changed;
+            if (!emitOn && !hasAfter) {
                 return;
             }
             final Part detached = DetachedPart.capture(part, finalName, part.getOpacity());
-            if (hasOn) {
+            if (emitOn) {
                 broker.publishRuntime(new PartNameEvent.On(detached, oldName, finalName));
             }
             if (hasAfter) {
