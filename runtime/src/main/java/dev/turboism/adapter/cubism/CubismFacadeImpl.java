@@ -138,6 +138,24 @@ public final class CubismFacadeImpl implements CubismFacade {
                 if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
                 return skinningService.apply(request);
             }
+
+            @Override
+            public DeformPathSkinningResult applyFromDeformPath(final DeformPathSkinningRequest request) {
+                requireModelRead(SKINNING_APPLY);
+                requireModelWrite(SKINNING_APPLY);
+                permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
+                return skinningService.applyFromDeformPath(request);
+            }
+
+            @Override
+            public MultiApplyResult applyMulti(final MultiApplyRequest request) {
+                requireModelRead(SKINNING_APPLY);
+                requireModelWrite(SKINNING_APPLY);
+                permissionGate.require(EDIT_PERMISSION, SKINNING_APPLY);
+                if (!source.isHostPresent()) throw new UnsupportedOperationException(SKINNING_APPLY);
+                return skinningService.applyMulti(request);
+            }
         };
     }
 
