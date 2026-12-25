@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -104,6 +105,21 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
     /** Property key for {@code Consumer<Object>} guarding {@code ParameterGroupRowWidget.renameFolder()} listeners. */
     public static final String PARAM_RENAME_SLOT = "turboism.memory-leak.param-rename";
 
+    /** Property key for {@code Runnable} marking entry into deferred parameter-refresh callback. */
+    public static final String PARAM_REFRESH_ENTER_SLOT = "turboism.memory-leak.param-refresh-enter";
+
+    /** Property key for {@code Runnable} marking exit from deferred parameter-refresh callback. */
+    public static final String PARAM_REFRESH_EXIT_SLOT = "turboism.memory-leak.param-refresh-exit";
+
+    /** Property key for {@code Consumer<Object>} bumping the palette model epoch on structural/attribute mutation. */
+    public static final String MODEL_EPOCH_BUMP_SLOT = "turboism.memory-leak.model-epoch-bump";
+
+    /** Property key for {@code Consumer<Object>} capturing pre-interpolation draw order before zeroing. */
+    public static final String DRAW_ORDER_ZERO_SLOT = "turboism.memory-leak.draw-order-zero";
+
+    /** Property key for {@code BiConsumer<Object, Object>} observing draw-order updates and bumping epoch on real change. */
+    public static final String DRAW_ORDER_SET_SLOT = "turboism.memory-leak.draw-order-set";
+
     /** Diagnostic statistics property slot. */
     public static final String STATS_PROPERTY = "turboism.memory-leak.stats";
 
@@ -127,14 +143,25 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
     private final MethodHandle modelDocGetViewContexts;
     private final MethodHandle editModeGetDoc;
     private final Class<?> meshEditorViewClass;
+    private final Class<?> drawableFormClass;
+    private final MethodHandle drawableFormGetDrawOrder;
+    private final Class<?> partFormClass;
+    private final MethodHandle partFormGetDrawOrder;
+    private final ThreadLocal<DrawOrderChangeTracker> drawOrderTrackers =
+            ThreadLocal.withInitial(DrawOrderChangeTracker::new);
     private final boolean retainDebugImageUsers = Boolean.getBoolean(RETAIN_DEBUG_IMAGE_USERS_PROPERTY);
 
     private Properties installedProperties;
 
     private final LongAdder partsTreesDetached = new LongAdder();
     private final LongAdder partsTreesReused = new LongAdder();
+    private final LongAdder partsEpochFastHits = new LongAdder();
+    private final LongAdder partsFingerprintFallbacks = new LongAdder();
     private final LongAdder deformerTreesDetached = new LongAdder();
     private final LongAdder deformerTreesReused = new LongAdder();
+    private final LongAdder deformerEpochFastHits = new LongAdder();
+    private final LongAdder deformerFingerprintFallbacks = new LongAdder();
+    private final LongAdder modelEpochBumps = new LongAdder();
     private final LongAdder vbosReused = new LongAdder();
     private final LongAdder vbosQueued = new LongAdder();
     private final LongAdder vbosDeleted = new LongAdder();
@@ -171,6 +198,11 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
     private final Consumer<Object> inspectorClearSlot = this::inspectorClear;
     private final Consumer<Object> viewCloseSlot = this::viewClose;
     private final Consumer<Object> paramRenameSlot = this::paramRename;
+    private final Runnable paramRefreshEnterSlot = this::paramRefreshEnter;
+    private final Runnable paramRefreshExitSlot = this::paramRefreshExit;
+    private final Consumer<Object> modelEpochBumpSlot = this::modelEpochBump;
+    private final Consumer<Object> drawOrderZeroSlot = this::drawOrderZero;
+    private final BiConsumer<Object, Object> drawOrderSetSlot = this::drawOrderSet;
     private final Supplier<Map<String, Long>> statsSlot = this::snapshot;
 
     /**
@@ -224,6 +256,16 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
                     public void onTreeReused() {
                         partsTreesReused.increment();
                     }
+
+                    @Override
+                    public void onEpochFastHit() {
+                        partsEpochFastHits.increment();
+                    }
+
+                    @Override
+                    public void onFingerprintFallback() {
+                        partsFingerprintFallbacks.increment();
+                    }
                 });
         deformerPaletteHelper =
                 new DeformerPaletteHelper(loader, target, treeTableDetacher, new DeformerPaletteHelper.Listener() {
@@ -235,6 +277,16 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
                     @Override
                     public void onDeformerTreeReused() {
                         deformerTreesReused.increment();
+                    }
+
+                    @Override
+                    public void onDeformerEpochFastHit() {
+                        deformerEpochFastHits.increment();
+                    }
+
+                    @Override
+                    public void onDeformerFingerprintFallback() {
+                        deformerFingerprintFallbacks.increment();
                     }
                 });
 
@@ -284,6 +336,18 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
                 "()L" + MemoryLeakMitigationTarget.MODELING_DOC_OWNER + ";",
                 MethodType.methodType(Object.class, Object.class));
         meshEditorViewClass = HostHandles.load(loader, MemoryLeakMitigationTarget.MESH_EDITOR_VC_OWNER);
+        drawableFormClass = HostHandles.load(loader, MemoryLeakMitigationTarget.DRAWABLE_FORM_OWNER);
+        drawableFormGetDrawOrder = HostHandles.virtual(
+                drawableFormClass,
+                MemoryLeakMitigationTarget.GET_DRAW_ORDER_METHOD,
+                MemoryLeakMitigationTarget.INT_GETTER_DESCRIPTOR,
+                MethodType.methodType(int.class, Object.class));
+        partFormClass = HostHandles.load(loader, MemoryLeakMitigationTarget.PART_FORM_OWNER);
+        partFormGetDrawOrder = HostHandles.virtual(
+                partFormClass,
+                MemoryLeakMitigationTarget.GET_DRAW_ORDER_METHOD,
+                MemoryLeakMitigationTarget.INT_GETTER_DESCRIPTOR,
+                MethodType.methodType(int.class, Object.class));
     }
 
     /** Publishes all mitigation callback slots into {@link System#getProperties()}. */
@@ -318,6 +382,11 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
                     INSPECTOR_CLEAR_SLOT,
                     VIEW_CLOSE_SLOT,
                     PARAM_RENAME_SLOT,
+                    PARAM_REFRESH_ENTER_SLOT,
+                    PARAM_REFRESH_EXIT_SLOT,
+                    MODEL_EPOCH_BUMP_SLOT,
+                    DRAW_ORDER_ZERO_SLOT,
+                    DRAW_ORDER_SET_SLOT,
                     STATS_PROPERTY);
             for (final String key : keys) {
                 if (properties.containsKey(key)) {
@@ -348,6 +417,11 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
             properties.put(INSPECTOR_CLEAR_SLOT, inspectorClearSlot);
             properties.put(VIEW_CLOSE_SLOT, viewCloseSlot);
             properties.put(PARAM_RENAME_SLOT, paramRenameSlot);
+            properties.put(PARAM_REFRESH_ENTER_SLOT, paramRefreshEnterSlot);
+            properties.put(PARAM_REFRESH_EXIT_SLOT, paramRefreshExitSlot);
+            properties.put(MODEL_EPOCH_BUMP_SLOT, modelEpochBumpSlot);
+            properties.put(DRAW_ORDER_ZERO_SLOT, drawOrderZeroSlot);
+            properties.put(DRAW_ORDER_SET_SLOT, drawOrderSetSlot);
             properties.put(STATS_PROPERTY, statsSlot);
             installedProperties = properties;
             active.set(true);
@@ -361,6 +435,7 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
         }
         glDeleteQueue.close();
         lifecycleHelper.close();
+        drawOrderTrackers.remove();
         final Properties properties = installedProperties;
         installedProperties = null;
         if (properties != null) {
@@ -389,6 +464,11 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
                 properties.remove(INSPECTOR_CLEAR_SLOT, inspectorClearSlot);
                 properties.remove(VIEW_CLOSE_SLOT, viewCloseSlot);
                 properties.remove(PARAM_RENAME_SLOT, paramRenameSlot);
+                properties.remove(PARAM_REFRESH_ENTER_SLOT, paramRefreshEnterSlot);
+                properties.remove(PARAM_REFRESH_EXIT_SLOT, paramRefreshExitSlot);
+                properties.remove(MODEL_EPOCH_BUMP_SLOT, modelEpochBumpSlot);
+                properties.remove(DRAW_ORDER_ZERO_SLOT, drawOrderZeroSlot);
+                properties.remove(DRAW_ORDER_SET_SLOT, drawOrderSetSlot);
                 properties.remove(STATS_PROPERTY, statsSlot);
             }
         }
@@ -399,8 +479,13 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
         return Map.ofEntries(
                 Map.entry("partsTreesDetached", partsTreesDetached.sum()),
                 Map.entry("partsTreesReused", partsTreesReused.sum()),
+                Map.entry("partsEpochFastHits", partsEpochFastHits.sum()),
+                Map.entry("partsFingerprintFallbacks", partsFingerprintFallbacks.sum()),
                 Map.entry("deformerTreesDetached", deformerTreesDetached.sum()),
                 Map.entry("deformerTreesReused", deformerTreesReused.sum()),
+                Map.entry("deformerEpochFastHits", deformerEpochFastHits.sum()),
+                Map.entry("deformerFingerprintFallbacks", deformerFingerprintFallbacks.sum()),
+                Map.entry("modelEpochBumps", modelEpochBumps.sum()),
                 Map.entry("vbosReused", vbosReused.sum()),
                 Map.entry("vbosQueued", vbosQueued.sum()),
                 Map.entry("vbosDeleted", vbosDeleted.sum()),
@@ -550,6 +635,7 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
 
     private void modelDocClose(final Object modelingDoc) {
         if (active.get()) {
+            OptimizationRuntimeSignals.bumpPaletteDocumentEpoch(modelingDoc);
             lifecycleHelper.onModelingDocumentClosed(modelingDoc);
         }
     }
@@ -575,6 +661,87 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
     private void paramRename(final Object rowWidget) {
         if (active.get()) {
             lifecycleHelper.onParameterRenameStarted(rowWidget);
+        }
+    }
+
+    private void paramRefreshEnter() {
+        if (active.get()) {
+            OptimizationRuntimeSignals.enterParameterRefresh();
+        }
+    }
+
+    private void paramRefreshExit() {
+        OptimizationRuntimeSignals.exitParameterRefresh();
+    }
+
+    private void modelEpochBump(final Object ignoredSource) {
+        if (active.get()) {
+            OptimizationRuntimeSignals.bumpPaletteModelEpoch();
+            modelEpochBumps.increment();
+        }
+    }
+
+    private void drawOrderZero(final Object form) {
+        if (!active.get() || form == null) {
+            return;
+        }
+        final int currentOrder = readDrawOrder(form);
+        if (currentOrder == Integer.MIN_VALUE) {
+            return;
+        }
+        drawOrderTrackers.get().onZero(form, currentOrder);
+    }
+
+    private void drawOrderSet(final Object form, final Object nextOrderObj) {
+        if (!active.get() || form == null || !(nextOrderObj instanceof Integer nextOrder)) {
+            return;
+        }
+        final int currentOrder = readDrawOrder(form);
+        if (drawOrderTrackers.get().onSet(form, nextOrder, currentOrder)) {
+            OptimizationRuntimeSignals.bumpPaletteModelEpoch();
+            modelEpochBumps.increment();
+        }
+    }
+
+    private int readDrawOrder(final Object form) {
+        try {
+            if (drawableFormClass.isInstance(form)) {
+                return (int) drawableFormGetDrawOrder.invokeExact(form);
+            }
+            if (partFormClass.isInstance(form)) {
+                return (int) partFormGetDrawOrder.invokeExact(form);
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    private static final class DrawOrderChangeTracker {
+        private Object zeroForm;
+        private int zeroPrevOrder;
+        private boolean zeroed;
+
+        private void onZero(final Object form, final int prevOrder) {
+            this.zeroForm = form;
+            this.zeroPrevOrder = prevOrder;
+            this.zeroed = false;
+        }
+
+        private boolean onSet(final Object form, final int nextOrder, final int currentOrder) {
+            if (form == zeroForm) {
+                if (!zeroed && nextOrder == 0) {
+                    zeroed = true;
+                    return false;
+                }
+                final int prevOrder = zeroPrevOrder;
+                zeroForm = null;
+                zeroed = false;
+                return nextOrder != prevOrder;
+            }
+            zeroForm = null;
+            zeroed = false;
+            return currentOrder == Integer.MIN_VALUE || nextOrder != currentOrder;
         }
     }
 }
