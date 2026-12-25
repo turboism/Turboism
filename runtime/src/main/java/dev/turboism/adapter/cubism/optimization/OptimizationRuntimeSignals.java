@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.optimization;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 /**
  * Lightweight, zero-allocation runtime signals shared across isolated optimization sub-packages.
@@ -19,6 +21,7 @@ public final class OptimizationRuntimeSignals {
     private static final AtomicLong paletteModelEpoch = new AtomicLong(1L);
     private static final WeakIdentityMap<Object, AtomicLong> paletteDocumentEpochs = new WeakIdentityMap<>();
     private static final ThreadLocal<int[]> parameterRefreshDepth = ThreadLocal.withInitial(() -> new int[1]);
+    private static final AtomicReference<Function<Object, Object>> cameraMatrixCacheGetter = new AtomicReference<>();
 
     private OptimizationRuntimeSignals() {}
 
@@ -112,5 +115,32 @@ public final class OptimizationRuntimeSignals {
      */
     public static boolean isInParameterRefresh() {
         return parameterRefreshDepth.get()[0] > 0;
+    }
+
+    /**
+     * Publishes or clears the active camera-matrix cache lookup callback on bridge lifecycle changes.
+     *
+     * @param getter active camera-matrix cache lookup callback, or {@code null} when uninstalled
+     */
+    public static void setCameraMatrixCacheGetter(final Function<Object, Object> getter) {
+        cameraMatrixCacheGetter.set(getter);
+    }
+
+    /**
+     * Clears the published camera-matrix cache lookup callback only when it still matches {@code expected}.
+     *
+     * @param expected callback instance being uninstalled
+     */
+    public static void clearCameraMatrixCacheGetter(final Function<Object, Object> expected) {
+        cameraMatrixCacheGetter.compareAndSet(expected, null);
+    }
+
+    /**
+     * Returns the currently published camera-matrix cache lookup callback, or {@code null}.
+     *
+     * @return active camera-matrix cache lookup callback, or {@code null}
+     */
+    public static Function<Object, Object> cameraMatrixCacheGetter() {
+        return cameraMatrixCacheGetter.get();
     }
 }

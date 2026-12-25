@@ -14,7 +14,7 @@ import java.util.Optional;
  * @param intensity the intensity
  * @param labelColor the label color
  */
-@CubismEditor(from = "5.1.00", to = "5.3.99")
+@CubismEditor(from = "5.0.00", to = "5.3.99")
 public record EditGlueData(String name, Optional<PartId> parentId, double intensity, EditLabelColor labelColor)
         implements EditObjectData {
 

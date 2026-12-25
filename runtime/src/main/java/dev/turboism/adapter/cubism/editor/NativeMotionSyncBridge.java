@@ -455,7 +455,12 @@ final class NativeMotionSyncBridge {
         checkNotCancelled(cancelled);
         final float[][] frames;
         if (Double.compare(snapshot.sampleRate(), request.framesPerSecond()) != 0) {
-            final Object resampler = resolver.readStaticField(ALIAS_RESAMPLER_INSTANCE);
+            final Object resampler = resolver.verifiedSelector(ALIAS_RESAMPLER_RESAMPLE)
+                            .ownerInternalName()
+                            .equals(resolver.verifiedSelector(ALIAS_ANALYZER_CREATE)
+                                    .ownerInternalName())
+                    ? analyzer
+                    : resolver.readStaticField(ALIAS_RESAMPLER_INSTANCE);
             final Object resampledRaw = resolver.invoke(
                     ALIAS_RESAMPLER_RESAMPLE, resampler, analyzed, request.framesPerSecond(), snapshot.sampleRate());
             if (!(resampledRaw instanceof float[][] resampled) || resampled.length == 0) {

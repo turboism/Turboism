@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.clipmask;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -459,6 +460,53 @@ final class ClipMaskBridgeHostFastPathTest {
         exit().accept(renderSystem, rendererA);
     }
 
+    @Test
+    void dedupeMissPassesMaskSnapshotToScissorBridgeWithoutDuplicateHostLookups() throws Exception {
+        final Object renderSystem = call("renderSystem");
+        final Object rendererA = call("renderer", 0);
+
+        // Frame 1: warm up dirty tracking on the pooled mask attachment.
+        pass(renderSystem, rendererA);
+        frame().run();
+
+        // Frame 2: joint dedupe -> scissor pass must not repeat rendererEntity, entityComponents, or
+        // clippingValidMasks during beforeClear().
+        assertFalse(entry().test(renderSystem, rendererA));
+        final int entityCallsBeforeClear = count("clippedEntityCalls");
+        final int clipWalksBeforeClear = count("clipWalks");
+        final int validMaskReadsBeforeClear = count("validMaskReads");
+        runClear(renderSystem);
+        assertEquals(
+                entityCallsBeforeClear,
+                count("clippedEntityCalls"),
+                "scissor clear must not re-invoke rendererEntity when snapshot was passed");
+        assertEquals(
+                clipWalksBeforeClear,
+                count("clipWalks"),
+                "scissor clear must not re-invoke entityComponents when snapshot was passed");
+        assertEquals(
+                validMaskReadsBeforeClear,
+                count("validMaskReads"),
+                "scissor clear must not re-invoke clippingValidMasks when snapshot was passed");
+        final int[] snapshotRect = scissorRect();
+        exit().accept(renderSystem, rendererA);
+        frame().run();
+
+        // Frame 3: standalone 2-arg beganPass fallback must produce the exact same scissor rectangle.
+        final int entityCallsBeforeFallback = count("clippedEntityCalls");
+        final int clipWalksBeforeFallback = count("clipWalks");
+        final int validMaskReadsBeforeFallback = count("validMaskReads");
+        scissorPass(renderSystem, rendererA);
+        assertEquals(entityCallsBeforeFallback + 1, count("clippedEntityCalls"));
+        assertEquals(clipWalksBeforeFallback + 1, count("clipWalks"));
+        assertEquals(validMaskReadsBeforeFallback + 1, count("validMaskReads"));
+        final int[] fallbackRect = scissorRect();
+
+        assertArrayEquals(fallbackRect, snapshotRect, "snapshot pass-through must produce identical scissor bounds");
+        assertEquals(2L, scissor.snapshot().get("scissorPasses"));
+        assertEquals(0L, scissor.snapshot().get("failures"));
+    }
+
     /** Runs one full mask pass the way the host does: entry, bracket, clear, restore, exit. */
     private void pass(final Object renderSystem, final Object renderer) throws Exception {
         assertFalse(entry().test(renderSystem, renderer));
@@ -611,7 +659,11 @@ final class ClipMaskBridgeHostFastPathTest {
                     public boolean remove;
                     public boolean invert;
                     public int reads;
-                    public java.util.List<GEntity> getClippingVaildMasks() { reads++; return masks; }
+                    public java.util.List<GEntity> getClippingVaildMasks() {
+                        reads++;
+                        fixture.Counters.validMaskReads++;
+                        return masks;
+                    }
                     public boolean isRemove() { return remove; }
                     public boolean getInvert() { return invert; }
                 }
@@ -631,7 +683,12 @@ final class ClipMaskBridgeHostFastPathTest {
                 public class AGRenderer {
                     public GEntity entity;
                     public GMaterial material;
-                    public GEntity getEntity() { return entity; }
+                    public GEntity getEntity() {
+                        if (getClass() == AGRenderer.class) {
+                            fixture.Counters.clippedEntityCalls++;
+                        }
+                        return entity;
+                    }
                     public GMaterial getCurMaterial() { return material; }
                 }
                 """);
@@ -719,6 +776,8 @@ final class ClipMaskBridgeHostFastPathTest {
                 package fixture;
                 public final class Counters {
                     public static int clipWalks;
+                    public static int clippedEntityCalls;
+                    public static int validMaskReads;
                     public static int meshReads;
                     private Counters() {}
                 }
@@ -901,6 +960,10 @@ final class ClipMaskBridgeHostFastPathTest {
                     public int poolReleases() { return com.live2d.graphics3d.rendering.b.a.releases; }
 
                     public int clipWalks() { return Counters.clipWalks; }
+
+                    public int clippedEntityCalls() { return Counters.clippedEntityCalls; }
+
+                    public int validMaskReads() { return Counters.validMaskReads; }
 
                     public int meshReads() { return Counters.meshReads; }
 

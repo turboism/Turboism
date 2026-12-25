@@ -1064,6 +1064,7 @@ final class McpVisualInspectDomain {
                 queryModelX[q] = transform != null ? transform.pixelToModelX(query.x()) : query.x();
                 queryModelY[q] = transform != null ? transform.pixelToModelY(query.y()) : query.y();
             }
+            int evaluatedMeshCount = 0;
             for (int index = 0; index < allDrawables.size(); index++) {
                 final Drawable drawable = allDrawables.get(index);
                 final boolean visible = safeCall(drawable::visibleInHierarchy, safeCall(drawable::visible, true));
@@ -1071,23 +1072,24 @@ final class McpVisualInspectDomain {
                 if (!request.includeHidden() && (!visible || opacity <= 0.0F)) {
                     continue;
                 }
-                final String id = drawable.id().value();
+                evaluatedMeshCount++;
                 final String parentDeformerId = safeCall(drawable::parentDeformerId, Optional.<DeformerId>empty())
                         .map(DeformerId::value)
                         .orElse(null);
+                final float[] positions = McpBoundsUtils.evaluatedPositions(drawable, parentDeformerId != null);
+                final double[] aabb = McpMeshRasterizer.computePositionAabb(positions);
+                if (!intersectsAnyPickPoint(aabb, queryModelX, queryModelY, radiusModel)) {
+                    continue;
+                }
+                final String id = drawable.id().value();
                 final String parentPartId = safeCall(drawable::parentPartId, Optional.<PartId>empty())
                         .map(PartId::value)
                         .orElse(null);
-                final float[] positions = McpBoundsUtils.evaluatedPositions(drawable, parentDeformerId != null);
                 final float[] uvs = safeFloatSequence(drawable::vertexUvs);
                 final int[] indices = safeIntSequence(drawable::indices);
-                final double[] aabb = McpMeshRasterizer.computePositionAabb(positions);
-                final boolean intersectsQuery = intersectsAnyPickPoint(aabb, queryModelX, queryModelY, radiusModel);
-                final TexturePixels pixels = intersectsQuery
-                        ? textureBatch
-                                .pixelsOf(drawable, () -> safeCall(drawable::texturePixels, Optional.empty()))
-                                .orElse(null)
-                        : null;
+                final TexturePixels pixels = textureBatch
+                        .pixelsOf(drawable, () -> safeCall(drawable::texturePixels, Optional.empty()))
+                        .orElse(null);
                 pickMeshes.add(new McpMeshRasterizer.PickMesh(
                         id,
                         safeCall(drawable::name, id),
@@ -1100,7 +1102,8 @@ final class McpVisualInspectDomain {
                         positions,
                         uvs,
                         indices,
-                        pixels));
+                        pixels,
+                        aabb));
             }
 
             final Map<String, McpMeshRasterizer.ChainNode> deformerNodes = new HashMap<>();
@@ -1132,6 +1135,7 @@ final class McpVisualInspectDomain {
                     request,
                     after.state(),
                     List.copyOf(pickMeshes),
+                    evaluatedMeshCount,
                     Map.copyOf(deformerNodes),
                     Map.copyOf(deformerParents),
                     Map.copyOf(partNodes),
@@ -1187,7 +1191,7 @@ final class McpVisualInspectDomain {
             output.put("radiusPx", request.radiusPx());
             output.put("includeHidden", request.includeHidden());
             output.put("includeTransparent", request.includeTransparent());
-            output.put("evaluatedMeshCount", snapshot.meshes().size());
+            output.put("evaluatedMeshCount", snapshot.evaluatedMeshCount());
             output.put(
                     "results",
                     results.stream()
@@ -1805,13 +1809,14 @@ final class McpVisualInspectDomain {
             PickRequest request,
             Map<String, Object> state,
             List<McpMeshRasterizer.PickMesh> meshes,
+            int evaluatedMeshCount,
             Map<String, McpMeshRasterizer.ChainNode> deformerNodes,
             Map<String, String> deformerParents,
             Map<String, McpMeshRasterizer.ChainNode> partNodes,
             Map<String, String> partParents,
             Map<String, Object> error) {
         static PickSnapshot failed(final Map<String, Object> error) {
-            return new PickSnapshot(null, null, List.of(), Map.of(), Map.of(), Map.of(), Map.of(), error);
+            return new PickSnapshot(null, null, List.of(), 0, Map.of(), Map.of(), Map.of(), Map.of(), error);
         }
     }
 

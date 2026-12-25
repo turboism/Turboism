@@ -4,7 +4,7 @@ import java.util.Set;
 
 /**
  * Exact additive selector contract for non-dialog programmatic MotionSync baking
- * on Cubism Editor 5.1.00+.
+ * on Cubism Editor 5.0.00+.
  */
 public final class EditorMotionSyncBakeSelectorContract {
 

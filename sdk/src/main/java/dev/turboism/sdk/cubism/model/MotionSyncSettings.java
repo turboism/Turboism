@@ -16,10 +16,10 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Typed read projection, replacement specification, and non-dialog baking contract for Cubism 5.1+
+ * Typed read projection, replacement specification, and non-dialog baking contract for Cubism 5.0+
  * MotionSync settings ({@code CMotionSyncSettingSourceSet}).
  */
-@CubismEditor(from = "5.1.00")
+@CubismEditor(from = "5.0.00")
 public interface MotionSyncSettings {
 
     /**
@@ -30,14 +30,14 @@ public interface MotionSyncSettings {
     List<Setting> settings();
 
     /** MotionSync analysis engine type. */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     enum SyncType {
         /** CRIWARE LipSync analysis engine. */
         CRI
     }
 
     /** MotionSync mapping use-case classification. */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     enum UseCaseType {
         /** Mouth lip-sync use case. */
         MOUTH,
@@ -46,7 +46,7 @@ public interface MotionSyncSettings {
     }
 
     /** Mapping mode connecting an audio feature to Cubism parameters. */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     enum MappingType {
         /** Shape-based target value mapping. */
         SHAPE,
@@ -61,7 +61,7 @@ public interface MotionSyncSettings {
      * @param smoothAmount smoothing window size ({@code >= 0})
      * @param sampleRate analysis sample rate in Hz (finite, {@code > 0})
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record PostProcessing(float blendPercentage, int smoothAmount, float sampleRate) {
 
         /**
@@ -94,7 +94,7 @@ public interface MotionSyncSettings {
      * @param damper damper factor
      * @param smooth smoothing amount ({@code >= 0})
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record CubismParameter(ParameterId parameterId, String name, float min, float max, float damper, int smooth) {
 
         /**
@@ -132,7 +132,7 @@ public interface MotionSyncSettings {
      * @param scale channel scale factor
      * @param enabled whether this audio channel is active
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record AudioParameter(
             String audioId, String name, Optional<Float> min, Optional<Float> max, float scale, boolean enabled) {
 
@@ -170,7 +170,7 @@ public interface MotionSyncSettings {
     }
 
     /** Mapping detail for a single target parameter within a {@link MappingItem}. */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     sealed interface MappingDetail permits ShapeDetail, InfluencyDetail {
 
         /**
@@ -187,7 +187,7 @@ public interface MotionSyncSettings {
      * @param audioId audio channel identifier
      * @param target target value
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record ShapeDetail(String audioId, float target) implements MappingDetail {
 
         /**
@@ -214,7 +214,7 @@ public interface MotionSyncSettings {
      * @param scale scaling factor
      * @param reverse whether to invert the influence direction
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record InfluencyDetail(String audioId, float influence, float scale, boolean reverse) implements MappingDetail {
 
         /**
@@ -242,7 +242,7 @@ public interface MotionSyncSettings {
      * @param type mapping mode ({@link MappingType#SHAPE} or {@link MappingType#INFLUENCY})
      * @param details ordered map from target {@link ParameterId} to {@link MappingDetail}
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record MappingItem(String audioId, MappingType type, Map<ParameterId, MappingDetail> details) {
 
         /**
@@ -285,7 +285,7 @@ public interface MotionSyncSettings {
      * @param audioParameters ordered audio channel entries
      * @param mappingItems ordered map from audio ID to {@link MappingItem}
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record Mapping(
             SyncType syncType,
             UseCaseType useCase,
@@ -331,7 +331,7 @@ public interface MotionSyncSettings {
      * @param postProcessing post-processing configuration
      * @param mapping audio-to-parameter mapping configuration
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record Setting(String id, String name, boolean readyForAnalyze, PostProcessing postProcessing, Mapping mapping) {
 
         /**
@@ -358,7 +358,7 @@ public interface MotionSyncSettings {
      *
      * @param settings ordered settings with unique non-blank IDs
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record DocumentSpec(List<Setting> settings) {
 
         /**
@@ -387,7 +387,7 @@ public interface MotionSyncSettings {
      * @param audioLevelLimit minimum audio level threshold ({@code >= 0})
      * @param audioLevelEffectRatio effect ratio scaling audio level ({@code >= 0})
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record BakeOptions(
             boolean makingCurve, boolean adjustTrackLength, float audioLevelLimit, float audioLevelEffectRatio) {
 
@@ -425,7 +425,7 @@ public interface MotionSyncSettings {
      * @param sceneGuid host guid of the target {@link AnimationScene}
      * @param trackGuid host guid of the target Live2D model {@link AnimationTrack}
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record BakeTarget(String animationName, String sceneGuid, String trackGuid) {
 
         /**
@@ -458,7 +458,7 @@ public interface MotionSyncSettings {
      * @param options baking options
      * @param target optional animation track into which baked keyframes are written
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record BakeRequest(
             String settingId,
             Path audioFile,
@@ -504,7 +504,7 @@ public interface MotionSyncSettings {
      * @param options baking options
      * @param target optional animation track into which baked keyframes are written
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record UserFileBakeRequest(
             String settingId,
             UserFileHandle audioFile,
@@ -551,7 +551,7 @@ public interface MotionSyncSettings {
      * @param frame timeline frame index
      * @param value evaluated parameter value
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record BakedKeyframe(int frame, float value) {
 
         /**
@@ -577,7 +577,7 @@ public interface MotionSyncSettings {
      * @param keyframesWritten number of keyframes written to the target animation track ({@code 0} when no target was specified)
      * @param parameterKeyframes immutable map from parameter ID to ordered baked keyframes
      */
-    @CubismEditor(from = "5.1.00")
+    @CubismEditor(from = "5.0.00")
     record BakeResult(
             String settingId,
             double framesPerSecond,

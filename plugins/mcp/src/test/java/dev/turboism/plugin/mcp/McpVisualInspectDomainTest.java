@@ -656,6 +656,332 @@ final class McpVisualInspectDomainTest {
         assertEquals("mesh_far", ((Map<?, ?>) hits.get(0)).get("artMeshId"));
     }
 
+    @Test
+    void pickDoesNotEarlyBreakOnSemiTransparentExactHitWhenOverlappingOpaqueTriangleExists() {
+        // 32x32 texture: left half (u < 0.5) is semi-transparent (alpha ~ 0.5),
+        // right half (u >= 0.5) is fully opaque (alpha = 1.0), top-left corner is fully transparent (alpha = 0).
+        final int size = 32;
+        final int[] argb = new int[size * size];
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                if (x < 4 && y < 4) {
+                    argb[y * size + x] = 0x00000000;
+                } else if (x < size / 2) {
+                    argb[y * size + x] = 0x80FF4040;
+                } else {
+                    argb[y * size + x] = 0xFF40FF40;
+                }
+            }
+        }
+        final TexturePixels pixels = new TexturePixels(size, size, argb);
+
+        // Single mesh with three overlapping triangles covering (0, 0):
+        // tri 0 -> fully transparent UV (0.05, 0.05)
+        // tri 1 -> semi-transparent UV (0.25, 0.5)
+        // tri 2 -> fully opaque UV (0.75, 0.5)
+        final float[] positions = new float[] {
+            -1.0F, -1.0F, 1.0F, -1.0F, 0.0F, 1.0F,
+            -1.0F, -1.0F, 1.0F, -1.0F, 0.0F, 1.0F,
+            -1.0F, -1.0F, 1.0F, -1.0F, 0.0F, 1.0F
+        };
+        final float[] uvs = new float[] {
+            0.02F, 0.02F, 0.08F, 0.02F, 0.05F, 0.08F,
+            0.20F, 0.45F, 0.30F, 0.45F, 0.25F, 0.55F,
+            0.70F, 0.45F, 0.80F, 0.45F, 0.75F, 0.55F
+        };
+        final int[] indices = new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8};
+
+        final McpMeshRasterizer.PickMesh mesh = new McpMeshRasterizer.PickMesh(
+                "mesh_overlap",
+                "Overlap",
+                null,
+                null,
+                100,
+                0,
+                0.8F,
+                true,
+                positions,
+                uvs,
+                indices,
+                pixels,
+                McpMeshRasterizer.computePositionAabb(positions));
+
+        for (boolean includeTransparent : List.of(false, true)) {
+            final List<McpMeshRasterizer.PickPointResult> results = McpMeshRasterizer.pickPoints(
+                    List.of(mesh),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    Map.of(),
+                    List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                    null,
+                    0.0,
+                    includeTransparent,
+                    5);
+            assertEquals(1, results.size());
+            final List<McpMeshRasterizer.PickHit> hits = results.get(0).hits();
+            assertEquals(1, hits.size(), "includeTransparent=" + includeTransparent);
+            final McpMeshRasterizer.PickHit hit = hits.get(0);
+            assertEquals(2, hit.triangleIndex(), "must continue scanning past semi-transparent exact hit");
+            assertEquals(0.0, hit.distanceModel(), 1.0e-9);
+            assertEquals(0.8, hit.effectiveAlpha(), 1.0e-5);
+        }
+    }
+
+    @Test
+    void pickRespectsMaxHitsPerPointAndExactVsRadiusOrdering() {
+        // 4 meshes:
+        // m_radius_high: drawOrder=400, outside (0,0) by 0.05 -> radius hit
+        // m_exact_top:   drawOrder=300, covers (0,0) -> exact hit
+        // m_exact_mid:   drawOrder=200, covers (0,0) -> exact hit
+        // m_exact_low:   drawOrder=100, covers (0,0) -> exact hit
+        final float[] centered = new float[] {-1.0F, -1.0F, 1.0F, -1.0F, 1.0F, 1.0F, -1.0F, 1.0F};
+        final float[] shiftedFar = new float[] {0.05F, -1.0F, 1.05F, -1.0F, 1.05F, 1.0F, 0.05F, 1.0F};
+        final float[] shiftedNear = new float[] {0.02F, -1.0F, 1.02F, -1.0F, 1.02F, 1.0F, 0.02F, 1.0F};
+        final float[] uvs = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F};
+        final int[] quad = new int[] {0, 1, 2, 0, 2, 3};
+
+        final List<McpMeshRasterizer.PickMesh> meshes = List.of(
+                new McpMeshRasterizer.PickMesh(
+                        "m_exact_low", "Low", null, null, 100, 0, 1.0F, true, centered, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_exact_mid", "Mid", null, null, 200, 1, 1.0F, true, centered, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_exact_top", "Top", null, null, 300, 2, 1.0F, true, centered, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_radius_high", "RadHigh", null, null, 400, 3, 1.0F, true, shiftedFar, uvs, quad, null));
+
+        final List<McpMeshRasterizer.PickHit> top2 = McpMeshRasterizer.pickPoints(
+                        meshes,
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                        null,
+                        0.1,
+                        false,
+                        2)
+                .get(0)
+                .hits();
+        assertEquals(
+                List.of("m_exact_top", "m_exact_mid"),
+                top2.stream().map(McpMeshRasterizer.PickHit::artMeshId).toList());
+
+        final List<McpMeshRasterizer.PickHit> all4 = McpMeshRasterizer.pickPoints(
+                        meshes,
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                        null,
+                        0.1,
+                        false,
+                        4)
+                .get(0)
+                .hits();
+        assertEquals(
+                List.of("m_exact_top", "m_exact_mid", "m_exact_low", "m_radius_high"),
+                all4.stream().map(McpMeshRasterizer.PickHit::artMeshId).toList());
+
+        // Mixed: 1 exact hit (low drawOrder) + 2 radius hits (higher drawOrder, different distances).
+        // Must not early-exit on radius hits; exact hit sorts first, followed by closer radius hit.
+        final List<McpMeshRasterizer.PickMesh> mixed = List.of(
+                new McpMeshRasterizer.PickMesh(
+                        "m_exact", "Exact", null, null, 100, 0, 1.0F, true, centered, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_rad_near", "Near", null, null, 200, 1, 1.0F, true, shiftedNear, uvs, quad, null),
+                new McpMeshRasterizer.PickMesh(
+                        "m_rad_far", "Far", null, null, 300, 2, 1.0F, true, shiftedFar, uvs, quad, null));
+        final List<McpMeshRasterizer.PickHit> mixedTop2 = McpMeshRasterizer.pickPoints(
+                        mixed,
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(0.0, 0.0)),
+                        null,
+                        0.1,
+                        false,
+                        2)
+                .get(0)
+                .hits();
+        assertEquals(
+                List.of("m_exact", "m_rad_near"),
+                mixedTop2.stream().map(McpMeshRasterizer.PickHit::artMeshId).toList());
+        assertEquals(0.0, mixedTop2.get(0).distanceModel(), 1.0e-9);
+        assertEquals(0.02, mixedTop2.get(1).distanceModel(), 1.0e-5);
+    }
+
+    @Test
+    void pickHandlesDegenerateNanTrianglesBoundaryToleranceAndEquidistantEdges() {
+        // Triangle 0: contains NaN vertex (must be skipped safely)
+        // Triangle 1: collinear zero-area triangle anchoring mesh AABB at (0, 0) (must be skipped safely)
+        // Triangle 2: large valid triangle [100..1100] x [100..1100] for per-triangle boundary tolerance check
+        final float[] positions = new float[] {
+            Float.NaN, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 5.0F, 5.0F, 10.0F, 10.0F, 100.0F, 100.0F, 1100.0F,
+            100.0F, 100.0F, 1100.0F
+        };
+        final float[] uvs = new float[] {
+            0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F,
+            0.0F, 0.0F, 0.5F, 0.5F, 1.0F, 1.0F,
+            0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F
+        };
+        final int[] indices = new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8};
+        final McpMeshRasterizer.PickMesh mesh = new McpMeshRasterizer.PickMesh(
+                "mesh_edge", "Edge", null, null, 100, 0, 1.0F, true, positions, uvs, indices, null);
+
+        // Point slightly below y=100 edge of the 1000-wide triangle: w2 = -5e-8 (inside -MIN_AREA_EPSILON = -1e-7),
+        // even though distance to edge is 5e-5 > MIN_EXTENT_EPSILON (1e-5). The span-scaled AABB margin must NOT reject
+        // it.
+        final List<McpMeshRasterizer.PickHit> boundaryHits = McpMeshRasterizer.pickPoints(
+                        List.of(mesh),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(600.0, 100.0 - 5.0e-5)),
+                        null,
+                        0.0,
+                        false,
+                        5)
+                .get(0)
+                .hits();
+        assertEquals(1, boundaryHits.size(), "boundary point within barycentric tolerance must hit");
+        assertEquals(2, boundaryHits.get(0).triangleIndex());
+        assertEquals(0.0, boundaryHits.get(0).distanceModel(), 1.0e-9);
+
+        // Equidistant edge tie-breaking: right triangle A(0,0), B(1,0), C(0,1); query at (-0.1, -0.1)
+        // is equidistant to vertex A on edge AB (t=0 -> w0=1, w1=0, w2=0) and edge CA (t=1 -> w0=1, w1=0, w2=0).
+        // Query at (1.1, -0.1) is equidistant to vertex B on edge AB (t=1) and edge BC (t=0).
+        // Edge AB must win with exact barycentric (0, 1, 0) and hit (1, 0).
+        final float[] unitTri = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
+        final float[] unitUv = new float[] {0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F};
+        final McpMeshRasterizer.PickMesh unitMesh = new McpMeshRasterizer.PickMesh(
+                "mesh_unit", "Unit", null, null, 100, 0, 1.0F, true, unitTri, unitUv, new int[] {0, 1, 2}, null);
+        final List<McpMeshRasterizer.PickHit> radiusHits = McpMeshRasterizer.pickPoints(
+                        List.of(unitMesh),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        Map.of(),
+                        List.of(new McpMeshRasterizer.PickQueryPoint(1.1, -0.1)),
+                        null,
+                        0.2,
+                        false,
+                        5)
+                .get(0)
+                .hits();
+        assertEquals(1, radiusHits.size());
+        final McpMeshRasterizer.PickHit hit = radiusHits.get(0);
+        assertEquals(Math.hypot(0.1, 0.1), hit.distanceModel(), 1.0e-9);
+        assertEquals(1.0, hit.hitModelX(), 1.0e-9);
+        assertEquals(0.0, hit.hitModelY(), 1.0e-9);
+        assertEquals(0.0, hit.w0(), 1.0e-9);
+        assertEquals(1.0, hit.w1(), 1.0e-9);
+        assertEquals(0.0, hit.w2(), 1.0e-9);
+    }
+
+    @Test
+    void pickHandlesHighTriangleCountMultiMeshBatchQueries() {
+        // 16 meshes on a 4x4 grid, each subdivided into 32x32 quads (2048 triangles/mesh = 32,768 triangles total),
+        // queried with 64 points (MAX_PICK_POINTS) in both exact and radius modes.
+        final int gridN = 32;
+        final List<McpMeshRasterizer.PickMesh> meshes = new ArrayList<>();
+        int stable = 0;
+        for (int gy = 0; gy < 4; gy++) {
+            for (int gx = 0; gx < 4; gx++) {
+                final float[] pos = new float[(gridN + 1) * (gridN + 1) * 2];
+                final float[] uv = new float[pos.length];
+                for (int y = 0; y <= gridN; y++) {
+                    for (int x = 0; x <= gridN; x++) {
+                        final int vIdx = (y * (gridN + 1) + x) * 2;
+                        pos[vIdx] = gx * 2.0F + (float) x / gridN;
+                        pos[vIdx + 1] = gy * 2.0F + (float) y / gridN;
+                        uv[vIdx] = (float) x / gridN;
+                        uv[vIdx + 1] = (float) y / gridN;
+                    }
+                }
+                final int[] idx = new int[gridN * gridN * 6];
+                int p = 0;
+                for (int y = 0; y < gridN; y++) {
+                    for (int x = 0; x < gridN; x++) {
+                        final int v00 = y * (gridN + 1) + x;
+                        final int v10 = v00 + 1;
+                        final int v01 = v00 + (gridN + 1);
+                        final int v11 = v01 + 1;
+                        idx[p++] = v00;
+                        idx[p++] = v10;
+                        idx[p++] = v11;
+                        idx[p++] = v00;
+                        idx[p++] = v11;
+                        idx[p++] = v01;
+                    }
+                }
+                final String id = "grid_" + gx + "_" + gy;
+                meshes.add(new McpMeshRasterizer.PickMesh(
+                        id,
+                        id,
+                        null,
+                        null,
+                        100 + stable,
+                        stable,
+                        1.0F,
+                        true,
+                        pos,
+                        uv,
+                        idx,
+                        null,
+                        McpMeshRasterizer.computePositionAabb(pos)));
+                stable++;
+            }
+        }
+
+        final List<McpMeshRasterizer.PickQueryPoint> queries = new ArrayList<>(64);
+        for (int i = 0; i < 64; i++) {
+            final int gx = i % 4;
+            final int gy = (i / 4) % 4;
+            // Alternate between interior points (exact hits) and slight-margin points (radius hits).
+            final double offset = (i / 16) % 2 == 0 ? 0.5 : -0.02;
+            queries.add(new McpMeshRasterizer.PickQueryPoint(gx * 2.0 + offset, gy * 2.0 + 0.5));
+        }
+
+        final List<McpMeshRasterizer.PickPointResult> exactResults = McpMeshRasterizer.pickPoints(
+                meshes, Map.of(), Map.of(), Map.of(), Map.of(), queries, null, 0.0, false, 4);
+        assertEquals(64, exactResults.size());
+        for (int i = 0; i < 64; i++) {
+            final int gx = i % 4;
+            final int gy = (i / 4) % 4;
+            final boolean expectExact = (i / 16) % 2 == 0;
+            final List<McpMeshRasterizer.PickHit> hits = exactResults.get(i).hits();
+            if (expectExact) {
+                assertEquals(1, hits.size(), "query " + i + " should hit exact mesh");
+                assertEquals("grid_" + gx + "_" + gy, hits.get(0).artMeshId());
+                assertEquals(0.0, hits.get(0).distanceModel(), 1.0e-9);
+            } else {
+                assertTrue(hits.isEmpty(), "query " + i + " should miss at radius=0");
+            }
+        }
+
+        final List<McpMeshRasterizer.PickPointResult> radiusResults = McpMeshRasterizer.pickPoints(
+                meshes, Map.of(), Map.of(), Map.of(), Map.of(), queries, null, 0.05, false, 4);
+        assertEquals(64, radiusResults.size());
+        for (int i = 0; i < 64; i++) {
+            final int gx = i % 4;
+            final int gy = (i / 4) % 4;
+            final boolean expectExact = (i / 16) % 2 == 0;
+            final List<McpMeshRasterizer.PickHit> hits = radiusResults.get(i).hits();
+            assertEquals(1, hits.size(), "query " + i + " should hit within radius=0.05");
+            assertEquals("grid_" + gx + "_" + gy, hits.get(0).artMeshId());
+            if (expectExact) {
+                assertEquals(0.0, hits.get(0).distanceModel(), 1.0e-9);
+            } else {
+                assertEquals(0.02, hits.get(0).distanceModel(), 1.0e-5);
+            }
+        }
+    }
+
     private static final class Fixture {
         final TexturePixels atlasRaster;
         final Map<String, Drawable> drawables = new LinkedHashMap<>();
