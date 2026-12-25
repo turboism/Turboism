@@ -40,6 +40,9 @@ import org.objectweb.asm.Opcodes;
  */
 public final class ProtectedExportChooserRedirectTransformer implements ClassFileTransformer {
 
+    /** Reviewed bytecode contract covering the Export Settings and Protected Export transformers. */
+    public static final String CONTRACT_ID = "protected-export-ingress";
+
     private static final String FUNCTION2_DESC = "Lkotlin/jvm/functions/Function2;";
 
     private final String ownerInternalName;

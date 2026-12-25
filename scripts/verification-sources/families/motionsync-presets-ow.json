@@ -1,0 +1,13 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "motionsync-presets-ow",
+  "records": [ "cubism-5.0.00-motionsync-presets-ow.json", "cubism-5.0.01-motionsync-presets-ow.json", "cubism-5.0.02-motionsync-presets-ow.json", "cubism-5.0.03-motionsync-presets-ow.json", "cubism-5.0.04-motionsync-presets-ow.json", "cubism-5.0.05-motionsync-presets-ow.json", "cubism-5.0.06-motionsync-presets-ow.json", "cubism-5.1.00-motionsync-presets-ow.json", "cubism-5.1.01-motionsync-presets-ow.json", "cubism-5.1.02-motionsync-presets-ow.json", "cubism-5.1.03-motionsync-presets-ow.json", "cubism-5.2.00-motionsync-presets-ow.json", "cubism-5.2.01-motionsync-presets-ow.json", "cubism-5.2.02-motionsync-presets-ow.json", "cubism-5.2.03-motionsync-presets-ow.json", "cubism-5.3.00-motionsync-presets-ow.json", "cubism-5.3.01-motionsync-presets-ow.json", "cubism-5.3.02-motionsync-presets-ow.json", "cubism-5.3.03-motionsync-presets-ow.json", "cubism-5.3.04-motionsync-presets-ow.json", "cubism-5.3.05-motionsync-presets-ow.json" ],
+  "files": [ "dev/turboism/mapping/verification/MotionSyncPresetsOwVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}

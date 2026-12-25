@@ -1362,6 +1362,38 @@ public final class EditorBackedCubismModelAccess
         }
 
         @Override
+        public dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog autoMeshPresets() {
+            return new dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog() {
+                @Override
+                public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> presets() {
+                    final List<dev.turboism.sdk.cubism.model.AutoMeshPreset> defaults = defaultPresets();
+                    final List<dev.turboism.sdk.cubism.model.AutoMeshPreset> users = userPresets();
+                    final java.util.ArrayList<dev.turboism.sdk.cubism.model.AutoMeshPreset> all =
+                            new java.util.ArrayList<>(defaults.size() + users.size());
+                    all.addAll(defaults);
+                    all.addAll(users);
+                    return List.copyOf(all);
+                }
+
+                @Override
+                public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> defaultPresets() {
+                    if (!EditorHostThread.isCurrent()) {
+                        return EditorHostThread.dispatch("Cubism read default auto-mesh presets", this::defaultPresets);
+                    }
+                    return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readDefaultPresets(resolver);
+                }
+
+                @Override
+                public List<dev.turboism.sdk.cubism.model.AutoMeshPreset> userPresets() {
+                    if (!EditorHostThread.isCurrent()) {
+                        return EditorHostThread.dispatch("Cubism read user auto-mesh presets", this::userPresets);
+                    }
+                    return dev.turboism.adapter.cubism.mesh.NativeArtMeshExtensionOps.readUserPresets(resolver);
+                }
+            };
+        }
+
+        @Override
         public List<dev.turboism.sdk.cubism.model.AnimationDocument> animationDocuments() {
             return documentReadAccess.animationDocuments(identity, source, model);
         }

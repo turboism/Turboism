@@ -1276,6 +1276,18 @@
                 "has_default": true,
                 "kind": "kwonly",
                 "name": "event_id"
+              },
+              {
+                "annotation": "str | None",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "failure_boundary"
+              },
+              {
+                "annotation": "bool",
+                "has_default": true,
+                "kind": "kwonly",
+                "name": "no_failure_interception"
               }
             ],
             "return_annotation": "Callable[[Callable[..., None]], Callable[..., None]]"
@@ -1496,6 +1508,14 @@
             }
           },
           "is_dataclass": true,
+          "methods": {}
+        },
+        "ActionInvocationEvent.Family": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
           "methods": {}
         },
         "ActionInvocationEvent.On": {
@@ -1886,6 +1906,9 @@
         "ActionContext": {
           "annotation": null
         },
+        "Family": {
+          "annotation": null
+        },
         "SelectionValue": {
           "annotation": null
         },
@@ -1909,6 +1932,7 @@
         "ActionDescriptor",
         "ActionInvocationEvent",
         "ActionRegistry",
+        "Family",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -1918,6 +1942,7 @@
         "SimpleAction",
         "TextValue",
         "ToggleValue",
+        "TurboismEvent",
         "UiActionEvent"
       ],
       "functions": {}
@@ -2066,6 +2091,14 @@
             }
           },
           "is_dataclass": true,
+          "methods": {}
+        },
+        "AppearanceChangedEvent.Family": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
           "methods": {}
         },
         "AppearanceChangedEvent.On": {
@@ -2553,6 +2586,9 @@
         "Availability": {
           "annotation": null
         },
+        "Family": {
+          "annotation": null
+        },
         "Source": {
           "annotation": null
         }
@@ -2568,11 +2604,13 @@
         "AppearanceStatus",
         "Availability",
         "DeformerPart",
+        "Family",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
-        "Source"
+        "Source",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -35131,6 +35169,49 @@
             ]
           }
         },
+        "ArtMeshSmoothingSettings": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "DEFAULT_DIVISIONS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3
+            },
+            "MAX_DIVISIONS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 4
+            },
+            "divisions": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "enabled": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "use_edge_refine": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "disabled": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ArtMeshSmoothingSettings"
+              }
+            ]
+          }
+        },
         "ArtMeshSourceTriangulation": {
           "bases": [
             "SdkRecord"
@@ -37387,6 +37468,99 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "AutoMeshPreset": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "built_in": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "options": {
+              "annotation": "NativeAutoMeshOptions",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AutoMeshPresetCatalog": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "apply_to": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Drawable",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "drawable"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "preset_name"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "default_presets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AutoMeshPreset]"
+              }
+            ],
+            "find": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "name"
+                  }
+                ],
+                "return_annotation": "AutoMeshPreset | None"
+              }
+            ],
+            "presets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AutoMeshPreset]"
+              }
+            ],
+            "user_presets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[AutoMeshPreset]"
+              }
+            ]
+          }
+        },
         "AutoYure": {
           "bases": [
             "SdkObject"
@@ -39016,6 +39190,14 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "AutoFace"
+              }
+            ],
+            "auto_mesh_presets": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AutoMeshPresetCatalog"
               }
             ],
             "auto_yure": [
@@ -41040,6 +41222,22 @@
                 "return_annotation": "IntSequence"
               }
             ],
+            "mesh_locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "mesh_snapshot": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_mesh.MeshSnapshot"
+              }
+            ],
             "morph_keyform": [
               {
                 "is_async": false,
@@ -41342,6 +41540,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_mesh_locked": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "locked"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_multiply_color": [
               {
                 "is_async": false,
@@ -41532,6 +41745,36 @@
                 "return_annotation": "None"
               }
             ],
+            "set_smoothing": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ArtMeshSmoothingSettings",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "settings"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_stored_auto_mesh_options": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "NativeAutoMeshOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_target_deformer": [
               {
                 "is_async": false,
@@ -41575,6 +41818,22 @@
                   }
                 ],
                 "return_annotation": "None"
+              }
+            ],
+            "smoothing": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ArtMeshSmoothingSettings"
+              }
+            ],
+            "stored_auto_mesh_options": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "NativeAutoMeshOptions"
               }
             ],
             "texture_index": [
@@ -52138,6 +52397,7 @@
         "ArtMeshKeyformPositions",
         "ArtMeshKeyformValues",
         "ArtMeshMorphKeyform",
+        "ArtMeshSmoothingSettings",
         "ArtMeshSourceTriangulation",
         "ArtMeshTextureInput",
         "ArtMeshTextureInputs",
@@ -52162,6 +52422,8 @@
         "AutoFaceModelStatus",
         "AutoFaceMotionRequest",
         "AutoFacePartSlot",
+        "AutoMeshPreset",
+        "AutoMeshPresetCatalog",
         "AutoYure",
         "AutoYureBinding",
         "AutoYureConfig",
@@ -68240,6 +68502,14 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "PluginLifecycleEvent.Family": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {}
+        },
         "PluginLifecycleEvent.On": {
           "bases": [
             "SdkRecord"
@@ -68583,6 +68853,9 @@
         "Entry": {
           "annotation": null
         },
+        "Family": {
+          "annotation": null
+        },
         "LogEntry": {
           "annotation": null
         },
@@ -68607,6 +68880,7 @@
         "CubismLogService",
         "DockCleanupResult",
         "Entry",
+        "Family",
         "LogEntry",
         "LogFilter",
         "LogLevel",
@@ -68620,7 +68894,8 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
-        "Snapshot"
+        "Snapshot",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -72618,6 +72893,38 @@
                 "kind": "staticmethod",
                 "params": [
                   {
+                    "annotation": "UiInlineLabel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "inline_label"
+                  }
+                ],
+                "return_annotation": "PanelView.Text"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "UiInlineLabel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "inline_label"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "grayed"
+                  }
+                ],
+                "return_annotation": "PanelView.Text"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
                     "annotation": "str",
                     "has_default": false,
                     "kind": "pos_or_kw",
@@ -73493,6 +73800,11 @@
               "annotation": "bool",
               "has_default": true,
               "order": 1
+            },
+            "inline_label": {
+              "annotation": "UiInlineLabel",
+              "has_default": true,
+              "order": 4
             },
             "value": {
               "annotation": "str",

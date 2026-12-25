@@ -4,6 +4,7 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.mesh.MeshSnapshot;
 import dev.turboism.sdk.ui.appearance.model.DrawableAppearance;
 import java.util.List;
 import java.util.Optional;
@@ -172,21 +173,77 @@ public interface Drawable {
     }
 
     /**
-     * Returns this ArtMesh's own lock flag.
+     * Returns this ArtMesh's own object-level lock flag (distinct from mesh-topology lock
+     * {@link #meshLocked()}).
      *
-     * @return {@code true} if the operation succeeded, otherwise {@code false}
+     * @return {@code true} if the ArtMesh object is locked, otherwise {@code false}
      */
     default boolean locked() {
         throw unavailable("ArtMesh lock state");
     }
 
     /**
-     * Writes this ArtMesh's lock flag through the Editor authoring path.
+     * Writes this ArtMesh's object-level lock flag through the Editor authoring path (distinct from
+     * mesh-topology lock {@link #setMeshLocked(boolean)}).
      *
-     * @param locked the locked
+     * @param locked the locked state
      */
     default void setLocked(final boolean locked) {
         throw unavailable("ArtMesh lock editing");
+    }
+
+    /**
+     * Returns this ArtMesh's mesh-topology lock flag ({@code CEditableMeshExtension#isLocked()}).
+     *
+     * <p>This state is strictly independent from object-level {@link #locked()}: locking mesh
+     * topology prevents vertex/edge edits without locking the Drawable object itself, and vice
+     * versa.</p>
+     *
+     * @return {@code true} when mesh topology is locked, otherwise {@code false}
+     * @throws UnsupportedOperationException when the backend or editable-mesh extension is unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default boolean meshLocked() {
+        throw unavailable("ArtMesh mesh lock state");
+    }
+
+    /**
+     * Writes this ArtMesh's mesh-topology lock flag ({@code CEditableMeshExtension#setLocked(boolean)})
+     * inside one undoable Editor transaction.
+     *
+     * <p>This state is strictly independent from object-level {@link #setLocked(boolean)}.</p>
+     *
+     * @param locked whether to lock mesh topology
+     * @throws UnsupportedOperationException when the backend or editable-mesh extension is unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setMeshLocked(final boolean locked) {
+        throw unavailable("ArtMesh mesh lock editing");
+    }
+
+    /**
+     * Returns this ArtMesh's smooth subdivision settings ({@code CSubdivisionExtension}).
+     *
+     * @return current smoothing settings (returns {@link ArtMeshSmoothingSettings#disabled()} when
+     *     no subdivision extension is attached)
+     * @throws UnsupportedOperationException when the backend does not expose ArtMesh smoothing
+     */
+    @CubismEditor(from = "5.0.00")
+    default ArtMeshSmoothingSettings smoothing() {
+        throw unavailable("ArtMesh smoothing settings");
+    }
+
+    /**
+     * Writes this ArtMesh's smooth subdivision settings ({@code CSubdivisionExtension}) inside one
+     * undoable Editor transaction.
+     *
+     * @param settings validated smoothing settings to apply
+     * @throws IllegalArgumentException when {@code settings} is invalid
+     * @throws UnsupportedOperationException when the backend does not expose ArtMesh smoothing
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setSmoothing(final ArtMeshSmoothingSettings settings) {
+        throw unavailable("ArtMesh smoothing editing");
     }
 
     /**
@@ -607,6 +664,45 @@ public interface Drawable {
     @CubismEditor(from = "5.0.00")
     default boolean autoGenerateMesh(final NativeAutoMeshOptions options) {
         throw unavailable("ArtMesh native auto-mesh generation");
+    }
+
+    /**
+     * Returns this ArtMesh's persisted native Auto-Mesh configuration
+     * ({@code CMeshGeneratorExtension#getMeshGenerateSetting()}) without modifying geometry.
+     *
+     * @return stored native auto-mesh options
+     * @throws UnsupportedOperationException when the backend or mesh-generator extension is unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default NativeAutoMeshOptions storedAutoMeshOptions() {
+        throw unavailable("ArtMesh stored auto-mesh options");
+    }
+
+    /**
+     * Persists this ArtMesh's native Auto-Mesh configuration
+     * ({@code CMeshGeneratorExtension#getMeshGenerateSetting()}) inside one undoable Editor
+     * transaction without invoking {@code updateMesh}.
+     *
+     * @param options validated native auto-mesh options to persist
+     * @throws UnsupportedOperationException when the backend or mesh-generator extension is unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default void setStoredAutoMeshOptions(final NativeAutoMeshOptions options) {
+        throw unavailable("ArtMesh stored auto-mesh options editing");
+    }
+
+    /**
+     * Returns an immutable point-and-edge topology snapshot read from this ArtMesh's editable mesh
+     * ({@code CEditableMeshExtension#getEditableMesh()}), preserving accurate
+     * {@link dev.turboism.sdk.cubism.mesh.MeshEdgeKind#BORDER} vs
+     * {@link dev.turboism.sdk.cubism.mesh.MeshEdgeKind#INNER} edge classification.
+     *
+     * @return immutable mesh topology snapshot
+     * @throws UnsupportedOperationException when the backend or editable-mesh extension is unavailable
+     */
+    @CubismEditor(from = "5.0.00")
+    default MeshSnapshot meshSnapshot() {
+        throw unavailable("ArtMesh mesh snapshot");
     }
 
     /**

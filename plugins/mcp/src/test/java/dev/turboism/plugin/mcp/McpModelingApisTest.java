@@ -3,6 +3,7 @@ package dev.turboism.plugin.mcp;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -20,6 +21,9 @@ import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
 import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshResult;
 import dev.turboism.sdk.cubism.model.ArtMeshAuthoringSnapshot;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
+import dev.turboism.sdk.cubism.model.ArtMeshSmoothingSettings;
+import dev.turboism.sdk.cubism.model.AutoMeshPreset;
+import dev.turboism.sdk.cubism.model.AutoMeshPresetCatalog;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.DrawOrderShift;
 import dev.turboism.sdk.cubism.model.Drawable;
@@ -276,6 +280,16 @@ final class McpModelingApisTest {
                         .get("structuredContent");
         assertEquals(Boolean.TRUE, snap.get("ok"));
         assertEquals(4, ((List<?>) snap.get("points")).size());
+        final List<Map<String, Object>> snapEdges = (List<Map<String, Object>>) snap.get("edges");
+        assertEquals(5, snapEdges.size());
+        assertEquals(
+                4L,
+                snapEdges.stream().filter(e -> "BORDER".equals(e.get("kind"))).count(),
+                "perimeter edges must be classified as BORDER");
+        assertEquals(
+                1L,
+                snapEdges.stream().filter(e -> "INNER".equals(e.get("kind"))).count(),
+                "interior diagonal edge must be classified as INNER");
 
         final Map<String, Object> add = (Map<String, Object>) catalog.call(
                         McpMeshEditDomain.EDIT_POINTS_EDGES,
@@ -348,6 +362,128 @@ final class McpModelingApisTest {
         assertEquals(1, service.addPointCalls);
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void artMeshExtensionToolsReadWriteSmoothingMeshLockStoredOptionsAndPresets() {
+        final RecordingDrawable mesh = new RecordingDrawable("ArtMeshHair", "PartHead", unitQuad(), 500);
+        final Harness harness = new Harness(List.of(mesh), List.of(new FakePart("PartHead", null)), new FakeRegistry());
+        final McpToolCatalog catalog = harness.geometryDomain().tools();
+
+        // Verify tool metadata (versionSupport, effect, affinity)
+        final List<String> expectedVersions =
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        for (String readTool :
+                List.of(McpArtMeshGeometryDomain.GET_EXTENSIONS, McpArtMeshGeometryDomain.LIST_AUTO_MESH_PRESETS)) {
+            final McpRegisteredTool reg = catalog.registration(readTool);
+            assertNotNull(reg, "Missing tool registration: " + readTool);
+            assertEquals(expectedVersions, reg.versionSupport().supportedVersions());
+            assertEquals(McpOperationEffect.READ, reg.effect());
+            assertEquals(McpExecutionAffinity.UI_THREAD, reg.affinity());
+        }
+        for (String writeTool : List.of(
+                McpArtMeshGeometryDomain.SET_SMOOTHING,
+                McpArtMeshGeometryDomain.SET_MESH_LOCK,
+                McpArtMeshGeometryDomain.SET_STORED_AUTO_MESH_OPTIONS,
+                McpArtMeshGeometryDomain.APPLY_AUTO_MESH_PRESET)) {
+            final McpRegisteredTool reg = catalog.registration(writeTool);
+            assertNotNull(reg, "Missing tool registration: " + writeTool);
+            assertEquals(expectedVersions, reg.versionSupport().supportedVersions());
+            assertEquals(McpOperationEffect.UNDOABLE_WRITE, reg.effect());
+            assertEquals(McpExecutionAffinity.UI_THREAD, reg.affinity());
+        }
+
+        // Initial read
+        final Map<String, Object> initial = (Map<String, Object>)
+                catalog.call(McpArtMeshGeometryDomain.GET_EXTENSIONS, Map.of("artMeshId", "ArtMeshHair"))
+                        .get("structuredContent");
+        assertEquals(Boolean.TRUE, initial.get("ok"));
+        assertEquals(Boolean.FALSE, initial.get("meshLocked"));
+        assertEquals(Boolean.FALSE, ((Map<String, Object>) initial.get("smoothing")).get("enabled"));
+
+        // Write smoothing
+        final Map<String, Object> setSmooth = (Map<String, Object>) catalog.call(
+                        McpArtMeshGeometryDomain.SET_SMOOTHING,
+                        Map.of("artMeshId", "ArtMeshHair", "enabled", true, "divisions", 4, "useEdgeRefine", true))
+                .get("structuredContent");
+        assertEquals(Boolean.TRUE, setSmooth.get("ok"));
+        assertEquals(new ArtMeshSmoothingSettings(true, 4, true), mesh.smoothing);
+
+        // Invalid divisions rejected by inputSchema validation
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> catalog.call(
+                        McpArtMeshGeometryDomain.SET_SMOOTHING,
+                        Map.of(
+                                "artMeshId",
+                                "ArtMeshHair",
+                                "enabled",
+                                true,
+                                "divisions",
+                                ArtMeshSmoothingSettings.MAX_DIVISIONS + 1,
+                                "useEdgeRefine",
+                                false)));
+
+        // Write mesh lock and verify object lock remains isolated
+        mesh.objectLocked = false;
+        final Map<String, Object> setLock = (Map<String, Object>) catalog.call(
+                        McpArtMeshGeometryDomain.SET_MESH_LOCK, Map.of("artMeshId", "ArtMeshHair", "meshLocked", true))
+                .get("structuredContent");
+        assertEquals(Boolean.TRUE, setLock.get("ok"));
+        assertEquals(Boolean.TRUE, mesh.meshLocked);
+        assertEquals(Boolean.FALSE, mesh.objectLocked, "mesh lock must stay isolated from object lock");
+
+        // Write stored auto-mesh options without triggering autoGenerateMesh
+        final Map<String, Object> setOpts = (Map<String, Object>) catalog.call(
+                        McpArtMeshGeometryDomain.SET_STORED_AUTO_MESH_OPTIONS,
+                        Map.of(
+                                "artMeshId",
+                                "ArtMeshHair",
+                                "outerDensity",
+                                30,
+                                "innerDensity",
+                                25,
+                                "margin",
+                                8,
+                                "innerMargin",
+                                6,
+                                "minMargin",
+                                3,
+                                "densityScale",
+                                1.25,
+                                "minBoundsPt",
+                                12,
+                                "thresholdAlpha",
+                                16))
+                .get("structuredContent");
+        assertEquals(Boolean.TRUE, setOpts.get("ok"));
+        assertEquals(30, mesh.storedOptions.outerDensity());
+        assertEquals(8, mesh.storedOptions.margin());
+        assertEquals(0, mesh.nativeOptionsCalls.size(), "must not trigger updateMesh/autoGenerateMesh");
+
+        // List presets (built-in + user)
+        final Map<String, Object> presetsResp =
+                (Map<String, Object>) catalog.call(McpArtMeshGeometryDomain.LIST_AUTO_MESH_PRESETS, Map.of())
+                        .get("structuredContent");
+        assertEquals(Boolean.TRUE, presetsResp.get("ok"));
+        assertEquals(2, ((List<?>) presetsResp.get("presets")).size());
+
+        // Apply preset by name
+        final Map<String, Object> applyPreset = (Map<String, Object>) catalog.call(
+                        McpArtMeshGeometryDomain.APPLY_AUTO_MESH_PRESET,
+                        Map.of("artMeshId", "ArtMeshHair", "presetName", "CustomHair"))
+                .get("structuredContent");
+        assertEquals(Boolean.TRUE, applyPreset.get("ok"));
+        assertEquals(22, mesh.storedOptions.outerDensity());
+        assertEquals(4, mesh.storedOptions.margin());
+
+        // Missing preset fails cleanly
+        final Map<String, Object> missingPreset = (Map<String, Object>) catalog.call(
+                        McpArtMeshGeometryDomain.APPLY_AUTO_MESH_PRESET,
+                        Map.of("artMeshId", "ArtMeshHair", "presetName", "NoSuchPreset"))
+                .get("structuredContent");
+        assertEquals(Boolean.FALSE, missingPreset.get("ok"));
+    }
+
     private static ArtMeshGeometry unitQuad() {
         return new ArtMeshGeometry(
                 List.of(new Point2(0, 0), new Point2(10, 0), new Point2(10, 10), new Point2(0, 10)),
@@ -413,6 +549,7 @@ final class McpModelingApisTest {
                     (p, m, a) -> switch (m.getName()) {
                         case "drawables" -> drawablesProxy;
                         case "parts" -> partsProxy;
+                        case "autoMeshPresets" -> presetCatalog;
                         case "shiftDrawOrders" -> {
                             @SuppressWarnings("unchecked")
                             final List<DrawOrderShift> shifts = (List<DrawOrderShift>) a[0];
@@ -445,6 +582,28 @@ final class McpModelingApisTest {
                         throw new UnsupportedOperationException(m.getName());
                     });
         }
+
+        final AutoMeshPresetCatalog presetCatalog = new AutoMeshPresetCatalog() {
+            private final AutoMeshPreset builtIn =
+                    new AutoMeshPreset("Standard", new NativeAutoMeshOptions(50, 50, 14, 14, 5, 1.0f, 10, 0), true);
+            private final AutoMeshPreset user =
+                    new AutoMeshPreset("CustomHair", new NativeAutoMeshOptions(22, 18, 4, 4, 2, 1.5f, 8, 10), false);
+
+            @Override
+            public List<AutoMeshPreset> presets() {
+                return List.of(builtIn, user);
+            }
+
+            @Override
+            public List<AutoMeshPreset> defaultPresets() {
+                return List.of(builtIn);
+            }
+
+            @Override
+            public List<AutoMeshPreset> userPresets() {
+                return List.of(user);
+            }
+        };
 
         McpStoredAuthoringDomain.Context context() {
             return new McpStoredAuthoringDomain.Context(modelProxy, Map.of());
@@ -479,6 +638,10 @@ final class McpModelingApisTest {
         float lastScaleY;
         Point2 lastAnchor;
         boolean rejectTopology;
+        ArtMeshSmoothingSettings smoothing = ArtMeshSmoothingSettings.disabled();
+        boolean meshLocked;
+        boolean objectLocked;
+        NativeAutoMeshOptions storedOptions = NativeAutoMeshOptions.standard();
 
         RecordingDrawable(
                 final String id, final String parentPartId, final ArtMeshGeometry geometry, final int drawOrder) {
@@ -527,6 +690,37 @@ final class McpModelingApisTest {
                             }
                             topologyOps.add(m.getName());
                             yield true;
+                        }
+                        case "smoothing" -> smoothing;
+                        case "setSmoothing" -> {
+                            smoothing = (ArtMeshSmoothingSettings) a[0];
+                            yield null;
+                        }
+                        case "meshLocked" -> meshLocked;
+                        case "setMeshLocked" -> {
+                            meshLocked = (Boolean) a[0];
+                            yield null;
+                        }
+                        case "locked" -> objectLocked;
+                        case "storedAutoMeshOptions" -> storedOptions;
+                        case "setStoredAutoMeshOptions" -> {
+                            storedOptions = (NativeAutoMeshOptions) a[0];
+                            yield null;
+                        }
+                        case "meshSnapshot" -> {
+                            final List<MeshPointRef> pts = new ArrayList<>();
+                            for (int i = 0; i < geometry.positions().size(); i++) {
+                                final Point2 pt = geometry.positions().get(i);
+                                pts.add(new MeshPointRef(i, pt.x(), pt.y()));
+                            }
+                            // Unit quad (0-1-2, 0-2-3): 4 perimeter BORDER edges + 1 interior INNER diagonal (0-2)
+                            final List<MeshEdgeRef> edges = List.of(
+                                    new MeshEdgeRef(0, 1, MeshEdgeKind.BORDER),
+                                    new MeshEdgeRef(1, 2, MeshEdgeKind.BORDER),
+                                    new MeshEdgeRef(2, 3, MeshEdgeKind.BORDER),
+                                    new MeshEdgeRef(3, 0, MeshEdgeKind.BORDER),
+                                    new MeshEdgeRef(0, 2, MeshEdgeKind.INNER));
+                            yield new MeshSnapshot(pts, edges);
                         }
                         default -> throw new UnsupportedOperationException(m.getName());
                     });

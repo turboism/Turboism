@@ -38,6 +38,7 @@ public final class EdgeCleanFastOp {
     private static final int MAX_CACHED_STRIP_HEIGHT = 256;
     private static final int COMPOSITE_CHUNK_PIXELS = 65_536;
     private static final int GREY_RAMP_THRESHOLD = 10;
+    private static final int GREY_RAMP_COL_STRIP_WIDTH = 512;
     private static final int PARALLEL_PIXEL_THRESHOLD = 65_536;
     private static final int PARALLEL_ROW_CHUNK = 64;
     private static final int INTERRUPT_CHECK_ROW_MASK = 63;
@@ -207,7 +208,7 @@ public final class EdgeCleanFastOp {
             return;
         }
         if (greyFill) {
-            applyGreyRamp(tmp, width, height, interruptTarget);
+            applyGreyRamp(tmp, width, height, allowInnerParallel, interruptTarget);
             if (interruptTarget != null && interruptTarget.isInterrupted()) {
                 return;
             }
@@ -237,37 +238,108 @@ public final class EdgeCleanFastOp {
     }
 
     private static void applyGreyRamp(
-            final int[] pixels, final int width, final int height, final Thread interruptTarget) {
-        for (int y = 0; y < height; y++) {
-            if (interruptTarget != null && (y & INTERRUPT_CHECK_ROW_MASK) == 0 && interruptTarget.isInterrupted()) {
-                return;
-            }
-            int val = 0;
-            for (int x = 0; x < width; x++) {
-                val = stepGreyRamp(pixels, x, y, width, val);
-            }
-            val = 0;
-            for (int x = width - 1; x >= 0; x--) {
-                val = stepGreyRamp(pixels, x, y, width, val);
-            }
+            final int[] pixels,
+            final int width,
+            final int height,
+            final boolean allowInnerParallel,
+            final Thread interruptTarget) {
+        final boolean canParallel = allowInnerParallel && (long) width * height >= PARALLEL_PIXEL_THRESHOLD;
+        final int rowChunks = (height + PARALLEL_ROW_CHUNK - 1) / PARALLEL_ROW_CHUNK;
+        if (canParallel && rowChunks > 1) {
+            PARALLEL_FANOUT_COUNT.incrementAndGet();
+            IntStream.range(0, rowChunks).parallel().forEach(chunk -> {
+                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                    return;
+                }
+                final int y0 = chunk * PARALLEL_ROW_CHUNK;
+                final int y1 = Math.min(height, y0 + PARALLEL_ROW_CHUNK);
+                applyGreyRampHorizontalRange(pixels, width, y0, y1, interruptTarget);
+            });
+        } else {
+            applyGreyRampHorizontalRange(pixels, width, 0, height, interruptTarget);
         }
-        for (int x = 0; x < width; x++) {
-            if (interruptTarget != null && (x & INTERRUPT_CHECK_ROW_MASK) == 0 && interruptTarget.isInterrupted()) {
-                return;
-            }
-            int val = 0;
-            for (int y = 0; y < height; y++) {
-                val = stepGreyRamp(pixels, x, y, width, val);
-            }
-            val = 0;
-            for (int y = height - 1; y >= 0; y--) {
-                val = stepGreyRamp(pixels, x, y, width, val);
+        if (interruptTarget != null && interruptTarget.isInterrupted()) {
+            return;
+        }
+
+        final int colStrips = (width + GREY_RAMP_COL_STRIP_WIDTH - 1) / GREY_RAMP_COL_STRIP_WIDTH;
+        if (canParallel && colStrips > 1) {
+            PARALLEL_FANOUT_COUNT.incrementAndGet();
+            IntStream.range(0, colStrips).parallel().forEach(strip -> {
+                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                    return;
+                }
+                final int x0 = strip * GREY_RAMP_COL_STRIP_WIDTH;
+                final int x1 = Math.min(width, x0 + GREY_RAMP_COL_STRIP_WIDTH);
+                applyGreyRampVerticalStrip(pixels, width, height, x0, x1, interruptTarget);
+            });
+        } else {
+            for (int strip = 0; strip < colStrips; strip++) {
+                if (interruptTarget != null && interruptTarget.isInterrupted()) {
+                    return;
+                }
+                final int x0 = strip * GREY_RAMP_COL_STRIP_WIDTH;
+                final int x1 = Math.min(width, x0 + GREY_RAMP_COL_STRIP_WIDTH);
+                applyGreyRampVerticalStrip(pixels, width, height, x0, x1, interruptTarget);
             }
         }
     }
 
-    private static int stepGreyRamp(final int[] pixels, final int x, final int y, final int width, int val) {
-        final int idx = y * width + x;
+    private static void applyGreyRampHorizontalRange(
+            final int[] pixels, final int width, final int yStart, final int yEnd, final Thread interruptTarget) {
+        for (int y = yStart; y < yEnd; y++) {
+            if (interruptTarget != null
+                    && ((y - yStart) & INTERRUPT_CHECK_ROW_MASK) == 0
+                    && interruptTarget.isInterrupted()) {
+                return;
+            }
+            final int rowBase = y * width;
+            int val = 0;
+            for (int x = 0; x < width; x++) {
+                val = stepGreyRampAt(pixels, rowBase + x, val);
+            }
+            val = 0;
+            for (int x = width - 1; x >= 0; x--) {
+                val = stepGreyRampAt(pixels, rowBase + x, val);
+            }
+        }
+    }
+
+    private static void applyGreyRampVerticalStrip(
+            final int[] pixels,
+            final int width,
+            final int height,
+            final int xStart,
+            final int xEnd,
+            final Thread interruptTarget) {
+        final int stripWidth = xEnd - xStart;
+        if (stripWidth <= 0) {
+            return;
+        }
+        final int[] colVal = new int[stripWidth];
+        // Sweep rows sequentially inside each column strip to avoid power-of-2 L1 cache-set thrashing.
+        for (int y = 0; y < height; y++) {
+            if (interruptTarget != null && (y & INTERRUPT_CHECK_ROW_MASK) == 0 && interruptTarget.isInterrupted()) {
+                return;
+            }
+            final int rowBase = y * width + xStart;
+            for (int i = 0; i < stripWidth; i++) {
+                colVal[i] = stepGreyRampAt(pixels, rowBase + i, colVal[i]);
+            }
+        }
+        Arrays.fill(colVal, 0);
+        for (int y = height - 1; y >= 0; y--) {
+            if (interruptTarget != null && (y & INTERRUPT_CHECK_ROW_MASK) == 0 && interruptTarget.isInterrupted()) {
+                return;
+            }
+            final int rowBase = y * width + xStart;
+            for (int i = 0; i < stripWidth; i++) {
+                colVal[i] = stepGreyRampAt(pixels, rowBase + i, colVal[i]);
+            }
+        }
+    }
+
+    private static int stepGreyRampAt(final int[] pixels, final int idx, int val) {
         final int cur = pixels[idx];
         final int curA = (cur >>> SHIFT_ALPHA) & BYTE_MASK;
         val--;

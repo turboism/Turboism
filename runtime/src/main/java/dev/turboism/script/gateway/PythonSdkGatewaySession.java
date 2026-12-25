@@ -1,6 +1,7 @@
 package dev.turboism.script.gateway;
 
 import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventContractCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.config.ConfigRegistrationException;
@@ -13,7 +14,6 @@ import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPackingException;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
-import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.PluginCustomEvent;
@@ -141,6 +141,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     private final String ownerId;
     private final PluginContext effectiveContext;
+    private final PluginEventBus pluginEventBus;
     private final PluginDescriptor pluginDescriptor;
     private final Set<String> grantedPermissionIds;
     private final boolean narrowed;
@@ -213,6 +214,28 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final long rootContextHandleId,
                 final List<Object> wireArgs) {
             sendAsyncCallback(callbackId, rootContextHandleId, wireArgs);
+        }
+
+        /**
+         * Dispatches a reverse callback invocation asynchronously to the Python worker with an
+         * optional target method name and optional event diagnostic metadata for one-way failure
+         * and slow-delivery telemetry.
+         *
+         * @param callbackId Python-registered callback identifier
+         * @param methodName optional target method name for multi-method proxies, or {@code null}
+         * @param rootContextHandleId root {@link PluginContext} handle ID for thread binding
+         * @param wireArgs serialized wire arguments
+         * @param eventTypeName optional concrete {@link EventBus.TurboismEvent} binary class name
+         * @param slowThresholdNanos slow-delivery threshold in nanoseconds, or {@code <= 0} when omitted
+         */
+        default void sendAsyncCallback(
+                final int callbackId,
+                final String methodName,
+                final long rootContextHandleId,
+                final List<Object> wireArgs,
+                final String eventTypeName,
+                final long slowThresholdNanos) {
+            sendAsyncCallback(callbackId, methodName, rootContextHandleId, wireArgs);
         }
 
         /**
@@ -464,6 +487,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final PluginDescriptor pluginDescriptor) {
         this.ownerId = Objects.requireNonNull(ownerId, "ownerId");
         Objects.requireNonNull(callerContext, "callerContext");
+        this.pluginEventBus = callerContext.eventBus() instanceof PluginEventBus bus ? bus : null;
         this.pluginDescriptor = pluginDescriptor != null ? pluginDescriptor : callerContext.descriptor();
         this.handles = Objects.requireNonNull(handles, "handles");
         this.dispatcher = Objects.requireNonNull(dispatcher, "dispatcher");
@@ -2336,14 +2360,58 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final List<Object> encodedArgs = encodeArgs(methodArgs);
         final Class<?> returnType = method.getReturnType();
         final boolean isVoid = returnType == void.class || returnType == Void.class;
-        final boolean sync = !isVoid || method.getName().startsWith("before");
-        if (!sync) {
+        if (isVoid) {
             callbackSender.sendAsyncCallback(callbackId, method.getName(), rootContextHandleId, encodedArgs);
             return null;
         }
         final Object wireResult = dispatchSyncCallback(
                 method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
-        return isVoid ? null : fromWire(wireResult, CallbackReturnTypeResolver.resolve(method));
+        return fromWire(wireResult, CallbackReturnTypeResolver.resolve(method));
+    }
+
+    /**
+     * Forwards validated asynchronous callback telemetry reported by the Python worker into this
+     * session's backing {@link PluginEventBus} diagnostics.
+     *
+     * @param status diagnostic status ({@code "failed"} or {@code "slow"})
+     * @param eventTypeName concrete binary class name of the delivered event
+     * @param elapsedNanos measured callback execution duration in nanoseconds, or {@code <= 0} if absent
+     */
+    public void reportAsyncCallbackDiagnostic(
+            final String status, final String eventTypeName, final long elapsedNanos) {
+        if (pluginEventBus == null || eventTypeName == null || eventTypeName.isBlank()) {
+            return;
+        }
+        if ("failed".equals(status)) {
+            pluginEventBus.reportAsyncSubscriberFailure(eventTypeName);
+            if (elapsedNanos > 0L) {
+                pluginEventBus.reportAsyncSubscriberSlow(eventTypeName, elapsedNanos);
+            }
+        } else if ("slow".equals(status) && elapsedNanos > 0L) {
+            pluginEventBus.reportAsyncSubscriberSlow(eventTypeName, elapsedNanos);
+        }
+    }
+
+    /**
+     * Dispatches a kernel-registered {@code @subscribe_event} callback to Python synchronously
+     * so both {@code Before}/{@code CancellableEvent} mutations and subscriber failures propagate
+     * through {@code RuntimeEventBroker}.
+     *
+     * @param callbackId Python-registered callback identifier for the subscriber
+     * @param canonicalSignature canonical diagnostic signature of the subscriber
+     * @param event delivered {@link EventBus.TurboismEvent} instance
+     * @throws Exception if encoding, synchronous dispatch, or the Python subscriber fails
+     */
+    public void invokeEventSubscriberCallback(
+            final int callbackId, final String canonicalSignature, final EventBus.TurboismEvent event)
+            throws Exception {
+        Objects.requireNonNull(event, "event");
+        final String label = canonicalSignature != null && !canonicalSignature.isBlank()
+                ? canonicalSignature
+                : "EventSubscriber#" + callbackId;
+        final Object[] rawArgs = new Object[] {event};
+        final List<Object> encodedArgs = encodeArgs(rawArgs);
+        dispatchSyncCallback(label, callbackId, "accept", rawArgs, encodedArgs);
     }
 
     private static Map<String, Integer> parseCallbackMethodMap(final Map<?, ?> rawMethodMap) {
@@ -2435,7 +2503,18 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final Class<?> returnType = method.getReturnType();
         final boolean isVoid = returnType == void.class || returnType == Void.class;
         if (isVoid && !syncMarked && !isSynchronousVoidInvocation(method, methodArgs)) {
-            callbackSender.sendAsyncCallback(callbackId, methodName, rootContextHandleId, encodedArgs);
+            final String eventTypeName = extractEventTypeName(methodArgs);
+            if (eventTypeName != null && pluginEventBus != null) {
+                callbackSender.sendAsyncCallback(
+                        callbackId,
+                        methodName,
+                        rootContextHandleId,
+                        encodedArgs,
+                        eventTypeName,
+                        pluginEventBus.slowDeliveryThreshold().toNanos());
+            } else {
+                callbackSender.sendAsyncCallback(callbackId, methodName, rootContextHandleId, encodedArgs);
+            }
             return null;
         }
         final Object wireResult = dispatchSyncCallback(
@@ -2450,12 +2529,20 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final String methodName,
             final Object[] rawArgs,
             final List<Object> encodedArgs) {
+        return dispatchSyncCallback(
+                interfaceType.getSimpleName() + "#" + method.getName(), callbackId, methodName, rawArgs, encodedArgs);
+    }
+
+    private Object dispatchSyncCallback(
+            final String callbackLabel,
+            final int callbackId,
+            final String methodName,
+            final Object[] rawArgs,
+            final List<Object> encodedArgs) {
         final boolean onEdt = SwingUtilities.isEventDispatchThread();
         if (onEdt && activeEdtCallbacks.get() > 0) {
-            throw new IllegalStateException("Reentrant synchronous Python callback on Swing EDT is not permitted: "
-                    + interfaceType.getSimpleName()
-                    + "#"
-                    + method.getName());
+            throw new IllegalStateException(
+                    "Reentrant synchronous Python callback on Swing EDT is not permitted: " + callbackLabel);
         }
         final Duration effectiveTimeout = onEdt ? edtCallbackTimeout : callbackTimeout;
         final long deadlineNanos = System.nanoTime() + effectiveTimeout.toNanos();
@@ -2518,16 +2605,13 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     private static boolean isSynchronousVoidInvocation(final Method method, final Object[] methodArgs) {
         for (Class<?> paramType : method.getParameterTypes()) {
-            if (isSynchronousEventType(paramType)) {
+            if (RuntimeEventContractCatalog.isSynchronousEventType(paramType)) {
                 return true;
             }
         }
         if (methodArgs != null) {
             for (Object arg : methodArgs) {
-                if (arg instanceof CancellableEvent) {
-                    return true;
-                }
-                if (arg instanceof EventBus.TurboismEvent && isBeforeEventType(arg.getClass())) {
+                if (arg != null && RuntimeEventContractCatalog.isSynchronousEventType(arg.getClass())) {
                     return true;
                 }
             }
@@ -2535,25 +2619,16 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return false;
     }
 
-    private static boolean isSynchronousEventType(final Class<?> type) {
-        if (CancellableEvent.class.isAssignableFrom(type)) {
-            return true;
+    private static String extractEventTypeName(final Object[] methodArgs) {
+        if (methodArgs == null) {
+            return null;
         }
-        return EventBus.TurboismEvent.class.isAssignableFrom(type) && isBeforeEventType(type);
-    }
-
-    private static boolean isBeforeEventType(final Class<?> type) {
-        final String simple = type.getSimpleName();
-        if ("Before".equals(simple) || simple.endsWith("Before")) {
-            return true;
-        }
-        for (Class<?> iface : type.getInterfaces()) {
-            final String ifaceSimple = iface.getSimpleName();
-            if ("Before".equals(ifaceSimple) || ifaceSimple.endsWith("Before")) {
-                return true;
+        for (Object arg : methodArgs) {
+            if (arg instanceof EventBus.TurboismEvent) {
+                return arg.getClass().getName();
             }
         }
-        return false;
+        return null;
     }
 
     private static Set<Object> collectEventArguments(final Object[] rawArgs) {
