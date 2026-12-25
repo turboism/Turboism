@@ -91,13 +91,19 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
     }
 
     /**
+     * Sealed event family covering the asynchronous {@link Before}, {@link On}, and {@link After}
+     * phase observations for a plugin lifecycle transition.
+     */
+    public sealed interface Family extends TurboismEvent permits Before, On, After {}
+
+    /**
      * State published when the runtime starts one lifecycle phase.
      *
      * @param pluginId the admitted plugin id, never blank
      * @param admittedGeneration the event-owner generation the phase belongs to
      * @param phase the phase that is starting
      */
-    public record Before(String pluginId, long admittedGeneration, Phase phase) implements TurboismEvent {
+    public record Before(String pluginId, long admittedGeneration, Phase phase) implements Family {
         /**
          * Creates a new {@code Before} instance.
          *
@@ -122,7 +128,7 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
      * @param admittedGeneration the event-owner generation the phase belongs to
      * @param phase the phase that reached its success point
      */
-    public record On(String pluginId, long admittedGeneration, Phase phase) implements TurboismEvent {
+    public record On(String pluginId, long admittedGeneration, Phase phase) implements Family {
         /**
          * Creates a new {@code On} instance.
          *
@@ -144,7 +150,7 @@ public record PluginLifecycleEvent(String pluginId, long generation, Phase phase
      *
      * @param verdict the settled verdict this state reports
      */
-    public record After(PluginLifecycleEvent verdict) implements TurboismEvent {
+    public record After(PluginLifecycleEvent verdict) implements Family {
         /**
          * Creates a new {@code After} instance.
          *

@@ -1498,6 +1498,14 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ActionInvocationEvent.Family": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ActionInvocationEvent.On": {
           "bases": [
             "SdkRecord"
@@ -1886,6 +1894,9 @@
         "ActionContext": {
           "annotation": null
         },
+        "Family": {
+          "annotation": null
+        },
         "SelectionValue": {
           "annotation": null
         },
@@ -1909,6 +1920,7 @@
         "ActionDescriptor",
         "ActionInvocationEvent",
         "ActionRegistry",
+        "Family",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -1918,6 +1930,7 @@
         "SimpleAction",
         "TextValue",
         "ToggleValue",
+        "TurboismEvent",
         "UiActionEvent"
       ],
       "functions": {}
@@ -2066,6 +2079,14 @@
             }
           },
           "is_dataclass": true,
+          "methods": {}
+        },
+        "AppearanceChangedEvent.Family": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
           "methods": {}
         },
         "AppearanceChangedEvent.On": {
@@ -2553,6 +2574,9 @@
         "Availability": {
           "annotation": null
         },
+        "Family": {
+          "annotation": null
+        },
         "Source": {
           "annotation": null
         }
@@ -2568,11 +2592,13 @@
         "AppearanceStatus",
         "Availability",
         "DeformerPart",
+        "Family",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
-        "Source"
+        "Source",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -67607,6 +67633,14 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "PluginLifecycleEvent.Family": {
+          "bases": [
+            "TurboismEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {}
+        },
         "PluginLifecycleEvent.On": {
           "bases": [
             "SdkRecord"
@@ -67950,6 +67984,9 @@
         "Entry": {
           "annotation": null
         },
+        "Family": {
+          "annotation": null
+        },
         "LogEntry": {
           "annotation": null
         },
@@ -67974,6 +68011,7 @@
         "CubismLogService",
         "DockCleanupResult",
         "Entry",
+        "Family",
         "LogEntry",
         "LogFilter",
         "LogLevel",
@@ -67987,7 +68025,8 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
-        "Snapshot"
+        "Snapshot",
+        "TurboismEvent"
       ],
       "functions": {}
     },

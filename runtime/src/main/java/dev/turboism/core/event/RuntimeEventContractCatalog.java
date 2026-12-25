@@ -69,6 +69,7 @@ final class RuntimeEventContractCatalog {
             EditorExitEvent.class,
             PartNameEvent.class,
             AppearanceChangedEvent.class,
+            AppearanceChangedEvent.Family.class,
             BackupCompletedEvent.class,
             BackupLifecycleEvent.class,
             SelectionChangedEvent.class,
@@ -78,8 +79,14 @@ final class RuntimeEventContractCatalog {
             CubismLogBatchEvent.class,
             PerformanceSampleEvent.class,
             ActionInvocationEvent.class,
+            ActionInvocationEvent.Family.class,
             PluginLifecycleEvent.class,
+            PluginLifecycleEvent.Family.class,
             PluginConfigChangedEvent.class);
+
+    static List<Class<? extends EventBus.TurboismEvent>> runtimeOwnedFamilies() {
+        return RUNTIME_OWNED_FAMILIES;
+    }
 
     void requirePluginPublicationAllowed(final PluginEventOwnerKey publisher, final EventBus.TurboismEvent event) {
         Objects.requireNonNull(publisher, "publisher");

@@ -133,6 +133,24 @@ public final class RuntimeEventBroker {
     }
 
     /**
+     * True when at least one active subscription is registered specifically for {@code eventType}
+     * (excluding broader supertype subscriptions). Used by runtime publishers to emit legacy
+     * compatibility records only when an exact subscriber is listening.
+     *
+     * @param eventType concrete event class to probe for exact subscriptions
+     * @return {@code true} when at least one active exact subscription exists for {@code eventType}
+     */
+    public boolean hasExactObserversFor(final Class<? extends EventBus.TurboismEvent> eventType) {
+        Objects.requireNonNull(eventType, "eventType");
+        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.exactRoute(eventType)) {
+            if (subscription.active()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Binds the permission checker a plugin-facing facade was granted to an event
      * owner. Bound owners are filtered per delivered concrete event type; an owner
      * that never gets a facade binding is a runtime-internal participant (raw broker
