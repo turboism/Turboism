@@ -121,6 +121,7 @@ final class AtlasCacheReusePatcherTest {
         final Method cachedImage = patchedAtlas.getMethod("getCachedAtlasImage");
 
         update.invoke(atlas, true, true, null);
+        AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
         assertEquals(1, setupCalls.invoke(atlas), "first call must rebuild");
         final Object firstCache = cachedImage.invoke(atlas);
         assertNotNull(firstCache);

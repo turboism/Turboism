@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paste-in-place
-version: 0.1.3
+version: 0.1.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Duplicates the selected Parts, Deformers and ArtMeshes in place so every copy st
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.3` |
+| Version | `0.1.4` |
 | Plugin ID | `dev.turboism.plugin.paste-in-place` |
 | Category | `workflow` |
 | Tags | paste, duplicate, parts, layers |
@@ -45,7 +45,7 @@ Duplicates the selected Parts, Deformers and ArtMeshes in place so every copy st
 
 <!-- compatibility:begin -->
 **Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).
-Full feature set (reviewed versions): 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05.
+Full feature set (reviewed versions): 5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05.
 Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 <!-- compatibility:end -->
 
@@ -113,6 +113,10 @@ No telemetry is sent by this module. Lifecycle and safe-failure records can appe
 - **Nothing moved but the copies exist:** the source's parent is the model root, which is not addressable yet; Undo and duplicate inside a Part instead.
 
 ## Changelog
+
+### 0.1.4
+
+- Expand declared Cubism Editor full-feature compatibility to 5.0.00–5.3.05 (all 21 reviewed versions).
 
 ### 0.1.3
 

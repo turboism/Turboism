@@ -427,7 +427,9 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
                 }
             }
             final ClipMaskScissorBridge scissorBridge = scissor;
-            if (scissorBridge != null) scissorBridge.beganPass(renderSystem, renderer);
+            if (scissorBridge != null) {
+                scissorBridge.beganPass(renderSystem, renderer, resolved.masks, resolved.maskCount);
+            }
             return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
