@@ -1372,6 +1372,48 @@ final class RuntimeUpdateServiceTest {
         }
     }
 
+    @Test
+    void brokerBackedUpdateServiceDeduplicatesListenersAndCleansUpOnClose(@TempDir final Path home) throws Exception {
+        final DeferredTransport transport = new DeferredTransport();
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(Clock.systemUTC(), 1, 8);
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+        final RuntimeUpdateService service =
+                service(home, scheduler, new MutableSettings(false), transport, Duration.ofDays(1), Duration.ofDays(1));
+        service.attachEventBroker(broker);
+        final List<CoreUpdateService.Snapshot> snapshots = new ArrayList<>();
+        final java.util.function.Consumer<CoreUpdateService.Snapshot> listener = snapshots::add;
+        final var first = service.subscribe(listener);
+        final var duplicate = service.subscribe(listener);
+        try {
+            assertEquals(0, snapshots.size(), "no snapshot pushed before a state transition");
+
+            final var check = service.checkManual();
+            assertTrue(transport.requested.await(2, TimeUnit.SECONDS));
+            transport.completeWithDocument("{\"schemaVersion\":1,\"channel\":\"stable\",\"status\":\"ready\","
+                    + "\"release\":{\"version\":\"1.0.0\",\"notes\":\"Notes\"}}");
+            check.toCompletableFuture().get(2, TimeUnit.SECONDS);
+
+            assertFalse(snapshots.isEmpty());
+            final long distinctStates = snapshots.stream()
+                    .map(CoreUpdateService.Snapshot::status)
+                    .distinct()
+                    .count();
+            assertTrue(distinctStates >= 1);
+            // Duplicate registration must not double-deliver the same transition.
+            final int countBeforeClose = snapshots.size();
+            assertEquals(2, countBeforeClose, "expected CHECKING and UP_TO_DATE delivered once each");
+
+            duplicate.close();
+            first.close();
+            service.close();
+            assertEquals(countBeforeClose, snapshots.size());
+        } finally {
+            service.close();
+            scheduler.shutdown();
+        }
+    }
+
     private static final class MutableSettings implements RuntimeSettingsService {
         private volatile RuntimeSettings value;
 

@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 
 /** Adapts legacy parameter hook overrides onto the unified Runtime event broker. */
+@SuppressWarnings("deprecation") // Adapts deprecated ParameterHooks to EventBus for plugin compatibility
 public final class ParameterHookRegistry {
 
     public static final String OBSERVE_PERMISSION =

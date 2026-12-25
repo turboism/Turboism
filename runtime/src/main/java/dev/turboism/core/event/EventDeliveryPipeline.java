@@ -40,7 +40,7 @@ final class EventDeliveryPipeline {
             final EventSubscriptionRegistry registry,
             final EventDeliveryDiagnostics diagnostics,
             final PublicEventRouteCatalog publicRoutes) {
-        this.scheduler = Objects.requireNonNull(scheduler, "scheduler");
+        this.scheduler = scheduler;
         this.generations = Objects.requireNonNull(generations, "generations");
         this.registry = Objects.requireNonNull(registry, "registry");
         this.diagnostics = Objects.requireNonNull(diagnostics, "diagnostics");
@@ -100,6 +100,39 @@ final class EventDeliveryPipeline {
     }
 
     /**
+     * Routes one Runtime-owned event synchronously on the caller's thread in deterministic
+     * dispatch-plan order. Used for lifecycle phases (such as editor exit, file-before, and
+     * synchronous document cleanup) that must complete before the host call returns.
+     */
+    <T extends EventBus.TurboismEvent> void publishSynchronous(final T event) {
+        final Class<?> concreteType = event.getClass();
+        for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(concreteType)) {
+            if (!subscription.active() || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
+                continue;
+            }
+            final EventOwnerGenerations.OwnerMailbox owner = generations.find(subscription.owner());
+            if (owner == null
+                    || !mayDeliver(subscription, concreteType)
+                    || !owner.beginSynchronousDeliverySnapshot(subscription)) {
+                continue;
+            }
+            final long startedNanos = System.nanoTime();
+            try {
+                subscription.deliverDispatched(event);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                diagnostics.report(
+                        owner.key(),
+                        concreteType.getName(),
+                        RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
+            } finally {
+                owner.deliveryFinished();
+                diagnostics.reportSlowDeliveryIfOverrun(owner.key(), concreteType, startedNanos);
+            }
+        }
+    }
+
+    /**
      * Admits one delivery into its owner mailbox, scheduling a drain when the mailbox was idle.
      *
      * <p>A saturated mailbox drops the delivery and reports it once; the publisher is never
@@ -131,6 +164,10 @@ final class EventDeliveryPipeline {
     }
 
     private void scheduleDrain(final EventOwnerGenerations.OwnerMailbox owner) {
+        if (scheduler == null) {
+            drain(owner);
+            return;
+        }
         final RuntimeCancellationToken token = owner.drainToken();
         final PluginWorkSubmission submission =
                 scheduler.submitEventDelivery(owner.drainTask(), token, () -> drain(owner));

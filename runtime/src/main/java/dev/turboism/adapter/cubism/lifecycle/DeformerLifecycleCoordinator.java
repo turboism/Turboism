@@ -22,6 +22,7 @@ import java.util.Objects;
 import java.util.function.Consumer;
 
 /** Runtime-owned lifecycle coordinator for Warp and Rotation Deformer authoring writes. */
+@SuppressWarnings("deprecation") // Bridges deprecated DeformerHooks for plugin compatibility
 public final class DeformerLifecycleCoordinator implements AutoCloseable {
     public static final String OPACITY_OPERATION_ID = "cubism.model.deformer.set-opacity";
     public static final String VISIBILITY_OPERATION_ID = "cubism.model.deformer.set-visible";
@@ -102,23 +103,6 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     public void setOpacity(final Deformer deformer, final float requested, final Consumer<Float> nativeOperation) {
         runGuarded(OPACITY_OPERATION_ID, () -> {
             float effective = requested;
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (plugin.interceptAllowed())
-                    for (DeformerHooks hook : plugin.entrypoints()) {
-                        try {
-                            final float transformed = hook.beforeSetDeformerOpacity(deformer, effective);
-                            if (Float.isFinite(transformed)) effective = transformed;
-                            else
-                                plugin.logger()
-                                        .warn("Ignored non-finite beforeSetDeformerOpacity result for "
-                                                + OPACITY_OPERATION_ID);
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            registrations.logHookFailure(plugin, "beforeSetDeformerOpacity", failure);
-                        }
-                    }
-            }
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
@@ -141,22 +125,42 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                             };
                         },
                         event -> ((DeformerOpacityEvent.Before) event).opacity());
+            } else {
+                for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
+                        registrations.registrations()) {
+                    final PluginHooks plugin = registration.plugin();
+                    if (plugin.interceptAllowed())
+                        for (DeformerHooks hook : plugin.entrypoints()) {
+                            try {
+                                final float transformed = hook.beforeSetDeformerOpacity(deformer, effective);
+                                if (Float.isFinite(transformed)) effective = transformed;
+                                else
+                                    plugin.logger()
+                                            .warn("Ignored non-finite beforeSetDeformerOpacity result for "
+                                                    + OPACITY_OPERATION_ID);
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                registrations.logHookFailure(plugin, "beforeSetDeformerOpacity", failure);
+                            }
+                        }
+                }
             }
             if (!Float.isFinite(effective)) throw new IllegalArgumentException("Deformer opacity must be finite.");
             final float oldValue = deformer.getOpacity();
             nativeOperation.accept(effective);
             final float newValue = deformer.getOpacity();
-            publish(OPACITY_OPERATION_ID, hook -> {
-                if (Float.compare(oldValue, newValue) != 0) hook.onDeformerOpacityChanged(deformer, oldValue, newValue);
-                hook.afterSetDeformerOpacity(deformer, newValue);
-            });
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, newValue);
                 if (Float.compare(oldValue, newValue) != 0) {
                     broker.publishRuntime(new DeformerOpacityEvent.On(detached, oldValue, newValue));
                 }
                 broker.publishRuntime(new DeformerOpacityEvent.After(detached, newValue));
+                return;
             }
+            publish(OPACITY_OPERATION_ID, hook -> {
+                if (Float.compare(oldValue, newValue) != 0) hook.onDeformerOpacityChanged(deformer, oldValue, newValue);
+                hook.afterSetDeformerOpacity(deformer, newValue);
+            });
         });
     }
 
@@ -173,18 +177,6 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     public void setVisible(final Deformer deformer, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(VISIBILITY_OPERATION_ID, () -> {
             boolean effective = requested;
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (plugin.interceptAllowed())
-                    for (DeformerHooks hook : plugin.entrypoints()) {
-                        try {
-                            effective = hook.beforeSetDeformerVisible(deformer, effective);
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            registrations.logHookFailure(plugin, "beforeSetDeformerVisible", failure);
-                        }
-                    }
-            }
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
@@ -208,21 +200,36 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         },
                         event -> ((DeformerVisibilityEvent.Before) event).visible(),
                         ignored -> true);
+            } else {
+                for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
+                        registrations.registrations()) {
+                    final PluginHooks plugin = registration.plugin();
+                    if (plugin.interceptAllowed())
+                        for (DeformerHooks hook : plugin.entrypoints()) {
+                            try {
+                                effective = hook.beforeSetDeformerVisible(deformer, effective);
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                registrations.logHookFailure(plugin, "beforeSetDeformerVisible", failure);
+                            }
+                        }
+                }
             }
             final boolean oldValue = deformer.visible();
             nativeOperation.accept(effective);
             final boolean newValue = deformer.visible();
-            publish(VISIBILITY_OPERATION_ID, hook -> {
-                if (oldValue != newValue) hook.onDeformerVisibilityChanged(deformer, oldValue, newValue);
-                hook.afterSetDeformerVisible(deformer, newValue);
-            });
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
                 if (oldValue != newValue) {
                     broker.publishRuntime(new DeformerVisibilityEvent.On(detached, oldValue, newValue));
                 }
                 broker.publishRuntime(new DeformerVisibilityEvent.After(detached, newValue));
+                return;
             }
+            publish(VISIBILITY_OPERATION_ID, hook -> {
+                if (oldValue != newValue) hook.onDeformerVisibilityChanged(deformer, oldValue, newValue);
+                hook.afterSetDeformerVisible(deformer, newValue);
+            });
         });
     }
 
@@ -239,18 +246,6 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     public void setLocked(final Deformer deformer, final boolean requested, final Consumer<Boolean> nativeOperation) {
         runGuarded(LOCK_OPERATION_ID, () -> {
             boolean effective = requested;
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (plugin.interceptAllowed())
-                    for (DeformerHooks hook : plugin.entrypoints()) {
-                        try {
-                            effective = hook.beforeSetDeformerLocked(deformer, effective);
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            registrations.logHookFailure(plugin, "beforeSetDeformerLocked", failure);
-                        }
-                    }
-            }
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
@@ -274,21 +269,36 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         },
                         event -> ((DeformerLockEvent.Before) event).locked(),
                         ignored -> true);
+            } else {
+                for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
+                        registrations.registrations()) {
+                    final PluginHooks plugin = registration.plugin();
+                    if (plugin.interceptAllowed())
+                        for (DeformerHooks hook : plugin.entrypoints()) {
+                            try {
+                                effective = hook.beforeSetDeformerLocked(deformer, effective);
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                registrations.logHookFailure(plugin, "beforeSetDeformerLocked", failure);
+                            }
+                        }
+                }
             }
             final boolean oldValue = deformer.locked();
             nativeOperation.accept(effective);
             final boolean newValue = deformer.locked();
-            publish(LOCK_OPERATION_ID, hook -> {
-                if (oldValue != newValue) hook.onDeformerLockChanged(deformer, oldValue, newValue);
-                hook.afterSetDeformerLocked(deformer, newValue);
-            });
             if (broker != null) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
                 if (oldValue != newValue) {
                     broker.publishRuntime(new DeformerLockEvent.On(detached, oldValue, newValue));
                 }
                 broker.publishRuntime(new DeformerLockEvent.After(detached, newValue));
+                return;
             }
+            publish(LOCK_OPERATION_ID, hook -> {
+                if (oldValue != newValue) hook.onDeformerLockChanged(deformer, oldValue, newValue);
+                hook.afterSetDeformerLocked(deformer, newValue);
+            });
         });
     }
 
@@ -307,20 +317,6 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             final WarpDeformer deformer, final WarpGrid requested, final Consumer<WarpGrid> nativeOperation) {
         runGuarded(WARP_GRID_OPERATION_ID, () -> {
             WarpGrid effective = Objects.requireNonNull(requested, "grid");
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (plugin.interceptAllowed())
-                    for (DeformerHooks hook : plugin.entrypoints()) {
-                        try {
-                            effective = Objects.requireNonNull(
-                                    hook.beforeReplaceWarpDeformerGrid(deformer, effective),
-                                    "beforeReplaceWarpDeformerGrid result");
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            registrations.logHookFailure(plugin, "beforeReplaceWarpDeformerGrid", failure);
-                        }
-                    }
-            }
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final WarpDeformer detached =
@@ -345,21 +341,38 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         },
                         event -> ((WarpDeformerGridEvent.Before) event).grid(),
                         Objects::nonNull);
+            } else {
+                for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
+                        registrations.registrations()) {
+                    final PluginHooks plugin = registration.plugin();
+                    if (plugin.interceptAllowed())
+                        for (DeformerHooks hook : plugin.entrypoints()) {
+                            try {
+                                effective = Objects.requireNonNull(
+                                        hook.beforeReplaceWarpDeformerGrid(deformer, effective),
+                                        "beforeReplaceWarpDeformerGrid result");
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                registrations.logHookFailure(plugin, "beforeReplaceWarpDeformerGrid", failure);
+                            }
+                        }
+                }
             }
             final WarpGrid oldValue = deformer.grid();
             nativeOperation.accept(effective);
             final WarpGrid newValue = deformer.grid();
-            publish(WARP_GRID_OPERATION_ID, hook -> {
-                if (!oldValue.equals(newValue)) hook.onWarpDeformerGridChanged(deformer, oldValue, newValue);
-                hook.afterReplaceWarpDeformerGrid(deformer, newValue);
-            });
             if (broker != null) {
                 final WarpDeformer detached = DetachedWarpDeformer.capture(deformer, deformer.getOpacity(), newValue);
                 if (!oldValue.equals(newValue)) {
                     broker.publishRuntime(new WarpDeformerGridEvent.On(detached, oldValue, newValue));
                 }
                 broker.publishRuntime(new WarpDeformerGridEvent.After(detached, newValue));
+                return;
             }
+            publish(WARP_GRID_OPERATION_ID, hook -> {
+                if (!oldValue.equals(newValue)) hook.onWarpDeformerGridChanged(deformer, oldValue, newValue);
+                hook.afterReplaceWarpDeformerGrid(deformer, newValue);
+            });
         });
     }
 
@@ -377,23 +390,6 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             final RotationDeformer deformer, final float requested, final Consumer<Float> nativeOperation) {
         runGuarded(ROTATION_ANGLE_OPERATION_ID, () -> {
             float effective = requested;
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (plugin.interceptAllowed())
-                    for (DeformerHooks hook : plugin.entrypoints()) {
-                        try {
-                            final float transformed = hook.beforeSetRotationDeformerBaseAngle(deformer, effective);
-                            if (Float.isFinite(transformed)) effective = transformed;
-                            else
-                                plugin.logger()
-                                        .warn("Ignored non-finite beforeSetRotationDeformerBaseAngle result for "
-                                                + ROTATION_ANGLE_OPERATION_ID);
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            registrations.logHookFailure(plugin, "beforeSetRotationDeformerBaseAngle", failure);
-                        }
-                    }
-            }
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
@@ -417,17 +413,31 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                             };
                         },
                         event -> ((RotationDeformerBaseAngleEvent.Before) event).angle());
+            } else {
+                for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
+                        registrations.registrations()) {
+                    final PluginHooks plugin = registration.plugin();
+                    if (plugin.interceptAllowed())
+                        for (DeformerHooks hook : plugin.entrypoints()) {
+                            try {
+                                final float transformed = hook.beforeSetRotationDeformerBaseAngle(deformer, effective);
+                                if (Float.isFinite(transformed)) effective = transformed;
+                                else
+                                    plugin.logger()
+                                            .warn("Ignored non-finite beforeSetRotationDeformerBaseAngle result for "
+                                                    + ROTATION_ANGLE_OPERATION_ID);
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                registrations.logHookFailure(plugin, "beforeSetRotationDeformerBaseAngle", failure);
+                            }
+                        }
+                }
             }
             if (!Float.isFinite(effective))
                 throw new IllegalArgumentException("Rotation Deformer base angle must be finite.");
             final float oldValue = deformer.baseAngle();
             nativeOperation.accept(effective);
             final float newValue = deformer.baseAngle();
-            publish(ROTATION_ANGLE_OPERATION_ID, hook -> {
-                if (Float.compare(oldValue, newValue) != 0)
-                    hook.onRotationDeformerBaseAngleChanged(deformer, oldValue, newValue);
-                hook.afterSetRotationDeformerBaseAngle(deformer, newValue);
-            });
             if (broker != null) {
                 final RotationDeformer detached =
                         DetachedRotationDeformer.capture(deformer, deformer.getOpacity(), newValue, deformer.form());
@@ -435,7 +445,13 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                     broker.publishRuntime(new RotationDeformerBaseAngleEvent.On(detached, oldValue, newValue));
                 }
                 broker.publishRuntime(new RotationDeformerBaseAngleEvent.After(detached, newValue));
+                return;
             }
+            publish(ROTATION_ANGLE_OPERATION_ID, hook -> {
+                if (Float.compare(oldValue, newValue) != 0)
+                    hook.onRotationDeformerBaseAngleChanged(deformer, oldValue, newValue);
+                hook.afterSetRotationDeformerBaseAngle(deformer, newValue);
+            });
         });
     }
 
@@ -456,20 +472,6 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             final Consumer<RotationDeformerForm> nativeOperation) {
         runGuarded(ROTATION_FORM_OPERATION_ID, () -> {
             RotationDeformerForm effective = Objects.requireNonNull(requested, "form");
-            for (LifecycleRegistrationSupport.Registration<PluginHooks> registration : registrations.registrations()) {
-                final PluginHooks plugin = registration.plugin();
-                if (plugin.interceptAllowed())
-                    for (DeformerHooks hook : plugin.entrypoints()) {
-                        try {
-                            effective = Objects.requireNonNull(
-                                    hook.beforeReplaceRotationDeformerForm(deformer, effective),
-                                    "beforeReplaceRotationDeformerForm result");
-                        } catch (Throwable failure) {
-                            FatalErrors.rethrowIfFatal(failure);
-                            registrations.logHookFailure(plugin, "beforeReplaceRotationDeformerForm", failure);
-                        }
-                    }
-            }
             final RuntimeEventBroker broker = registrations.eventBroker();
             if (broker != null) {
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
@@ -494,14 +496,26 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         },
                         event -> ((RotationDeformerFormEvent.Before) event).form(),
                         Objects::nonNull);
+            } else {
+                for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
+                        registrations.registrations()) {
+                    final PluginHooks plugin = registration.plugin();
+                    if (plugin.interceptAllowed())
+                        for (DeformerHooks hook : plugin.entrypoints()) {
+                            try {
+                                effective = Objects.requireNonNull(
+                                        hook.beforeReplaceRotationDeformerForm(deformer, effective),
+                                        "beforeReplaceRotationDeformerForm result");
+                            } catch (Throwable failure) {
+                                FatalErrors.rethrowIfFatal(failure);
+                                registrations.logHookFailure(plugin, "beforeReplaceRotationDeformerForm", failure);
+                            }
+                        }
+                }
             }
             final RotationDeformerForm oldValue = deformer.form();
             nativeOperation.accept(effective);
             final RotationDeformerForm newValue = deformer.form();
-            publish(ROTATION_FORM_OPERATION_ID, hook -> {
-                if (!oldValue.equals(newValue)) hook.onRotationDeformerFormChanged(deformer, oldValue, newValue);
-                hook.afterReplaceRotationDeformerForm(deformer, newValue);
-            });
             if (broker != null) {
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
                         deformer, deformer.getOpacity(), deformer.baseAngle(), newValue);
@@ -509,7 +523,12 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                     broker.publishRuntime(new RotationDeformerFormEvent.On(detached, oldValue, newValue));
                 }
                 broker.publishRuntime(new RotationDeformerFormEvent.After(detached, newValue));
+                return;
             }
+            publish(ROTATION_FORM_OPERATION_ID, hook -> {
+                if (!oldValue.equals(newValue)) hook.onRotationDeformerFormChanged(deformer, oldValue, newValue);
+                hook.afterReplaceRotationDeformerForm(deformer, newValue);
+            });
         });
     }
 
@@ -545,62 +564,66 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
 
     void publishObservedOpacity(final Deformer detached, final float oldValue, final float newValue) {
         if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
-        publish(OPACITY_OPERATION_ID, hook -> {
-            if (Float.compare(oldValue, newValue) != 0) hook.onDeformerOpacityChanged(detached, oldValue, newValue);
-            hook.afterSetDeformerOpacity(detached, newValue);
-        });
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             if (Float.compare(oldValue, newValue) != 0) {
                 broker.publishRuntime(new DeformerOpacityEvent.On(detached, oldValue, newValue));
             }
             broker.publishRuntime(new DeformerOpacityEvent.After(detached, newValue));
+            return;
         }
+        publish(OPACITY_OPERATION_ID, hook -> {
+            if (Float.compare(oldValue, newValue) != 0) hook.onDeformerOpacityChanged(detached, oldValue, newValue);
+            hook.afterSetDeformerOpacity(detached, newValue);
+        });
     }
 
     void publishObservedVisible(final Deformer detached, final boolean oldValue, final boolean newValue) {
-        publish(VISIBILITY_OPERATION_ID, hook -> {
-            if (oldValue != newValue) hook.onDeformerVisibilityChanged(detached, oldValue, newValue);
-            hook.afterSetDeformerVisible(detached, newValue);
-        });
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             if (oldValue != newValue) {
                 broker.publishRuntime(new DeformerVisibilityEvent.On(detached, oldValue, newValue));
             }
             broker.publishRuntime(new DeformerVisibilityEvent.After(detached, newValue));
+            return;
         }
+        publish(VISIBILITY_OPERATION_ID, hook -> {
+            if (oldValue != newValue) hook.onDeformerVisibilityChanged(detached, oldValue, newValue);
+            hook.afterSetDeformerVisible(detached, newValue);
+        });
     }
 
     void publishObservedLocked(final Deformer detached, final boolean oldValue, final boolean newValue) {
-        publish(LOCK_OPERATION_ID, hook -> {
-            if (oldValue != newValue) hook.onDeformerLockChanged(detached, oldValue, newValue);
-            hook.afterSetDeformerLocked(detached, newValue);
-        });
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             if (oldValue != newValue) {
                 broker.publishRuntime(new DeformerLockEvent.On(detached, oldValue, newValue));
             }
             broker.publishRuntime(new DeformerLockEvent.After(detached, newValue));
+            return;
         }
+        publish(LOCK_OPERATION_ID, hook -> {
+            if (oldValue != newValue) hook.onDeformerLockChanged(detached, oldValue, newValue);
+            hook.afterSetDeformerLocked(detached, newValue);
+        });
     }
 
     void publishObservedBaseAngle(final RotationDeformer detached, final float oldValue, final float newValue) {
         if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
-        publish(ROTATION_ANGLE_OPERATION_ID, hook -> {
-            if (Float.compare(oldValue, newValue) != 0) {
-                hook.onRotationDeformerBaseAngleChanged(detached, oldValue, newValue);
-            }
-            hook.afterSetRotationDeformerBaseAngle(detached, newValue);
-        });
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             if (Float.compare(oldValue, newValue) != 0) {
                 broker.publishRuntime(new RotationDeformerBaseAngleEvent.On(detached, oldValue, newValue));
             }
             broker.publishRuntime(new RotationDeformerBaseAngleEvent.After(detached, newValue));
+            return;
         }
+        publish(ROTATION_ANGLE_OPERATION_ID, hook -> {
+            if (Float.compare(oldValue, newValue) != 0) {
+                hook.onRotationDeformerBaseAngleChanged(detached, oldValue, newValue);
+            }
+            hook.afterSetRotationDeformerBaseAngle(detached, newValue);
+        });
     }
 
     /**

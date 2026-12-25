@@ -29,6 +29,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Discovers ArtMesh, Deformer, and shared semantic hooks from ordered plugin entrypoints. */
+@SuppressWarnings("deprecation") // Adapts deprecated editor object *Hooks to EventBus for plugin compatibility
 public final class EditorObjectHookRegistry {
     public static final String OBSERVE_PERMISSION = ParameterHookRegistry.OBSERVE_PERMISSION;
     public static final String INTERCEPT_PERMISSION = ParameterHookRegistry.INTERCEPT_PERMISSION;

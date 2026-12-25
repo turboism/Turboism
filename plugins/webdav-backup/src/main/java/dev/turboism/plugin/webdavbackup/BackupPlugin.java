@@ -65,6 +65,8 @@ import java.util.function.Consumer;
  * {@code backup.webdav.test-connection} command. Configuration comes from
  * {@code backup/webdav.cfg}; credentials are never written to logs.
  */
+@SuppressWarnings(
+        "deprecation") // Retains legacy ModelFileHooks/AnimationFileHooks compatibility until migrated to EventBus
 public final class BackupPlugin extends AbstractTurboismPlugin implements ModelFileHooks, AnimationFileHooks {
 
     static final String OPEN_WINDOW_ACTION_ID = "backup.webdav.open-window";

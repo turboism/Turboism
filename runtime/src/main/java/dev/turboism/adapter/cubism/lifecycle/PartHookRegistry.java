@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Objects;
 
 /** Adapts legacy Part hook overrides onto the unified Runtime event broker. */
+@SuppressWarnings("deprecation") // Adapts deprecated PartHooks to EventBus for plugin compatibility
 public final class PartHookRegistry {
 
     public static final String OBSERVE_PERMISSION = ParameterHookRegistry.OBSERVE_PERMISSION;

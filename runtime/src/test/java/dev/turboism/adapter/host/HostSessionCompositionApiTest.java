@@ -129,6 +129,7 @@ class HostSessionCompositionApiTest {
                         "adapterAccess():dev.turboism.adapter.host.RuntimeHostAdapterAccess",
                         "objectContextMenuHandler():dev.turboism.ui.context.NativeObjectContextMenuBridge$Handler",
                         "parameterPointMenuHandler():dev.turboism.ui.context.NativeParameterPointContextMenuBridge$Handler",
+                        "attachEventBroker(dev.turboism.core.event.RuntimeEventBroker):void",
                         "close():void"),
                 publicMethodSignatures(HostSession.class));
         assertEquals(

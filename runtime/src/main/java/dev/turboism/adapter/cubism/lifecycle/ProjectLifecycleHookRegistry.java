@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Objects;
 
 /** Discovers project-file and editor lifecycle overrides from plugin entrypoints. */
+@SuppressWarnings("deprecation") // Adapts deprecated project/editor *Hooks to EventBus for plugin compatibility
 public final class ProjectLifecycleHookRegistry {
 
     public static final String OBSERVE_PERMISSION = ParameterHookRegistry.OBSERVE_PERMISSION;
@@ -43,7 +44,6 @@ public final class ProjectLifecycleHookRegistry {
     private final Object lifecycleLock = new Object();
     private final EditorLifecycleCoordinator editor;
     private final java.util.Map<PluginEventOwnerKey, List<Registration>> eventAdapters = new java.util.HashMap<>();
-    private final java.util.Map<PluginEventOwnerKey, Object> compatibilityTokens = new java.util.HashMap<>();
 
     public ProjectLifecycleHookRegistry(
             final ProjectFileLifecycleCoordinator projectFiles, final EditorLifecycleCoordinator editor) {
@@ -155,9 +155,6 @@ public final class ProjectLifecycleHookRegistry {
         final boolean observeAllowed = hasPermission(plugin, OBSERVE_PERMISSION);
         if (!observeAllowed) {
             warnSuppressedLifecycleCallbacks(plugin, ordered, sink);
-        }
-        registerProjectCompatibility(plugin, ordered, sink, pluginScope, eventOwner);
-        if (!observeAllowed) {
             return;
         }
         final List<Registration> installed = new java.util.ArrayList<>();
@@ -195,48 +192,7 @@ public final class ProjectLifecycleHookRegistry {
                     // @containment-exempt: cleanup failure merged, prioritizing fatal error
                     toThrow = FatalErrors.mergeForCleanup(toThrow, cleanupFailure);
                 }
-                final Object compatibilityToken = compatibilityTokens.remove(eventOwner);
-                if (compatibilityToken != null) {
-                    try {
-                        editor.unregister(plugin.id(), compatibilityToken);
-                    } catch (RuntimeException | Error unregisterFailure) {
-                        // @containment-exempt: unregister failure merged, prioritizing fatal error
-                        toThrow = FatalErrors.mergeForCleanup(toThrow, unregisterFailure);
-                    }
-                }
                 throw FatalErrors.propagate(toThrow);
-            }
-        }
-    }
-
-    private void registerProjectCompatibility(
-            final PluginDescriptor descriptor,
-            final List<? extends TurboismPlugin> entrypoints,
-            final PluginLogger logger,
-            final DisposableScope scope,
-            final PluginEventOwnerKey owner) {
-        final List<? extends TurboismPlugin> editorOnly = entrypoints.stream()
-                .filter(EditorLifecycleHooks.class::isInstance)
-                .toList();
-        if (editorOnly.isEmpty()) {
-            return;
-        }
-        final Object token = new Object();
-        final boolean observeAllowed = hasPermission(descriptor, OBSERVE_PERMISSION);
-        final List<EditorLifecycleHooks> editorHooks =
-                editorOnly.stream().map(EditorLifecycleHooks.class::cast).toList();
-        synchronized (lifecycleLock) {
-            editor.register(
-                    token, new EditorLifecycleCoordinator.PluginHooks(descriptor, editorHooks, logger, observeAllowed));
-            if (compatibilityTokens.putIfAbsent(owner, token) != null) {
-                editor.unregister(descriptor.id(), token);
-                throw new IllegalStateException("Editor compatibility hooks already registered for " + owner);
-            }
-            try {
-                scope.register(() -> unregisterCompatibility(owner, descriptor.id(), token));
-            } catch (RuntimeException | Error failure) {
-                unregisterCompatibility(owner, descriptor.id(), token);
-                throw failure;
             }
         }
     }
@@ -250,13 +206,6 @@ public final class ProjectLifecycleHookRegistry {
     public void unregister(final String pluginId) {
         synchronized (lifecycleLock) {
             closeEventAdapters(pluginId);
-            compatibilityTokens.entrySet().removeIf(entry -> {
-                if (!entry.getKey().pluginId().equals(pluginId)) {
-                    return false;
-                }
-                editor.unregister(pluginId, entry.getValue());
-                return true;
-            });
             projectFiles.unregister(pluginId);
             editor.unregister(pluginId);
         }
@@ -578,18 +527,6 @@ public final class ProjectLifecycleHookRegistry {
         synchronized (lifecycleLock) {
             final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
             closeEventAdapters(key);
-            final Object token = compatibilityTokens.remove(key);
-            if (token != null) {
-                editor.unregister(key.pluginId(), token);
-            }
-        }
-    }
-
-    private void unregisterCompatibility(final PluginEventOwnerKey owner, final String pluginId, final Object token) {
-        synchronized (lifecycleLock) {
-            if (compatibilityTokens.remove(owner, token)) {
-                editor.unregister(pluginId, token);
-            }
         }
     }
 

@@ -4,7 +4,15 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Drawable;
 
-/** Override-based lifecycle hooks for ArtMesh authoring writes. */
+/**
+ * Override-based lifecycle hooks for ArtMesh authoring writes.
+ *
+ * @deprecated Subscribe to {@link dev.turboism.sdk.cubism.event.DrawableOpacityEvent},
+ *     {@link dev.turboism.sdk.cubism.event.DrawableVisibilityEvent},
+ *     {@link dev.turboism.sdk.cubism.event.DrawableLockEvent}, and
+ *     {@link dev.turboism.sdk.cubism.event.DrawableGeometryEvent} via {@code EventBus} instead.
+ */
+@Deprecated(since = "0.70.20", forRemoval = false)
 @CubismEditor
 public interface DrawableHooks {
     /**

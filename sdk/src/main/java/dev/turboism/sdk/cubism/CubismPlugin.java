@@ -19,6 +19,7 @@ import dev.turboism.sdk.plugin.TurboismPlugin;
  * required.</p>
  */
 @CubismEditor
+@SuppressWarnings("deprecation") // Retains legacy *Hooks superinterfaces for plugin compatibility
 public interface CubismPlugin
         extends TurboismPlugin,
                 ParameterHooks,

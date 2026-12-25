@@ -153,7 +153,8 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         Objects.requireNonNull(parameterLifecycle, "parameterLifecycle").attachEventBroker(eventBroker);
         Objects.requireNonNull(partLifecycle, "partLifecycle").attachEventBroker(eventBroker);
         Objects.requireNonNull(editorObjectLifecycle, "editorObjectLifecycle").attachEventBroker(eventBroker);
-        Objects.requireNonNull(hostAccess, "hostAccess").appearanceCoordinator().attachEventBroker(eventBroker);
+        Objects.requireNonNull(hostAccess, "hostAccess").attachEventBroker(eventBroker);
+        hostAccess.appearanceCoordinator().attachEventBroker(eventBroker);
         if (hostAccess.history()
                 instanceof dev.turboism.adapter.cubism.editor.history.EditorHistorySnapshotProvider history) {
             history.attachEventBroker(eventBroker);

@@ -77,6 +77,62 @@ class HostSessionTest {
     }
 
     @Test
+    void attachEventBrokerSubscribesDecoupledCleanupAndDetachesAllSubscribersOnClose() {
+        final dev.turboism.core.event.RuntimeEventBroker broker =
+                dev.turboism.core.event.RuntimeEventBroker.synchronousOnly();
+        final HostSession session = new HostSession(() -> Optional.empty());
+        session.attachEventBroker(broker);
+        assertTrue(
+                broker.hasObserversFor(dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After.class),
+                "HostSession coordinators should self-subscribe on the attached RuntimeEventBroker");
+
+        // Register a throwing observer to verify fault isolation does not break other cleanup subscribers.
+        final AtomicInteger survivorInvocations = new AtomicInteger();
+        final Registration throwing = broker.subscribeInternal(
+                broker.pluginOwner("test-throwing-observer"),
+                dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After.class,
+                dev.turboism.sdk.event.EventPriority.HIGHEST,
+                event -> {
+                    throw new IllegalStateException("simulated observer failure");
+                });
+        final Registration survivor = broker.subscribeInternal(
+                broker.pluginOwner("test-survivor-observer"),
+                dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After.class,
+                dev.turboism.sdk.event.EventPriority.LOWEST,
+                event -> survivorInvocations.incrementAndGet());
+        try {
+            final var invocation = session.projectFileLifecycle()
+                    .begin(new ProjectFileOperation(
+                            ProjectContentKind.MODEL,
+                            ProjectFileOperationType.CLOSE,
+                            Optional.of("model-1"),
+                            "Model",
+                            Optional.empty()));
+            session.projectFileLifecycle()
+                    .complete(
+                            invocation,
+                            new ProjectContentSnapshot(
+                                    "model-1",
+                                    "Model",
+                                    ProjectContentKind.MODEL,
+                                    Optional.empty(),
+                                    List.of(),
+                                    List.of()),
+                            true,
+                            null);
+            assertEquals(1, survivorInvocations.get());
+        } finally {
+            throwing.close();
+            survivor.close();
+        }
+
+        session.close();
+        assertFalse(
+                broker.hasObserversFor(dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After.class),
+                "All HostSession cleanup subscriptions must detach on session.close()");
+    }
+
+    @Test
     void adapterAccessViewsShareHostOwnedModelAppearanceSource() {
         final HostSession session = new HostSession(() -> Optional.empty());
 

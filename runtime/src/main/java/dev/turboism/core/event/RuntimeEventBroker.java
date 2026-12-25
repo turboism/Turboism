@@ -10,12 +10,14 @@ import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import java.time.Duration;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -47,7 +49,27 @@ public final class RuntimeEventBroker {
             new ConcurrentHashMap<>();
     private final ConcurrentMap<Class<?>, AtomicReference<?>> runtimeObservationBaselines = new ConcurrentHashMap<>();
     private final ConcurrentMap<Class<?>, RetainedRuntimeEvent> retainedRuntimeEvents = new ConcurrentHashMap<>();
+    private final AtomicLong retainedPublicationOrder = new AtomicLong();
     private final CopyOnWriteArrayList<Consumer<Class<?>>> subscriptionDemandListeners = new CopyOnWriteArrayList<>();
+    private final boolean synchronousOnly;
+
+    /**
+     * Creates a lightweight, thread-free synchronous-only event broker for standalone host sessions
+     * before a kernel-managed scheduled broker is attached.
+     *
+     * @return a synchronous-only runtime event broker
+     */
+    public static RuntimeEventBroker synchronousOnly() {
+        return new RuntimeEventBroker();
+    }
+
+    private RuntimeEventBroker() {
+        this.synchronousOnly = true;
+        this.subscriberFailureSink = ignored -> {};
+        this.generations = new EventOwnerGenerations(null, DEFAULT_MAILBOX_CAPACITY);
+        this.diagnostics = new EventDeliveryDiagnostics(ignored -> {}, DEFAULT_SLOW_DELIVERY);
+        this.pipeline = new EventDeliveryPipeline(null, generations, registry, diagnostics, publicRoutes);
+    }
 
     public RuntimeEventBroker(final RuntimeScheduler scheduler) {
         this(scheduler, DEFAULT_MAILBOX_CAPACITY, ignored -> {}, ignored -> {});
@@ -82,10 +104,20 @@ public final class RuntimeEventBroker {
         if (mailboxCapacity < 1) {
             throw new IllegalArgumentException("mailboxCapacity must be positive");
         }
+        this.synchronousOnly = false;
         this.subscriberFailureSink = Objects.requireNonNull(subscriberFailureSink, "subscriberFailureSink");
         this.generations = new EventOwnerGenerations(value, mailboxCapacity);
         this.diagnostics = new EventDeliveryDiagnostics(diagnosticSink, slowDeliveryThreshold);
         this.pipeline = new EventDeliveryPipeline(value, generations, registry, diagnostics, publicRoutes);
+    }
+
+    /**
+     * Returns true when this broker is a standalone synchronous-only session broker.
+     *
+     * @return {@code true} if this broker is synchronous-only, otherwise {@code false}
+     */
+    public boolean isSynchronousOnly() {
+        return synchronousOnly;
     }
 
     /** Validates shared public event payload classes before plugin code is initialized. */
@@ -228,6 +260,24 @@ public final class RuntimeEventBroker {
             subscription = registry.registerCustom(key, routeKey, effectivePriority, 0, 0, true, true, callback);
         }
         return () -> registry.removeCustom(routeKey, subscription);
+    }
+
+    /**
+     * Registers a runtime-internal subscription without plugin permission filtering or retained replay.
+     *
+     * @param <T> event type
+     * @param owner internal owner key
+     * @param type concrete event class
+     * @param priority dispatch priority
+     * @param listener event callback
+     * @return registration handle that detaches this subscription when closed
+     */
+    public <T extends EventBus.TurboismEvent> Registration subscribeInternal(
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final Consumer<T> listener) {
+        return subscribe(owner, type, Objects.requireNonNull(priority, "priority"), 0, 0, false, false, listener);
     }
 
     /** Registers a deterministically ordered adapter subscription for a legacy hook. */
@@ -560,6 +610,31 @@ public final class RuntimeEventBroker {
         publishRuntime(event, false);
     }
 
+    /**
+     * Waits up to {@code timeout} for any already-queued asynchronous deliveries across active
+     * owners to finish before a synchronous lifecycle barrier such as editor exit.
+     *
+     * @param timeout maximum duration to wait
+     */
+    public void awaitPendingDeliveries(final Duration timeout) {
+        if (synchronousOnly) {
+            return;
+        }
+        generations.awaitPendingDeliveries(timeout);
+    }
+
+    /**
+     * Publishes a Runtime-owned event synchronously on the caller's thread in deterministic
+     * dispatch-plan order. Used for lifecycle phases that must complete before the host call
+     * returns (such as editor exit, file-before hooks, and synchronous document-close cleanup).
+     *
+     * @param <T> event type
+     * @param event event instance to publish
+     */
+    public <T extends EventBus.TurboismEvent> void publishRuntimeSync(final T event) {
+        pipeline.publishSynchronous(Objects.requireNonNull(event, "event"));
+    }
+
     /** Publishes and retains the latest Runtime-owned observation for late subscriber replay. */
     public <T extends EventBus.TurboismEvent> void publishRuntimeRetained(final T event) {
         publishRuntime(event, true);
@@ -572,22 +647,26 @@ public final class RuntimeEventBroker {
             return;
         }
         final Class<?> concreteType = value.getClass();
+        final long order = retainedPublicationOrder.incrementAndGet();
         final RetainedRuntimeEvent retained = retainedRuntimeEvents.compute(
                 concreteType,
                 (ignored, previous) -> new RetainedRuntimeEvent(
-                        previous == null ? FIRST_RETAINED_SEQUENCE : previous.sequence() + 1L, value));
+                        previous == null ? FIRST_RETAINED_SEQUENCE : previous.sequence() + 1L, order, value));
         pipeline.publishRouted(value, retained.sequence());
     }
 
     private void replayRetained(final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
-        retainedRuntimeEvents.forEach((concreteType, retained) -> {
-            if (!subscription.active()
-                    || !subscription.type().isAssignableFrom(concreteType)
-                    || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
-                return;
-            }
-            pipeline.enqueue(retained.event(), subscription, retained.sequence());
-        });
+        retainedRuntimeEvents.values().stream()
+                .sorted(Comparator.comparingLong(RetainedRuntimeEvent::order))
+                .forEach(retained -> {
+                    final Class<?> concreteType = retained.event().getClass();
+                    if (!subscription.active()
+                            || !subscription.type().isAssignableFrom(concreteType)
+                            || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
+                        return;
+                    }
+                    pipeline.enqueue(retained.event(), subscription, retained.sequence());
+                });
     }
 
     private void replayRetained(final PluginEventOwnerKey owner) {
@@ -775,7 +854,7 @@ public final class RuntimeEventBroker {
         CLOSED
     }
 
-    private record RetainedRuntimeEvent(long sequence, EventBus.TurboismEvent event) {}
+    private record RetainedRuntimeEvent(long sequence, long order, EventBus.TurboismEvent event) {}
 
     /** Structured, contained failure raised while delivering one event subscriber. */
     public record SubscriberFailure(

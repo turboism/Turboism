@@ -4,7 +4,13 @@ import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.EditorExitResult;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 
-/** Override-based hooks around the Turboism-visible Cubism editor lifetime. */
+/**
+ * Override-based hooks around the Turboism-visible Cubism editor lifetime.
+ *
+ * @deprecated Subscribe to {@link dev.turboism.sdk.cubism.event.EditorStartupEvent} and
+ *     {@link dev.turboism.sdk.cubism.event.EditorExitEvent} via {@code EventBus} instead.
+ */
+@Deprecated(since = "0.70.20", forRemoval = false)
 @CubismEditor
 public interface EditorLifecycleHooks {
 
