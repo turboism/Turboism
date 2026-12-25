@@ -11,7 +11,7 @@ import dev.turboism.sdk.plugin.Registration;
  *     Physics Simulator panel slots. Retained for binary compatibility with existing third-party
  *     plugins.
  */
-@Deprecated
+@Deprecated(since = "0.70.19")
 @CubismEditor
 @FunctionalInterface
 public interface PhysicsEditorService {
@@ -34,7 +34,7 @@ public interface PhysicsEditorService {
      *     control strip and read frames. Dispatched commands are accepted and ignored, so an
      *     already released plugin keeps loading.
      */
-    @Deprecated(forRemoval = true)
+    @Deprecated(since = "0.70.0", forRemoval = true)
     enum GifCommand {
         /** Starts recording, pauses it, or resumes a paused recording. */
         RECORD_PAUSE,
@@ -55,7 +55,7 @@ public interface PhysicsEditorService {
      *     {@link dev.turboism.sdk.cubism.preview.PreviewFrameService}. Scheduled for removal in the
      *     next minor release.
      */
-    @Deprecated(forRemoval = true)
+    @Deprecated(since = "0.70.0", forRemoval = true)
     default void gifCommand(final GifCommand command) {}
 
     /**
