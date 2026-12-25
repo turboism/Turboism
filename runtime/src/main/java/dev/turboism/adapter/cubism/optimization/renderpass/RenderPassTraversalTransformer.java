@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -38,6 +39,9 @@ import org.objectweb.asm.Opcodes;
 public final class RenderPassTraversalTransformer implements ClassFileTransformer {
 
     private static final String THROWABLE_OWNER = "java/lang/Throwable";
+    private static final String RUNNABLE_OWNER = "java/lang/Runnable";
+    private static final String RUNNABLE_RUN_METHOD = "run";
+    private static final String RUNNABLE_RUN_DESCRIPTOR = "()V";
 
     private static final String STRING_ARRAY_DESCRIPTOR = "[Ljava/lang/String;";
     private static final String ITERABLE_OWNER = "java/lang/Iterable";
@@ -1076,7 +1080,12 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         private final int rendererLocal;
         private final int childrenLocal;
         private final int childIdxLocal;
+        private final int sortScopeEndLocal;
+        private final int sortScopeThrowableLocal;
 
+        private final Label sortTryStart = new Label();
+        private final Label sortTryEnd = new Label();
+        private final Label sortTryCatch = new Label();
         private final Label[] newDrawLoopStarts;
         private final Label[] newDrawLoopEnds;
         private final Set<Label> visitedLabels = new HashSet<>();
@@ -1109,6 +1118,9 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             rendererLocal = allocator.allocateRef();
             childrenLocal = allocator.allocateRef();
             childIdxLocal = allocator.allocateInt();
+            // entityLocal and rendererLocal are only live during emitStackTraverse(), before emitSortPrepReplacement().
+            sortScopeEndLocal = entityLocal;
+            sortScopeThrowableLocal = rendererLocal;
 
             newDrawLoopStarts = new Label[plan.drawLoops().size()];
             newDrawLoopEnds = new Label[plan.drawLoops().size()];
@@ -1129,6 +1141,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         public void visitCode() {
             super.visitCode();
             emitLabelPrologue();
+            super.visitTryCatchBlock(sortTryStart, sortTryEnd, sortTryCatch, null);
         }
 
         @Override
@@ -1642,7 +1655,12 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
         }
 
         private void emitSortPrepReplacement() {
+            final Label skipBeginPop = new Label();
+            final Label clearEndPop = new Label();
+            final Label enterLoop = new Label();
             final Label loopCond = new Label();
+            final Label loopNormalExit = new Label();
+            final Label rethrow = new Label();
             final Label done = new Label();
 
             super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -1657,13 +1675,40 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                     LIST_SIZE_DESCRIPTOR,
                     false);
             super.visitVarInsn(Opcodes.ISTORE, loopLimitLocal);
+            super.visitVarInsn(Opcodes.ILOAD, loopLimitLocal);
+            super.visitJumpInsn(Opcodes.IFLE, done);
+
+            super.visitInsn(Opcodes.ACONST_NULL);
+            super.visitVarInsn(Opcodes.ASTORE, sortScopeEndLocal);
+            SlotBridgeEmitter.emitTypedConsult(
+                    mv, OptimizationProperties.SORT_BATCH_END_PROPERTY, RUNNABLE_OWNER, skipBeginPop);
+            super.visitVarInsn(Opcodes.ASTORE, sortScopeEndLocal);
+            SlotBridgeEmitter.emitPredicateConsult(mv, OptimizationProperties.SORT_BATCH_BEGIN_PROPERTY, clearEndPop);
+            super.visitVarInsn(Opcodes.ALOAD, plan.cameraLocal());
+            SlotBridgeEmitter.emitTest(mv);
+            super.visitJumpInsn(Opcodes.IFNE, enterLoop);
+            super.visitInsn(Opcodes.ACONST_NULL);
+            super.visitVarInsn(Opcodes.ASTORE, sortScopeEndLocal);
+            super.visitJumpInsn(Opcodes.GOTO, enterLoop);
+
+            super.visitLabel(clearEndPop);
+            super.visitInsn(Opcodes.POP);
+            super.visitInsn(Opcodes.ACONST_NULL);
+            super.visitVarInsn(Opcodes.ASTORE, sortScopeEndLocal);
+            super.visitJumpInsn(Opcodes.GOTO, enterLoop);
+
+            super.visitLabel(skipBeginPop);
+            super.visitInsn(Opcodes.POP);
+
+            super.visitLabel(enterLoop);
             super.visitInsn(Opcodes.ICONST_0);
             super.visitVarInsn(Opcodes.ISTORE, loopIdxLocal);
 
+            super.visitLabel(sortTryStart);
             super.visitLabel(loopCond);
             super.visitVarInsn(Opcodes.ILOAD, loopIdxLocal);
             super.visitVarInsn(Opcodes.ILOAD, loopLimitLocal);
-            super.visitJumpInsn(Opcodes.IF_ICMPGE, done);
+            super.visitJumpInsn(Opcodes.IF_ICMPGE, loopNormalExit);
             super.visitVarInsn(Opcodes.ALOAD, childrenLocal);
             super.visitVarInsn(Opcodes.ILOAD, loopIdxLocal);
             super.visitMethodInsn(
@@ -1683,6 +1728,26 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitInsn(Opcodes.POP);
             super.visitIincInsn(loopIdxLocal, 1);
             super.visitJumpInsn(Opcodes.GOTO, loopCond);
+            super.visitLabel(sortTryEnd);
+
+            super.visitLabel(loopNormalExit);
+            super.visitVarInsn(Opcodes.ALOAD, sortScopeEndLocal);
+            super.visitJumpInsn(Opcodes.IFNULL, done);
+            super.visitVarInsn(Opcodes.ALOAD, sortScopeEndLocal);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEINTERFACE, RUNNABLE_OWNER, RUNNABLE_RUN_METHOD, RUNNABLE_RUN_DESCRIPTOR, true);
+            super.visitJumpInsn(Opcodes.GOTO, done);
+
+            super.visitLabel(sortTryCatch);
+            super.visitVarInsn(Opcodes.ASTORE, sortScopeThrowableLocal);
+            super.visitVarInsn(Opcodes.ALOAD, sortScopeEndLocal);
+            super.visitJumpInsn(Opcodes.IFNULL, rethrow);
+            super.visitVarInsn(Opcodes.ALOAD, sortScopeEndLocal);
+            super.visitMethodInsn(
+                    Opcodes.INVOKEINTERFACE, RUNNABLE_OWNER, RUNNABLE_RUN_METHOD, RUNNABLE_RUN_DESCRIPTOR, true);
+            super.visitLabel(rethrow);
+            super.visitVarInsn(Opcodes.ALOAD, sortScopeThrowableLocal);
+            super.visitInsn(Opcodes.ATHROW);
 
             super.visitLabel(done);
             appliedSites[0]++;
