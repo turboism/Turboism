@@ -1,0 +1,540 @@
+package dev.turboism.adapter.cubism.editor;
+
+import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.ArtPathRef;
+import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.floats;
+import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.integer;
+import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.ints;
+import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.list;
+import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.number;
+import static dev.turboism.adapter.cubism.editor.EditorObjectReadCore.unavailable;
+
+import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorArtPathPointBindingSelectorContract;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.model.ArtPathPointBinding;
+import dev.turboism.sdk.cubism.model.TriangleSurfacePoint;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+
+/**
+ * Exact-version read and native-Undo write access for {@code CArtPathPointToArtMeshExtension}
+ * control-point surface bindings.
+ *
+ * <p>Every access runs on the Editor host thread (EDT), re-validates the active model generation
+ * and {@code ArtPath} handle, and resolves all host symbols through {@link VerifiedMemberResolver}.
+ * Mutations construct native {@code ACUndoable} snapshots via
+ * {@code CArtPathPointToArtMeshExtensionHandler} and commit through {@link EditorAuthoringWriter}.</p>
+ */
+final class EditorArtPathPointBindingAccess {
+
+    private static final String OPERATION_ID = "cubism.art-path.point-binding";
+    private static final Set<EditorRefreshRequirement> BINDING_REFRESH = Set.of(
+            EditorRefreshRequirement.MODEL_INSTANCES,
+            EditorRefreshRequirement.CANVAS,
+            EditorRefreshRequirement.MARK_DIRTY);
+
+    private final VerifiedMemberResolver resolver;
+    private final EditorObjectReadAccess.CurrentGuard currentGuard;
+    private final EditorObjectReadCore core;
+    private final EditorAuthoringWriter authoringWriter;
+
+    EditorArtPathPointBindingAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorObjectReadAccess.CurrentGuard currentGuard,
+            final EditorObjectReadCore core,
+            final EditorAuthoringWriter authoringWriter) {
+        this.resolver = Objects.requireNonNull(resolver, "resolver");
+        this.currentGuard = Objects.requireNonNull(currentGuard, "currentGuard");
+        this.core = Objects.requireNonNull(core, "core");
+        this.authoringWriter = authoringWriter;
+    }
+
+    List<ArtPathPointBinding> pointBindings(
+            final String identity, final Object modelSource, final Object model, final ArtPathRef ref) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(
+                    "ArtPath point bindings read", () -> pointBindings(identity, modelSource, model, ref));
+        }
+        requireReadAuthorized();
+        currentGuard.requireCurrent(identity, model);
+        final ArtPathRef current = core.currentArtPath(identity, modelSource, model, ref);
+        return readBindings(modelSource, current.source());
+    }
+
+    Optional<ArtPathPointBinding> pointBinding(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final int pointIndex) {
+        if (!EditorHostThread.isCurrent()) {
+            return EditorHostThread.dispatch(
+                    "ArtPath point binding read", () -> pointBinding(identity, modelSource, model, ref, pointIndex));
+        }
+        requireReadAuthorized();
+        currentGuard.requireCurrent(identity, model);
+        final ArtPathRef current = core.currentArtPath(identity, modelSource, model, ref);
+        final List<?> points = defaultFormPoints(current.source());
+        validatePointIndex(pointIndex, points.size());
+        return readBindings(modelSource, current.source()).stream()
+                .filter(binding -> binding.pointIndex() == pointIndex)
+                .findFirst();
+    }
+
+    void bindPointToArtMesh(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final int pointIndex,
+            final ArtMeshId targetArtMeshId,
+            final TriangleSurfacePoint surfacePoint) {
+        Objects.requireNonNull(targetArtMeshId, "targetArtMeshId");
+        Objects.requireNonNull(surfacePoint, "surfacePoint");
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("ArtPath point binding write", () -> {
+                bindPointToArtMesh(identity, modelSource, model, ref, pointIndex, targetArtMeshId, surfacePoint);
+                return null;
+            });
+            return;
+        }
+        requireWriteAuthorized();
+        currentGuard.requireCurrent(identity, model);
+        final ArtPathRef current = core.currentArtPath(identity, modelSource, model, ref);
+        final List<?> points = defaultFormPoints(current.source());
+        validatePointIndex(pointIndex, points.size());
+        final Object pointGuid = requirePointGuid(points.get(pointIndex), pointIndex);
+        final Optional<String> pointIdText = guidText(pointGuid);
+
+        final Object targetMeshSource = findArtMeshSource(modelSource, targetArtMeshId);
+        validateSurfacePointOnArtMesh(targetMeshSource, targetArtMeshId, surfacePoint);
+        final Object targetMeshGuid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", targetMeshSource);
+        if (targetMeshGuid == null) {
+            throw unavailable("Target ArtMesh has no native GUID: " + targetArtMeshId.value());
+        }
+
+        final ArtPathPointBinding expected =
+                new ArtPathPointBinding(pointIndex, pointIdText, targetArtMeshId, surfacePoint);
+        final Optional<ArtPathPointBinding> existingBinding = readBindings(modelSource, current.source()).stream()
+                .filter(binding -> binding.pointIndex() == pointIndex)
+                .findFirst();
+        if (existingBinding.isPresent() && existingBinding.orElseThrow().equals(expected)) {
+            return;
+        }
+
+        final Object extension = getOrCreateExtension(current.source());
+        final Map<Object, Object> bindingMap = mutableBindingMap(extension);
+        final boolean hadPrevious = bindingMap.containsKey(pointGuid);
+        final Object previousValue = bindingMap.get(pointGuid);
+        final String action = "Turboism: Bind ArtPath Point to ArtMesh";
+
+        core.invalidateReadSnapshot();
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
+                .subject("art-path-point-binding:bind:" + current.id() + ":" + pointIndex)
+                .refusalLabel(action)
+                .admit((edit, transactionLabel) -> admitExtensionUndo(edit, extension, action))
+                .mutate(() -> {
+                    final Object pit = resolver.construct(
+                            "cubism.editor-model.art-mesh-point-in-triangle.create",
+                            Integer.valueOf(surfacePoint.vertexIndex1()),
+                            Float.valueOf(surfacePoint.weight1()),
+                            Integer.valueOf(surfacePoint.vertexIndex2()),
+                            Float.valueOf(surfacePoint.weight2()),
+                            Integer.valueOf(surfacePoint.vertexIndex3()),
+                            Float.valueOf(surfacePoint.weight3()));
+                    final Object bindingData = resolver.construct(
+                            "cubism.editor-model.art-path-point-to-art-mesh-binding-data.create", targetMeshGuid, pit);
+                    bindingMap.put(pointGuid, bindingData);
+                })
+                .verifyApplied(() -> readBindings(modelSource, current.source()).stream()
+                        .filter(binding -> binding.pointIndex() == pointIndex)
+                        .findFirst()
+                        .map(expected::equals)
+                        .orElse(false))
+                .compensate(() -> {
+                    if (hadPrevious) {
+                        bindingMap.put(pointGuid, previousValue);
+                    } else {
+                        bindingMap.remove(pointGuid);
+                    }
+                })
+                .restored(() -> {
+                    final Optional<ArtPathPointBinding> actual = readBindings(modelSource, current.source()).stream()
+                            .filter(binding -> binding.pointIndex() == pointIndex)
+                            .findFirst();
+                    return actual.equals(existingBinding);
+                })
+                .refresh(BINDING_REFRESH)
+                .build());
+    }
+
+    void unbindPoint(
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ArtPathRef ref,
+            final int pointIndex) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("ArtPath point unbinding", () -> {
+                unbindPoint(identity, modelSource, model, ref, pointIndex);
+                return null;
+            });
+            return;
+        }
+        requireWriteAuthorized();
+        currentGuard.requireCurrent(identity, model);
+        final ArtPathRef current = core.currentArtPath(identity, modelSource, model, ref);
+        final List<?> points = defaultFormPoints(current.source());
+        validatePointIndex(pointIndex, points.size());
+        final Object pointGuid = requirePointGuid(points.get(pointIndex), pointIndex);
+
+        final Object extension = findExtension(current.source());
+        if (extension == null) {
+            return;
+        }
+        final Map<Object, Object> bindingMap = mutableBindingMap(extension);
+        if (!bindingMap.containsKey(pointGuid)) {
+            return;
+        }
+        final Object previousValue = bindingMap.get(pointGuid);
+        final String action = "Turboism: Unbind ArtPath Point";
+
+        core.invalidateReadSnapshot();
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
+                .subject("art-path-point-binding:unbind:" + current.id() + ":" + pointIndex)
+                .refusalLabel(action)
+                .admit((edit, transactionLabel) -> admitExtensionUndo(edit, extension, action))
+                .mutate(() -> bindingMap.remove(pointGuid))
+                .verifyApplied(() -> !bindingMap.containsKey(pointGuid))
+                .compensate(() -> bindingMap.put(pointGuid, previousValue))
+                .restored(() -> bindingMap.containsKey(pointGuid))
+                .refresh(BINDING_REFRESH)
+                .build());
+    }
+
+    void unbindAllPoints(final String identity, final Object modelSource, final Object model, final ArtPathRef ref) {
+        if (!EditorHostThread.isCurrent()) {
+            EditorHostThread.dispatch("ArtPath unbind all points", () -> {
+                unbindAllPoints(identity, modelSource, model, ref);
+                return null;
+            });
+            return;
+        }
+        requireWriteAuthorized();
+        currentGuard.requireCurrent(identity, model);
+        final ArtPathRef current = core.currentArtPath(identity, modelSource, model, ref);
+
+        final Object extension = findExtension(current.source());
+        if (extension == null) {
+            return;
+        }
+        final Map<Object, Object> bindingMap = mutableBindingMap(extension);
+        if (bindingMap.isEmpty()) {
+            return;
+        }
+        final Map<Object, Object> snapshot = new LinkedHashMap<>(bindingMap);
+        final String action = "Turboism: Unbind All ArtPath Points";
+
+        core.invalidateReadSnapshot();
+        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, action)
+                .subject("art-path-point-binding:unbind-all:" + current.id())
+                .refusalLabel(action)
+                .admit((edit, transactionLabel) -> admitExtensionUndo(edit, extension, action))
+                .mutate(bindingMap::clear)
+                .verifyApplied(bindingMap::isEmpty)
+                .compensate(() -> {
+                    bindingMap.clear();
+                    bindingMap.putAll(snapshot);
+                })
+                .restored(() -> bindingMap.size() == snapshot.size())
+                .refresh(BINDING_REFRESH)
+                .build());
+    }
+
+    private void requireReadAuthorized() {
+        if (!resolver.authorizesFeature(
+                EditorArtPathPointBindingSelectorContract.ADAPTER_SLICE_ID,
+                EditorArtPathPointBindingSelectorContract.CAPABILITY_ID,
+                EditorArtPathPointBindingSelectorContract.READ_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "ArtPath point-binding reads require exact verified Cubism host evidence.");
+        }
+    }
+
+    private void requireWriteAuthorized() {
+        if (authoringWriter == null
+                || !resolver.authorizesFeature(
+                        EditorArtPathPointBindingSelectorContract.ADAPTER_SLICE_ID,
+                        EditorArtPathPointBindingSelectorContract.CAPABILITY_ID,
+                        EditorArtPathPointBindingSelectorContract.REQUIRED_ALIASES)) {
+            throw new UnsupportedOperationException(
+                    "ArtPath point-binding writes require exact verified Cubism host evidence and the authoring transaction coordinator.");
+        }
+    }
+
+    private List<ArtPathPointBinding> readBindings(final Object modelSource, final Object artPathSource) {
+        final Object extension = findExtension(artPathSource);
+        if (extension == null) {
+            return List.of();
+        }
+        final Map<?, ?> rawMap = bindingMap(extension);
+        if (rawMap.isEmpty()) {
+            return List.of();
+        }
+        final List<?> points = defaultFormPoints(artPathSource);
+        final Map<String, ArtMeshId> artMeshByGuid = artMeshIdsByGuid(modelSource);
+        final List<ArtPathPointBinding> result = new ArrayList<>();
+        for (int index = 0; index < points.size(); index++) {
+            final Object pointGuid = resolver.invoke("cubism.editor-model.art-path-point.id", points.get(index));
+            if (pointGuid == null) {
+                continue;
+            }
+            final Object bindingData = rawMap.get(pointGuid);
+            if (bindingData == null) {
+                continue;
+            }
+            if (!resolver.isInstance(
+                    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.class", bindingData)) {
+                throw unavailable("Editor ArtPath point-binding entry type is invalid.");
+            }
+            final Object meshGuid =
+                    resolver.invoke("cubism.editor-model.art-path-point-to-art-mesh-binding-data.guid", bindingData);
+            final Optional<String> meshGuidText = guidText(meshGuid);
+            if (meshGuidText.isEmpty()) {
+                continue;
+            }
+            final ArtMeshId targetMeshId = artMeshByGuid.get(meshGuidText.orElseThrow());
+            if (targetMeshId == null) {
+                continue;
+            }
+            final Object pit = resolver.invoke(
+                    "cubism.editor-model.art-path-point-to-art-mesh-binding-data.point-in-triangle", bindingData);
+            if (pit == null || !resolver.isInstance("cubism.editor-model.art-mesh-point-in-triangle.class", pit)) {
+                throw unavailable("Editor ArtPath point-binding PointInTriangle is invalid.");
+            }
+            final int v1 = integer(
+                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.pt-index-1", pit),
+                    "PointInTriangle ptIndex1");
+            final float w1 = number(
+                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.weight-1", pit),
+                    "PointInTriangle weight1");
+            final int v2 = integer(
+                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.pt-index-2", pit),
+                    "PointInTriangle ptIndex2");
+            final float w2 = number(
+                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.weight-2", pit),
+                    "PointInTriangle weight2");
+            final int v3 = integer(
+                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.pt-index-3", pit),
+                    "PointInTriangle ptIndex3");
+            final float w3 = number(
+                    resolver.invoke("cubism.editor-model.art-mesh-point-in-triangle.weight-3", pit),
+                    "PointInTriangle weight3");
+            result.add(new ArtPathPointBinding(
+                    index, guidText(pointGuid), targetMeshId, new TriangleSurfacePoint(v1, w1, v2, w2, v3, w3)));
+        }
+        return List.copyOf(result);
+    }
+
+    private List<?> defaultFormPoints(final Object artPathSource) {
+        final Object form = resolver.invoke("cubism.editor-model.art-path-source.default-key-form", artPathSource);
+        if (form == null) {
+            throw unavailable("Editor ArtPath default keyform is unavailable.");
+        }
+        final List<?> points = list(
+                resolver.invoke("cubism.editor-model.art-path-form.positions", form), "Editor ArtPath control points");
+        for (Object point : points) {
+            if (!resolver.isInstance("cubism.editor-model.art-path-point.class", point)) {
+                throw unavailable("Editor ArtPath control point type is invalid.");
+            }
+        }
+        return points;
+    }
+
+    private Object findExtension(final Object artPathSource) {
+        final List<?> extensions = list(
+                resolver.invoke("cubism.editor-model.parameter-controllable-source.extensions", artPathSource),
+                "Editor ArtPath extensions");
+        for (Object extension : extensions) {
+            if (extension != null
+                    && resolver.isInstance(
+                            "cubism.editor-model.art-path-point-to-art-mesh-extension.class", extension)) {
+                return extension;
+            }
+        }
+        return null;
+    }
+
+    private Object getOrCreateExtension(final Object artPathSource) {
+        final Object existing = findExtension(artPathSource);
+        if (existing != null) {
+            return existing;
+        }
+        final Object created =
+                resolver.construct("cubism.editor-model.art-path-point-to-art-mesh-extension.create", artPathSource);
+        resolver.invoke(
+                "cubism.editor-model.parameter-controllable-source.add-extension",
+                artPathSource,
+                created,
+                Integer.valueOf(-1));
+        return created;
+    }
+
+    private Map<?, ?> bindingMap(final Object extension) {
+        final Object raw =
+                resolver.invoke("cubism.editor-model.art-path-point-to-art-mesh-extension.bindings", extension);
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw unavailable("Editor ArtPath point-binding map is unavailable.");
+        }
+        return map;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<Object, Object> mutableBindingMap(final Object extension) {
+        return (Map<Object, Object>) bindingMap(extension);
+    }
+
+    private void admitExtensionUndo(final Object edit, final Object extension, final String action) {
+        final Object handler =
+                resolver.invoke("cubism.editor-model.art-path-point-to-art-mesh-extension.handler", extension);
+        if (handler == null) {
+            throw unavailable("Editor ArtPath point-binding Undo handler is unavailable.");
+        }
+        final Object undoable = resolver.invoke(
+                "cubism.editor-model.art-path-point-to-art-mesh-extension-handler.create-undo", handler, action);
+        if (undoable == null) {
+            throw unavailable("Editor ArtPath point-binding Undo entry could not be constructed.");
+        }
+        final Object accepted = resolver.invoke("cubism.editor-model.undo.add", edit, undoable);
+        EditorAuthoringWrite.requireUndoAccepted(accepted, action);
+    }
+
+    private Map<String, ArtMeshId> artMeshIdsByGuid(final Object modelSource) {
+        final List<?> meshes = list(
+                resolver.invoke("cubism.editor-model.model-source.all-art-meshes", modelSource),
+                "Editor ArtMesh source collection");
+        final Map<String, ArtMeshId> byGuid = new HashMap<>(meshes.size());
+        for (Object mesh : meshes) {
+            if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", mesh)) {
+                throw unavailable("Editor ArtMesh source type is invalid.");
+            }
+            final Optional<String> guid = guidText(resolver.invoke("cubism.editor-model.art-mesh-source.guid", mesh));
+            if (guid.isEmpty()) {
+                continue;
+            }
+            final Object idObj = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", mesh);
+            final Object rawId = idObj == null ? null : resolver.invoke("cubism.editor-model.id.value", idObj);
+            if (rawId instanceof String idText && !idText.isBlank()) {
+                byGuid.put(guid.orElseThrow(), new ArtMeshId(idText));
+            }
+        }
+        return byGuid;
+    }
+
+    private Object findArtMeshSource(final Object modelSource, final ArtMeshId targetArtMeshId) {
+        final List<?> meshes = list(
+                resolver.invoke("cubism.editor-model.model-source.all-art-meshes", modelSource),
+                "Editor ArtMesh source collection");
+        for (Object mesh : meshes) {
+            if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", mesh)) {
+                throw unavailable("Editor ArtMesh source type is invalid.");
+            }
+            final Object idObj = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", mesh);
+            final Object rawId = idObj == null ? null : resolver.invoke("cubism.editor-model.id.value", idObj);
+            if (rawId instanceof String idText && idText.equals(targetArtMeshId.value())) {
+                return mesh;
+            }
+        }
+        throw new NoSuchElementException("Cubism ArtMesh is absent: " + targetArtMeshId.value());
+    }
+
+    private void validateSurfacePointOnArtMesh(
+            final Object meshSource, final ArtMeshId meshId, final TriangleSurfacePoint surfacePoint) {
+        final float[] positions = floats(
+                resolver.invoke("cubism.editor-model.art-mesh-source.positions", meshSource),
+                "Editor ArtMesh positions");
+        final int vertexCount = positions.length / 2;
+        final int v1 = surfacePoint.vertexIndex1();
+        final int v2 = surfacePoint.vertexIndex2();
+        final int v3 = surfacePoint.vertexIndex3();
+        if (v1 >= vertexCount || v2 >= vertexCount || v3 >= vertexCount) {
+            throw new IllegalArgumentException("Triangle vertex indices ("
+                    + v1
+                    + ", "
+                    + v2
+                    + ", "
+                    + v3
+                    + ") exceed ArtMesh "
+                    + meshId.value()
+                    + " vertex count "
+                    + vertexCount);
+        }
+        final int[] indices = ints(
+                resolver.invoke("cubism.editor-model.art-mesh-source.indices", meshSource), "Editor ArtMesh indices");
+        if (indices.length < 3 || indices.length % 3 != 0) {
+            throw new IllegalArgumentException("Target ArtMesh " + meshId.value() + " has no valid triangles.");
+        }
+        for (int i = 0; i < indices.length; i += 3) {
+            if (sameTriangle(indices[i], indices[i + 1], indices[i + 2], v1, v2, v3)) {
+                return;
+            }
+        }
+        throw new IllegalArgumentException("Triangle vertex indices ("
+                + v1
+                + ", "
+                + v2
+                + ", "
+                + v3
+                + ") do not match any triangle on ArtMesh "
+                + meshId.value());
+    }
+
+    private static boolean sameTriangle(
+            final int a0, final int a1, final int a2, final int b0, final int b1, final int b2) {
+        return (a0 == b0 && ((a1 == b1 && a2 == b2) || (a1 == b2 && a2 == b1)))
+                || (a0 == b1 && ((a1 == b0 && a2 == b2) || (a1 == b2 && a2 == b0)))
+                || (a0 == b2 && ((a1 == b0 && a2 == b1) || (a1 == b1 && a2 == b0)));
+    }
+
+    private static void validatePointIndex(final int pointIndex, final int count) {
+        if (pointIndex < 0 || pointIndex >= count) {
+            throw new IllegalArgumentException(
+                    "ArtPath control point index out of range: " + pointIndex + " (count=" + count + ")");
+        }
+    }
+
+    private Object requirePointGuid(final Object point, final int pointIndex) {
+        final Object guid = resolver.invoke("cubism.editor-model.art-path-point.id", point);
+        if (guid == null) {
+            throw new IllegalStateException("ArtPath control point at index " + pointIndex + " has no native GUID.");
+        }
+        return guid;
+    }
+
+    private Optional<String> guidText(final Object guid) {
+        if (guid == null) {
+            return Optional.empty();
+        }
+        if (guid instanceof String text) {
+            final String trimmed = text.trim();
+            return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
+        }
+        final Object raw = resolver.invoke("cubism.editor-model.guid.value", guid);
+        if (raw instanceof String text) {
+            final String trimmed = text.trim();
+            return trimmed.isEmpty() ? Optional.empty() : Optional.of(trimmed);
+        }
+        return Optional.empty();
+    }
+}
