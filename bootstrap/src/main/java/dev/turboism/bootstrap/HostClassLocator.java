@@ -13,11 +13,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 final class HostClassLocator {
-
-    private static final long FALLBACK_POLL_INTERVAL_MILLIS = 50L;
-    private static final long POST_SIGNAL_RETRY_MILLIS = 5L;
 
     Optional<LocatedHost> await(
             final Instrumentation instrumentation, final String hostClassName, final Duration timeout)
@@ -29,9 +27,14 @@ final class HostClassLocator {
         if (immediate.isPresent()) {
             return immediate;
         }
+        final long timeoutNanos = timeout.toNanos();
+        if (timeoutNanos <= 0L) {
+            return Optional.empty();
+        }
         final String hostInternalName = hostClassName.replace('.', '/');
         final Set<String> targetNames = Set.of(hostInternalName);
         final CountDownLatch hostClassDefined = new CountDownLatch(1);
+        final AtomicReference<ClassLoader> observedLoader = new AtomicReference<>();
         final ClassFileTransformer observer = new TargetedClassFileTransformer() {
             @Override
             public Set<String> targetInternalNames() {
@@ -52,69 +55,73 @@ final class HostClassLocator {
                     final ProtectionDomain protectionDomain,
                     final byte[] classfileBuffer) {
                 if (hostInternalName.equals(className)) {
+                    if (loader != null) {
+                        observedLoader.compareAndSet(null, loader);
+                    }
                     hostClassDefined.countDown();
                 }
                 return null;
             }
         };
-        boolean registered = false;
         try {
             instrumentation.addTransformer(observer, false);
-            registered = true;
         } catch (RuntimeException unsupported) {
-            // Fall back to bounded polling when a test stub rejects transformer registration.
+            return findLoaded(instrumentation, hostClassName);
         }
         try {
-            final long deadline = System.nanoTime() + timeout.toNanos();
-            do {
-                final Optional<LocatedHost> located = findLoaded(instrumentation, hostClassName);
-                if (located.isPresent()) {
-                    return located;
-                }
-                final long remainingNanos = deadline - System.nanoTime();
-                if (remainingNanos <= 0L) {
-                    break;
-                }
-                if (registered && hostClassDefined.getCount() > 0L) {
-                    final long waitNanos =
-                            Math.min(remainingNanos, TimeUnit.MILLISECONDS.toNanos(FALLBACK_POLL_INTERVAL_MILLIS));
-                    // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
-                    if (hostClassDefined.await(waitNanos, TimeUnit.NANOSECONDS)) {
-                        // Allow the JVM to finish publishing the newly defined class to the system dictionary.
-                        // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
-                        Thread.sleep(Math.min(
-                                POST_SIGNAL_RETRY_MILLIS,
-                                Math.max(1L, TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime()))));
-                    }
-                } else {
-                    final long sleepMillis = Math.min(
-                            registered ? POST_SIGNAL_RETRY_MILLIS : FALLBACK_POLL_INTERVAL_MILLIS,
-                            Math.max(1L, TimeUnit.NANOSECONDS.toMillis(remainingNanos)));
-                    // ast-grep-ignore: no-sleep-polling-loop (bounded premain classloader attach retry)
-                    Thread.sleep(sleepMillis);
-                }
-            } while (System.nanoTime() < deadline);
-            return findLoaded(instrumentation, hostClassName);
+            final long deadline = System.nanoTime() + timeoutNanos;
+            final Optional<LocatedHost> loadedAfterRegister = findLoaded(instrumentation, hostClassName);
+            if (loadedAfterRegister.isPresent()) {
+                return loadedAfterRegister;
+            }
+            final long remainingNanos = deadline - System.nanoTime();
+            if (remainingNanos <= 0L) {
+                return Optional.empty();
+            }
+            if (!hostClassDefined.await(remainingNanos, TimeUnit.NANOSECONDS)) {
+                return findLoaded(instrumentation, hostClassName);
+            }
+            return resolveObserved(instrumentation, hostClassName, observedLoader.get());
         } finally {
-            if (registered) {
-                try {
-                    instrumentation.removeTransformer(observer);
-                } catch (RuntimeException ignored) {
-                    // Best-effort cleanup for test stubs.
-                }
+            try {
+                instrumentation.removeTransformer(observer);
+            } catch (RuntimeException ignored) {
+                // Best-effort cleanup for test stubs.
             }
         }
     }
 
-    Optional<LocatedHost> findLoaded(final Instrumentation instrumentation, final String hostClassName) {
-        for (Class<?> loadedClass : LoadedClassIndex.snapshot(instrumentation).named(hostClassName)) {
-            final ClassLoader classLoader = loadedClass.getClassLoader();
-            if (classLoader == null) {
-                throw new IllegalStateException("Cubism host class was loaded by the bootstrap classloader");
+    private Optional<LocatedHost> resolveObserved(
+            final Instrumentation instrumentation, final String hostClassName, final ClassLoader observedLoader) {
+        if (observedLoader != null) {
+            try {
+                return Optional.of(toLocatedHost(Class.forName(hostClassName, false, observedLoader)));
+            } catch (ClassNotFoundException | LinkageError ignored) {
+                // Fall back to a single loaded-class scan when the observed loader cannot resolve the class directly.
             }
-            return Optional.of(new LocatedHost(loadedClass, classLoader, artifactPath(loadedClass)));
+        }
+        return findLoaded(instrumentation, hostClassName);
+    }
+
+    Optional<LocatedHost> findLoaded(final Instrumentation instrumentation, final String hostClassName) {
+        final Class<?>[] loadedClasses = instrumentation.getAllLoadedClasses();
+        if (loadedClasses == null) {
+            return Optional.empty();
+        }
+        for (final Class<?> loadedClass : loadedClasses) {
+            if (loadedClass != null && hostClassName.equals(loadedClass.getName())) {
+                return Optional.of(toLocatedHost(loadedClass));
+            }
         }
         return Optional.empty();
+    }
+
+    private static LocatedHost toLocatedHost(final Class<?> loadedClass) {
+        final ClassLoader classLoader = loadedClass.getClassLoader();
+        if (classLoader == null) {
+            throw new IllegalStateException("Cubism host class was loaded by the bootstrap classloader");
+        }
+        return new LocatedHost(loadedClass, classLoader, artifactPath(loadedClass));
     }
 
     private static Path artifactPath(final Class<?> hostClass) {
