@@ -505,7 +505,11 @@ public final class EditorHistorySemanticSelectorContract {
     /** Required selector aliases for add remove raw image wrapper history decoding. */
     public static final Set<String> ADD_REMOVE_RAW_IMAGE_WRAPPER_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.add-remove.raw-image-wrapper.class",
-            "cubism.editor-history.semantic.add-remove.raw-image-wrapper.item");
+            "cubism.editor-history.semantic.add-remove.raw-image-wrapper.item",
+            "cubism.editor-model.layered-image-wrapper.image",
+            "cubism.editor-model.layered-image.guid",
+            "cubism.editor-model.layered-image.name",
+            "cubism.editor-model.guid.value");
 
     /** Required selector aliases for add remove model image input history decoding. */
     public static final Set<String> ADD_REMOVE_MODEL_IMAGE_INPUT_REQUIRED_ALIASES = Set.of(
@@ -553,11 +557,17 @@ public final class EditorHistorySemanticSelectorContract {
     /** Required selector aliases for add remove param ctrl group history decoding. */
     public static final Set<String> ADD_REMOVE_PARAM_CTRL_GROUP_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.add-remove.param-ctrl-group.class",
-            "cubism.editor-history.semantic.add-remove.param-ctrl-group.item");
+            "cubism.editor-history.semantic.add-remove.param-ctrl-group.item",
+            "cubism.editor-model.mv-param-ctrl-group.head-guid",
+            "cubism.editor-model.guid.value");
 
     /** Required selector aliases for add remove marker attr history decoding. */
-    public static final Set<String> ADD_REMOVE_MARKER_ATTR_REQUIRED_ALIASES =
-            Set.of("cubism.editor-history.semantic.add-remove.marker-attr.class");
+    public static final Set<String> ADD_REMOVE_MARKER_ATTR_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-history.semantic.add-remove.marker-attr.class",
+            "cubism.editor-history.semantic.add-remove.marker-attr.item",
+            "cubism.editor-model.attr.guid",
+            "cubism.editor-model.attr.name",
+            "cubism.editor-model.guid.value");
 
     /** Required selector aliases for add remove auto deformer ignore history decoding. */
     public static final Set<String> ADD_REMOVE_AUTO_DEFORMER_IGNORE_REQUIRED_ALIASES =
@@ -628,6 +638,12 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.param-ctrl-point.class",
             "cubism.editor-history.semantic.param-ctrl-element.is-add");
 
+    /** Optional selector aliases for extracting element GUIDs in param ctrl element history decoding. */
+    public static final Set<String> PARAM_CTRL_ELEMENT_IDENTITY_ALIASES = Set.of(
+            "cubism.editor-history.semantic.param-ctrl-element.element",
+            "cubism.editor-history.semantic.param-ctrl-element.get-guid",
+            "cubism.editor-model.guid.value");
+
     /** Required selector aliases for auto face slider history decoding. */
     public static final Set<String> AUTO_FACE_SLIDER_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.auto-face-slider.class",
@@ -669,8 +685,9 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.guid.value");
 
     /** Required selector aliases for lambda undo history decoding. */
-    public static final Set<String> LAMBDA_UNDO_REQUIRED_ALIASES =
-            Set.of("cubism.editor-history.semantic.lambda-undo.class");
+    public static final Set<String> LAMBDA_UNDO_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-history.semantic.lambda-undo.class",
+            "cubism.editor-history.semantic.lambda-undo.target-data");
 
     /** Required selector aliases for local simple undo history decoding. */
     public static final Set<String> LOCAL_SIMPLE_UNDO_REQUIRED_ALIASES =
