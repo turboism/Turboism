@@ -132,6 +132,11 @@ final class PluginManagementWindows {
     private static final String MARKET_BULK_SUMMARY_ISSUES_KEY = "market.bulk.summary.with-issues";
     private static final String MARKET_BULK_PERMISSIONS_TITLE_KEY = "market.bulk.permissions.title";
     private static final String PLUGINS_OPERATION_FAILED_KEY = "plugins.operation-failed";
+    private static final String PLUGINS_PENDING_DISCARD_BUSY_KEY = "plugins.pending.discard.busy";
+    private static final String PLUGINS_PENDING_DISCARD_SUCCESS_KEY = "plugins.pending.discard.success";
+    private static final String PLUGINS_PENDING_DISCARD_CONFIRM_TITLE_KEY = "plugins.pending.discard.confirm.title";
+    private static final String PLUGINS_PENDING_DISCARD_CONFIRM_HEADER_KEY = "plugins.pending.discard.confirm.header";
+    private static final String PLUGINS_PENDING_DISCARD_CONFIRM_NOTE_KEY = "plugins.pending.discard.confirm.note";
     private static final String PLUGINS_EMPTY_KEY = "plugins.empty";
     private static final String PLUGINS_EMPTY_FILTERED_KEY = "plugins.empty.filtered";
     private static final String COMMON_CLEAR_FILTERS_KEY = "common.clear-filters";
@@ -156,6 +161,8 @@ final class PluginManagementWindows {
     private JTable pluginTable;
     private TableRowSorter<PluginTableModel> pluginSorter;
     private TableEmptyState pluginTableEmptyState;
+    private PendingChangesBanner pendingChangesBanner;
+    private boolean highlightPendingBanner;
     private ActionFeedback pluginFeedback;
     private JLabel pluginCountLabel;
     private JTextField pluginFilterField;
@@ -177,6 +184,7 @@ final class PluginManagementWindows {
     private volatile boolean bulkCancelRequested;
     private volatile DownloadControl activeBulkDownloadControl;
     private Predicate<List<PluginMarketReasonView.BulkPermissionItem>> bulkPermissionConfirmer;
+    private Predicate<CorePluginManagement.PendingChanges> pendingDiscardConfirmer;
 
     PluginManagementWindows(
             final ShellWindowHost windowHost,
@@ -247,7 +255,8 @@ final class PluginManagementWindows {
                         plugins,
                         Locale.getDefault(Locale.Category.DISPLAY),
                         this::hasPluginSettings,
-                        this::showPluginSettingsModal)
+                        this::showPluginSettingsModal,
+                        this::showPlugins)
                 : null;
         this.bulkPermissionConfirmer = items -> JOptionPane.showConfirmDialog(
                         pluginsSlot.current(),
@@ -256,6 +265,7 @@ final class PluginManagementWindows {
                         JOptionPane.YES_NO_OPTION,
                         JOptionPane.WARNING_MESSAGE)
                 == JOptionPane.YES_OPTION;
+        this.pendingDiscardConfirmer = this::confirmDiscardPendingChanges;
         windowHost.onCloseSync(pluginDetailsExecutor::shutdownNow);
         windowHost.onCloseEdt(() -> {
             cancelBulkUpdates();
@@ -272,6 +282,14 @@ final class PluginManagementWindows {
 
     void setBulkPermissionConfirmer(final Predicate<List<PluginMarketReasonView.BulkPermissionItem>> confirmer) {
         this.bulkPermissionConfirmer = Objects.requireNonNull(confirmer, "confirmer");
+    }
+
+    void setPendingDiscardConfirmer(final Predicate<CorePluginManagement.PendingChanges> confirmer) {
+        this.pendingDiscardConfirmer = Objects.requireNonNull(confirmer, "confirmer");
+    }
+
+    PendingChangesBanner pendingChangesBanner() {
+        return pendingChangesBanner;
     }
 
     /** Opens or focuses the plugin management dialog and refreshes installed plugins off the EDT. */
@@ -391,6 +409,7 @@ final class PluginManagementWindows {
         header.add(pluginCount, BorderLayout.WEST);
         header.add(headerRight, BorderLayout.EAST);
         final JPanel northPanel = new JPanel(new BorderLayout(0, BORDER_SMALL));
+        final JPanel topBanners = new JPanel(new BorderLayout());
         if (sessionSafeMode) {
             final JLabel safeModeBanner = new JLabel(text(PLUGINS_SAFE_MODE_BANNER_KEY));
             safeModeBanner.setName(PLUGINS_SAFE_MODE_BANNER_KEY);
@@ -400,8 +419,11 @@ final class PluginManagementWindows {
             safeModeBanner.setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createMatteBorder(0, 0, 1, 0, new java.awt.Color(0x8C, 0x62, 0x29)),
                     BorderFactory.createEmptyBorder(BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM, BORDER_MEDIUM)));
-            northPanel.add(safeModeBanner, BorderLayout.NORTH);
+            topBanners.add(safeModeBanner, BorderLayout.NORTH);
         }
+        pendingChangesBanner = new PendingChangesBanner(i18n, this::requestDiscardPendingChanges);
+        topBanners.add(pendingChangesBanner, BorderLayout.CENTER);
+        northPanel.add(topBanners, BorderLayout.NORTH);
         northPanel.add(header, BorderLayout.SOUTH);
         dialog.add(northPanel, BorderLayout.NORTH);
         pluginTable = new JTable(pluginTableModel);
@@ -1272,6 +1294,7 @@ final class PluginManagementWindows {
         if (disableButton != null) disableButton.setEnabled(!busy && mutablePlugin && !desiredDisabled);
         if (disableAllButton != null) disableAllButton.setEnabled(!busy && hasEnabledThirdPartyPlugin());
         if (uninstallButton != null) uninstallButton.setEnabled(!busy && mutablePlugin);
+        if (pendingChangesBanner != null) pendingChangesBanner.setBusy(busy);
     }
 
     private CorePluginManagement.PluginInfo selectedPlugin() {
@@ -1282,15 +1305,92 @@ final class PluginManagementWindows {
         return row < 0 ? null : pluginTableModel.plugin(pluginTable.convertRowIndexToModel(row));
     }
 
-    private void operationCompleted(final CorePluginManagement.OperationResult result) {
+    private void requestDiscardPendingChanges() {
+        if (windowHost.isClosed() || busyOperationCount > 0 || pendingChangesBanner == null) {
+            return;
+        }
+        final CorePluginManagement.PendingChanges observed = pendingChangesBanner.currentPendingChanges();
+        if (!PendingChangesBanner.canDiscard(observed)) {
+            return;
+        }
+        if (!pendingDiscardConfirmer.test(observed)) {
+            return;
+        }
+        discardPendingChanges(observed);
+    }
+
+    private boolean confirmDiscardPendingChanges(final CorePluginManagement.PendingChanges observed) {
+        final StringBuilder message = new StringBuilder(text(PLUGINS_PENDING_DISCARD_CONFIRM_HEADER_KEY));
+        message.append("\n\n");
+        for (final CorePluginManagement.PendingChange change : observed.changes()) {
+            message.append("• ")
+                    .append(PendingChangesBanner.formatPendingChange(i18n, change))
+                    .append('\n');
+        }
+        message.append('\n').append(text(PLUGINS_PENDING_DISCARD_CONFIRM_NOTE_KEY));
+        return CoreDialogs.confirm(
+                pluginsSlot.current(), text(PLUGINS_PENDING_DISCARD_CONFIRM_TITLE_KEY), message.toString());
+    }
+
+    private void discardPendingChanges(final CorePluginManagement.PendingChanges observed) {
+        if (windowHost.isClosed() || busyOperationCount > 0) {
+            return;
+        }
+        setOperationBusy(true, text(PLUGINS_PENDING_DISCARD_BUSY_KEY));
+        try {
+            pluginDetailsExecutor.execute(() -> {
+                CorePluginManagement.OperationResult result;
+                try {
+                    result = plugins.discardPendingChanges(observed.snapshot());
+                } catch (RuntimeException failure) {
+                    result = CorePluginManagement.OperationResult.rejected(
+                            "PLUGIN_OPERATION_FAILED", text(PLUGINS_OPERATION_FAILED_KEY));
+                }
+                final CorePluginManagement.OperationResult finalResult = result;
+                CoreDialogs.onEdt(() -> pendingDiscardCompleted(finalResult));
+            });
+        } catch (RejectedExecutionException rejected) {
+            setOperationBusy(false, text(PLUGINS_OPERATION_FAILED_KEY));
+        }
+    }
+
+    private void pendingDiscardCompleted(final CorePluginManagement.OperationResult result) {
+        if (windowHost.isClosed()) {
+            return;
+        }
         setOperationBusy(false, null);
         if (pluginFeedback != null) {
-            pluginFeedback.showOperationResult(result, PLUGINS_OPERATION_FAILED_KEY, null);
+            if (result.accepted() && "PLUGIN_PENDING_DISCARDED".equals(result.code())) {
+                pluginFeedback.showSuccess(text(PLUGINS_PENDING_DISCARD_SUCCESS_KEY));
+            } else if (result.accepted()) {
+                pluginFeedback.showOperationResult(result, PLUGINS_OPERATION_FAILED_KEY, null);
+            } else {
+                final String formatted = UpdateFailureFormatter.formatCode(i18n, result.code(), result.message());
+                pluginFeedback.showError(formatted, null);
+            }
         }
         refreshPlugins(true);
     }
 
-    private void refreshPlugins() {
+    void operationCompleted(final CorePluginManagement.OperationResult result) {
+        setOperationBusy(false, null);
+        final boolean recoveryRequired =
+                !result.accepted() && UpdateFailureFormatter.CODE_PENDING_RECOVERY_REQUIRED.equals(result.code());
+        if (pluginFeedback != null) {
+            if (recoveryRequired) {
+                pluginFeedback.showError(
+                        UpdateFailureFormatter.formatCode(i18n, result.code(), result.message()), null);
+            } else {
+                pluginFeedback.showOperationResult(result, PLUGINS_OPERATION_FAILED_KEY, null);
+            }
+        }
+        if (recoveryRequired) {
+            highlightPendingBanner = true;
+        }
+        refreshPlugins(true);
+    }
+
+    void refreshPlugins() {
         refreshPlugins(false);
     }
 
@@ -1298,7 +1398,7 @@ final class PluginManagementWindows {
         if (windowHost.isClosed()) {
             return;
         }
-        // Discover plugins off the EDT because enumerating JAR manifests blocks the UI thread.
+        // Discover plugins and pending journal state off the EDT so disk/manifest reads never block the UI thread.
         final long request = ++pluginRefreshRequest;
         setOperationBusy(true, preserveFeedback ? null : text(PLUGINS_REFRESHING_KEY));
         try {
@@ -1311,6 +1411,14 @@ final class PluginManagementWindows {
                     CoreDialogs.onEdt(() -> pluginRefreshFailed(request, failure));
                     return;
                 }
+                CorePluginManagement.PendingChanges pending;
+                try {
+                    pending = plugins.pendingChanges();
+                } catch (RuntimeException unavailable) {
+                    pending = new CorePluginManagement.PendingChanges(
+                            "", PendingChangesBanner.CODE_UNAVAILABLE, List.of());
+                }
+                final CorePluginManagement.PendingChanges observedPending = pending;
                 CoreDialogs.onEdt(() -> {
                     if (windowHost.isClosed()) {
                         return;
@@ -1323,6 +1431,11 @@ final class PluginManagementWindows {
                     updatePluginCount();
                     updatePluginTableEmptyState();
                     setOperationBusy(false, preserveFeedback ? null : text(PLUGINS_RESTART_HINT_KEY));
+                    if (pendingChangesBanner != null) {
+                        final boolean highlight = highlightPendingBanner;
+                        highlightPendingBanner = false;
+                        pendingChangesBanner.update(observedPending, busyOperationCount > 0, highlight);
+                    }
                 });
             });
         } catch (RejectedExecutionException rejected) {

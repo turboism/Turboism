@@ -31,9 +31,11 @@ final class ActionFeedback extends JPanel {
     private final PluginLocalization i18n;
     private final JLabel statusLabel;
     private final JProgressBar progressBar;
+    private final JButton actionButton;
     private final JButton retryButton;
     private final JButton cancelButton;
     private Tone tone = Tone.IDLE;
+    private Runnable actionHandler;
     private Runnable cancelAction;
     private Runnable retryAction;
 
@@ -50,6 +52,16 @@ final class ActionFeedback extends JPanel {
         this.progressBar.setIndeterminate(true);
         this.progressBar.setPreferredSize(new Dimension(140, 14));
         this.progressBar.setVisible(false);
+
+        this.actionButton = new JButton();
+        this.actionButton.setVisible(false);
+        this.actionButton.setEnabled(false);
+        this.actionButton.addActionListener(ignored -> {
+            final Runnable action = actionHandler;
+            if (action != null) {
+                action.run();
+            }
+        });
 
         this.retryButton = new JButton(i18n.text("updates.install.retry"));
         this.retryButton.setVisible(false);
@@ -73,6 +85,7 @@ final class ActionFeedback extends JPanel {
         final JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         right.setOpaque(false);
         right.add(this.progressBar);
+        right.add(this.actionButton);
         right.add(this.retryButton);
         right.add(this.cancelButton);
 
@@ -112,6 +125,7 @@ final class ActionFeedback extends JPanel {
         statusLabel.setText(nonEmpty(text));
         progressBar.setIndeterminate(true);
         progressBar.setVisible(true);
+        setAction(null, null);
         setCancelAction(onCancel);
         setRetryAction(null);
         applyThemeColors();
@@ -128,6 +142,7 @@ final class ActionFeedback extends JPanel {
             progressBar.setValue(Math.max(0, Math.min(100, percent)));
         }
         progressBar.setVisible(true);
+        setAction(null, null);
         setCancelAction(onCancel);
         setRetryAction(null);
         applyThemeColors();
@@ -135,12 +150,18 @@ final class ActionFeedback extends JPanel {
 
     /** Displays an already-formatted error message with an optional retry action. */
     void showError(final String message, final Runnable onRetry) {
+        showError(message, onRetry, null, null);
+    }
+
+    /** Displays an already-formatted error message with an optional retry and contextual action. */
+    void showError(final String message, final Runnable onRetry, final String actionLabel, final Runnable onAction) {
         tone = Tone.ERROR;
         statusLabel.setText(nonEmpty(message));
         progressBar.setVisible(false);
         progressBar.setIndeterminate(false);
         setCancelAction(null);
         setRetryAction(onRetry);
+        setAction(actionLabel, onAction);
         applyThemeColors();
     }
 
@@ -202,6 +223,10 @@ final class ActionFeedback extends JPanel {
         return progressBar;
     }
 
+    JButton actionButton() {
+        return actionButton;
+    }
+
     JButton cancelButton() {
         return cancelButton;
     }
@@ -233,8 +258,17 @@ final class ActionFeedback extends JPanel {
     }
 
     private void clearActions() {
+        setAction(null, null);
         setCancelAction(null);
         setRetryAction(null);
+    }
+
+    private void setAction(final String label, final Runnable onAction) {
+        this.actionHandler = onAction;
+        final boolean active = onAction != null && label != null && !label.isBlank();
+        actionButton.setText(active ? label : "");
+        actionButton.setVisible(active);
+        actionButton.setEnabled(active);
     }
 
     private void setCancelAction(final Runnable onCancel) {
