@@ -144,15 +144,15 @@ final class PythonSdkInheritanceAndConstantsTest {
 
                 ctx = active_context()
 
-                # 1. All 52 PermissionIds constants (51 compile-time strings + runtime KNOWN_IDS)
+                # 1. All 56 PermissionIds constants (55 compile-time strings + runtime KNOWN_IDS)
                 perm_consts = {
                     k: v for k, v in PermissionIds.__dict__.items()
                     if k.isupper() and k != "KNOWN_IDS"
                 }
-                assert len(perm_consts) == 51, f"expected 51 string constants, got {len(perm_consts)}"
+                assert len(perm_consts) == 55, f"expected 55 string constants, got {len(perm_consts)}"
                 known_ids = PermissionIds.KNOWN_IDS
                 assert isinstance(known_ids, list), f"expected list for KNOWN_IDS, got {type(known_ids)}"
-                assert set(known_ids) == set(perm_consts.values()), "KNOWN_IDS must match all 51 constants"
+                assert set(known_ids) == set(perm_consts.values()), "KNOWN_IDS must match all 55 constants"
                 assert PermissionIds.TURBOISM_CUBISM_MODEL_READ == "turboism.cubism.model.read"
 
                 # 2. All 4 runtime-initialized static final constants
@@ -266,7 +266,7 @@ final class PythonSdkInheritanceAndConstantsTest {
                     BackupSyncTarget.Noop.INSTANCE,
                     registeredSyncTarget.get(),
                     "BackupSyncTarget.Noop.INSTANCE must round-trip through gateway as BackupSyncTarget");
-            assertEquals(51, PermissionIds.KNOWN_IDS.size());
+            assertEquals(55, PermissionIds.KNOWN_IDS.size());
             assertEquals(List.of("system", "en", "ja", "ko", "zh-Hans", "zh-Hant"), RuntimeSettings.LOCALE_OPTIONS);
             assertEquals(0, TemporaryDeformRenderScene.EMPTY.lineLayers().size());
             assertEquals(1.0, ConditionalCanvasHint.DEFAULT_CADENCE.toMillis() / 1000.0, 1e-6);
