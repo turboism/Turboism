@@ -523,7 +523,7 @@ final class FastPngParallelParityTest {
     void interruptibleParallelStripEncodeCancelsInFlightStripsWhenCallerInterrupted() throws Exception {
         final CountDownLatch firstStripStarted = new CountDownLatch(1);
         final CountDownLatch releaseStrips = new CountDownLatch(1);
-        final AtomicBoolean stripInterrupted = new AtomicBoolean();
+        final CountDownLatch stripInterrupted = new CountDownLatch(1);
         final AtomicReference<byte[]> result = new AtomicReference<>(new byte[] {1});
         final AtomicBoolean callerInterruptRestored = new AtomicBoolean();
         final AtomicReference<Throwable> callerFailure = new AtomicReference<>();
@@ -539,7 +539,7 @@ final class FastPngParallelParityTest {
                                     try {
                                         releaseStrips.await(10, TimeUnit.SECONDS);
                                     } catch (final InterruptedException interrupted) {
-                                        stripInterrupted.set(true);
+                                        stripInterrupted.countDown();
                                         Thread.currentThread().interrupt();
                                     }
                                 },
@@ -560,7 +560,9 @@ final class FastPngParallelParityTest {
             assertNull(callerFailure.get(), "Interrupted parallel strip encode must not throw");
             assertNull(result.get(), "Interrupted parallel strip encode must return null");
             assertTrue(callerInterruptRestored.get(), "Caller interrupt flag must be restored");
-            assertTrue(stripInterrupted.get(), "In-flight strip worker must be interrupted on caller interrupt");
+            assertTrue(
+                    stripInterrupted.await(10, TimeUnit.SECONDS),
+                    "In-flight strip worker must be interrupted on caller interrupt");
         } finally {
             releaseStrips.countDown();
         }

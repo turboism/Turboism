@@ -1295,12 +1295,18 @@ final class SaveOptimizationParityTest {
     void preEncoderCancelsLargeAtlasStripEncodingAndResetsInFlightPixelsOnInterrupt() throws Exception {
         final InMemoryClassLoader loader = newPreEncoderStubLoader();
         final CountDownLatch atlasEncodeStarted = new CountDownLatch(1);
+        final CountDownLatch releaseAtlas = new CountDownLatch(1);
         final AtomicInteger fallbackCalls = new AtomicInteger();
 
         final BufferedImage firstAtlas = new BufferedImage(4096, 4096, BufferedImage.TYPE_INT_ARGB) {
             @Override
             public WritableRaster getRaster() {
                 atlasEncodeStarted.countDown();
+                try {
+                    releaseAtlas.await(10, TimeUnit.SECONDS);
+                } catch (final InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
                 return super.getRaster();
             }
         };
@@ -1350,6 +1356,7 @@ final class SaveOptimizationParityTest {
                     getImageFileBuf.invoke(null, resources.get(1)),
                     "Second large atlas must not be encoded after interruption");
         } finally {
+            releaseAtlas.countDown();
             testPool.shutdownNow();
             assertTrue(testPool.awaitTermination(10, TimeUnit.SECONDS));
         }
