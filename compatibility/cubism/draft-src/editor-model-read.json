@@ -13261,6 +13261,30 @@
         "template": 6
       }
     ],
+    "cubism.editor-model.texture-input-extension.remove-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
+    "cubism.editor-model.texture-input-extension.texture-atlas-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
+    "cubism.editor-model.texture-input-extension.update-art-mesh-source-uvs": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
+    "cubism.editor-model.texture-state.texture-atlas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 14
+      }
+    ],
     "cubism.editor-history.semantic.auto-yure-manager.parameter": [
       {
         "versions": "5.1.00,5.2.00-5.3.05",
