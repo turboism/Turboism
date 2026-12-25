@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.34
+version: 0.68.35
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.34` |
+| バージョン | `0.68.35` |
 | プラグイン ID | `dev.turboism.plugin.mcp` |
 | 公開カタログ | 136 ツール · 23 リソース · 2 テンプレート · 11 プロンプト |
 | Cubism が必要 | はい |
@@ -365,6 +365,10 @@ url = "http://127.0.0.1:43123/mcp"
 | リソースが権限拒否を返す | プラグインディスクリプターの許可と、上記で指定した特定のランタイム権限を確認します。 |
 
 ## 変更履歴
+
+### 0.68.35
+
+- `turboism.render.pose_grid` と `turboism.render.interpolation` の UI スレッド上でのライブパラメーター変更およびオーサリングトランザクションを、分離された読み取り専用ソフトウェアポーズ評価器（`software.pose_evaluator`）へ置き換え、Undo 履歴やライブスライダーへの副作用なしに `X-Turboism-Read-Only` クライアントから利用可能な読み取り専用ツールとして再分類しました。
 
 ### 0.68.34
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.34
+version: 0.68.35
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.34` |
+| Version | `0.68.35` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 136 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -211,7 +211,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.authoring.keyforms.result` | Query a retained session-owned historical operation result without model access. |
 | `turboism.render.state` | Read the active document/history/pose binding and render budgets without invoking the renderer. |
 | `turboism.render.capture` | Capture a state-bound native model PNG as typed MCP image content. |
-| `turboism.render.pose_grid` | Render up to nine explicit poses and verify mandatory parameter restoration. |
+| `turboism.render.pose_grid` | Render up to nine explicit poses on a detached immutable snapshot without mutating live parameters or adding Undo entries. |
 | `turboism.render.interpolation` | Inspect key intervals, parameter matrices and paths with labeled PNG sheets, individual PNGs or GIF previews. |
 | `turboism.render.pose_grid.status` | Read progress and terminal state without entering the UI queue. |
 | `turboism.render.pose_grid.cancel` | Request cooperative cancellation; do not interrupt a native call or restoration. |
@@ -370,10 +370,10 @@ and must not be inferred from a capability row or from synthetic tests alone.
 
 ### Inspect parameter interpolation
 
-Call `turboism.render.interpolation` with a parameter ID. The tool runs one pose transaction and restores original values.
-It requires write permission and may create one Undo entry. Use a fresh render state and operation ID for each scan.
+Call `turboism.render.interpolation` with a parameter ID. The tool captures one immutable model snapshot on the UI thread, evaluates poses off-thread with `software.pose_evaluator`, and never mutates live parameters or creates Undo entries.
+It is read-only and works with `X-Turboism-Read-Only` clients. Use a fresh operation ID for each scan.
 The tool releases preview pixels after returning them. Replaying an operation ID cannot regenerate released images.
-Inspect the outcome, receipt, `parametersRestored` and `evidence` before continuing. Refresh state even after successful restoration.
+Inspect `outcome`, `renderer`, `diagnostics`, and `evidence` in the response.
 
 ```json
 {
@@ -408,7 +408,7 @@ PNG frames preserve alpha. Sheets and GIFs use a dark background. GIFs advance e
 Use `attachments[].imageContentIndex` to locate each image. Sheet labels show axis values or a sample index when space runs out.
 The tool limits scans to 49 samples, 9 individual PNGs, 1024 pixels per side and 4,194,304 source pixels total.
 Explicit dimensions include the refinement budget. The tool chooses smaller defaults for dense grids.
-The combined attachment budget is 3 MiB. Reduce dimensions or formats on overflow and check the transaction receipt.
+The combined attachment budget is 3 MiB. Reduce dimensions or formats on overflow before another scan.
 
 ### Resources
 
@@ -566,6 +566,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.35
+
+- Replace live UI-thread parameter mutations and authoring transactions in `turboism.render.pose_grid` and `turboism.render.interpolation` with a detached, read-only software pose evaluator (`software.pose_evaluator`), reclassifying both tools as read-only (`X-Turboism-Read-Only` compatible) with zero Undo entries or live slider side effects.
 
 ### 0.68.34
 
@@ -759,7 +763,7 @@ Results include transaction receipts, full snapshot hashes and readback verifica
 
 ### Pose scans with mandatory restoration
 
-Pass the complete discovered render state as expectedState to `render.pose_grid`, plus operationId, width/height, poses, timeBudgetMs and restorePolicy:"always". Each pose has a unique label and values:[{parameterId,value}]. Partial poses are relative to the original baseline, never the previous pose. This is a mutating tool requiring model write permission and Bearer, and owns its SDK transaction. It cannot nest in transaction.execute. Even restored values can produce one Undo entry; consult the actual receipt. Rediscover render/authoring state after a scan: restored parameter values do not preserve the old history revision or snapshot validity.
+Pass optional `expectedState`, `operationId`, `width`/`height`, `poses`, `timeBudgetMs`, and `restorePolicy:"always"` to `render.pose_grid`. Each pose has a unique label and `values` as `{parameterId: value}` or `[{parameterId,value}]`. Partial poses are relative to the original baseline, never the previous pose. This is a read-only tool (`software.pose_evaluator`) that captures one immutable UI-thread snapshot and evaluates/rasterizes poses off-thread without mutating live parameters, opening authoring transactions, or creating Undo entries (`receipt` and `transactionOutcome` are `null`).
 
 Limits: 9 poses, 6 target parameters, 1,048,576 total pixels, 3 MiB total PNG, 240 KiB result metadata and 128 KiB planning/baseline metadata. At most 60 value writes/restores fit the SDK's 64-item transaction bound. Render state/capture parameter metadata is also bounded to 128 KiB. Duplicate parameter display IDs fail closed because the current SDK list aliases those handles; ordinal is not native GUID identity.
 
