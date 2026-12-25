@@ -6,15 +6,19 @@
     "schemaVersion": 1,
     "adapterSliceId": "adapter.host-conflict-polygons",
     "capabilityIds": [
-      "cubism.host-conflict-polygons.read"
+      "cubism.host-conflict-polygons.read",
+      "cubism.host-conflict-polygons.control"
     ],
     "evidenceType": "JAR_METADATA",
     "owner": "runtime-host-conflict-polygons-provider",
     "status": "VERIFIED_STATIC",
     "verifiedBy": "turboism-host-conflict-polygons-static-verifier",
-    "safeMode": "Fail closed and report host conflict-polygon diagnostics as unsupported when exact artifact identity, classloader identity, or ConflictPolygon selectors do not match.",
+    "safeMode": "Fail closed and report host conflict-polygon diagnostics and controls as unsupported when exact artifact identity, classloader identity, or ConflictPolygon selectors do not match.",
     "capabilityConditions": {
       "cubism.host-conflict-polygons.read": [
+        "structure"
+      ],
+      "cubism.host-conflict-polygons.control": [
         "structure"
       ]
     }
@@ -81,6 +85,276 @@
           "id": "cubism.mapping.host_conflict_polygons.02"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.get-vertices",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h",
+        "memberName": "getConflictPolygonVertices",
+        "descriptor": "()[F",
+        "requiredAccessFlags": 1025,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.03"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.update",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h",
+        "memberName": "updateConflictPolygon",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1025,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.04"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.clear",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/h",
+        "memberName": "clearConflictPolygon",
+        "descriptor": "()V",
+        "requiredAccessFlags": 1025,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.05"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.highlight-settings.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.06"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.highlight-settings.instance",
+        "kind": "field",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b",
+        "memberName": "a",
+        "descriptor": "Lcom/live2d/cubism/doc/model/drawable/ConflictPolygon/b;",
+        "requiredAccessFlags": 25,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.07"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.highlight-settings.is-enabled",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b",
+        "memberName": "a",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.08"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.highlight-settings.set-enabled",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b",
+        "memberName": "a",
+        "descriptor": "(Z)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.09"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.highlight-settings.get-color",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b",
+        "memberName": "b",
+        "descriptor": "()Lcom/live2d/type/CColor;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.10"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.host-conflict-polygons.highlight-settings.set-color",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ConflictPolygon/b",
+        "memberName": "a",
+        "descriptor": "(Lcom/live2d/type/CColor;)V",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.host_conflict_polygons.11"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -88,7 +362,16 @@
       "versions": "5.3.00-",
       "value": [
         0,
-        1
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10
       ]
     }
   ],
@@ -128,22 +411,22 @@
   ],
   "releases": {
     "5.3.00": {
-      "verifiedAt": "2026-12-24T00:00:00Z"
+      "verifiedAt": "2026-12-25T00:00:00Z"
     },
     "5.3.01": {
-      "verifiedAt": "2026-12-24T00:00:00Z"
+      "verifiedAt": "2026-12-25T00:00:00Z"
     },
     "5.3.02": {
-      "verifiedAt": "2026-12-24T00:00:00Z"
+      "verifiedAt": "2026-12-25T00:00:00Z"
     },
     "5.3.03": {
-      "verifiedAt": "2026-12-24T00:00:00Z"
+      "verifiedAt": "2026-12-25T00:00:00Z"
     },
     "5.3.04": {
-      "verifiedAt": "2026-12-24T00:00:00Z"
+      "verifiedAt": "2026-12-25T00:00:00Z"
     },
     "5.3.05": {
-      "verifiedAt": "2026-12-24T00:00:00Z"
+      "verifiedAt": "2026-12-25T00:00:00Z"
     }
   }
 }

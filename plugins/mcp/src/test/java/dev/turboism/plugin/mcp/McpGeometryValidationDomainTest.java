@@ -171,6 +171,90 @@ class McpGeometryValidationDomainTest {
         error(f.callConflictPolygons(Map.of()), "PERMISSION_DENIED");
     }
 
+    @Test
+    void hostConflictPolygonsSupportsBoundedVerticesAndHighlightReadWhileStayingReadOnly() {
+        var f = new Fixture();
+        var tri = List.of(new Point2(0f, 0f), new Point2(1f, 0f), new Point2(0f, 1f));
+        f.conflictDiagnosticReport = HostConflictPolygonDiagnosticReport.fromDrawables(
+                List.of(new DrawableConflictPolygonDiagnostic(new ArtMeshId("ArtMesh1"), 2, tri, 6, true)));
+        f.highlightState = new HostConflictPolygonHighlightState(true, new Color(1f, 0f, 1f, 0.8f));
+
+        var result = f.callConflictPolygons(Map.of(
+                "includeVertices",
+                true,
+                "includeHighlightState",
+                true,
+                "drawableIds",
+                List.of("ArtMesh1"),
+                "maxVerticesPerDrawable",
+                3,
+                "maxTotalVertices",
+                6));
+        assertEquals(true, result.get("ok"), result.toString());
+        assertEquals(true, result.get("verticesTruncated"));
+        assertEquals("xy_triangle_list", result.get("vertexCoordinateLayout"));
+        var highlight = (Map<?, ?>) result.get("highlight");
+        assertEquals(true, highlight.get("enabled"));
+        var drawables = (List<?>) result.get("drawables");
+        assertEquals(1, drawables.size());
+        var row = (Map<?, ?>) drawables.get(0);
+        assertEquals("ArtMesh1", row.get("drawableId"));
+        assertEquals(6, row.get("totalVertexCount"));
+        assertEquals(true, row.get("verticesTruncated"));
+        assertEquals(3, ((List<?>) row.get("vertices")).size());
+
+        var readAnnotations = (Map<?, ?>) f.tools
+                .registration(McpGeometryValidationDomain.HOST_CONFLICT_POLYGONS)
+                .publicDefinition()
+                .get("annotations");
+        assertEquals(true, readAnnotations.get("readOnlyHint"));
+    }
+
+    @Test
+    void hostConflictPolygonsControlHandlesUpdateClearHighlightStaleAndUnsupportedVersion() {
+        var f = new Fixture();
+        var reg = f.tools.registration(McpGeometryValidationDomain.HOST_CONFLICT_POLYGONS_CONTROL);
+        assertEquals(McpOperationEffect.EXTERNAL_SIDE_EFFECT, reg.effect());
+        assertFalse(reg.transactionEligible());
+        assertEquals(false, ((Map<?, ?>) reg.publicDefinition().get("annotations")).get("readOnlyHint"));
+
+        var updated = f.callConflictPolygonsControl(Map.of("action", "update", "drawableIds", List.of("ArtMesh1")));
+        assertEquals(true, updated.get("ok"), updated.toString());
+        assertEquals(1, updated.get("affectedDrawableCount"));
+        assertEquals("model_runtime_cache_non_undoable", updated.get("scope"));
+
+        var cleared = f.callConflictPolygonsControl(Map.of("action", "clear"));
+        assertEquals(true, cleared.get("ok"), cleared.toString());
+        assertEquals(2, cleared.get("affectedDrawableCount"));
+
+        var setHighlight = f.callConflictPolygonsControl(Map.of(
+                "action",
+                "set_highlight",
+                "highlightEnabled",
+                false,
+                "highlightColor",
+                Map.of("red", 0.25, "green", 0.5, "blue", 0.75, "alpha", 1.0)));
+        assertEquals(true, setHighlight.get("ok"), setHighlight.toString());
+        assertEquals("editor_global_non_undoable", setHighlight.get("scope"));
+        assertEquals(false, ((Map<?, ?>) setHighlight.get("highlight")).get("enabled"));
+        assertFalse(f.highlightState.enabled());
+
+        // Partial highlight update preserves existing color
+        var partial = f.callConflictPolygonsControl(Map.of("action", "set_highlight", "highlightEnabled", true));
+        assertEquals(true, partial.get("ok"), partial.toString());
+        assertTrue(f.highlightState.enabled());
+        assertEquals(0.25f, f.highlightState.color().red());
+
+        // Stale document binding rejected
+        f.binding.put("documentId", "other-doc");
+        error(f.callConflictPolygonsControl(Map.of("action", "update")), "STALE_STATE");
+
+        // Pre-5.3 returns UNSUPPORTED_VERSION
+        f = new Fixture();
+        f.conflictFailure = new UnsupportedOperationException("requires Cubism 5.3.00");
+        error(f.callConflictPolygonsControl(Map.of("action", "update")), "UNSUPPORTED_VERSION");
+    }
+
     private static void error(Map<String, Object> result, String code) {
         assertEquals(false, result.get("ok"), result.toString());
         assertEquals(code, ((Map<?, ?>) result.get("error")).get("code"));
@@ -325,6 +409,10 @@ class McpGeometryValidationDomainTest {
             default -> throw new AssertionError("Read-only tool unexpectedly called " + name);
         });
         HostConflictPolygonReport conflictReport = new HostConflictPolygonReport(false, 0, List.of());
+        HostConflictPolygonDiagnosticReport conflictDiagnosticReport =
+                new HostConflictPolygonDiagnosticReport(false, 0, false, List.of());
+        HostConflictPolygonHighlightState highlightState =
+                new HostConflictPolygonHighlightState(true, new Color(1.0f, 0.0f, 1.0f, 0.8f));
         RuntimeException conflictFailure;
         final CubismModel model = proxy(CubismModel.class, (name, a) -> {
             if (name.equals("drawables"))
@@ -334,7 +422,24 @@ class McpGeometryValidationDomainTest {
                 });
             if (name.equals("hostConflictPolygons")) {
                 if (conflictFailure != null) throw conflictFailure;
+                if (a != null && a.length == 1 && a[0] instanceof HostConflictPolygonQuery) {
+                    return conflictDiagnosticReport;
+                }
                 return conflictReport;
+            }
+            if (name.equals("hostConflictPolygonHighlight")) {
+                if (conflictFailure != null) throw conflictFailure;
+                return highlightState;
+            }
+            if (name.equals("updateHostConflictPolygons") || name.equals("clearHostConflictPolygons")) {
+                if (conflictFailure != null) throw conflictFailure;
+                List<?> ids = (List<?>) a[0];
+                return ids.isEmpty() ? 2 : ids.size();
+            }
+            if (name.equals("setHostConflictPolygonHighlight")) {
+                if (conflictFailure != null) throw conflictFailure;
+                highlightState = new HostConflictPolygonHighlightState((Boolean) a[0], (Color) a[1]);
+                return highlightState;
             }
             throw new AssertionError(name);
         });
@@ -420,6 +525,16 @@ class McpGeometryValidationDomainTest {
             merged.put("modelId", "model");
             merged.putAll(extraArgs);
             return (Map<String, Object>) tools.call(McpGeometryValidationDomain.HOST_CONFLICT_POLYGONS, merged)
+                    .get("structuredContent");
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> callConflictPolygonsControl(Map<String, Object> extraArgs) {
+            Map<String, Object> merged = new LinkedHashMap<>();
+            merged.put("documentId", "doc");
+            merged.put("modelId", "model");
+            merged.putAll(extraArgs);
+            return (Map<String, Object>) tools.call(McpGeometryValidationDomain.HOST_CONFLICT_POLYGONS_CONTROL, merged)
                     .get("structuredContent");
         }
     }
