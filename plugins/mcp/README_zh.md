@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.32
+version: 0.68.33
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.32` |
+| 版本 | `0.68.33` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -379,9 +379,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 更新日志
 
-### 0.68.32
+### 0.68.33
 
 - 新增会话独占的事件驱动 MCP 草稿会话工具（`turboism.draft.create`、`turboism.draft.stage`、`turboism.draft.preview`、`turboism.draft.publish`、`turboism.draft.cancel`），支持非破坏性候选预览差异、乐观修订锁定（`STALE_STATE`）与单次 Undo 步骤原子发布。
+
+### 0.68.32
+
+- 在 `McpAutoFaceDomain` 中恢复显式 `AutoFace` 类型绑定，使 SDK 插件消费者守卫能够识别 MCP 对 `AutoFace` 的第一方调用。
 
 ### 0.68.31
 

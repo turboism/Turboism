@@ -953,6 +953,10 @@
       ],
       [
         "dev.turboism.keybinding",
+        "dev.turboism.runtime"
+      ],
+      [
+        "dev.turboism.keybinding",
         "dev.turboism.ui"
       ],
       [

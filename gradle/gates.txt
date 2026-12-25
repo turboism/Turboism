@@ -72,6 +72,8 @@ member devCheck checkToolbarIconScaleVariants
 member devCheck checkPluginApiRanges
 member devCheck checkPluginApiFloors
 member devCheck checkSdkApiCompatibility
+member devCheck checkSdkApiCurrent
+member devCheck checkPythonSdkApiCurrent
 member devCheck verifyFirstPartyPluginReadmes
 member devCheck checkOfficialPluginI18nCompleteness
 member devCheck checkOfficialPluginReadmes
@@ -119,7 +121,7 @@ member checkIntegration :bootstrap:checkBootstrapLaunchLeasePremain
 member checkIntegration :testing:integration-tests:previewPluginRuntimeTest
 
 # --- checkCompletedCommit: everything a coherent change must survive ---------------------------
-aggregate checkCompletedCommit group="verification" owner=".github/workflows/ci.yml:113" description="Runs the complete automated repository gate for a coherent completed change." harm="a change lands with a failing module suite, unformatted sources, a stale SDK API baseline or an unexecuted test corpus, so a green main stops meaning the repository is releasable"
+aggregate checkCompletedCommit group="verification" owner=".github/workflows/ci.yml:114" description="Runs the complete automated repository gate for a coherent completed change." harm="a change lands with a failing module suite, unformatted sources, a stale SDK API baseline or an unexecuted test corpus, so a green main stops meaning the repository is releasable"
 member checkCompletedCommit checkIntegration
 member checkCompletedCommit @all-module-tests
 member checkCompletedCommit :sdk:javadoc

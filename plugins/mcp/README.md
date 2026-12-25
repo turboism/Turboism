@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.32
+version: 0.68.33
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.32` |
+| Version | `0.68.33` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 141 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -571,9 +571,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.32
+### 0.68.33
 
 - Add session-owned, event-driven MCP draft sessions (`turboism.draft.create`, `turboism.draft.stage`, `turboism.draft.preview`, `turboism.draft.publish`, `turboism.draft.cancel`) with non-mutating candidate preview diffs, optimistic revision pinning (`STALE_STATE`), and single-Undo-step atomic publishing.
+
+### 0.68.32
+
+- Restore explicit `AutoFace` type binding in `McpAutoFaceDomain` so the SDK plugin-consumer guard recognizes MCP's first-party `AutoFace` usage.
 
 ### 0.68.31
 

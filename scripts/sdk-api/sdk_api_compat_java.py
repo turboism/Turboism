@@ -8,6 +8,7 @@ additive changes and ``@Deprecated`` backward-compatible shims.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import re
 from typing import Iterable
 
 
@@ -19,6 +20,17 @@ VISIBILITY_RANK = {
 }
 
 TYPE_KIND_FLAGS = frozenset({"interface", "enum", "annotation", "record"})
+DEPRECATED_DESCRIPTOR = "Ljava/lang/Deprecated;"
+SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
+MIN_DEPRECATION_MINOR_WINDOW = 1
+
+
+@dataclass(frozen=True)
+class DeprecatedInfo:
+    """Decoded ``@java.lang.Deprecated`` metadata from a canonical SDK surface line."""
+
+    since: str = ""
+    for_removal: bool = False
 
 
 @dataclass(frozen=True)
@@ -294,9 +306,81 @@ def parse_java_surface(text: str) -> JavaApiSurface:
     )
 
 
+def decode_encoded_string(raw: str) -> str:
+    """Decode ``string:<units>:<XXXX>-...`` produced by ``sdk_api_baseline_common.encode_string``."""
+    if not raw.startswith("string:"):
+        raise ValueError(f"Malformed encoded string: {raw!r}")
+    rest = raw[len("string:"):]
+    count_str, sep, body = rest.partition(":")
+    if not sep:
+        raise ValueError(f"Malformed encoded string: {raw!r}")
+    expected_count = int(count_str)
+    if expected_count == 0:
+        if body:
+            raise ValueError(f"Non-empty body for zero-length encoded string: {raw!r}")
+        return ""
+    units = [int(part, 16) for part in body.split("-")]
+    if len(units) != expected_count:
+        raise ValueError(f"Encoded string length mismatch: expected {expected_count}, got {len(units)}")
+    raw_bytes = b"".join(unit.to_bytes(2, "big") for unit in units)
+    return raw_bytes.decode("utf-16-be", "surrogatepass")
+
+
+def parse_deprecated_annotation(raw_annotations: str) -> DeprecatedInfo | None:
+    """Extract ``@Deprecated`` metadata from a canonical ``annotations=`` field, or ``None``."""
+    if not raw_annotations or not raw_annotations.startswith("list:"):
+        return None
+    for entry in decode_encoded_list(raw_annotations):
+        _vis, sep, rest = entry.partition(":annotation:")
+        if not sep:
+            continue
+        desc_len_str, sep2, after_len = rest.partition(":")
+        if not sep2:
+            continue
+        desc_len = int(desc_len_str)
+        descriptor = after_len[:desc_len]
+        if descriptor != DEPRECATED_DESCRIPTOR:
+            continue
+        pairs_raw = after_len[desc_len + 1 :]
+        since = ""
+        for_removal = False
+        for pair in decode_encoded_list(pairs_raw):
+            enc_name, eq, enc_val = pair.partition("=")
+            if not eq:
+                continue
+            attr_name = decode_encoded_string(enc_name)
+            if attr_name == "since" and enc_val.startswith("string:"):
+                since = decode_encoded_string(enc_val)
+            elif attr_name == "forRemoval":
+                for_removal = enc_val == "boolean:true"
+        return DeprecatedInfo(since=since, for_removal=for_removal)
+    return None
+
+
+def _parse_semver(version: str) -> tuple[int, int, int] | None:
+    if not SEMVER_RE.fullmatch(version):
+        return None
+    major, minor, patch = version.split(".")
+    return int(major), int(minor), int(patch)
+
+
+def _deprecation_window_elapsed(
+    since_ver: tuple[int, int, int],
+    current_ver: tuple[int, int, int],
+    min_minor_window: int = MIN_DEPRECATION_MINOR_WINDOW,
+) -> bool:
+    if current_ver[0] > since_ver[0]:
+        return True
+    if current_ver[0] < since_ver[0]:
+        return False
+    return (current_ver[1] - since_ver[1]) >= min_minor_window
+
+
 def check_java_compatibility(
     baseline: JavaApiSurface,
     current: JavaApiSurface,
+    *,
+    current_version: str | None = None,
 ) -> list[CompatibilityViolation]:
     """Compare ``baseline`` against ``current`` and return all breaking-change violations."""
     violations: list[CompatibilityViolation] = []
@@ -305,7 +389,104 @@ def check_java_compatibility(
     _check_record_components(baseline, current, violations)
     _check_methods(baseline, current, violations)
     _check_added_abstract_methods(baseline, current, violations)
+    _check_deprecation_lifecycle(baseline, current, violations, current_version=current_version)
     return violations
+
+
+def _check_deprecation_lifecycle(
+    baseline: JavaApiSurface,
+    current: JavaApiSurface,
+    violations: list[CompatibilityViolation],
+    *,
+    current_version: str | None = None,
+) -> None:
+    cur_ver = _parse_semver(current_version) if current_version else None
+    suggested_since = current_version if cur_ver is not None else "0.71.0"
+
+    entries: list[tuple[str, str, str | None]] = []
+    for name in sorted(current.classes):
+        cls = current.classes[name]
+        old_cls = baseline.classes.get(name)
+        entries.append((cls.display_name, cls.annotations, old_cls.annotations if old_cls is not None else None))
+    for key in sorted(current.fields):
+        fld = current.fields[key]
+        old_fld = baseline.fields.get(key)
+        entries.append((fld.display_name, fld.annotations, old_fld.annotations if old_fld is not None else None))
+    for key in sorted(current.record_components):
+        comp = current.record_components[key]
+        old_comp = baseline.record_components.get(key)
+        entries.append((comp.display_name, comp.annotations, old_comp.annotations if old_comp is not None else None))
+    for key in sorted(current.methods):
+        meth = current.methods[key]
+        old_meth = baseline.methods.get(key)
+        entries.append((meth.display_name, meth.annotations, old_meth.annotations if old_meth is not None else None))
+
+    for symbol, new_annotations, old_annotations in entries:
+        new_dep = parse_deprecated_annotation(new_annotations)
+        if new_dep is None:
+            continue
+        since_ver = _parse_semver(new_dep.since) if new_dep.since else None
+        if not new_dep.since:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_DEPRECATED_MISSING_SINCE",
+                    symbol=symbol,
+                    message="@Deprecated annotation is missing a required 'since' SemVer attribute",
+                    remediation=(
+                        f'Declare @Deprecated(since = "{suggested_since}") and document the replacement '
+                        "in the @deprecated Javadoc tag."
+                    ),
+                )
+            )
+        elif since_ver is None:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_DEPRECATED_INVALID_SINCE",
+                    symbol=symbol,
+                    message=f"@Deprecated(since = {new_dep.since!r}) is not a valid MAJOR.MINOR.PATCH SemVer version",
+                    remediation=f'Use a canonical SemVer version such as @Deprecated(since = "{suggested_since}").',
+                )
+            )
+
+        if not new_dep.for_removal:
+            continue
+        old_dep = parse_deprecated_annotation(old_annotations) if old_annotations is not None else None
+        if old_dep is not None and old_dep.for_removal:
+            continue
+        if old_dep is None:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_PREMATURE_FOR_REMOVAL",
+                    symbol=symbol,
+                    message=(
+                        "marked @Deprecated(forRemoval = true) without first shipping a non-removal "
+                        "@Deprecated(since = ...) release"
+                    ),
+                    remediation=(
+                        f'First deprecate with @Deprecated(since = "{suggested_since}") (forRemoval = false) '
+                        f"and wait at least {MIN_DEPRECATION_MINOR_WINDOW} minor release(s) before promoting to forRemoval = true."
+                    ),
+                )
+            )
+        elif cur_ver is not None and since_ver is not None and not _deprecation_window_elapsed(since_ver, cur_ver):
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_PREMATURE_FOR_REMOVAL",
+                    symbol=symbol,
+                    message=(
+                        f"promoted to @Deprecated(forRemoval = true) in {current_version} before completing "
+                        f"the minimum {MIN_DEPRECATION_MINOR_WINDOW}-minor-release deprecation window since {new_dep.since}"
+                    ),
+                    remediation=(
+                        f'Keep @Deprecated(since = "{new_dep.since}") without forRemoval = true until at least '
+                        f"{MIN_DEPRECATION_MINOR_WINDOW} minor release(s) after {new_dep.since}."
+                    ),
+                )
+            )
 
 
 def _check_classes(
