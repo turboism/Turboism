@@ -117,63 +117,24 @@ jobs:
     if: >-
       github.repository == 'turboism/Turboism' &&
       (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    uses: ./.github/workflows/host-table-jar-verification.yml
+    secrets: inherit
+    with:
+      source_sha: ${{ github.sha }}
+
+  host-table-jar-verification-fork-notice:
+    name: Host table JAR verification (fork PR notice)
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
     steps:
-      - name: Check host artifact token availability
-        id: artifact-token
-        env:
-          CUBISM_HOST_ARTIFACTS_TOKEN: ${{ secrets.CUBISM_HOST_ARTIFACTS_TOKEN }}
+      - name: Report offline sidecar gate coverage for fork PR
         run: |
-          if [ -n "$CUBISM_HOST_ARTIFACTS_TOKEN" ]; then
-            echo "available=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::CUBISM_HOST_ARTIFACTS_TOKEN is not configured; skipping 21-JAR host table verification."
-            echo "available=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Check out exact event commit
-        if: steps.artifact-token.outputs.available == 'true'
-        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - name: Check out reviewed Cubism host artifacts
-        if: steps.artifact-token.outputs.available == 'true'
-        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
-        with:
-          repository: turboism/cubism-host-artifacts
-          token: ${{ secrets.CUBISM_HOST_ARTIFACTS_TOKEN }}
-          path: build/cubism-host-artifacts
-          persist-credentials: false
-
-      - name: Set up Java 17
-        if: steps.artifact-token.outputs.available == 'true'
-        uses: actions/setup-java@d2bb5a81bf6132351ee9adcc0bba8261a8d34d48
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-
-      - name: Restore Gradle build and SDK reference caches
-        if: steps.artifact-token.outputs.available == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.gradle/caches/build-cache-1
-            ~/.gradle/caches/turboism-sdk-reference-v1
-          key: turboism-gradle-build-cache-v1-${{ github.workflow }}-host-tables-${{ github.sha }}
-          restore-keys: |
-            turboism-gradle-build-cache-v1-${{ github.workflow }}-${{ github.sha }}-
-            turboism-gradle-build-cache-v1-${{ github.workflow }}-
-            turboism-gradle-build-cache-v1-
-
-      - name: Verify host tables and Cubism version coverage across all 21 JARs
-        if: steps.artifact-token.outputs.available == 'true'
-        env:
-          TURBOISM_CUBISM_REF_ROOT: ${{ github.workspace }}/build/cubism-host-artifacts
-          TURBOISM_CUBISM_REF: ${{ github.workspace }}/build/cubism-host-artifacts
-        run: >-
-          ./gradlew --no-daemon :runtime:hostTableArtifactTest checkCubismVersionCoverage
-          -PturboismRequireCubismJars=true --console=plain
+          echo '::notice::Fork PRs cannot access CUBISM_HOST_ARTIFACTS_TOKEN; host table sidecar binding completeness is enforced offline by HostTableSidecarCompletenessTest in devCheck.'
+          {
+            echo '## Host table JAR verification (fork PR)'
+            echo 'Fork pull requests cannot access `CUBISM_HOST_ARTIFACTS_TOKEN`, so the 21-JAR bytecode verification workflow is skipped.'
+            echo 'Sidecar binding completeness across all host tables and 21 reviewed Cubism versions is enforced offline in `devCheck` (`HostTableSidecarCompletenessTest`).'
+          } >> "$GITHUB_STEP_SUMMARY"

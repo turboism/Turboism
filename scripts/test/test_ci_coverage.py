@@ -503,7 +503,7 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     check_plugin_version_bump_workflow(root)
     release_workflow = workflow_document(root, 'release.yml')
     check_windows_release_gate(release_workflow)
-    check_host_table_jar_verification_gate(workflow, release_workflow)
+    check_host_table_jar_verification_gate(root, workflow, release_workflow)
     check_fast_stable_promotion(release_workflow)
 
 
@@ -748,9 +748,45 @@ def check_windows_release_gate(workflow: dict) -> None:
         assert verification in commands, f'Windows release gate lost {verification}'
 
 
-def check_host_table_jar_verification_gate(ci_workflow: dict, release_workflow: dict) -> None:
-    """Ensure the 21-JAR host table verification job is wired into CI while release.yml stays secretless."""
+def check_host_table_jar_verification_gate(
+    root: Path, ci_workflow: dict, release_workflow: dict
+) -> None:
+    """Ensure the 21-JAR host table verification reusable workflow gates both CI and release candidates."""
     name = 'host-table-jar-verification'
+    reusable_ref = './.github/workflows/host-table-jar-verification.yml'
+
+    reusable = workflow_document(root, 'host-table-jar-verification.yml')
+    reusable_triggers = reusable.get('on', reusable.get(True)) or {}
+    assert set(reusable_triggers) == {'workflow_call'}, \
+        'host-table-jar-verification.yml must trigger on workflow_call only'
+    call_inputs = (reusable_triggers.get('workflow_call') or {}).get('inputs') or {}
+    assert 'source_sha' in call_inputs and call_inputs['source_sha'].get('required') is True, \
+        'host-table-jar-verification.yml must require source_sha input'
+    assert reusable.get('permissions') == {'contents': 'read'}, \
+        'host-table-jar-verification.yml must stay read-only'
+    verify_job = reusable['jobs'].get('verify')
+    assert verify_job is not None, 'host-table-jar-verification.yml is missing verify job'
+    verify_if = str(verify_job.get('if', ''))
+    assert "github.repository == 'turboism/Turboism'" in verify_if, \
+        'host-table-jar-verification.yml must restrict execution to turboism/Turboism'
+    assert 'inputs.source_sha == github.sha' in verify_if, \
+        'host-table-jar-verification.yml must lock inputs.source_sha == github.sha'
+    verify_runs = job_runs(verify_job)
+    for marker in (
+        ':runtime:hostTableArtifactTest',
+        'checkCubismVersionCoverage',
+        '-PturboismRequireCubismJars=true',
+        'exit 1',
+    ):
+        assert marker in verify_runs, f'host-table-jar-verification.yml lost {marker}'
+    assert 'skipping 21-JAR host table verification' not in verify_runs, \
+        'host-table-jar-verification.yml must fail closed when CUBISM_HOST_ARTIFACTS_TOKEN is missing'
+    assert any(
+        step.get('uses', '').startswith('actions/checkout@')
+        and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
+        for step in verify_job.get('steps', [])
+    ), 'host-table-jar-verification.yml must check out turboism/cubism-host-artifacts'
+
     ci_job = ci_workflow['jobs'].get(name)
     assert ci_job is not None, f'ci.yml is missing {name}'
     ci_if = str(ci_job.get('if', ''))
@@ -758,16 +794,30 @@ def check_host_table_jar_verification_gate(ci_workflow: dict, release_workflow: 
         'ci.yml host-table-jar-verification must be restricted to turboism/Turboism'
     assert 'github.event.pull_request.head.repo.full_name == github.repository' in ci_if, \
         'ci.yml host-table-jar-verification must skip fork pull requests'
-    ci_runs = job_runs(ci_job)
-    for marker in (':runtime:hostTableArtifactTest', 'checkCubismVersionCoverage', '-PturboismRequireCubismJars=true'):
-        assert marker in ci_runs, f'ci.yml {name} lost {marker}'
-    assert any(
-        step.get('uses', '').startswith('actions/checkout@')
-        and (step.get('with') or {}).get('repository') == 'turboism/cubism-host-artifacts'
-        for step in ci_job.get('steps', [])
-    ), f'ci.yml {name} must check out turboism/cubism-host-artifacts'
-    assert name not in release_workflow['jobs'], \
-        'release.yml must remain secretless and must not embed CUBISM_HOST_ARTIFACTS_TOKEN'
+    assert ci_job.get('uses') == reusable_ref, f'ci.yml {name} must call {reusable_ref}'
+    assert ci_job.get('secrets') == 'inherit', f'ci.yml {name} must pass secrets: inherit'
+    assert (ci_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
+        f'ci.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
+    fork_notice = ci_workflow['jobs'].get('host-table-jar-verification-fork-notice')
+    assert fork_notice is not None, 'ci.yml must provide an explicit fork PR notice job'
+
+    release_jobs = release_workflow['jobs']
+    assert name in release_jobs, f'release.yml is missing {name}'
+    assert name not in release_jobs['build']['needs'], \
+        'host-table-jar-verification must run beside the candidate build, not serialize it'
+    for gated in ('sign-framework-update', 'verify-release-candidate', 'publish-nightly'):
+        assert name in release_jobs[gated]['needs'], f'{gated} must wait for {name}'
+        condition = release_jobs[gated].get('if', '')
+        assert f"needs.{name}.result == 'success'" in condition, \
+            f'{gated} must explicitly require needs.{name}.result == success'
+    rel_job = release_jobs[name]
+    assert rel_job.get('needs') == 'preflight', f'release.yml {name} must depend on preflight'
+    assert rel_job.get('if') == "needs.preflight.outputs.should_build == 'true'", \
+        f'release.yml {name} must run for every channel and build mode that produces a candidate'
+    assert rel_job.get('uses') == reusable_ref, f'release.yml {name} must call {reusable_ref}'
+    assert rel_job.get('secrets') == 'inherit', f'release.yml {name} must pass secrets: inherit'
+    assert (rel_job.get('with') or {}).get('source_sha') == '${{ github.sha }}', \
+        f'release.yml {name} must pass source_sha: ${{{{ github.sha }}}}'
 
 
 def check_channel_topology(document: dict) -> None:

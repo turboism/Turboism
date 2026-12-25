@@ -584,7 +584,11 @@ val runtimeTestParallelForks =
 val runtimeTestDefaultMethodTimeout = "90s"
 
 tasks.named<Test>("test") {
-    inputs.files(frameworkUpdateToolingFiles)
+    inputs.files(
+        frameworkUpdateToolingFiles,
+        rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
+        rootProject.file("compatibility/cubism/reviewed-releases.json"),
+    )
     @Suppress("UNCHECKED_CAST")
     val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
     systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
@@ -630,6 +634,10 @@ val admissionUnitTests by
     tasks.registering(Test::class) {
         group = "verification"
         description = "Runs the offline mapping, adapter, and plugin-context admission unit tests."
+        inputs.files(
+            rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
+            rootProject.file("compatibility/cubism/reviewed-releases.json"),
+        )
         @Suppress("UNCHECKED_CAST")
         val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
         testClassesDirs = sourceSets.test.get().output.classesDirs

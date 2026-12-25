@@ -335,6 +335,272 @@ final class HostTableJarVerifier {
                 allVersions.size(), tablesChecked, catalogSymbolCount, List.copyOf(missingEntries));
     }
 
+    /**
+     * Verifies sidecar binding completeness and reference resolution across all {@code versions}
+     * without requiring local Cubism JARs.
+     */
+    static VerificationResult verifySidecarBindingsOffline(
+            final List<String> versions,
+            final Path catalogPath,
+            final Path hostSymbolsPath,
+            final List<Path> targetClassTablePaths,
+            final Path memberBindingsPath)
+            throws IOException {
+        if (memberBindingsPath == null) {
+            throw new IllegalArgumentException("memberBindingsPath is required for offline sidecar verification");
+        }
+        final List<String> allVersions = List.copyOf(versions);
+        final Set<String> versionSet = new LinkedHashSet<>(allVersions);
+        final JsonNode catalogRoot = MAPPER.readTree(catalogPath.toFile());
+        final JsonNode symbolsNode = catalogRoot.path("symbols");
+        final JsonNode sidecarTablesNode =
+                MAPPER.readTree(memberBindingsPath.toFile()).path("tables");
+        final JsonNode hostSymbolsTable = hostSymbolsPath != null ? MAPPER.readTree(hostSymbolsPath.toFile()) : null;
+
+        final Map<MissingKey, List<String>> missingByKey = new LinkedHashMap<>();
+
+        final Set<String> knownTableNames = new LinkedHashSet<>();
+        if (hostSymbolsPath != null) {
+            knownTableNames.add(hostSymbolsPath.getFileName().toString());
+        }
+        for (Path tablePath : targetClassTablePaths) {
+            knownTableNames.add(tablePath.getFileName().toString());
+        }
+        if (sidecarTablesNode != null && sidecarTablesNode.isObject()) {
+            final Iterator<String> sidecarTableNames = sidecarTablesNode.fieldNames();
+            while (sidecarTableNames.hasNext()) {
+                final String sidecarTableName = sidecarTableNames.next();
+                if (!knownTableNames.contains(sidecarTableName)) {
+                    recordMissing(
+                            missingByKey,
+                            sidecarTableName,
+                            "sidecar",
+                            "<stale sidecar table: table not found in host tables>",
+                            "<schema>");
+                }
+            }
+        }
+
+        int catalogSymbolCount = 0;
+        final Iterator<Map.Entry<String, JsonNode>> symIt = symbolsNode.fields();
+        while (symIt.hasNext()) {
+            symIt.next();
+            catalogSymbolCount++;
+        }
+
+        int tablesChecked = 0;
+        if (hostSymbolsPath != null) {
+            verifyTableOffline(
+                    hostSymbolsPath,
+                    hostSymbolsTable,
+                    symbolsNode,
+                    hostSymbolsTable,
+                    sidecarTablesNode,
+                    versionSet,
+                    missingByKey);
+            tablesChecked++;
+        }
+        for (Path tablePath : targetClassTablePaths) {
+            verifyTableOffline(
+                    tablePath,
+                    MAPPER.readTree(tablePath.toFile()),
+                    symbolsNode,
+                    hostSymbolsTable,
+                    sidecarTablesNode,
+                    versionSet,
+                    missingByKey);
+            tablesChecked++;
+        }
+
+        final List<MissingEntry> missingEntries = new ArrayList<>(missingByKey.size());
+        for (Map.Entry<MissingKey, List<String>> entry : missingByKey.entrySet()) {
+            final MissingKey key = entry.getKey();
+            missingEntries.add(
+                    new MissingEntry(key.tableName(), key.entryKey(), key.className(), List.copyOf(entry.getValue())));
+        }
+        return new VerificationResult(
+                allVersions.size(), tablesChecked, catalogSymbolCount, List.copyOf(missingEntries));
+    }
+
+    private static void verifyTableOffline(
+            final Path tablePath,
+            final JsonNode table,
+            final JsonNode catalogSymbols,
+            final JsonNode hostSymbolsTable,
+            final JsonNode sidecarTablesNode,
+            final Set<String> availableVersions,
+            final Map<MissingKey, List<String>> missingByKey) {
+        final String tableName = tablePath.getFileName().toString();
+        final List<String> supportedVersions = resolveSupportedVersions(table, availableVersions);
+        final JsonNode sidecarTableNode =
+                sidecarTablesNode != null && sidecarTablesNode.isObject() ? sidecarTablesNode.get(tableName) : null;
+
+        if (sidecarTableNode != null && sidecarTableNode.isObject()) {
+            final Set<String> declaredValueKeys = collectDeclaredValueKeys(table.get("values"));
+            final Iterator<String> sidecarKeys = sidecarTableNode.fieldNames();
+            while (sidecarKeys.hasNext()) {
+                final String sidecarKey = sidecarKeys.next();
+                if (!declaredValueKeys.contains(sidecarKey)) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "sidecar." + sidecarKey,
+                            "<stale sidecar binding: key not found in table values>",
+                            "<schema>");
+                }
+            }
+        }
+
+        for (String version : supportedVersions) {
+            final List<String> rawEntries = resolveClassList(table, version);
+            for (String raw : rawEntries) {
+                if (raw.startsWith("@")) {
+                    final String symbolId = raw.substring(1);
+                    final JsonNode spec = catalogSymbols.get(symbolId);
+                    if (spec == null) {
+                        recordMissing(missingByKey, tableName, raw, "<unknown catalog symbol>", version);
+                        continue;
+                    }
+                    final String resolved = resolveCatalogSymbol(spec, version);
+                    if (resolved == null) {
+                        recordMissing(missingByKey, tableName, raw, "<null catalog reference>", version);
+                    }
+                }
+            }
+
+            final Map<String, String> resolvedValues = resolveValues(table.get("values"), version);
+            final Map<String, String> resolvedHostSymbols =
+                    hostSymbolsTable != null ? resolveValues(hostSymbolsTable.get("values"), version) : Map.of();
+            for (Map.Entry<String, String> valEntry : resolvedValues.entrySet()) {
+                final String key = valEntry.getKey();
+                final String value = valEntry.getValue();
+                final String orphanBaseKey = orphanMetadataBaseKey(key, resolvedValues);
+                if (orphanBaseKey != null) {
+                    recordMissing(
+                            missingByKey,
+                            tableName,
+                            "values." + key,
+                            "<orphan metadata key: missing sibling '" + orphanBaseKey + "'>",
+                            version);
+                    continue;
+                }
+                if (value == null || key.endsWith(SYNTHETIC_SUFFIX) || key.endsWith(MEMBER_KIND_SUFFIX)) {
+                    continue;
+                }
+                if ("true".equals(resolvedValues.get(key + SYNTHETIC_SUFFIX))) {
+                    continue;
+                }
+                verifyValueEntryOffline(
+                        tableName,
+                        key,
+                        value,
+                        resolvedValues,
+                        resolvedHostSymbols,
+                        catalogSymbols,
+                        sidecarTableNode,
+                        missingByKey,
+                        version);
+            }
+        }
+    }
+
+    private static void verifyValueEntryOffline(
+            final String tableName,
+            final String key,
+            final String value,
+            final Map<String, String> resolvedValues,
+            final Map<String, String> resolvedHostSymbols,
+            final JsonNode catalogSymbols,
+            final JsonNode sidecarTableNode,
+            final Map<MissingKey, List<String>> missingByKey,
+            final String version) {
+        if (value.indexOf('#') >= 0 && value.split("#", -1).length == 3) {
+            return;
+        }
+        if (key.endsWith(PREFIX_KEY_SUFFIX) && isHostClassPath(value)) {
+            return;
+        }
+        final List<String> referencedClasses = extractReferencedHostClasses(value);
+        if (key.endsWith(OWNER_SUFFIX) || key.endsWith(DESCRIPTOR_SUFFIX)) {
+            return;
+        }
+        final String rawOwner = resolvedValues.get(key + OWNER_SUFFIX);
+        if (rawOwner != null && !rawOwner.isBlank()) {
+            return;
+        }
+        final JsonNode sidecarSpec =
+                sidecarTableNode != null && sidecarTableNode.isObject() ? sidecarTableNode.get(key) : null;
+        if (sidecarSpec != null && !sidecarSpec.isNull()) {
+            verifySidecarBindingOffline(
+                    tableName,
+                    key,
+                    sidecarSpec,
+                    resolvedValues,
+                    resolvedHostSymbols,
+                    catalogSymbols,
+                    missingByKey,
+                    version);
+            return;
+        }
+        if (referencedClasses.isEmpty()) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<unbound non-class value '" + value + "': declare binding in host-table-member-bindings.json>",
+                    version);
+        }
+    }
+
+    private static void verifySidecarBindingOffline(
+            final String tableName,
+            final String key,
+            final JsonNode sidecarSpec,
+            final Map<String, String> resolvedValues,
+            final Map<String, String> resolvedHostSymbols,
+            final JsonNode catalogSymbols,
+            final Map<MissingKey, List<String>> missingByKey,
+            final String version) {
+        final ResolvedSidecarBinding binding = resolveSidecarBinding(sidecarSpec, version);
+        if (binding.skipped()) {
+            return;
+        }
+        final String kind = binding.kind();
+        if (SIDECAR_KIND_LITERAL.equals(kind)
+                || SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind)
+                || SIDECAR_KIND_PREFIX.equals(kind)
+                || SIDECAR_KIND_SYNTHETIC.equals(kind)
+                || SIDECAR_KIND_CLASS.equals(kind)) {
+            return;
+        }
+        if (!SIDECAR_KIND_MEMBER.equals(kind)) {
+            recordMissing(missingByKey, tableName, "values." + key, "<invalid sidecar kind '" + kind + "'>", version);
+            return;
+        }
+        final String owner =
+                resolveSidecarOwner(binding.owner(), resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+        if (owner == null || owner.isBlank()) {
+            recordMissing(
+                    missingByKey,
+                    tableName,
+                    "values." + key,
+                    "<unresolved sidecar owner '" + binding.owner() + "'>",
+                    version);
+            return;
+        }
+        if (binding.descriptor() != null && binding.descriptor().startsWith(VALUE_REF_PREFIX)) {
+            final String descriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
+            if (descriptor == null || descriptor.isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar descriptor '" + binding.descriptor() + "'>",
+                        version);
+            }
+        }
+    }
+
     private static void verifyTable(
             final Path tablePath,
             final JsonNode table,

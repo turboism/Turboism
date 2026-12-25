@@ -496,6 +496,151 @@ final class HostTableJarVerifierTest {
         assertTrue(summary.contains("gate-check.json [sidecar.staleKey] -> <stale sidecar binding"), summary);
     }
 
+    @Test
+    void verifiesSidecarBindingsOfflineWithoutJarsAndRejectsInvalidOrUnresolvedBindings() throws Exception {
+        final Path catalog = writeFile("host-class-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {
+                    "cubism.holder": {
+                      "default": "com/live2d/cubism/Holder",
+                      "overrides": { "5.0.00": null }
+                    }
+                  }
+                }
+                """);
+        final Path hostSymbols = writeFile("host-symbols.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/Holder"],
+                  "values": {
+                    "default": {
+                      "sharedOwner": "com/live2d/cubism/SharedOwner"
+                    }
+                  }
+                }
+                """);
+        final Path validTable = writeFile("offline-valid.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "supportedSince": "5.3.05",
+                  "default": ["@cubism.holder"],
+                  "values": {
+                    "default": {
+                      "localOwner": "com/live2d/cubism/LocalOwner",
+                      "localMethod": "a",
+                      "localMethodDesc": "()V",
+                      "sharedMethod": "b",
+                      "catalogMethod": "c",
+                      "flagValue": "true"
+                    }
+                  }
+                }
+                """);
+        final Path validSidecar = writeFile("sidecar-offline-valid.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "offline-valid.json": {
+                      "localMethod": {
+                        "owner": "@value:localOwner",
+                        "memberKind": "method",
+                        "descriptor": "@value:localMethodDesc"
+                      },
+                      "localMethodDesc": { "kind": "non_host_descriptor" },
+                      "sharedMethod": { "owner": "@hostSymbol:sharedOwner", "memberKind": "method" },
+                      "catalogMethod": { "owner": "@cubism.holder", "memberKind": "method" },
+                      "flagValue": { "kind": "literal" }
+                    }
+                  }
+                }
+                """);
+
+        final var validResult = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.0.00", "5.3.05"), catalog, hostSymbols, List.of(validTable), validSidecar);
+        assertTrue(validResult.isSuccess(), validResult.formatFailureSummary());
+        assertEquals(2, validResult.versionsChecked());
+        assertEquals(2, validResult.tablesChecked());
+
+        final Path brokenTable = writeFile("offline-broken.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["@cubism.unknown", "@cubism.holder"],
+                  "values": {
+                    "default": {
+                      "unboundKey": "x",
+                      "badKindKey": "y",
+                      "badValueOwner": "z",
+                      "badHostSymbolOwner": "w",
+                      "badCatalogOwner": "u",
+                      "badValueDesc": "v"
+                    }
+                  }
+                }
+                """);
+        final Path brokenSidecar = writeFile("sidecar-offline-broken.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "nonexistent-table.json": {
+                      "anything": { "kind": "literal" }
+                    },
+                    "offline-broken.json": {
+                      "staleKey": { "kind": "literal" },
+                      "badKindKey": { "kind": "bogus_kind" },
+                      "badValueOwner": { "owner": "@value:missingOwner", "memberKind": "method" },
+                      "badHostSymbolOwner": { "owner": "@hostSymbol:missingSym", "memberKind": "method" },
+                      "badCatalogOwner": { "owner": "@cubism.holder", "memberKind": "method" },
+                      "badValueDesc": {
+                        "owner": "@hostSymbol:sharedOwner",
+                        "memberKind": "method",
+                        "descriptor": "@value:missingDesc"
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final var brokenResult = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.0.00", "5.3.05"), catalog, hostSymbols, List.of(brokenTable), brokenSidecar);
+        assertFalse(brokenResult.isSuccess());
+        final String summary = brokenResult.formatFailureSummary();
+        assertTrue(summary.contains("nonexistent-table.json [sidecar] -> <stale sidecar table"), summary);
+        assertTrue(summary.contains("offline-broken.json [sidecar.staleKey] -> <stale sidecar binding"), summary);
+        assertTrue(summary.contains("offline-broken.json [@cubism.unknown] -> <unknown catalog symbol>"), summary);
+        assertTrue(
+                summary.contains(
+                        "offline-broken.json [@cubism.holder] -> <null catalog reference> missing in [5.0.00]"),
+                summary);
+        assertTrue(
+                summary.contains("offline-broken.json [values.unboundKey] -> <unbound non-class value 'x'"), summary);
+        assertTrue(
+                summary.contains("offline-broken.json [values.badKindKey] -> <invalid sidecar kind 'bogus_kind'>"),
+                summary);
+        assertTrue(
+                summary.contains(
+                        "offline-broken.json [values.badValueOwner] -> <unresolved sidecar owner '@value:missingOwner'>"),
+                summary);
+        assertTrue(
+                summary.contains(
+                        "offline-broken.json [values.badHostSymbolOwner] -> <unresolved sidecar owner '@hostSymbol:missingSym'>"),
+                summary);
+        assertTrue(
+                summary.contains(
+                        "offline-broken.json [values.badCatalogOwner] -> <unresolved sidecar owner '@cubism.holder'> missing in [5.0.00]"),
+                summary);
+        assertTrue(
+                summary.contains(
+                        "offline-broken.json [values.badValueDesc] -> <unresolved sidecar descriptor '@value:missingDesc'>"),
+                summary);
+    }
+
     private static byte[] generateClassBytes(
             final String internalName, final Map<String, String> fields, final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);

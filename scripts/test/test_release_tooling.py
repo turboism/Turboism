@@ -252,6 +252,27 @@ class ReleaseWorkflowTest(unittest.TestCase):
         self.assertNotIn("--market-dir", workflow)
         self.assertNotIn("turboism-market-release-", workflow)
 
+    def test_release_workflow_gates_candidates_on_protected_host_table_verification(self):
+        workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        reusable = (
+            ROOT / ".github/workflows/host-table-jar-verification.yml"
+        ).read_text(encoding="utf-8")
+        self.assertNotRegex(workflow, r"\$\{\{[^}]*\bsecrets[.\[]")
+        self.assertIn("uses: ./.github/workflows/host-table-jar-verification.yml", workflow)
+        for job_name in ("sign-framework-update", "verify-release-candidate", "publish-nightly"):
+            match = re.search(
+                rf"(?ms)^  {re.escape(job_name)}:\n.*?(?=^  [a-zA-Z0-9_-]+:\n|\Z)",
+                workflow,
+            )
+            self.assertIsNotNone(match, f"Missing job {job_name} in release.yml")
+            job_block = match.group(0)
+            self.assertIn("host-table-jar-verification", job_block)
+            self.assertIn("needs.host-table-jar-verification.result == 'success'", job_block)
+        self.assertIn("github.repository == 'turboism/Turboism'", reusable)
+        self.assertIn("inputs.source_sha == github.sha", reusable)
+        self.assertIn("secrets.CUBISM_HOST_ARTIFACTS_TOKEN", reusable)
+        self.assertIn("exit 1", reusable)
+
     def test_protected_publisher_correlates_and_verifies_provider(self):
         publisher = (ROOT / ".github/workflows/release-github-only.yml").read_text(encoding="utf-8")
         self.assertIn(
