@@ -99,6 +99,26 @@ public final class ReviewedHostArtifacts {
     }
 
     /**
+     * Returns all reviewed bundled JOGL artifacts declared in {@code reviewed-releases.json}.
+     *
+     * @return an immutable set of reviewed JOGL artifact digests
+     */
+    public static Set<HostArtifactDigest> reviewedJoglArtifacts() {
+        return REVIEWED_JOGL_ARTIFACTS;
+    }
+
+    /**
+     * Returns whether an observed JOGL artifact is one of the reviewed JOGL builds.
+     *
+     * @param joglDigest the observed JOGL artifact identity
+     * @return {@code true} only on an exact size and SHA-256 match against a reviewed JOGL artifact
+     * @throws NullPointerException when {@code joglDigest} is null
+     */
+    public static boolean isReviewedJogl(final HostArtifactDigest joglDigest) {
+        return REVIEWED_JOGL_ARTIFACTS.contains(Objects.requireNonNull(joglDigest, "joglDigest"));
+    }
+
+    /**
      * Returns whether an observed artifact is one of the reviewed Cubism artifacts.
      *
      * @param artifact the observed host artifact identity
