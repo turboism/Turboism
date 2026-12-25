@@ -72,10 +72,11 @@ class ExpandedHistoryDecodersTest {
         assertAddOrRemove(
                 registry,
                 resolver,
-                new RawImageWrapperAddOrRemove(false, new LayeredImageDouble("wrap-1", "RawWrap")),
+                new RawImageWrapperAddOrRemove(
+                        false, new LayeredImageWrapperDouble(new LayeredImageDouble("wrap-1", "RawWrap"))),
                 HistoryChange.Operation.REMOVE,
                 "RAW_IMAGE_WRAPPER",
-                null);
+                "wrap-1");
         assertAddOrRemove(
                 registry,
                 resolver,
@@ -124,14 +125,14 @@ class ExpandedHistoryDecodersTest {
                 new ParamCtrlGroupAddOrRemove(true, new ParamCtrlGroupDouble("pcg-1")),
                 HistoryChange.Operation.ADD,
                 "PARAM_CTRL_GROUP",
-                null);
+                "pcg-1");
         assertAddOrRemove(
                 registry,
                 resolver,
                 new MarkerAttrAddOrRemove(false, new AttrDouble("attr-1", "MarkerAttr")),
                 HistoryChange.Operation.REMOVE,
                 "MARKER_ATTR",
-                null);
+                "attr-1");
         assertAddOrRemove(
                 registry,
                 resolver,
@@ -236,16 +237,37 @@ class ExpandedHistoryDecodersTest {
         assertEquals("1", atlasUpdate.changes().get(0).before().orElseThrow());
         assertEquals("2", atlasUpdate.changes().get(0).after().orElseThrow());
 
-        // ParamCtrl element decoders (2)
-        final HistoryEntryDetail pcMarker =
-                decodeOk(registry, resolver, new AddOrRemoveMarkerEntry(true), "Add marker");
+        // ParamCtrl element decoders (2) — with GUID (FULL) and without element (PARTIAL fallback)
+        final HistoryEntryDetail pcMarker = decodeOk(
+                registry,
+                resolver,
+                new AddOrRemoveMarkerEntry(true, new ParamCtrlElementDouble("marker-42")),
+                "Add marker");
+        assertEquals(HistoryAction.DetailLevel.FULL, pcMarker.detailLevel());
         assertEquals("PARAM_CTRL_MARKER", pcMarker.targets().get(0).type());
+        assertEquals("marker-42", pcMarker.targets().get(0).id().orElseThrow());
         assertEquals(HistoryChange.Operation.ADD, pcMarker.changes().get(0).operation());
+        assertTrue(pcMarker.degradationCode().isEmpty());
 
-        final HistoryEntryDetail pcPoint =
-                decodeOk(registry, resolver, new AddOrRemovePointEntry(false), "Remove point");
+        final HistoryEntryDetail pcPoint = decodeOk(
+                registry,
+                resolver,
+                new AddOrRemovePointEntry(false, new ParamCtrlElementDouble("point-99")),
+                "Remove point");
+        assertEquals(HistoryAction.DetailLevel.FULL, pcPoint.detailLevel());
         assertEquals("PARAM_CTRL_POINT", pcPoint.targets().get(0).type());
+        assertEquals("point-99", pcPoint.targets().get(0).id().orElseThrow());
         assertEquals(HistoryChange.Operation.REMOVE, pcPoint.changes().get(0).operation());
+        assertTrue(pcPoint.degradationCode().isEmpty());
+
+        final HistoryEntryDetail pcMarkerPartial =
+                decodeOk(registry, resolver, new AddOrRemoveMarkerEntry(true, null), "Add marker partial");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, pcMarkerPartial.detailLevel());
+        assertEquals("PARAM_CTRL_MARKER", pcMarkerPartial.targets().get(0).type());
+        assertTrue(pcMarkerPartial.targets().get(0).id().isEmpty());
+        assertEquals(
+                "history.detail.native-target-unavailable",
+                pcMarkerPartial.degradationCode().orElseThrow());
 
         // Deformer tool decoders (4)
         final HistoryEntryDetail yureMgr = decodeOk(
@@ -307,13 +329,29 @@ class ExpandedHistoryDecodersTest {
 
         // LambdaUndo: must NEVER invoke undo/redo/getUndoFunc/getRedoFunc
         final HistoryEntryDetail lambdaDetail =
-                decodeOk(registry, resolver, new LambdaUndoDouble(invocations), "Lambda edit");
+                decodeOk(registry, resolver, new LambdaUndoDouble(invocations, null), "Lambda edit");
         assertEquals(HistoryAction.DetailLevel.PARTIAL, lambdaDetail.detailLevel());
         assertEquals("DOCUMENT", lambdaDetail.targets().get(0).type());
         assertEquals(
                 "history.detail.lambda-undo-opaque",
                 lambdaDetail.degradationCode().orElseThrow());
         assertEquals(0, invocations.get(), "LambdaUndo callbacks must never be invoked during decode");
+
+        // LambdaUndo with known model target in getTargetData(): projects concrete HistoryTarget without callbacks
+        final HistoryEntryDetail lambdaTargetDetail = decodeOk(
+                registry,
+                resolver,
+                new LambdaUndoDouble(invocations, new ArtMeshDouble("mesh-42", "HairMesh")),
+                "Lambda edit mesh");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, lambdaTargetDetail.detailLevel());
+        assertEquals("ART_MESH", lambdaTargetDetail.targets().get(0).type());
+        assertEquals("mesh-42", lambdaTargetDetail.targets().get(0).id().orElseThrow());
+        assertEquals(
+                "HairMesh", lambdaTargetDetail.targets().get(0).displayName().orElseThrow());
+        assertEquals(
+                "history.detail.lambda-undo-opaque",
+                lambdaTargetDetail.degradationCode().orElseThrow());
+        assertEquals(0, invocations.get(), "LambdaUndo callbacks must never be invoked when projecting targetData");
 
         // UUUndo$LocalSimpleUndoImpl: must NEVER invoke undo/redo
         final HistoryEntryDetail localSimpleDetail =
@@ -555,6 +593,11 @@ class ExpandedHistoryDecodersTest {
                 "cubism.editor-history.semantic.add-remove.raw-image-wrapper.item",
                 RawImageWrapperAddOrRemove.class,
                 "getItem",
+                desc(LayeredImageWrapperDouble.class)));
+        s.add(method(
+                "cubism.editor-model.layered-image-wrapper.image",
+                LayeredImageWrapperDouble.class,
+                "getImage",
                 desc(LayeredImageDouble.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.add-remove.child-layer.class", internal(ChildLayerAddOrRemove.class)));
@@ -609,6 +652,12 @@ class ExpandedHistoryDecodersTest {
                 desc(ParamCtrlGroupDouble.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.add-remove.marker-attr.class", internal(MarkerAttrAddOrRemove.class)));
+        s.add(StaticSelector.field(
+                "cubism.editor-history.semantic.add-remove.marker-attr.item",
+                internal(MarkerAttrAddOrRemove.class),
+                "targetAttr",
+                "L" + internal(AttrDouble.class) + ";",
+                18));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.add-remove.auto-deformer-node.class",
                 internal(AutoDeformerNodeAddOrRemove.class)));
@@ -644,11 +693,12 @@ class ExpandedHistoryDecodersTest {
                 ExtensionDouble.class,
                 "getGuid",
                 desc(GuidDouble.class)));
-        s.add(method(
-                "cubism.editor-model.param-ctrl-group.head-guid",
-                ParamCtrlGroupDouble.class,
-                "getHeadGuid",
-                desc(GuidDouble.class)));
+        s.add(StaticSelector.field(
+                "cubism.editor-model.mv-param-ctrl-group.head-guid",
+                internal(ParamCtrlGroupDouble.class),
+                "headParamCtrlGuid",
+                "L" + internal(GuidDouble.class) + ";",
+                2));
         s.add(method("cubism.editor-model.attr.guid", AttrDouble.class, "getGuid", desc(GuidDouble.class)));
         s.add(method("cubism.editor-model.attr.name", AttrDouble.class, "getName", "()Ljava/lang/String;"));
         s.add(method(
@@ -759,6 +809,17 @@ class ExpandedHistoryDecodersTest {
                 ParamCtrlElementBase.class,
                 "isAdd",
                 "()Z"));
+        s.add(StaticSelector.field(
+                "cubism.editor-history.semantic.param-ctrl-element.element",
+                internal(ParamCtrlElementBase.class),
+                "element",
+                "Ljava/lang/Object;",
+                2));
+        s.add(method(
+                "cubism.editor-history.semantic.param-ctrl-element.get-guid",
+                ParamCtrlElementBase.class,
+                "getGuid",
+                "(Ljava/lang/Object;)L" + internal(GuidDouble.class) + ";"));
 
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.auto-yure-manager.class", internal(AutoYureManagerEntry.class)));
@@ -825,6 +886,11 @@ class ExpandedHistoryDecodersTest {
         // Generic/opaque undoables (3)
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.lambda-undo.class", internal(LambdaUndoDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.lambda-undo.target-data",
+                LambdaUndoDouble.class,
+                "getTargetData",
+                "()Ljava/lang/Object;"));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.local-simple-undo.class", internal(LocalSimpleUndoDouble.class)));
         s.add(StaticSelector.classSelector(
@@ -924,15 +990,27 @@ class ExpandedHistoryDecodersTest {
         }
     }
 
-    public static final class RawImageWrapperAddOrRemove extends BaseAddOrRemove {
-        private final LayeredImageDouble item;
+    public static final class LayeredImageWrapperDouble {
+        private final LayeredImageDouble image;
 
-        RawImageWrapperAddOrRemove(final boolean add, final LayeredImageDouble item) {
+        LayeredImageWrapperDouble(final LayeredImageDouble image) {
+            this.image = image;
+        }
+
+        public LayeredImageDouble getImage() {
+            return image;
+        }
+    }
+
+    public static final class RawImageWrapperAddOrRemove extends BaseAddOrRemove {
+        private final LayeredImageWrapperDouble item;
+
+        RawImageWrapperAddOrRemove(final boolean add, final LayeredImageWrapperDouble item) {
             super(add, 0, new Object());
             this.item = item;
         }
 
-        public LayeredImageDouble getItem() {
+        public LayeredImageWrapperDouble getItem() {
             return item;
         }
     }
@@ -1029,8 +1107,11 @@ class ExpandedHistoryDecodersTest {
     }
 
     public static final class MarkerAttrAddOrRemove extends BaseAddOrRemove {
-        MarkerAttrAddOrRemove(final boolean add, final AttrDouble owner) {
-            super(add, 0, owner);
+        private final AttrDouble targetAttr;
+
+        MarkerAttrAddOrRemove(final boolean add, final AttrDouble targetAttr) {
+            super(add, 0, targetAttr);
+            this.targetAttr = targetAttr;
         }
     }
 
@@ -1153,14 +1234,14 @@ class ExpandedHistoryDecodersTest {
     }
 
     public static final class ParamCtrlGroupDouble {
-        private final GuidDouble headGuid;
+        private final GuidDouble headParamCtrlGuid;
 
         ParamCtrlGroupDouble(final String headGuid) {
-            this.headGuid = new GuidDouble(headGuid);
+            this.headParamCtrlGuid = new GuidDouble(headGuid);
         }
 
         public GuidDouble getHeadGuid() {
-            return headGuid;
+            return headParamCtrlGuid;
         }
     }
 
@@ -1346,27 +1427,35 @@ class ExpandedHistoryDecodersTest {
         }
     }
 
+    public record ParamCtrlElementDouble(String guid) {}
+
     public static class ParamCtrlElementBase extends BaseUndoable {
         private final boolean add;
+        private final Object element;
 
-        ParamCtrlElementBase(final boolean add) {
+        ParamCtrlElementBase(final boolean add, final Object element) {
             this.add = add;
+            this.element = element;
         }
 
         public boolean isAdd() {
             return add;
         }
+
+        public GuidDouble getGuid(final Object elem) {
+            return elem instanceof ParamCtrlElementDouble d ? new GuidDouble(d.guid()) : null;
+        }
     }
 
     public static final class AddOrRemoveMarkerEntry extends ParamCtrlElementBase {
-        AddOrRemoveMarkerEntry(final boolean add) {
-            super(add);
+        AddOrRemoveMarkerEntry(final boolean add, final Object element) {
+            super(add, element);
         }
     }
 
     public static final class AddOrRemovePointEntry extends ParamCtrlElementBase {
-        AddOrRemovePointEntry(final boolean add) {
-            super(add);
+        AddOrRemovePointEntry(final boolean add, final Object element) {
+            super(add, element);
         }
     }
 
@@ -1462,9 +1551,15 @@ class ExpandedHistoryDecodersTest {
 
     public static final class LambdaUndoDouble extends BaseUndoable {
         private final AtomicInteger invocations;
+        private final Object targetData;
 
-        LambdaUndoDouble(final AtomicInteger invocations) {
+        LambdaUndoDouble(final AtomicInteger invocations, final Object targetData) {
             this.invocations = invocations;
+            this.targetData = targetData;
+        }
+
+        public Object getTargetData() {
+            return targetData;
         }
 
         public void undo() {

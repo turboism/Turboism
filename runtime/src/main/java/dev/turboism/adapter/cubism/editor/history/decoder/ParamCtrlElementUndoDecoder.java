@@ -17,6 +17,9 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
     private static final String MARKER_CLASS = "cubism.editor-history.semantic.param-ctrl-marker.class";
     private static final String POINT_CLASS = "cubism.editor-history.semantic.param-ctrl-point.class";
     private static final String IS_ADD = "cubism.editor-history.semantic.param-ctrl-element.is-add";
+    private static final String ELEMENT_FIELD = "cubism.editor-history.semantic.param-ctrl-element.element";
+    private static final String GET_GUID = "cubism.editor-history.semantic.param-ctrl-element.get-guid";
+    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     static java.util.Set<String> declaredTargetTypes() {
         return java.util.Set.of("PARAM_CTRL_MARKER", "PARAM_CTRL_POINT");
@@ -64,7 +67,9 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
         if (!(rawAdd instanceof Boolean isAdd)) {
             return NativeHistoryDecodeResult.failed("history.detail.param-ctrl-shape-invalid");
         }
-        final HistoryTarget target = new HistoryTarget(targetType, Optional.empty(), Optional.empty());
+        final Optional<String> guid = resolveElementGuid(resolver, entry);
+        final boolean hasIdentity = guid.isPresent();
+        final HistoryTarget target = new HistoryTarget(targetType, guid, Optional.empty());
         final HistoryChange change = new HistoryChange(
                 isAdd ? HistoryChange.Operation.ADD : HistoryChange.Operation.REMOVE,
                 Optional.of(0),
@@ -74,12 +79,33 @@ final class ParamCtrlElementUndoDecoder implements NativeHistoryDecoder {
                 new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
         return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
                 boundedLabel,
-                HistoryAction.DetailLevel.PARTIAL,
+                hasIdentity ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
                 HistoryOrigin.hostUnattributed(),
                 List.of(target),
                 List.of(change),
                 Optional.empty(),
-                Optional.of("history.detail.native-target-unavailable")));
+                hasIdentity ? Optional.empty() : Optional.of("history.detail.native-target-unavailable")));
+    }
+
+    private static Optional<String> resolveElementGuid(final VerifiedMemberResolver resolver, final Object entry) {
+        if (!NativeHistoryDecoderRegistry.authorized(
+                resolver, EditorHistorySemanticSelectorContract.PARAM_CTRL_ELEMENT_IDENTITY_ALIASES)) {
+            return Optional.empty();
+        }
+        try {
+            final Object element = resolver.readField(ELEMENT_FIELD, entry);
+            if (element == null) {
+                return Optional.empty();
+            }
+            final Object rawGuid = resolver.invoke(GET_GUID, entry, element);
+            if (rawGuid == null) {
+                return Optional.empty();
+            }
+            final String guid = ModelTargetProjection.semanticString(resolver.invoke(GUID_VALUE, rawGuid));
+            return guid.isEmpty() ? Optional.empty() : Optional.of(guid);
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private static boolean isMarker(final VerifiedMemberResolver resolver, final Object entry) {

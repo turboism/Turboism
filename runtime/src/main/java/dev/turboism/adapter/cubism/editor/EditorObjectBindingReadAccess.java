@@ -19,7 +19,10 @@ import dev.turboism.sdk.cubism.model.ParameterBindingPoint;
 import dev.turboism.sdk.cubism.model.ParameterBindingTarget;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 
 /** Exact-version parameter-binding reads behind {@link EditorObjectReadAccess}. */
@@ -42,6 +45,113 @@ final class EditorObjectBindingReadAccess {
             final String identity, final Object source, final Object model, final ParameterId parameterId) {
         Objects.requireNonNull(parameterId, "parameterId");
         requireBindingReadAuthorized();
+        final ReadSnapshotState scope =
+                core.sourceBatchActive() ? null : core.activeReadSnapshot(identity, source, model);
+        if (scope != null) {
+            Map<ParameterId, List<ParameterBinding>> index = scope.parameterBindingsByParameterId();
+            if (index == null) {
+                index = buildParameterBindingIndex(identity, source, model, scope);
+                scope.setParameterBindingsByParameterId(index);
+            } else {
+                core.requireCurrent(identity, model);
+            }
+            return index.getOrDefault(parameterId, List.of());
+        }
+        return scanParameterBindingsUnscoped(identity, source, model, parameterId);
+    }
+
+    private Map<ParameterId, List<ParameterBinding>> buildParameterBindingIndex(
+            final String identity, final Object source, final Object model, final ReadSnapshotState scope) {
+        final HashMap<ParameterId, ArrayList<ParameterBinding>> mutable = new HashMap<>();
+        for (ObjectRef value : core.artMeshes(identity, source, model)) {
+            indexObjectBindings(
+                    mutable,
+                    identity,
+                    source,
+                    model,
+                    value.source(),
+                    ParameterBindingTarget.artMesh(new ArtMeshId(value.id())));
+        }
+        if (resolver.authorizesFeature(
+                EditorArtPathSelectorContract.ADAPTER_SLICE_ID,
+                EditorArtPathSelectorContract.CAPABILITY_ID,
+                EditorArtPathSelectorContract.READ_ALIASES)) {
+            for (ArtPathRef value : core.artPathRefs(identity, source, model)) {
+                indexObjectBindings(
+                        mutable,
+                        identity,
+                        source,
+                        model,
+                        value.source(),
+                        ParameterBindingTarget.artPath(new ArtPathId(value.id())));
+            }
+        }
+        for (DeformerRef value : core.deformerRefs(identity, source, model)) {
+            final ParameterBindingTarget target = value.kind() == Kind.WARP
+                    ? ParameterBindingTarget.warpDeformer(new DeformerId(value.id()))
+                    : ParameterBindingTarget.rotationDeformer(new DeformerId(value.id()));
+            indexObjectBindings(mutable, identity, source, model, value.source(), target);
+        }
+        if (resolver.hasAlias("cubism.editor-model.model-source.all-glues")
+                && resolver.hasAlias("cubism.editor-model.glue-source.class")) {
+            for (GlueRef value : core.glueRefs(identity, source, model)) {
+                indexObjectBindings(
+                        mutable,
+                        identity,
+                        source,
+                        model,
+                        value.source(),
+                        ParameterBindingTarget.glue(new GlueId(value.id())));
+            }
+        }
+        if (hasPartBindingAliases()) {
+            for (NamedSource part : scope.partSources(() -> enumeratePartSources(source))) {
+                indexObjectBindings(
+                        mutable,
+                        identity,
+                        source,
+                        model,
+                        part.source(),
+                        ParameterBindingTarget.part(new PartId(part.id())));
+            }
+        }
+        if (hasAliasBindingAliases()) {
+            for (NamedSource alias : scope.aliasSources(() -> enumerateAliasSources(source))) {
+                indexObjectBindings(
+                        mutable,
+                        identity,
+                        source,
+                        model,
+                        alias.source(),
+                        ParameterBindingTarget.alias(new AliasId(alias.id())));
+            }
+        }
+        if (mutable.isEmpty()) {
+            return Map.of();
+        }
+        final HashMap<ParameterId, List<ParameterBinding>> frozen =
+                new HashMap<>(Math.max(16, (int) (mutable.size() / 0.75F) + 1));
+        for (Map.Entry<ParameterId, ArrayList<ParameterBinding>> entry : mutable.entrySet()) {
+            frozen.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+        return Collections.unmodifiableMap(frozen);
+    }
+
+    private void indexObjectBindings(
+            final Map<ParameterId, ArrayList<ParameterBinding>> mutable,
+            final String identity,
+            final Object source,
+            final Object model,
+            final Object objectSource,
+            final ParameterBindingTarget target) {
+        for (ParameterBinding binding : parameterBindings(identity, source, model, objectSource, target)) {
+            mutable.computeIfAbsent(binding.parameterId(), ignored -> new ArrayList<>())
+                    .add(binding);
+        }
+    }
+
+    private List<ParameterBinding> scanParameterBindingsUnscoped(
+            final String identity, final Object source, final Object model, final ParameterId parameterId) {
         final ArrayList<ParameterBinding> result = new ArrayList<>();
         for (ObjectRef value : core.artMeshes(identity, source, model)) {
             parameterBindings(
@@ -92,39 +202,27 @@ final class EditorObjectBindingReadAccess {
                         .forEach(result::add);
             }
         }
-        if (resolver.hasAlias("cubism.editor-model.part-source.keyforms")
-                && resolver.hasAlias("cubism.editor-model.model-source.parts")
-                && resolver.hasAlias("cubism.editor-model.part-source.class")) {
-            for (Object partSource :
-                    list(resolver.invoke("cubism.editor-model.model-source.parts", source), "Editor Part sources")) {
-                if (!resolver.isInstance("cubism.editor-model.part-source.class", partSource)) continue;
-                final String partId = text(
-                        resolver.invoke(
-                                "cubism.editor-model.id.value",
-                                resolver.invoke("cubism.editor-model.part-source.id", partSource)),
-                        "Editor Part ID");
-                parameterBindings(identity, source, model, partSource, ParameterBindingTarget.part(new PartId(partId)))
+        if (hasPartBindingAliases()) {
+            for (NamedSource part : enumeratePartSources(source)) {
+                parameterBindings(
+                                identity,
+                                source,
+                                model,
+                                part.source(),
+                                ParameterBindingTarget.part(new PartId(part.id())))
                         .stream()
                         .filter(binding -> binding.parameterId().equals(parameterId))
                         .forEach(result::add);
             }
         }
-        if (resolver.hasAlias("cubism.editor-model.model-source.all-aliases")
-                && resolver.hasAlias("cubism.editor-model.alias-source.class")) {
-            for (Object aliasSource : list(
-                    resolver.invoke("cubism.editor-model.model-source.all-aliases", source), "Editor Alias sources")) {
-                if (!resolver.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
-                final String aliasId = text(
-                        resolver.invoke(
-                                "cubism.editor-model.id.value",
-                                resolver.invoke("cubism.editor-model.parameter-controllable-source.id", aliasSource)),
-                        "Editor Alias ID");
+        if (hasAliasBindingAliases()) {
+            for (NamedSource alias : enumerateAliasSources(source)) {
                 parameterBindings(
                                 identity,
                                 source,
                                 model,
-                                aliasSource,
-                                ParameterBindingTarget.alias(new AliasId(aliasId)))
+                                alias.source(),
+                                ParameterBindingTarget.alias(new AliasId(alias.id())))
                         .stream()
                         .filter(binding -> binding.parameterId().equals(parameterId))
                         .forEach(result::add);
@@ -145,81 +243,164 @@ final class EditorObjectBindingReadAccess {
     Object bindingTargetSource(
             final String identity, final Object source, final Object model, final ParameterBindingTarget target) {
         Objects.requireNonNull(target, "target");
+        final ReadSnapshotState scope = core.activeReadSnapshot(identity, source, model);
         return switch (target.type()) {
-            case ART_MESH ->
-                core.artMeshes(identity, source, model).stream()
+            case ART_MESH -> {
+                if (scope != null && !core.sourceBatchActive()) {
+                    core.requireCurrent(identity, model);
+                    final Object found = scope.artMeshSourceById(() -> core.artMeshes(identity, source, model))
+                            .get(target.id());
+                    if (found != null) {
+                        yield found;
+                    }
+                    throw stale("ArtMesh", target.id());
+                }
+                yield core.artMeshes(identity, source, model).stream()
                         .filter(value -> value.id().equals(target.id()))
                         .map(ObjectRef::source)
                         .findFirst()
                         .orElseThrow(() -> stale("ArtMesh", target.id()));
-            case ART_PATH ->
-                core.artPathRefs(identity, source, model).stream()
+            }
+            case ART_PATH -> {
+                if (scope != null) {
+                    core.requireCurrent(identity, model);
+                    final Object found = scope.artPathSourceById(() -> core.artPathRefs(identity, source, model))
+                            .get(target.id());
+                    if (found != null) {
+                        yield found;
+                    }
+                    throw stale("ArtPath", target.id());
+                }
+                yield core.artPathRefs(identity, source, model).stream()
                         .filter(value -> value.id().equals(target.id()))
                         .map(ArtPathRef::source)
                         .findFirst()
                         .orElseThrow(() -> stale("ArtPath", target.id()));
-            case WARP_DEFORMER, ROTATION_DEFORMER ->
-                core.deformerRefs(identity, source, model).stream()
+            }
+            case WARP_DEFORMER, ROTATION_DEFORMER -> {
+                final Kind expectedKind =
+                        target.type() == dev.turboism.sdk.cubism.model.ParameterBindingTargetType.WARP_DEFORMER
+                                ? Kind.WARP
+                                : Kind.ROTATION;
+                if (scope != null) {
+                    core.requireCurrent(identity, model);
+                    final Object found = scope.deformerSourceById(
+                                    expectedKind, () -> core.deformerRefs(identity, source, model))
+                            .get(target.id());
+                    if (found != null) {
+                        yield found;
+                    }
+                    throw stale("Deformer", target.id());
+                }
+                yield core.deformerRefs(identity, source, model).stream()
                         .filter(value -> value.id().equals(target.id()))
-                        .filter(value -> value.kind()
-                                == (target.type()
-                                                == dev.turboism.sdk.cubism.model.ParameterBindingTargetType
-                                                        .WARP_DEFORMER
-                                        ? Kind.WARP
-                                        : Kind.ROTATION))
+                        .filter(value -> value.kind() == expectedKind)
                         .map(DeformerRef::source)
                         .findFirst()
                         .orElseThrow(() -> stale("Deformer", target.id()));
-            case GLUE ->
-                core.glueRefs(identity, source, model).stream()
+            }
+            case GLUE -> {
+                if (scope != null) {
+                    core.requireCurrent(identity, model);
+                    final Object found = scope.glueSourceById(() -> core.glueRefs(identity, source, model))
+                            .get(target.id());
+                    if (found != null) {
+                        yield found;
+                    }
+                    throw stale("Glue", target.id());
+                }
+                yield core.glueRefs(identity, source, model).stream()
                         .filter(value -> value.id().equals(target.id()))
                         .map(GlueRef::source)
                         .findFirst()
                         .orElseThrow(() -> stale("Glue", target.id()));
+            }
             case PART -> {
-                if (!resolver.hasAlias("cubism.editor-model.part-source.keyforms")
-                        || !resolver.hasAlias("cubism.editor-model.model-source.parts")
-                        || !resolver.hasAlias("cubism.editor-model.part-source.class")) {
+                if (!hasPartBindingAliases()) {
                     throw new UnsupportedOperationException(
                             "Part parameter bindings require Cubism 5.3+ verified host evidence.");
                 }
-                for (Object partSource : list(
-                        resolver.invoke("cubism.editor-model.model-source.parts", source), "Editor Part sources")) {
-                    if (!resolver.isInstance("cubism.editor-model.part-source.class", partSource)) continue;
-                    final String partId = text(
-                            resolver.invoke(
-                                    "cubism.editor-model.id.value",
-                                    resolver.invoke("cubism.editor-model.part-source.id", partSource)),
-                            "Editor Part ID");
-                    if (partId.equals(target.id())) {
-                        yield partSource;
+                if (scope != null) {
+                    core.requireCurrent(identity, model);
+                    final Object found = scope.partSourceById(() -> enumeratePartSources(source))
+                            .get(target.id());
+                    if (found != null) {
+                        yield found;
+                    }
+                    throw stale("Part", target.id());
+                }
+                for (NamedSource part : enumeratePartSources(source)) {
+                    if (part.id().equals(target.id())) {
+                        yield part.source();
                     }
                 }
                 throw stale("Part", target.id());
             }
             case ALIAS -> {
-                if (!resolver.hasAlias("cubism.editor-model.model-source.all-aliases")
-                        || !resolver.hasAlias("cubism.editor-model.alias-source.class")) {
+                if (!hasAliasBindingAliases()) {
                     throw new UnsupportedOperationException(
                             "Alias parameter bindings require Cubism 5.3+ verified host evidence.");
                 }
-                for (Object aliasSource : list(
-                        resolver.invoke("cubism.editor-model.model-source.all-aliases", source),
-                        "Editor Alias sources")) {
-                    if (!resolver.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
-                    final String aliasId = text(
-                            resolver.invoke(
-                                    "cubism.editor-model.id.value",
-                                    resolver.invoke(
-                                            "cubism.editor-model.parameter-controllable-source.id", aliasSource)),
-                            "Editor Alias ID");
-                    if (aliasId.equals(target.id())) {
-                        yield aliasSource;
+                if (scope != null) {
+                    core.requireCurrent(identity, model);
+                    final Object found = scope.aliasSourceById(() -> enumerateAliasSources(source))
+                            .get(target.id());
+                    if (found != null) {
+                        yield found;
+                    }
+                    throw stale("Alias", target.id());
+                }
+                for (NamedSource alias : enumerateAliasSources(source)) {
+                    if (alias.id().equals(target.id())) {
+                        yield alias.source();
                     }
                 }
                 throw stale("Alias", target.id());
             }
         };
+    }
+
+    private boolean hasPartBindingAliases() {
+        return resolver.hasAlias("cubism.editor-model.part-source.keyforms")
+                && resolver.hasAlias("cubism.editor-model.model-source.parts")
+                && resolver.hasAlias("cubism.editor-model.part-source.class");
+    }
+
+    private boolean hasAliasBindingAliases() {
+        return resolver.hasAlias("cubism.editor-model.model-source.all-aliases")
+                && resolver.hasAlias("cubism.editor-model.alias-source.class");
+    }
+
+    private List<NamedSource> enumeratePartSources(final Object source) {
+        final List<?> raw =
+                list(resolver.invoke("cubism.editor-model.model-source.parts", source), "Editor Part sources");
+        final ArrayList<NamedSource> parts = new ArrayList<>(raw.size());
+        for (Object partSource : raw) {
+            if (!resolver.isInstance("cubism.editor-model.part-source.class", partSource)) continue;
+            final String partId = text(
+                    resolver.invoke(
+                            "cubism.editor-model.id.value",
+                            resolver.invoke("cubism.editor-model.part-source.id", partSource)),
+                    "Editor Part ID");
+            parts.add(new NamedSource(partId, partSource));
+        }
+        return List.copyOf(parts);
+    }
+
+    private List<NamedSource> enumerateAliasSources(final Object source) {
+        final List<?> raw =
+                list(resolver.invoke("cubism.editor-model.model-source.all-aliases", source), "Editor Alias sources");
+        final ArrayList<NamedSource> aliases = new ArrayList<>(raw.size());
+        for (Object aliasSource : raw) {
+            if (!resolver.isInstance("cubism.editor-model.alias-source.class", aliasSource)) continue;
+            final String aliasId = text(
+                    resolver.invoke(
+                            "cubism.editor-model.id.value",
+                            resolver.invoke("cubism.editor-model.parameter-controllable-source.id", aliasSource)),
+                    "Editor Alias ID");
+            aliases.add(new NamedSource(aliasId, aliasSource));
+        }
+        return List.copyOf(aliases);
     }
 
     private void requireBindingReadAuthorized() {

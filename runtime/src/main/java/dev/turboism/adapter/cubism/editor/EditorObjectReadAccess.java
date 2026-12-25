@@ -159,6 +159,8 @@ final class EditorObjectReadAccess {
                 hierarchyEditAccess,
                 authoringCoordinator,
                 authoringBinding);
+        final EditorArtPathPointBindingAccess artPathPointBindings =
+                new EditorArtPathPointBindingAccess(resolver, currentGuard, core, authoringWriter);
         this.artPathViews = new EditorArtPathReadViews(
                 resolver,
                 currentGuard,
@@ -167,6 +169,7 @@ final class EditorObjectReadAccess {
                 bindingReads,
                 inspector,
                 hierarchyEditAccess,
+                artPathPointBindings,
                 authoringCoordinator,
                 authoringBinding);
     }

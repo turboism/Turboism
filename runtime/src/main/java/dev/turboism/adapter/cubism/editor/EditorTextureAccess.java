@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.id.ModelImageId;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.id.TextureAtlasId;
 import dev.turboism.sdk.cubism.model.ArtMeshTextureInput;
+import dev.turboism.sdk.cubism.model.ArtMeshTextureInputs;
 import dev.turboism.sdk.cubism.model.AtlasPageAppendPlan;
 import dev.turboism.sdk.cubism.model.AtlasTexture;
 import dev.turboism.sdk.cubism.model.AuthorizedImageContent;
@@ -304,6 +305,26 @@ final class EditorTextureAccess {
         @Override
         public ModelImageBinding bindModelImage(final ModelImageId image, final ArtMeshId target) {
             return registrationBindingAccess.bindModelImage(identity, source, model, image, target);
+        }
+
+        @Override
+        public ArtMeshTextureInputs rebindModelImage(
+                final ArtMeshId target,
+                final ModelImageId image,
+                final boolean syncSourceUvs,
+                final boolean removePreviousInputs) {
+            return registrationBindingAccess.rebindModelImage(
+                    identity, source, model, target, image, syncSourceUvs, removePreviousInputs);
+        }
+
+        @Override
+        public ArtMeshTextureInputs rebindTextureAtlasRegion(
+                final ArtMeshId target,
+                final TextureAtlasId atlas,
+                final boolean syncSourceUvs,
+                final boolean removePreviousInputs) {
+            return registrationBindingAccess.rebindTextureAtlasRegion(
+                    identity, source, model, target, atlas, syncSourceUvs, removePreviousInputs);
         }
     }
 }

@@ -740,6 +740,40 @@ final class PermissionCheckedModel implements CubismModel {
             }
 
             @Override
+            public dev.turboism.sdk.cubism.model.ArtMeshTextureInputs rebindModelImage(
+                    final dev.turboism.sdk.cubism.id.ArtMeshId target,
+                    final dev.turboism.sdk.cubism.id.ModelImageId image,
+                    final boolean syncSourceUvs,
+                    final boolean removePreviousInputs) {
+                facade.requireModelWrite("model.textures.rebindModelImage");
+                final dev.turboism.sdk.cubism.model.ArtMeshTextureInputs[] updated =
+                        new dev.turboism.sdk.cubism.model.ArtMeshTextureInputs[1];
+                facade.runSemanticConfirmed(
+                        CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT,
+                        id().value(),
+                        () -> updated[0] =
+                                textures.rebindModelImage(target, image, syncSourceUvs, removePreviousInputs));
+                return updated[0];
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.ArtMeshTextureInputs rebindTextureAtlasRegion(
+                    final dev.turboism.sdk.cubism.id.ArtMeshId target,
+                    final dev.turboism.sdk.cubism.id.TextureAtlasId atlas,
+                    final boolean syncSourceUvs,
+                    final boolean removePreviousInputs) {
+                facade.requireModelWrite("model.textures.rebindTextureAtlasRegion");
+                final dev.turboism.sdk.cubism.model.ArtMeshTextureInputs[] updated =
+                        new dev.turboism.sdk.cubism.model.ArtMeshTextureInputs[1];
+                facade.runSemanticConfirmed(
+                        CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT,
+                        id().value(),
+                        () -> updated[0] =
+                                textures.rebindTextureAtlasRegion(target, atlas, syncSourceUvs, removePreviousInputs));
+                return updated[0];
+            }
+
+            @Override
             public java.util.Optional<dev.turboism.sdk.cubism.model.ArtMeshTextureInput> textureInput(
                     final dev.turboism.sdk.cubism.id.ArtMeshId target) {
                 facade.requireModelRead("model.textures.textureInput");
