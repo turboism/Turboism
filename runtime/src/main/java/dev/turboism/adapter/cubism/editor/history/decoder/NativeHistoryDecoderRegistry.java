@@ -17,7 +17,7 @@ public final class NativeHistoryDecoderRegistry {
         void register(String classAlias, Set<String> requiredAliases, NativeHistoryDecoder handler);
     }
 
-    private record ExactRoute(Set<String> requiredAliases, NativeHistoryDecoder handler) {}
+    private record ExactRoute(String classAlias, Set<String> requiredAliases, NativeHistoryDecoder handler) {}
 
     private final GroupUndoDecoder group = new GroupUndoDecoder();
     private final SelectionUndoDecoder selection = new SelectionUndoDecoder();
@@ -27,7 +27,6 @@ public final class NativeHistoryDecoderRegistry {
     private final PropertyUndoDecoder property = new PropertyUndoDecoder();
     private final SimpleUndoDecoder simple = new SimpleUndoDecoder();
     private final ListUndoDecoder list = new ListUndoDecoder();
-    private final DomainUndoDecoder domain = new DomainUndoDecoder();
     private final MorphTargetUndoDecoder morphTarget = new MorphTargetUndoDecoder();
     private final FormAnimationUndoDecoder formAnimation = new FormAnimationUndoDecoder();
     private final TextureAtlasUpdateUndoDecoder atlasUpdate = new TextureAtlasUpdateUndoDecoder();
@@ -91,7 +90,7 @@ public final class NativeHistoryDecoderRegistry {
         }
     }
 
-    private Map<String, ExactRoute> exactDispatchTable(final VerifiedMemberResolver resolver) {
+    Map<String, ExactRoute> exactDispatchTable(final VerifiedMemberResolver resolver) {
         synchronized (exactDispatchCache) {
             final Map<String, ExactRoute> cached = exactDispatchCache.get(resolver);
             if (cached != null) {
@@ -119,8 +118,17 @@ public final class NativeHistoryDecoderRegistry {
             if (selector.kind() != StaticSelector.Kind.CLASS) {
                 return;
             }
-            routes.putIfAbsent(
-                    selector.ownerInternalName().replace('/', '.'), new ExactRoute(requiredAliases, handler));
+            final String className = selector.ownerInternalName().replace('/', '.');
+            final ExactRoute existing =
+                    routes.putIfAbsent(className, new ExactRoute(classAlias, requiredAliases, handler));
+            if (existing != null) {
+                throw new IllegalStateException("Duplicate exact native history decoder route for "
+                        + className
+                        + ": "
+                        + existing.classAlias()
+                        + " vs "
+                        + classAlias);
+            }
         };
 
         registrar.register(
@@ -130,7 +138,6 @@ public final class NativeHistoryDecoderRegistry {
         selection.registerExactRoutes(registrar);
         keyFormGrid.registerExactRoutes(registrar);
         partMembership.registerExactRoutes(registrar);
-        domain.registerExactRoutes(registrar);
         addOrRemove.registerExactRoutes(registrar);
         registrar.register(
                 "cubism.editor-history.semantic.property.class",

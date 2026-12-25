@@ -270,6 +270,34 @@ final class DynamicCubismModelAccess
                             return provider.skinningService().apply(request);
                         });
             }
+
+            @Override
+            public DeformPathSkinningResult applyFromDeformPath(final DeformPathSkinningRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("Native Skinning is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
+                                throw new UnsupportedOperationException("Native Skinning is unavailable");
+                            }
+                            return provider.skinningService().applyFromDeformPath(request);
+                        });
+            }
+
+            @Override
+            public MultiApplyResult applyMulti(final MultiApplyRequest request) {
+                return withActiveLeaseOrFallback(
+                        () -> {
+                            throw new UnsupportedOperationException("Native Skinning is unavailable");
+                        },
+                        lease -> {
+                            if (!(lease.modelAccess() instanceof RuntimeSkinningProvider provider)) {
+                                throw new UnsupportedOperationException("Native Skinning is unavailable");
+                            }
+                            return provider.skinningService().applyMulti(request);
+                        });
+            }
         };
     }
 
