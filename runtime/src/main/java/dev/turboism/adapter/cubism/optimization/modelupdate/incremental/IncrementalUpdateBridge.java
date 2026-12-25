@@ -55,11 +55,12 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     /** Experimental opt-in switch; only explicit true enables reuse, re-read every frame. */
     public static final String ENABLE_PROPERTY = "turboism.optimization.incrementalUpdate";
     /**
-     * Experimental admission of glue-only affecter models; persisted as the Performance-page
+     * Admission switch for glue-only affecter models; persisted as the Performance-page
      * {@code launcher.incrementalUpdateAffecters} setting. Glue output is recomputed by the host
      * from cleared {@code affectedForm}s and the current {@code deformedForm}s every update, so
-     * reuse of the latter stays valid; any other affecter type or a host without the glue class
-     * keeps the whole model on the native path.
+     * reuse of the latter stays valid and is admitted by default when the host glue class is
+     * present; setting this property or preference to {@code false}, any other affecter type, or
+     * a host without the glue class keeps the whole model on the native path.
      */
     public static final String AFFECTER_PROPERTY = "turboism.optimization.incrementalUpdateAffecters";
     /** Slot for the {@code Consumer<Object>} update-core entry callback ({model, ctx}). */
@@ -98,13 +99,15 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     private static final String GV = "com.live2d.graphics3d.type.GVector2";
 
     private static volatile boolean configuredDefault = false;
-    private static volatile boolean configuredAffecterDefault = false;
+    private static volatile boolean configuredAffecterDefault = true;
 
     private final IncrementalUpdateTarget target;
     private final Class<?> modelingDocumentType, editModeType;
     private final DrawableFormDigest formDigest;
     /** Glue affecter type; {@code null} keeps every affecter model on the native path. */
     private final Class<?> glueType;
+    /** ArtPath drawable type; {@code null} keeps every ArtPath model on the native path. */
+    private final Class<?> artPathType;
 
     private final MethodHandle getSkipInterpolation,
             setSkipInterpolation,
@@ -150,7 +153,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             probeSkippedPairs = new LongAdder(),
             probeMismatch = new LongAdder(),
             failures = new LongAdder(),
-            digestNanos = new LongAdder();
+            digestNanos = new LongAdder(),
+            topologyRebuilds = new LongAdder();
     private final Consumer<Object> beginCallback = this::beginUpdate;
     private final Consumer<Object> endCallback = this::afterUpdate;
     private final BiConsumer<Object, Object> markCallback = this::markDirty;
@@ -160,15 +164,18 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     private final Supplier<Map<String, Long>> statistics = this::snapshot;
     private final Set<Object> changedForms = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Object> markedDeformers = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Object> cleanDeformers = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Object> previousAnimatedObjects = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Object> currentAnimatedObjects = Collections.newSetFromMap(new IdentityHashMap<>());
     private final Set<Object> visited = Collections.newSetFromMap(new IdentityHashMap<>());
-    private Thread observedThread;
+    private final ArrayDeque<Object> descendantQueue = new ArrayDeque<>();
+    private volatile Thread observedThread;
     private int activeDepth;
     private WeakReference<Object> lastViewContext = new WeakReference<>(null);
     private WeakReference<Object> lastModel = new WeakReference<>(null);
     private volatile boolean epochFull = true, epochUnsafe = true, priorSkipInterpolation;
-    private UpdateBaseline completedUpdate, pendingUpdate;
+    private volatile boolean clearOwnedSetsPending;
+    private volatile UpdateBaseline completedUpdate, pendingUpdate;
 
     private record UpdateBaseline(
             Object model,
@@ -181,12 +188,49 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             boolean editing,
             boolean enabled) {}
 
+    private static final class DeformerTopology {
+        final Object model;
+        final Object source;
+        final long documentModified;
+        final long externalMutationVersion;
+        final IdentityHashMap<Object, Object> parentByDeformer;
+        final IdentityHashMap<Object, List<Object>> childrenByDeformer;
+        final Set<Object> knownDeformers;
+
+        DeformerTopology(
+                final Object model,
+                final Object source,
+                final long documentModified,
+                final long externalMutationVersion,
+                final IdentityHashMap<Object, Object> parentByDeformer,
+                final IdentityHashMap<Object, List<Object>> childrenByDeformer,
+                final Set<Object> knownDeformers) {
+            this.model = model;
+            this.source = source;
+            this.documentModified = documentModified;
+            this.externalMutationVersion = externalMutationVersion;
+            this.parentByDeformer = parentByDeformer;
+            this.childrenByDeformer = childrenByDeformer;
+            this.knownDeformers = knownDeformers;
+        }
+
+        boolean matches(
+                final Object model,
+                final Object source,
+                final long documentModified,
+                final long externalMutationVersion) {
+            return this.model == model
+                    && this.source == source
+                    && this.documentModified == documentModified
+                    && this.externalMutationVersion == externalMutationVersion;
+        }
+    }
+
     private volatile byte[] previousDigest, previousInputs, currentInputs;
     private volatile boolean previousNarrowed;
     private volatile Properties installedProperties;
     private boolean mutationVersionAcquired;
-    private volatile Map<Object, List<Object>> childMap;
-    private volatile Object childMapModel;
+    private volatile DeformerTopology topologyCache;
 
     /**
      * Resolves every dependency method of {@code target} on {@code loader}'s host classes.
@@ -249,6 +293,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 .getField(OptimizationHostNames.UPDATER_INSTANCE)
                 .get(null);
         glueType = optionalClass(loader, "com.live2d.cubism.doc.model.affecter.glue.CGlue");
+        artPathType = optionalClass(loader, "com.live2d.cubism.doc.model.drawable.artPath.CArtPath");
     }
 
     /** Optional host type; a missing class only narrows which models may reuse. */
@@ -412,18 +457,52 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         lastViewContext = new WeakReference<>(null);
         epochFull = true;
         epochUnsafe = true;
+        topologyCache = null;
+        final Thread owner = observedThread;
+        if (owner == null || Thread.currentThread() == owner || activeDepth == 0) {
+            clearOwnedSets();
+        } else {
+            clearOwnedSetsPending = true;
+        }
+    }
+
+    /** Clears all update-thread-owned identity sets without allocating replacements. */
+    private void clearOwnedSets() {
+        clearOwnedSetsPending = false;
         changedForms.clear();
         markedDeformers.clear();
+        cleanDeformers.clear();
         previousAnimatedObjects.clear();
         currentAnimatedObjects.clear();
         visited.clear();
-        childMap = null;
-        childMapModel = null;
+        descendantQueue.clear();
     }
 
-    /** Undo/Redo may rebuild forms in place without a timestamp or interpolation callback. */
+    /**
+     * Undo/Redo may rebuild forms in place without a timestamp or interpolation callback.
+     *
+     * <p>During an active update frame, Cubism's native ArtPath pass calls
+     * {@code CArtPathSource.reinitInstance(artPath)} right before checking the host
+     * skip-interpolation flag. For that in-frame {@code CArtPath} rebuild, turn off
+     * skip-interpolation for the remainder of the frame so ArtPaths always interpolate natively
+     * after reinitialization without discarding the ArtMesh/deformer incremental baseline.</p>
+     */
     private synchronized void sourceReinitialized(final Object instance) {
         if (!active.get()) return;
+        if (activeDepth == 1
+                && observedThread != null
+                && Thread.currentThread() == observedThread
+                && artPathType != null
+                && artPathType.isInstance(instance)) {
+            try {
+                setSkipInterpolation.invokeExact(updaterInstance, (Object) Boolean.FALSE);
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                invalidateGeometryState();
+                failures.increment();
+            }
+            return;
+        }
         invalidateGeometryState();
     }
 
@@ -445,10 +524,24 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
 
     /** Replacement callbacks must throw to replay the injected native sequence. */
     private void requireUpdateThread() {
-        if (observedThread != null && Thread.currentThread() != observedThread) {
-            invalidateGeometryState();
+        final Thread owner = observedThread;
+        if (owner != null && Thread.currentThread() != owner) {
+            invalidateFromForeignThread();
             throw new IllegalStateException("incremental callback outside the observed update thread");
         }
+    }
+
+    /** Synchronized slow path when a hot callback is invoked off the observed update thread. */
+    private synchronized void invalidateFromForeignThread() {
+        invalidateGeometryState();
+    }
+
+    /** Synchronized fail-closed path for unexpected exceptions in lock-free hot callbacks. */
+    private synchronized void failClosed() {
+        pendingUpdate = null;
+        epochFull = true;
+        epochUnsafe = true;
+        failures.increment();
     }
 
     /**
@@ -511,11 +604,14 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             }
 
             epochs.increment();
-            changedForms.clear();
-            markedDeformers.clear();
-            currentAnimatedObjects.clear();
-            childMap = null;
-            childMapModel = null;
+            if (clearOwnedSetsPending) {
+                clearOwnedSets();
+            } else {
+                changedForms.clear();
+                markedDeformers.clear();
+                cleanDeformers.clear();
+                currentAnimatedObjects.clear();
+            }
             final Object editMode = ctx == null ? null : (Object) getCurrentEditMode.invokeExact(ctx);
             final Object source = (Object) getSource.invokeExact(model);
             final Object parameters = (Object) getParameterSet.invokeExact(model);
@@ -529,6 +625,13 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             final long documentModified =
                     document == null ? Long.MIN_VALUE : (long) getLastModifiedTime.invokeExact(document);
             final long externalMutationVersion = readExternalMutationVersion();
+            final DeformerTopology cachedTopology = topologyCache;
+            if (editing
+                    || document == null
+                    || cachedTopology == null
+                    || !cachedTopology.matches(model, source, documentModified, externalMutationVersion)) {
+                topologyCache = null;
+            }
             final boolean enabled = enabled();
             final boolean authoringFull = previous == null
                     || document == null
@@ -574,8 +677,12 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     }
 
     /** Records an interpolated form instance; recorded means "parameters changed". */
-    private synchronized void formInterpolated(final Object form) {
-        if (observedThread != null && Thread.currentThread() != observedThread) {
+    private void formInterpolated(final Object form) {
+        final Thread owner = observedThread;
+        if (owner == null || Thread.currentThread() != owner) {
+            return;
+        }
+        if (epochFull) {
             return;
         }
         try {
@@ -585,10 +692,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            pendingUpdate = null;
-            epochFull = true;
-            epochUnsafe = true;
-            failures.increment();
+            failClosed();
         }
     }
 
@@ -596,7 +700,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      * The loop-1 dirty-mark call site: sets the host flag only when this deformer is proven
      * changed, propagated-dirty or animated; anything unknown marks dirty (full fallback).
      */
-    private synchronized void markDirty(final Object deformer, final Object model) {
+    private void markDirty(final Object deformer, final Object model) {
         requireUpdateThread();
         markCalls.increment();
         try {
@@ -612,25 +716,30 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 setDirty.invokeExact(deformer, (Object) Boolean.TRUE);
                 return;
             }
+            if (markedDeformers.contains(deformer)) {
+                cleanDeformers.remove(deformer);
+                setDirty.invokeExact(deformer, (Object) Boolean.TRUE);
+                markedDirty.increment();
+                return;
+            }
             final boolean dirty = animated
                     || previousAnimatedObjects.contains(deformer)
                     || (boolean) getDirty.invokeExact(deformer)
                     || changedForms.contains((Object) deformerInterpolatedForm.invokeExact(deformer))
                     || ancestorChanged(deformer, model);
             if (dirty) {
+                cleanDeformers.remove(deformer);
                 setDirty.invokeExact(deformer, (Object) Boolean.TRUE);
                 markedDeformers.add(deformer);
                 markedDirty.increment();
                 markDescendants(deformer, model);
             } else {
+                cleanDeformers.add(deformer);
                 markedClean.increment();
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            pendingUpdate = null;
-            epochFull = true;
-            epochUnsafe = true;
-            failures.increment();
+            failClosed();
             try {
                 if (deformer != null) setDirty.invokeExact(deformer, (Object) Boolean.TRUE);
             } catch (Throwable nested) {
@@ -642,23 +751,45 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
 
     /** Any ancestor marked this frame, parameter-changed or animated propagates dirt. */
     private boolean ancestorChanged(final Object deformer, final Object model) throws Throwable {
+        final DeformerTopology topology = topology(model);
         visited.clear();
         Object current = deformer;
         for (int depth = 0; depth < 256; depth++) {
-            if (!visited.add(current)) return false;
-            final Object guid = (Object) getTargetDeformerGuid.invokeExact(current);
-            if (guid == null) return false;
-            final Object parent = (Object) getDeformer.invokeExact(model, guid);
-            if (parent == null || parent == current) return false;
+            if (!visited.add(current)) {
+                cleanDeformers.addAll(visited);
+                return false;
+            }
+            final Object parent;
+            if (topology.knownDeformers.contains(current)) {
+                parent = topology.parentByDeformer.get(current);
+            } else {
+                final Object guid = (Object) getTargetDeformerGuid.invokeExact(current);
+                parent = guid == null ? null : (Object) getDeformer.invokeExact(model, guid);
+            }
+            if (parent == null || parent == current) {
+                cleanDeformers.addAll(visited);
+                return false;
+            }
+            if (cleanDeformers.contains(parent)) {
+                cleanDeformers.addAll(visited);
+                return false;
+            }
+            if (markedDeformers.contains(parent)) {
+                return true;
+            }
             final boolean parentAnimated = (Object) deformerAnimatedForm.invokeExact(parent) != null;
             if (parentAnimated) {
                 currentAnimatedObjects.add(parent);
             }
             if (parentAnimated
                     || previousAnimatedObjects.contains(parent)
-                    || markedDeformers.contains(parent)
                     || (boolean) getDirty.invokeExact(parent)
                     || changedForms.contains((Object) deformerInterpolatedForm.invokeExact(parent))) {
+                cleanDeformers.remove(parent);
+                setDirty.invokeExact(parent, (Object) Boolean.TRUE);
+                if (markedDeformers.add(parent)) {
+                    markDescendants(parent, model);
+                }
                 return true;
             }
             current = parent;
@@ -668,39 +799,75 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
 
     /** Eagerly flags every descendant so later-processed children still transform. */
     private void markDescendants(final Object deformer, final Object model) throws Throwable {
-        final Map<Object, List<Object>> children = children(model);
-        final ArrayDeque<Object> pending = new ArrayDeque<>();
-        pending.add(deformer);
-        while (!pending.isEmpty()) {
-            final Object parent = pending.removeFirst();
-            final Object guid = (Object) getDeformerGuid.invokeExact(parent);
-            final List<Object> kids = children.get(guid);
+        final DeformerTopology topology = topology(model);
+        descendantQueue.clear();
+        descendantQueue.add(deformer);
+        while (!descendantQueue.isEmpty()) {
+            final Object parent = descendantQueue.removeFirst();
+            final List<Object> kids = topology.childrenByDeformer.get(parent);
             if (kids == null) continue;
-            for (final Object child : kids) {
+            for (int i = 0, size = kids.size(); i < size; i++) {
+                final Object child = kids.get(i);
+                cleanDeformers.remove(child);
                 if (markedDeformers.add(child)) {
                     setDirty.invokeExact(child, (Object) Boolean.TRUE);
                     descendantsMarked.increment();
-                    pending.add(child);
+                    descendantQueue.add(child);
                 }
             }
         }
     }
 
-    /** Parent-guid → direct children index for this epoch's model, built on first use. */
-    private Map<Object, List<Object>> children(final Object model) throws Throwable {
-        if (childMap != null && childMapModel == model) return childMap;
-        final Map<Object, List<Object>> map = new HashMap<>();
+    /** Parent/child deformer topology cached across frames for a static model topology version. */
+    private DeformerTopology topology(final Object model) throws Throwable {
+        final DeformerTopology cached = topologyCache;
+        final UpdateBaseline pending = pendingUpdate;
+        if (pending != null
+                && cached != null
+                && cached.matches(model, pending.source(), pending.modified(), pending.externalMutationVersion())) {
+            return cached;
+        }
+        final Object source = pending == null ? null : pending.source();
+        final long modified = pending == null ? Long.MIN_VALUE : pending.modified();
+        final long externalVersion = pending == null ? Long.MIN_VALUE : pending.externalMutationVersion();
         final Object all = (Object) getAllDeformers.invokeExact(model);
-        if (all instanceof List) {
-            for (final Object candidate : (List<?>) all) {
+        final int capacity = all instanceof List<?> list ? Math.max(16, list.size()) : 16;
+        final IdentityHashMap<Object, Object> parentByDeformer = new IdentityHashMap<>(capacity);
+        final IdentityHashMap<Object, List<Object>> childrenByDeformer = new IdentityHashMap<>(capacity);
+        final Set<Object> knownDeformers = Collections.newSetFromMap(new IdentityHashMap<>(capacity));
+        if (all instanceof List<?> list) {
+            final Map<Object, Object> byGuid = new HashMap<>(capacity);
+            for (final Object candidate : list) {
                 if (candidate == null) continue;
-                final Object guid = (Object) getTargetDeformerGuid.invokeExact(candidate);
-                map.computeIfAbsent(guid, key -> new ArrayList<>(2)).add(candidate);
+                knownDeformers.add(candidate);
+                final Object guid = (Object) getDeformerGuid.invokeExact(candidate);
+                if (guid != null) {
+                    byGuid.put(guid, candidate);
+                }
+            }
+            for (final Object candidate : list) {
+                if (candidate == null) continue;
+                final Object targetGuid = (Object) getTargetDeformerGuid.invokeExact(candidate);
+                if (targetGuid == null) continue;
+                Object parent = byGuid.get(targetGuid);
+                if (parent == null) {
+                    parent = (Object) getDeformer.invokeExact(model, targetGuid);
+                }
+                if (parent != null && parent != candidate) {
+                    parentByDeformer.put(candidate, parent);
+                    childrenByDeformer
+                            .computeIfAbsent(parent, key -> new ArrayList<>(2))
+                            .add(candidate);
+                }
             }
         }
-        childMap = map;
-        childMapModel = model;
-        return map;
+        topologyRebuilds.increment();
+        final DeformerTopology built = new DeformerTopology(
+                model, source, modified, externalVersion, parentByDeformer, childrenByDeformer, knownDeformers);
+        if (pending != null && !pending.editing() && pending.document() != null) {
+            topologyCache = built;
+        }
+        return built;
     }
 
     /**
@@ -709,7 +876,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
      *
      * @param args {@code [preDeformForm, targetDeformer, deformedFormOut, artMesh]}
      */
-    private synchronized Object deformArtMesh(final Object[] args) {
+    private Object deformArtMesh(final Object[] args) {
         requireUpdateThread();
         try {
             if (args == null || args.length < 4) {
@@ -737,10 +904,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
             return (Object) meshTransform.invokeExact(preDeform, transform, out);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            pendingUpdate = null;
-            epochFull = true;
-            epochUnsafe = true;
-            failures.increment();
+            failClosed();
             // Rethrow so the injected fallback re-executes the exact native sequence.
             if (failure instanceof RuntimeException runtime) throw runtime;
             if (failure instanceof Error error) throw error;
@@ -756,6 +920,9 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         try {
             if (activeDepth > 0) {
                 activeDepth--;
+            }
+            if (clearOwnedSetsPending) {
+                clearOwnedSets();
             }
             if (!(args instanceof Object[] pair) || pair.length < 2) {
                 completedUpdate = null;
@@ -874,15 +1041,23 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     }
 
     /**
-     * ArtPath glue writes into path vertices outside the reused mesh forms, so models with
-     * paths stay native. Glue affecters are recomputed by the host from cleared affected
-     * forms and the current deformed forms each update; they are admitted only behind the
-     * explicit {@link #AFFECTER_PROPERTY} opt-in and only when every affecter is a known
-     * {@code CGlue}. Unknown affecter types and unknown host shapes fail closed.
+     * Models containing known {@code CArtPath} drawables are admitted so non-ArtPath {@code CArtMesh}
+     * objects can reuse cached deformations while ArtPaths continue to run natively (with in-frame
+     * {@code CArtPathSource.reinitInstance} disabling skip-interpolation for the ArtPath pass).
+     * Glue affecters are recomputed by the host from cleared affected forms and the current
+     * deformed forms each update, so glue-only affecter models are admitted by default unless
+     * explicitly disabled via {@link #AFFECTER_PROPERTY} or {@link #setAffecterConfiguredDefault}.
+     * Unknown path types, unknown affecter types, and unknown host shapes fail closed.
      */
     private boolean unsafe(final Object model) throws Throwable {
         final Object paths = (Object) getAllArtPaths.invokeExact(model);
-        if (!(paths instanceof List) || !((List<?>) paths).isEmpty()) return true;
+        if (!(paths instanceof List)) return true;
+        if (!((List<?>) paths).isEmpty()) {
+            if (artPathType == null) return true;
+            for (final Object path : (List<?>) paths) {
+                if (path == null || !artPathType.isInstance(path)) return true;
+            }
+        }
         final Object affecters = (Object) getAllAffecters.invokeExact(model);
         if (!(affecters instanceof List)) return true;
         if (((List<?>) affecters).isEmpty()) return false;
@@ -893,7 +1068,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         return false;
     }
 
-    /** Only an explicit true or the saved Preference-page value admits glue affecter models. */
+    /** Admits glue affecter models by default unless explicitly disabled by property or config. */
     private static boolean affecterReuseEnabled() {
         try {
             final String explicit = System.getProperty(AFFECTER_PROPERTY);
@@ -970,7 +1145,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 Map.entry("probeSkippedPairs", probeSkippedPairs.sum()),
                 Map.entry("probeMismatch", probeMismatch.sum()),
                 Map.entry("failures", failures.sum()),
-                Map.entry("digestNanos", digestNanos.sum()));
+                Map.entry("digestNanos", digestNanos.sum()),
+                Map.entry("topologyRebuilds", topologyRebuilds.sum()));
     }
 
     /** Clears owned slots and restores the host skip flag to its pre-install value. */
