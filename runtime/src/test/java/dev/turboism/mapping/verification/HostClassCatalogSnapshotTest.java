@@ -47,18 +47,26 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                59,
+                63,
                 tableNames.size(),
-                "Expected 59 target-classes tables (57 on main + host-conflict-polygons + motionsync-presets-ow)");
+                "Expected 63 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata + ow-model-settings)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
+        assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
+        assertTrue(tableNames.contains("ow-motion"), "Expected ow-motion table");
+        assertTrue(tableNames.contains("ow-userdata"), "Expected ow-userdata table");
+        assertTrue(tableNames.contains("ow-model-settings"), "Expected ow-model-settings table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {
             final Map<String, List<String>> loaded = ReviewedResourceTable.load(name);
             assertSame(loaded, ReviewedResourceTable.load(name), "Table must be cached: " + name);
             assertThrows(UnsupportedOperationException.class, () -> loaded.put("x", List.of()));
-            if (!"host-conflict-polygons".equals(name)) {
+            if (!"host-conflict-polygons".equals(name)
+                    && !"ow-hitarea".equals(name)
+                    && !"ow-motion".equals(name)
+                    && !"ow-userdata".equals(name)
+                    && !"ow-model-settings".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }
