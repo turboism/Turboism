@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -246,85 +247,148 @@ final class PsdOptimizationParityTest {
     }
 
     @Test
-    void workerPoolExecutesEdgeCleanAndDownscaleInSerialContextWithBitIdenticalOutput() throws Exception {
+    void workerPoolRoutesCleanEdgesAndDownscaleToSerialModeWithZeroCommonPoolFanout() throws Exception {
         assertFalse(
-                PsdImageOps.isConcurrentWorkerContext(),
-                "Caller thread outside WORKER_POOL must not report concurrent worker context");
+                PsdImageOps.shouldDisableInnerParallel(),
+                "Caller thread outside PsdImageOps.WORKER_POOL must keep inner parallelism enabled");
 
-        final Random rng = new Random(0x50534453L);
-        final int[][] layouts = {{281, 263}, {263, 281}};
+        final Method edgeFanoutMethod = EdgeCleanFastOp.class.getDeclaredMethod("parallelFanoutCountForTest");
+        edgeFanoutMethod.setAccessible(true);
+        final Method downscaleFanoutMethod = DownscaleFastOp.class.getDeclaredMethod("parallelFanoutCountForTest");
+        downscaleFanoutMethod.setAccessible(true);
+
+        final Random rng = new Random(0x50534499L);
+        final int[][] layerSizes = {{307, 263}, {263, 307}, {300, 260}};
         final boolean[] greyFills = {false, true};
-        for (final int[] layout : layouts) {
-            final int width = layout[0];
-            final int height = layout[1];
-            final BufferedImage source = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
-            final int[] srcPixels = ((DataBufferInt) source.getRaster().getDataBuffer()).getData();
-            for (int i = 0; i < srcPixels.length; i++) {
-                final int roll = i % 5;
-                if (roll == 0) {
-                    srcPixels[i] = 0;
-                } else if (roll < 4) {
-                    final int alpha = 1 + rng.nextInt(254);
-                    srcPixels[i] = (alpha << 24) | rng.nextInt(0x1000000);
-                } else {
-                    srcPixels[i] = 0xFF000000 | rng.nextInt(0x1000000);
-                }
-            }
+        final List<BufferedImage> layers = new ArrayList<>();
+        final List<Boolean> layerGreyFills = new ArrayList<>();
+        final List<int[]> expectedCleanPixels = new ArrayList<>();
 
+        for (final int[] size : layerSizes) {
+            final BufferedImage layer = createSyntheticPsdLayer(size[0], size[1], size[0] == 300, rng);
             for (final boolean greyFill : greyFills) {
-                final BufferedImage expectedParallel = EdgeCleanFastOp.fastCleanEdges(source, 3, greyFill, true);
-                final BufferedImage expectedSerial = EdgeCleanFastOp.fastCleanEdges(source, 3, greyFill, false);
-                assertNotNull(expectedParallel);
-                assertNotNull(expectedSerial);
-                final int[] expectedPixels =
-                        ((DataBufferInt) expectedParallel.getRaster().getDataBuffer()).getData();
-                assertArrayEquals(
-                        expectedPixels,
-                        ((DataBufferInt) expectedSerial.getRaster().getDataBuffer()).getData(),
-                        "Serial and parallel EdgeCleanFastOp must be bit-identical for "
-                                + width
-                                + "x"
-                                + height
-                                + " greyFill="
-                                + greyFill);
-
-                final int taskCount = PsdImageOps.workerCount();
-                final List<Callable<int[]>> tasks = new ArrayList<>(taskCount);
-                for (int w = 0; w < taskCount; w++) {
-                    tasks.add(() -> {
-                        assertTrue(
-                                PsdImageOps.isConcurrentWorkerContext(),
-                                "PsdImageOps.WORKER_POOL threads must report concurrent worker context");
-                        final BufferedImage workerOut = PsdImageOps.cleanEdgesThreadSafe(source, 3, greyFill);
-                        assertNotNull(workerOut);
-                        return ((DataBufferInt) workerOut.getRaster().getDataBuffer()).getData();
-                    });
-                }
-                final List<Future<int[]>> futures = PsdImageOps.workerPool().invokeAll(tasks);
-                for (final Future<int[]> future : futures) {
-                    assertArrayEquals(expectedPixels, future.get(15, TimeUnit.SECONDS));
-                }
+                layers.add(layer);
+                layerGreyFills.add(greyFill);
+                final BufferedImage parallelBaseline = EdgeCleanFastOp.fastCleanEdges(layer, 3, greyFill, true);
+                assertNotNull(parallelBaseline);
+                expectedCleanPixels.add(
+                        ((DataBufferInt) parallelBaseline.getRaster().getDataBuffer()).getData());
             }
         }
 
-        // Verify DownscaleFastOp serial and parallel modes match bit-for-bit on >262,144 pixel non-square input.
-        final int downW = 577;
-        final int downH = 481;
-        final int[] downSrc = new int[downW * downH];
-        for (int i = 0; i < downSrc.length; i++) {
-            downSrc[i] = rng.nextInt();
-        }
+        // Build a synthetic CWritableImage > 262,144 pixels to exercise DownscaleFastOp via fastCreateReducedOrDefault.
+        final SyntheticWritableImageLoader writableLoader =
+                new SyntheticWritableImageLoader(PsdOptimizationParityTest.class.getClassLoader());
+        final Class<?> colorTypeClass = writableLoader.loadClass(OptimizationHostNames.COLOR_TYPE_ENUM);
+        final Class<?> writableClass = writableLoader.loadClass("com.live2d.graphics.CWritableImage");
+        final Object argbType =
+                colorTypeClass.getField(OptimizationHostNames.FIELD_ARGB_TYPE2).get(null);
+        final Constructor<?> writableCtor = writableClass.getConstructor(int.class, int.class, colorTypeClass);
+        final Method getIntBuffer = writableClass.getMethod("getIntBuffer");
+
+        final int downW = 576;
+        final int downH = 512;
         final int scale = 2;
-        final int dstW = downW / scale + (downW % scale != 0 ? 1 : 0);
-        final int dstH = downH / scale + (downH % scale != 0 ? 1 : 0);
-        for (final int margin : new int[] {0, 2}) {
-            final int len = (dstW + margin * 2) * (dstH + margin * 2);
-            final int[] parallelDst = new int[len];
-            final int[] serialDst = new int[len];
-            DownscaleFastOp.downscaleBox(scale, downSrc, downW, downH, parallelDst, dstW, dstH, margin, true);
-            DownscaleFastOp.downscaleBox(scale, downSrc, downW, downH, serialDst, dstW, dstH, margin, false);
-            assertArrayEquals(parallelDst, serialDst, "Downscale serial vs parallel mismatch margin=" + margin);
+        final int margin = 2;
+        final Object srcWritable = writableCtor.newInstance(downW, downH, argbType);
+        final int[] srcWritableBuf = (int[]) getIntBuffer.invoke(srcWritable);
+        for (int i = 0; i < srcWritableBuf.length; i++) {
+            srcWritableBuf[i] = rng.nextInt();
         }
+        final int dstW = downW / scale;
+        final int dstH = downH / scale;
+        final int[] expectedDownscaled = new int[(dstW + margin * 2) * (dstH + margin * 2)];
+        DownscaleFastOp.downscaleBox(scale, srcWritableBuf, downW, downH, expectedDownscaled, dstW, dstH, margin, true);
+
+        final long edgeFanoutsBeforeWorker = (long) edgeFanoutMethod.invoke(null);
+        final long downscaleFanoutsBeforeWorker = (long) downscaleFanoutMethod.invoke(null);
+
+        final List<Callable<Void>> tasks = new ArrayList<>();
+        for (int i = 0; i < layers.size(); i++) {
+            final BufferedImage layer = layers.get(i);
+            final boolean greyFill = layerGreyFills.get(i);
+            final int[] expected = expectedCleanPixels.get(i);
+            tasks.add(() -> {
+                assertTrue(
+                        PsdImageOps.shouldDisableInnerParallel(),
+                        "PsdImageOps.WORKER_POOL thread must disable inner parallel fan-out");
+                final BufferedImage cleaned = PsdImageOps.cleanEdgesThreadSafe(layer, 3, greyFill);
+                assertNotNull(cleaned);
+                assertArrayEquals(expected, ((DataBufferInt) cleaned.getRaster().getDataBuffer()).getData());
+                return null;
+            });
+        }
+        for (int i = 0; i < 4; i++) {
+            tasks.add(() -> {
+                assertTrue(PsdImageOps.shouldDisableInnerParallel());
+                final Object reduced = PsdImageOps.fastCreateReducedOrDefault(srcWritable, scale, margin);
+                assertNotNull(reduced);
+                assertArrayEquals(expectedDownscaled, (int[]) getIntBuffer.invoke(reduced));
+                return null;
+            });
+        }
+
+        final List<Future<Void>> futures = PsdImageOps.workerPool().invokeAll(tasks);
+        for (final Future<Void> future : futures) {
+            future.get(VERIFY_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        }
+
+        final long edgeFanoutsAfterWorker = (long) edgeFanoutMethod.invoke(null);
+        final long downscaleFanoutsAfterWorker = (long) downscaleFanoutMethod.invoke(null);
+        assertEquals(
+                edgeFanoutsBeforeWorker,
+                edgeFanoutsAfterWorker,
+                "PsdImageOps.cleanEdgesThreadSafe() inside WORKER_POOL must not trigger inner parallel fan-out");
+        assertEquals(
+                downscaleFanoutsBeforeWorker,
+                downscaleFanoutsAfterWorker,
+                "PsdImageOps.fastCreateReducedOrDefault() inside WORKER_POOL must not trigger inner parallel fan-out");
+
+        // Outside WORKER_POOL, single-image callers continue using inner parallelism.
+        final BufferedImage callerOut = PsdImageOps.cleanEdgesThreadSafe(layers.get(0), 3, false);
+        assertNotNull(callerOut);
+        assertArrayEquals(
+                expectedCleanPixels.get(0),
+                ((DataBufferInt) callerOut.getRaster().getDataBuffer()).getData());
+        assertTrue(
+                (long) edgeFanoutMethod.invoke(null) > edgeFanoutsAfterWorker,
+                "Caller thread outside WORKER_POOL should retain inner parallel fan-out for EdgeCleanFastOp");
+
+        final Object callerReduced = PsdImageOps.fastCreateReducedOrDefault(srcWritable, scale, margin);
+        assertNotNull(callerReduced);
+        assertArrayEquals(expectedDownscaled, (int[]) getIntBuffer.invoke(callerReduced));
+        assertTrue(
+                (long) downscaleFanoutMethod.invoke(null) > downscaleFanoutsAfterWorker,
+                "Caller thread outside WORKER_POOL should retain inner parallel fan-out for DownscaleFastOp");
+    }
+
+    private static BufferedImage createSyntheticPsdLayer(
+            final int width, final int height, final boolean heavySemi, final Random rng) {
+        final BufferedImage img = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+        final int[] pixels = ((DataBufferInt) img.getRaster().getDataBuffer()).getData();
+        for (int i = 0; i < pixels.length; i++) {
+            final int roll = rng.nextInt(16);
+            if (heavySemi) {
+                if (roll == 0) {
+                    pixels[i] = 0;
+                } else if (roll == 1) {
+                    pixels[i] = 0xFF000000 | rng.nextInt(0x1000000);
+                } else {
+                    final int alpha = 1 + rng.nextInt(254);
+                    pixels[i] = (alpha << 24) | rng.nextInt(0x1000000);
+                }
+            } else {
+                if (roll < 7) {
+                    pixels[i] = 0;
+                } else if (roll < 11) {
+                    final int alpha = 1 + rng.nextInt(254);
+                    pixels[i] = (alpha << 24) | rng.nextInt(0x1000000);
+                } else {
+                    pixels[i] = 0xFF000000 | rng.nextInt(0x1000000);
+                }
+            }
+        }
+        return img;
     }
 
     @Test
@@ -832,6 +896,179 @@ final class PsdOptimizationParityTest {
         public static void onInnerCatch() {
             INNER_CATCH_COUNT.set(INNER_CATCH_COUNT.get() + 1);
             SAW_PREPARED_IN_INNER_CATCH.set(PsdLayerDecodeBridge.hasPreparedLayerIconsForTest());
+        }
+    }
+
+    private static final class SyntheticWritableImageLoader extends ClassLoader {
+        private static final String WRITABLE_INTERNAL = "com/live2d/graphics/CWritableImage";
+        private static final String COLOR_TYPE_INTERNAL = OptimizationHostNames.COLOR_TYPE_ENUM.replace('.', '/');
+        private static final String COLOR_TYPE_DESC = "L" + COLOR_TYPE_INTERNAL + ";";
+
+        SyntheticWritableImageLoader(final ClassLoader parent) {
+            super(parent);
+        }
+
+        @Override
+        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
+            synchronized (getClassLoadingLock(name)) {
+                final Class<?> loaded = findLoadedClass(name);
+                if (loaded != null) {
+                    if (resolve) {
+                        resolveClass(loaded);
+                    }
+                    return loaded;
+                }
+                if (OptimizationHostNames.COLOR_TYPE_ENUM.equals(name)) {
+                    final byte[] bytes = buildColorTypeClass();
+                    final Class<?> defined = defineClass(name, bytes, 0, bytes.length);
+                    if (resolve) {
+                        resolveClass(defined);
+                    }
+                    return defined;
+                }
+                if ("com.live2d.graphics.CWritableImage".equals(name)) {
+                    final byte[] bytes = buildWritableImageClass();
+                    final Class<?> defined = defineClass(name, bytes, 0, bytes.length);
+                    if (resolve) {
+                        resolveClass(defined);
+                    }
+                    return defined;
+                }
+                return super.loadClass(name, resolve);
+            }
+        }
+
+        private static byte[] buildColorTypeClass() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    COLOR_TYPE_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
+                            OptimizationHostNames.FIELD_ARGB_TYPE2,
+                            COLOR_TYPE_DESC,
+                            null,
+                            null)
+                    .visitEnd();
+            cw.visitField(
+                            Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
+                            OptimizationHostNames.FIELD_GRAY_TYPE,
+                            COLOR_TYPE_DESC,
+                            null,
+                            null)
+                    .visitEnd();
+
+            final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+            init.visitCode();
+            init.visitVarInsn(Opcodes.ALOAD, 0);
+            init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            init.visitInsn(Opcodes.RETURN);
+            init.visitMaxs(0, 0);
+            init.visitEnd();
+
+            final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+            clinit.visitCode();
+            clinit.visitTypeInsn(Opcodes.NEW, COLOR_TYPE_INTERNAL);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, COLOR_TYPE_INTERNAL, "<init>", "()V", false);
+            clinit.visitFieldInsn(
+                    Opcodes.PUTSTATIC, COLOR_TYPE_INTERNAL, OptimizationHostNames.FIELD_ARGB_TYPE2, COLOR_TYPE_DESC);
+            clinit.visitTypeInsn(Opcodes.NEW, COLOR_TYPE_INTERNAL);
+            clinit.visitInsn(Opcodes.DUP);
+            clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, COLOR_TYPE_INTERNAL, "<init>", "()V", false);
+            clinit.visitFieldInsn(
+                    Opcodes.PUTSTATIC, COLOR_TYPE_INTERNAL, OptimizationHostNames.FIELD_GRAY_TYPE, COLOR_TYPE_DESC);
+            clinit.visitInsn(Opcodes.RETURN);
+            clinit.visitMaxs(0, 0);
+            clinit.visitEnd();
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static byte[] buildWritableImageClass() {
+            final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                    WRITABLE_INTERNAL,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "width", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "height", "I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "type", COLOR_TYPE_DESC, null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "intBuffer", "[I", null, null)
+                    .visitEnd();
+            cw.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "byteBuffer", "[B", null, null)
+                    .visitEnd();
+
+            final MethodVisitor ctor =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(II" + COLOR_TYPE_DESC + ")V", null, null);
+            ctor.visitCode();
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitVarInsn(Opcodes.ILOAD, 1);
+            ctor.visitFieldInsn(Opcodes.PUTFIELD, WRITABLE_INTERNAL, "width", "I");
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitVarInsn(Opcodes.ILOAD, 2);
+            ctor.visitFieldInsn(Opcodes.PUTFIELD, WRITABLE_INTERNAL, "height", "I");
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitVarInsn(Opcodes.ALOAD, 3);
+            ctor.visitFieldInsn(Opcodes.PUTFIELD, WRITABLE_INTERNAL, "type", COLOR_TYPE_DESC);
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitVarInsn(Opcodes.ILOAD, 1);
+            ctor.visitVarInsn(Opcodes.ILOAD, 2);
+            ctor.visitInsn(Opcodes.IMUL);
+            ctor.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_INT);
+            ctor.visitFieldInsn(Opcodes.PUTFIELD, WRITABLE_INTERNAL, "intBuffer", "[I");
+            ctor.visitVarInsn(Opcodes.ALOAD, 0);
+            ctor.visitInsn(Opcodes.ICONST_0);
+            ctor.visitIntInsn(Opcodes.NEWARRAY, Opcodes.T_BYTE);
+            ctor.visitFieldInsn(Opcodes.PUTFIELD, WRITABLE_INTERNAL, "byteBuffer", "[B");
+            ctor.visitInsn(Opcodes.RETURN);
+            ctor.visitMaxs(0, 0);
+            ctor.visitEnd();
+
+            emitGetter(cw, "getWidth", "()I", "width", "I", Opcodes.IRETURN);
+            emitGetter(cw, "getHeight", "()I", "height", "I", Opcodes.IRETURN);
+            emitGetter(cw, "getType", "()" + COLOR_TYPE_DESC, "type", COLOR_TYPE_DESC, Opcodes.ARETURN);
+            emitGetter(cw, "getIntBuffer", "()[I", "intBuffer", "[I", Opcodes.ARETURN);
+            emitGetter(cw, "getByteBuffer", "()[B", "byteBuffer", "[B", Opcodes.ARETURN);
+
+            final MethodVisitor createReduced =
+                    cw.visitMethod(Opcodes.ACC_PUBLIC, "createReduced", "(II)L" + WRITABLE_INTERNAL + ";", null, null);
+            createReduced.visitCode();
+            createReduced.visitInsn(Opcodes.ACONST_NULL);
+            createReduced.visitInsn(Opcodes.ARETURN);
+            createReduced.visitMaxs(0, 0);
+            createReduced.visitEnd();
+
+            cw.visitEnd();
+            return cw.toByteArray();
+        }
+
+        private static void emitGetter(
+                final ClassWriter cw,
+                final String methodName,
+                final String desc,
+                final String fieldName,
+                final String fieldDesc,
+                final int returnOpcode) {
+            final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, methodName, desc, null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, WRITABLE_INTERNAL, fieldName, fieldDesc);
+            mv.visitInsn(returnOpcode);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
         }
     }
 }

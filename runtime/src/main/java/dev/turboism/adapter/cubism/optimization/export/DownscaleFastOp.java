@@ -20,7 +20,7 @@ public final class DownscaleFastOp {
     private static final int SHIFT_RED = 16;
     private static final int SHIFT_GREEN = 8;
 
-    private static final AtomicLong PARALLEL_DISPATCH_COUNT = new AtomicLong();
+    private static final AtomicLong PARALLEL_FANOUT_COUNT = new AtomicLong();
 
     private DownscaleFastOp() {}
 
@@ -60,8 +60,7 @@ public final class DownscaleFastOp {
      * @param dstWidth unpadded destination width
      * @param dstHeight unpadded destination height
      * @param padding border padding in destination pixels
-     * @param allowInnerParallel {@code true} to allow inner {@code ForkJoinPool.commonPool()} fan-out,
-     *     {@code false} to execute strictly on the calling thread
+     * @param allowInnerParallel {@code true} to allow inner parallel stream fan-out, {@code false} to run serially
      */
     public static void downscaleBox(
             final int scale,
@@ -86,7 +85,7 @@ public final class DownscaleFastOp {
             return;
         }
         final int bandCount = (dstHeight + ROW_STRIPE_SIZE - 1) / ROW_STRIPE_SIZE;
-        PARALLEL_DISPATCH_COUNT.incrementAndGet();
+        PARALLEL_FANOUT_COUNT.incrementAndGet();
         IntStream.range(0, bandCount).parallel().forEach(band -> {
             final int yStart = band * ROW_STRIPE_SIZE;
             final int yEnd = Math.min(dstHeight, yStart + ROW_STRIPE_SIZE);
@@ -94,8 +93,8 @@ public final class DownscaleFastOp {
         });
     }
 
-    static long parallelDispatchCount() {
-        return PARALLEL_DISPATCH_COUNT.get();
+    static long parallelFanoutCountForTest() {
+        return PARALLEL_FANOUT_COUNT.get();
     }
 
     private static void processBand(

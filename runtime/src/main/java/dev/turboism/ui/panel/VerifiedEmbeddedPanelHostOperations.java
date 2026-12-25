@@ -1231,16 +1231,6 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
                 UiEmbeddedPanelAliases.DOCK_SET_PALETTE_VISIBLE, panel.dock().dockManager(), panel.palette(), true);
     }
 
-    private Object findPaletteBox(final NativePanel panel) {
-        final FloatingPanel floating = floatingPanels.get(panel.palette());
-        return floating == null
-                ? resolver.invoke(
-                        UiEmbeddedPanelAliases.WORKSPACE_PALETTE_BOX_FOR,
-                        currentWorkspace(panel.dock()),
-                        panel.palette())
-                : floating.floatingBox();
-    }
-
     private Object currentWorkspace(final NativeDock dock) {
         final Object workspace =
                 resolver.invoke(UiEmbeddedPanelAliases.PALETTE_MANAGER_CURRENT_WORKSPACE, dock.paletteManager());
@@ -1417,14 +1407,6 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         }
         if (first != null) {
             throw first;
-        }
-    }
-
-    private static void closeRegistrationsSuppressing(final List<Registration> registrations, final Throwable failure) {
-        try {
-            closeRegistrations(registrations);
-        } catch (RuntimeException cleanupFailure) {
-            failure.addSuppressed(cleanupFailure);
         }
     }
 
