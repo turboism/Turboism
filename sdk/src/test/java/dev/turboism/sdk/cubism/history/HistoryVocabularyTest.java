@@ -22,15 +22,18 @@ class HistoryVocabularyTest {
         final long swingTier1Count = vocabulary.targets().values().stream()
                 .filter(entry -> "SWING_TIER1".equals(entry.category()))
                 .count();
-        assertEquals(15, swingTier1Count, "expected all 15 SWING.* Tier-1 domain targets");
+        assertEquals(16, swingTier1Count, "expected all 16 SWING.* Tier-1 domain targets");
 
         final long swingDegradationCount = vocabulary.degradations().keySet().stream()
                 .filter(code -> code.startsWith("history.swing."))
                 .count();
-        assertEquals(41, swingDegradationCount, "expected all 41 history.swing.* degradation codes");
+        assertEquals(42, swingDegradationCount, "expected all 42 history.swing.* degradation codes");
 
         assertTrue(vocabulary.target("ROTATE_3D").isPresent());
         assertTrue(vocabulary.target("SWING.PHYSICS").isPresent());
+        assertTrue(vocabulary.target("SWING.MANAGER").isPresent());
+        assertTrue(
+                vocabulary.degradation("history.swing.legacy-ui.opaque-value").isPresent());
         assertTrue(vocabulary.property("atlasIndex").isPresent());
         assertTrue(vocabulary.property("trackIndex").isPresent());
         assertTrue(vocabulary

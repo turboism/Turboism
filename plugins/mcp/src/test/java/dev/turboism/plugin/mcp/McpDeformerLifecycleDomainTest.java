@@ -12,7 +12,10 @@ import dev.turboism.sdk.cubism.model.AutoDeformerSlot;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.DeformerContainmentReport;
 import dev.turboism.sdk.cubism.model.DeformerContainmentViolation;
+import dev.turboism.sdk.cubism.model.DeformerDeleteAndReflectResult;
 import dev.turboism.sdk.cubism.model.Deformers;
+import dev.turboism.sdk.cubism.model.ModelObjectKind;
+import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
@@ -113,8 +116,33 @@ final class McpDeformerLifecycleDomainTest {
         assertEquals("UNAVAILABLE", origUnavail.get("error"));
     }
 
+    @Test
+    void deleteAndReflectSucceedsWithStructuredReadbackAndFailsClosedOnStaleState() {
+        final Fixture f = new Fixture();
+        final Map<String, Object> stale = new LinkedHashMap<>(f.state());
+        stale.put("historyRevision", 42L);
+        final Map<String, Object> staleRes = f.call(
+                McpDeformerLifecycleDomain.DELETE_AND_REFLECT, Map.of("expectedState", stale, "deformerId", "Warp1"));
+        assertEquals(false, staleRes.get("ok"));
+        assertEquals("STALE_STATE", staleRes.get("error"));
+        assertFalse(f.deletedAndReflected.get());
+
+        final Map<String, Object> res = f.call(
+                McpDeformerLifecycleDomain.DELETE_AND_REFLECT,
+                Map.of("expectedState", f.state(), "deformerId", "Warp1"));
+        assertEquals(true, res.get("ok"), res.toString());
+        assertTrue(f.deletedAndReflected.get());
+        assertEquals("Warp1", res.get("deformerId"));
+        assertEquals(1, res.get("affectedChildCount"));
+        assertEquals(List.of(Map.of("kind", "art_mesh", "id", "ArtMesh1")), res.get("affectedChildren"));
+        assertEquals(1, res.get("reflectedParameterCount"));
+        assertEquals(List.of("ParamAngleX"), res.get("reflectedParameters"));
+        assertEquals("STANDALONE_NATIVE_UNDO", res.get("undoEnvelope"));
+    }
+
     private static final class Fixture {
         final AtomicBoolean smartExpanded = new AtomicBoolean();
+        final AtomicBoolean deletedAndReflected = new AtomicBoolean();
         final AtomicInteger lastEditLevel = new AtomicInteger();
         final AtomicReference<String> lastOriginalShapeOp = new AtomicReference<>();
         boolean unsupported;
@@ -169,6 +197,14 @@ final class McpDeformerLifecycleDomainTest {
                 if (unsupported) throw new UnsupportedOperationException("5.2+ only");
                 lastOriginalShapeOp.set("delete");
                 yield null;
+            }
+            case "deleteAndReflectToChildren" -> {
+                if (unsupported) throw new UnsupportedOperationException("unavailable");
+                deletedAndReflected.set(true);
+                yield new DeformerDeleteAndReflectResult(
+                        new DeformerId("Warp1"),
+                        List.of(new ModelObjectReference(ModelObjectKind.ART_MESH, "ArtMesh1")),
+                        List.of(new ParameterId("ParamAngleX")));
             }
             case "validateContainment" -> report;
             default -> throw new AssertionError("Unexpected WarpDeformer call: " + name);

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
@@ -21,6 +22,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Single claimed consumer of {@link SwingUndoBridge} events for Cubism sub-editor Swing
@@ -42,7 +44,7 @@ public final class SwingUndoIngress implements AutoCloseable {
     private final EditorHistorySnapshotProvider snapshotProvider;
     private final NativeEditIngress.Publisher publisher;
     private final Consumer<Runnable> eventThread;
-    private final SwingUndoDecoderRegistry decoders = new SwingUndoDecoderRegistry();
+    private final SwingUndoDecoderRegistry decoders;
     private final Map<String, Integer> lastObservedPositions = new LinkedHashMap<>(16, 0.75f, true) {
         @Override
         protected boolean removeEldestEntry(final Map.Entry<String, Integer> eldest) {
@@ -69,10 +71,32 @@ public final class SwingUndoIngress implements AutoCloseable {
             final EditorHistorySnapshotProvider snapshotProvider,
             final NativeEditIngress.Publisher publisher,
             final Consumer<Runnable> eventThread) {
+        this(swingResolver, snapshotProvider, publisher, eventThread, null, Optional::empty);
+    }
+
+    /**
+     * Creates a Swing undo ingress consumer with optional native bridge unwrapping.
+     *
+     * @param swingResolver verified {@code editor-swing-history} slice resolver
+     * @param snapshotProvider provider receiving sub-editor snapshots and lifecycle events
+     * @param publisher receives semantic operation notifications for sub-editor edits
+     * @param eventThread enqueue-only dispatcher onto the host event thread
+     * @param nativeDecoders optional native history decoder registry for bridge unwrapping
+     * @param nativeResolver supplier of the optional native editor-model resolver
+     */
+    public SwingUndoIngress(
+            final VerifiedMemberResolver swingResolver,
+            final EditorHistorySnapshotProvider snapshotProvider,
+            final NativeEditIngress.Publisher publisher,
+            final Consumer<Runnable> eventThread,
+            final NativeHistoryDecoderRegistry nativeDecoders,
+            final Supplier<Optional<VerifiedMemberResolver>> nativeResolver) {
         this.swingResolver = Objects.requireNonNull(swingResolver, "swingResolver");
         this.snapshotProvider = Objects.requireNonNull(snapshotProvider, "snapshotProvider");
         this.publisher = Objects.requireNonNull(publisher, "publisher");
         this.eventThread = Objects.requireNonNull(eventThread, "eventThread");
+        this.decoders =
+                new SwingUndoDecoderRegistry(nativeDecoders, Objects.requireNonNull(nativeResolver, "nativeResolver"));
     }
 
     /** Binds this ingress to {@link SwingUndoBridge} so hook callbacks schedule drains. */
@@ -116,19 +140,29 @@ public final class SwingUndoIngress implements AutoCloseable {
             switch (event.operation()) {
                 case ADD_EDIT -> acceptAddEdit(event.manager(), event.edit(), pendingObservations, observationOrder);
                 case UNDO -> {
+                    if (isStandardSwingUndoManager(event.manager())) {
+                        snapshotProvider.recordShadowSwingUndo(event.manager());
+                    }
                     queueObservation(
                             event.manager(), HistoryLifecycleEvent.Kind.UNDO, pendingObservations, observationOrder);
                     publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
                 }
                 case REDO -> {
+                    if (isStandardSwingUndoManager(event.manager())) {
+                        snapshotProvider.recordShadowSwingRedo(event.manager());
+                    }
                     queueObservation(
                             event.manager(), HistoryLifecycleEvent.Kind.REDO, pendingObservations, observationOrder);
                     publish(CubismOperation.REDO, CubismOperationOrigin.REDO, Optional.empty(), Optional.empty());
                 }
                 case UNDO_OR_REDO -> acceptUndoOrRedo(event.manager(), pendingObservations);
-                case DISCARD_ALL_EDITS ->
+                case DISCARD_ALL_EDITS -> {
+                    if (isStandardSwingUndoManager(event.manager())) {
+                        snapshotProvider.recordShadowSwingDiscardAll(event.manager());
+                    }
                     queueObservation(
                             event.manager(), HistoryLifecycleEvent.Kind.MOVE_TO, pendingObservations, observationOrder);
+                }
                 case END_GROUP ->
                     queueObservation(
                             event.manager(), HistoryLifecycleEvent.Kind.RECORD, pendingObservations, observationOrder);
@@ -191,6 +225,9 @@ public final class SwingUndoIngress implements AutoCloseable {
             }
             final SwingUndoDecoderRegistry.SwingDecodeResult decoded = decoders.decode(swingResolver, edit);
             EditorHistoryMetadataRegistry.registerObservedSwing(edit, decoded);
+            if (isStandardSwingUndoManager(manager)) {
+                snapshotProvider.recordShadowSwingAddEdit(manager, edit);
+            }
             queueObservation(manager, HistoryLifecycleEvent.Kind.RECORD, pendingObservations, observationOrder);
             final CubismOperation operation = resolveOperation(decoded.domain(), decoded.detail());
             publish(
@@ -219,7 +256,7 @@ public final class SwingUndoIngress implements AutoCloseable {
             case "SWING.ANIME" -> resolveAnimeOperation(detail);
             case "SWING.MORPH_EDITOR" -> CubismOperation.UPDATE_MORPH_EDITOR;
             case "SWING.DESIGN_LAYER" -> CubismOperation.UPDATE_DESIGN_LAYER;
-            case "SWING.COMPOUND" -> resolveCompoundOperation(detail);
+            case "SWING.COMPOUND", "SWING.MANAGER" -> resolveCompoundOperation(detail);
             default -> CubismOperation.UPDATE_EDITOR_UI_STATE;
         };
     }
@@ -315,6 +352,31 @@ public final class SwingUndoIngress implements AutoCloseable {
                 failures.increment();
             }
         }
+    }
+
+    private boolean isStandardSwingUndoManager(final Object manager) {
+        if (!(manager instanceof javax.swing.undo.UndoManager)) {
+            return false;
+        }
+        if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS)) {
+            try {
+                if (swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_INTERFACE_CLASS_ALIAS, manager)) {
+                    return false;
+                }
+            } catch (RuntimeException unavailable) {
+                // Interface class absent in synthetic test classloader; fall through to concrete manager check.
+            }
+        }
+        if (swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS)) {
+            try {
+                if (swingResolver.isInstance(EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS, manager)) {
+                    return false;
+                }
+            } catch (RuntimeException unavailable) {
+                return true;
+            }
+        }
+        return true;
     }
 
     private boolean isDuplicateNativeBridgeWrapper(final Object edit) {

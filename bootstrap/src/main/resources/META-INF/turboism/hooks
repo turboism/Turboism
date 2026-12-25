@@ -98,6 +98,7 @@ dev.turboism.bootstrap.AutoMeshGuardHookContributor
 @verified-matrix-scratch
 @verified-reinit-pair-elision
 dev.turboism.bootstrap.NativeEditBeginHookContributor
+dev.turboism.bootstrap.NativeUndoManagerHookContributor
 dev.turboism.bootstrap.SwingUndoHookContributor
 dev.turboism.bootstrap.EditApiDispatchHookContributor
 dev.turboism.bootstrap.TextureAtlasDataModelHookContributor

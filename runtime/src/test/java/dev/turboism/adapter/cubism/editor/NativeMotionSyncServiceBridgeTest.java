@@ -33,7 +33,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -298,6 +301,152 @@ final class NativeMotionSyncServiceBridgeTest {
                 IllegalStateException.class,
                 () -> closedService.controlOwAudio(new OwAudioControlRequest(OwAudioControlAction.STOP, null, null)));
         assertThrows(IllegalStateException.class, closedService::owAnalyzedResult);
+    }
+
+    @Test
+    void tempFileStagingAndCleanupRunOffSwingEdtWhileHostReflectionRunsOnEdt(@TempDir final Path tempDir)
+            throws IOException {
+        assertFalse(SwingUtilities.isEventDispatchThread(), "Test must run on a non-EDT worker thread");
+
+        for (final String version : List.of("5.1.03", "5.3.05")) {
+            final MotionSyncPresetsOwHostProfile profile = MotionSyncPresetsOwHostProfile.requireVersion(version);
+            final AtomicReference<MotionSyncSettings> modelSettings =
+                    new AtomicReference<>(() -> List.of(sampleSetting("s1", "Voice")));
+            final CubismModel model = fakeCubismModel(modelSettings);
+            final AtomicBoolean toNativeOnEdt = new AtomicBoolean(false);
+            final AtomicBoolean fromNativeOnEdt = new AtomicBoolean(false);
+            final AtomicInteger hostLoaderLookups = new AtomicInteger();
+
+            final ThreadRecordingPresetManager manager = new ThreadRecordingPresetManager();
+            final Map<String, Class<?>> classMap = new LinkedHashMap<>();
+            classMap.put(profile.jsonCodecClass(), ThreadRecordingJsonCodec.class);
+            if (profile.usesParseLogger()) {
+                classMap.put(profile.jsonParseLoggerHolderClass(), FakeLoggerHolder.class);
+                classMap.put(profile.jsonParseLoggerType(), FakeLogger.class);
+            }
+            final ClassLoader loader = mappingClassLoader(classMap);
+            ThreadRecordingJsonCodec.reset();
+
+            final MotionSyncService service = NativeMotionSyncServiceBridge.forTesting(
+                            profile,
+                            () -> {
+                                hostLoaderLookups.incrementAndGet();
+                                return loader;
+                            },
+                            () -> manager,
+                            () -> null,
+                            () -> model,
+                            settings -> {
+                                toNativeOnEdt.set(SwingUtilities.isEventDispatchThread());
+                                return List.of("native:" + settings.size());
+                            },
+                            sources -> {
+                                fromNativeOnEdt.set(SwingUtilities.isEventDispatchThread());
+                                return List.of(sampleSetting("imported-" + version, "Imported"));
+                            },
+                            raw -> Optional.empty(),
+                            mapping -> mapping)
+                    .asService();
+
+            // 1. exportPresetsXml: temp file created/read/deleted off-EDT; exportToXml runs on EDT
+            final byte[] xmlBytes = service.exportPresetsXml();
+            assertTrue(new String(xmlBytes, StandardCharsets.UTF_8).contains("<MotionSyncPresets/>"));
+            assertTrue(manager.exportXmlOnEdt, "exportToXml must run on Swing EDT");
+            assertNotNull(manager.lastXmlFile);
+            assertFalse(
+                    Files.exists(manager.lastXmlFile),
+                    "exportPresetsXml temp file must be deleted after returning to worker thread");
+
+            // 2. exportPresetsJson: temp file created/read/validated/deleted off-EDT; toNativeSources + exportToJson on
+            // EDT
+            final MotionSyncJsonExportResult presetJson =
+                    service.exportPresetsJson(List.of(sampleSetting("s1", "Mouth")));
+            assertTrue(presetJson.available());
+            assertTrue(toNativeOnEdt.get(), "toNativeSources must run on Swing EDT");
+            assertTrue(manager.exportJsonOnEdt, "exportToJson must run on Swing EDT");
+            assertNotNull(manager.lastJsonFile);
+            assertFalse(
+                    Files.exists(manager.lastJsonFile),
+                    "exportPresetsJson temp file must be deleted after returning to worker thread");
+
+            // 3. importMotionSyncJson(byte[]) with large 8 MiB JSON payload:
+            // temp file staged/deleted off-EDT; codec parse + fromNativeSources on EDT
+            final int payloadSize = 8 * 1024 * 1024;
+            final byte[] largeJson = new byte[payloadSize];
+            java.util.Arrays.fill(largeJson, (byte) ' ');
+            final byte[] prefix = "{\"Version\":3,\"Settings\":[]}".getBytes(StandardCharsets.UTF_8);
+            System.arraycopy(prefix, 0, largeJson, 0, prefix.length);
+
+            final MotionSyncJsonImportResult imported = service.importMotionSyncJson(largeJson);
+            assertTrue(imported.available());
+            assertTrue(ThreadRecordingJsonCodec.parseOnEdt, "host JSON parse must run on Swing EDT");
+            assertTrue(fromNativeOnEdt.get(), "fromNativeSources must run on Swing EDT");
+            assertEquals(payloadSize, ThreadRecordingJsonCodec.observedFileSize);
+            assertNotNull(ThreadRecordingJsonCodec.lastParsedFile);
+            assertFalse(
+                    Files.exists(ThreadRecordingJsonCodec.lastParsedFile),
+                    "importMotionSyncJson(byte[]) temp file must be deleted after returning to worker thread");
+
+            // 4. importMotionSyncJson(Path) fails fast off-EDT when file does not exist
+            final int lookupsBeforeMissing = hostLoaderLookups.get();
+            final Path missing = tempDir.resolve("does-not-exist-" + version + ".motionsync3.json");
+            assertThrows(IllegalArgumentException.class, () -> service.importMotionSyncJson(missing));
+            assertEquals(
+                    lookupsBeforeMissing,
+                    hostLoaderLookups.get(),
+                    "Missing inputPath must fail before dispatching to EDT");
+        }
+    }
+
+    public static final class ThreadRecordingPresetManager {
+        boolean exportXmlOnEdt;
+        boolean exportJsonOnEdt;
+        Path lastXmlFile;
+        Path lastJsonFile;
+
+        public void exportToXml(final File file) throws IOException {
+            exportXmlOnEdt = SwingUtilities.isEventDispatchThread();
+            lastXmlFile = file.toPath();
+            assertTrue(Files.exists(lastXmlFile), "Temp XML file must be created before EDT dispatch");
+            Files.writeString(lastXmlFile, "<MotionSyncPresets/>", StandardCharsets.UTF_8);
+        }
+
+        public void exportToJson(final File file, final List<?> sources) throws IOException {
+            exportJsonOnEdt = SwingUtilities.isEventDispatchThread();
+            lastJsonFile = file.toPath();
+            assertTrue(Files.exists(lastJsonFile), "Temp JSON file must be created before EDT dispatch");
+            Files.writeString(
+                    lastJsonFile, "{\"Version\": 3, \"Count\": " + sources.size() + "}", StandardCharsets.UTF_8);
+        }
+    }
+
+    public static final class ThreadRecordingJsonCodec {
+        public static final ThreadRecordingJsonCodec a = new ThreadRecordingJsonCodec();
+        static boolean parseOnEdt;
+        static long observedFileSize;
+        static Path lastParsedFile;
+
+        static void reset() {
+            parseOnEdt = false;
+            observedFileSize = -1L;
+            lastParsedFile = null;
+        }
+
+        public List<?> a(final File file, final boolean showDialog) throws IOException {
+            record(file);
+            return List.of("parsed-legacy");
+        }
+
+        public List<?> a(final File file, final FakeLogger logger, final boolean showDialog) throws IOException {
+            record(file);
+            return List.of("parsed-logger");
+        }
+
+        private static void record(final File file) throws IOException {
+            parseOnEdt = SwingUtilities.isEventDispatchThread();
+            lastParsedFile = file.toPath();
+            observedFileSize = Files.size(lastParsedFile);
+        }
     }
 
     private static MotionSyncSettings.Setting sampleSetting(final String id, final String name) {
