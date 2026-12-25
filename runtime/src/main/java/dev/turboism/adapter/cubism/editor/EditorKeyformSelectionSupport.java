@@ -1,0 +1,261 @@
+package dev.turboism.adapter.cubism.editor;
+
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.model.Color;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.function.Supplier;
+
+/**
+ * Shared stateless keyform grid selection, default-form resolution, native form lookup, color
+ * writing, and write-authorization helpers for editor keyform access classes.
+ */
+final class EditorKeyformSelectionSupport {
+
+    record CoordinateView(String parameterGuid, float value) {}
+
+    record AxisView(String parameterGuid, float defaultValue, List<Float> keys) {}
+
+    record CellView(String formGuid, List<CoordinateView> coordinates) {}
+
+    record Selection(List<CoordinateView> coordinates, String formGuid, Optional<String> defaultFormGuid) {}
+
+    private EditorKeyformSelectionSupport() {}
+
+    static Map<String, Float> tuple(final List<CoordinateView> coordinates, final String duplicateDimensionMessage) {
+        final Map<String, Float> result = new HashMap<>();
+        for (final CoordinateView coordinate : List.copyOf(coordinates)) {
+            if (result.put(coordinate.parameterGuid(), coordinate.value()) != null) {
+                throw new IllegalArgumentException(duplicateDimensionMessage);
+            }
+        }
+        return Map.copyOf(result);
+    }
+
+    static Selection select(
+            final List<AxisView> axes,
+            final List<CellView> cells,
+            final Set<String> morphFormGuids,
+            final List<CoordinateView> requested,
+            final String objectLabel,
+            final boolean rejectEmptyAxes) {
+        if (rejectEmptyAxes && axes.isEmpty()) {
+            throw new IllegalArgumentException(objectLabel + " has no ordinary parameter bindings");
+        }
+        final Map<String, Float> requestedTuple = tuple(requested, "duplicate ordinary coordinate dimension");
+        if (requestedTuple.size() != axes.size()) {
+            throw new IllegalArgumentException("ordinary " + objectLabel + " keyform requires every bound dimension");
+        }
+        for (final AxisView axis : axes) {
+            if (new HashSet<>(axis.keys()).size() != axis.keys().size()) {
+                throw new IllegalArgumentException("ambiguous declared keys");
+            }
+            final Float key = requestedTuple.get(axis.parameterGuid());
+            if (key == null || !axis.keys().contains(key)) {
+                throw new IllegalArgumentException("ordinary coordinate is not a declared key");
+            }
+        }
+        final Map<Map<String, Float>, CellView> cellsByTuple = new HashMap<>();
+        final Map<String, Integer> references = new HashMap<>();
+        for (final CellView cell : cells) {
+            if (cellsByTuple.put(tuple(cell.coordinates(), "duplicate ordinary coordinate dimension"), cell) != null) {
+                throw new IllegalArgumentException("duplicate ordinary keyform tuple");
+            }
+            references.merge(cell.formGuid(), 1, Integer::sum);
+        }
+        for (final String morphGuid : morphFormGuids) {
+            references.merge(morphGuid, 1, Integer::sum);
+        }
+        final CellView target = cellsByTuple.get(requestedTuple);
+        if (target == null) {
+            throw new NoSuchElementException("ordinary " + objectLabel + " keyform cell is missing");
+        }
+        if (references.get(target.formGuid()) != 1) {
+            throw new IllegalArgumentException(
+                    morphFormGuids.isEmpty()
+                            ? "ordinary " + objectLabel + " keyform aliases another cell"
+                            : "ordinary " + objectLabel + " keyform aliases another cell or morph target");
+        }
+        final List<CoordinateView> normalized = requested.stream()
+                .sorted(Comparator.comparing(CoordinateView::parameterGuid))
+                .toList();
+        return new Selection(
+                normalized, target.formGuid(), optionalDefaultFormGuid(axes, cellsByTuple, rejectEmptyAxes));
+    }
+
+    static Optional<String> optionalDefaultFormGuid(
+            final List<AxisView> axes, final List<CellView> cells, final boolean rejectEmptyAxes) {
+        if (rejectEmptyAxes && axes.isEmpty()) {
+            return Optional.empty();
+        }
+        final Map<Map<String, Float>, CellView> cellsByTuple = new HashMap<>();
+        for (final CellView cell : cells) {
+            if (cellsByTuple.put(tuple(cell.coordinates(), "duplicate ordinary coordinate dimension"), cell) != null) {
+                throw new IllegalArgumentException("duplicate ordinary keyform tuple");
+            }
+        }
+        return optionalDefaultFormGuid(axes, cellsByTuple, rejectEmptyAxes);
+    }
+
+    static Optional<String> optionalDefaultFormGuid(
+            final List<AxisView> axes,
+            final Map<Map<String, Float>, CellView> cellsByTuple,
+            final boolean rejectEmptyAxes) {
+        if (rejectEmptyAxes && axes.isEmpty()) {
+            return Optional.empty();
+        }
+        final Map<String, Float> defaults = new HashMap<>();
+        for (final AxisView axis : axes) {
+            if (!axis.keys().contains(axis.defaultValue())) {
+                return Optional.empty();
+            }
+            defaults.put(axis.parameterGuid(), axis.defaultValue());
+        }
+        final CellView base = cellsByTuple.get(defaults);
+        return base == null ? Optional.empty() : Optional.of(base.formGuid());
+    }
+
+    static boolean isDefaultForm(final Optional<String> defaultFormGuid, final String formGuid) {
+        return defaultFormGuid.map(formGuid::equals).orElse(false);
+    }
+
+    static void requireNotDefaultForm(
+            final Optional<String> defaultFormGuid, final String formGuid, final String message) {
+        if (isDefaultForm(defaultFormGuid, formGuid)) {
+            throw new UnsupportedOperationException(message);
+        }
+    }
+
+    static Object nativeForm(
+            final VerifiedMemberResolver resolver,
+            final Object source,
+            final String keyformsAlias,
+            final String formGuid,
+            final Supplier<IllegalStateException> stale) {
+        final Object raw = resolver.invoke(keyformsAlias, source);
+        if (!(raw instanceof List<?> forms)) {
+            throw stale.get();
+        }
+        Object found = null;
+        for (final Object candidate : forms) {
+            final Object nativeGuid = resolver.invoke("cubism.editor-history.semantic.form.guid", candidate);
+            final Object value = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
+            if (formGuid.equals(value)) {
+                if (found != null) {
+                    throw stale.get();
+                }
+                found = candidate;
+            }
+        }
+        if (found == null) {
+            throw stale.get();
+        }
+        return found;
+    }
+
+    static Map<String, Object> nativeForms(
+            final VerifiedMemberResolver resolver,
+            final Supplier<Object> currentSource,
+            final Object source,
+            final String keyformsAlias,
+            final boolean filterByGrid,
+            final Supplier<IllegalStateException> stale) {
+        if (currentSource.get() != source) {
+            throw stale.get();
+        }
+        return nativeForms(resolver, source, keyformsAlias, filterByGrid, stale);
+    }
+
+    static Map<String, Object> nativeForms(
+            final VerifiedMemberResolver resolver,
+            final Object source,
+            final String keyformsAlias,
+            final boolean filterByGrid,
+            final Supplier<IllegalStateException> stale) {
+        final Object grid = filterByGrid
+                ? resolver.invoke("cubism.editor-model.parameter-controllable.keyform-grid", source)
+                : null;
+        final Object raw = resolver.invoke(keyformsAlias, source);
+        if (!(raw instanceof List<?> forms)) {
+            throw stale.get();
+        }
+        final var result = new HashMap<String, Object>();
+        for (final Object candidate : forms) {
+            final Object nativeGuid = resolver.invoke("cubism.editor-history.semantic.form.guid", candidate);
+            if (filterByGrid) {
+                final Object gridRows =
+                        resolver.invoke("cubism.editor-history.semantic.keyform-grid.forms-for-guid", grid, nativeGuid);
+                if (!(gridRows instanceof List<?> rows) || rows.isEmpty()) {
+                    continue;
+                }
+            }
+            final Object value = resolver.invoke("cubism.editor-model.form-guid.value", nativeGuid);
+            if (!(value instanceof String text) || result.putIfAbsent(text, candidate) != null) {
+                throw stale.get();
+            }
+        }
+        return result;
+    }
+
+    static void requireFormIdentities(
+            final VerifiedMemberResolver resolver,
+            final Supplier<Object> currentSource,
+            final Object source,
+            final String keyformsAlias,
+            final boolean filterByGrid,
+            final Map<String, Object> expected,
+            final Supplier<IllegalStateException> stale) {
+        final Map<String, Object> current =
+                nativeForms(resolver, currentSource, source, keyformsAlias, filterByGrid, stale);
+        if (!current.keySet().equals(expected.keySet())
+                || expected.entrySet().stream().anyMatch(e -> current.get(e.getKey()) != e.getValue())) {
+            throw stale.get();
+        }
+    }
+
+    static void requireWriteAuthorized(
+            final VerifiedMemberResolver resolver,
+            final String adapterSliceId,
+            final String capabilityId,
+            final Set<String> requiredAliases,
+            final String unavailableMessage) {
+        if (!EditorReviewedGeneration.admits(resolver)
+                || !resolver.authorizesFeature(adapterSliceId, capabilityId, requiredAliases)) {
+            throw new UnsupportedOperationException(unavailableMessage);
+        }
+    }
+
+    static Color requireUnitColor(final Color color, final String name) {
+        Objects.requireNonNull(color, name);
+        if (!(color.red() >= 0.0f && color.red() <= 1.0f)
+                || !(color.green() >= 0.0f && color.green() <= 1.0f)
+                || !(color.blue() >= 0.0f && color.blue() <= 1.0f)
+                || !(color.alpha() >= 0.0f && color.alpha() <= 1.0f)) {
+            throw new IllegalArgumentException(name + " channels outside 0..1");
+        }
+        return color;
+    }
+
+    static void setNativeColor(
+            final VerifiedMemberResolver resolver,
+            final String colorAlias,
+            final Object target,
+            final Color color,
+            final String nullColorMessage) {
+        final Object nativeColor = resolver.invoke(colorAlias, target);
+        if (nativeColor == null) {
+            throw new IllegalStateException(nullColorMessage);
+        }
+        resolver.invoke("cubism.editor-model.float-color.set-red", nativeColor, Float.valueOf(color.red()));
+        resolver.invoke("cubism.editor-model.float-color.set-green", nativeColor, Float.valueOf(color.green()));
+        resolver.invoke("cubism.editor-model.float-color.set-blue", nativeColor, Float.valueOf(color.blue()));
+        resolver.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, Float.valueOf(color.alpha()));
+    }
+}
