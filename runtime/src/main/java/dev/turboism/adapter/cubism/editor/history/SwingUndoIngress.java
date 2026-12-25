@@ -153,6 +153,9 @@ public final class SwingUndoIngress implements AutoCloseable {
                 case DISCARD_ALL_EDITS ->
                     queueObservation(
                             event.manager(), HistoryLifecycleEvent.Kind.MOVE_TO, pendingObservations, observationOrder);
+                case END_GROUP ->
+                    queueObservation(
+                            event.manager(), HistoryLifecycleEvent.Kind.RECORD, pendingObservations, observationOrder);
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);

@@ -1,7 +1,8 @@
 # Reusable commit-hygiene workflow for all Turboism workspace repositories.
 #
-# Enforces a single, consistent AI coding agent Co-authored-by trailer check
-# across public and private repositories without duplicating detector rules.
+# Enforces a single, consistent AI coding agent identity check (Author,
+# Committer, and Co-authored-by trailers) across public and private
+# repositories without duplicating detector rules.
 #
 # - Uses Python standard library only (zero external package downloads).
 # - Uses only first-party actions/checkout pinned to a 40-character commit SHA.
@@ -31,7 +32,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Check commit messages for disallowed AI co-author trailers
+      - name: Check commits for disallowed AI identities and co-author trailers
         env:
           EVENT_NAME: ${{ github.event_name }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -61,6 +62,8 @@ jobs:
               "deepseek.com", "mistral.ai", "openai.com", "zhipuai.cn",
           )
           ASSISTANT_COAUTHOR_RULE = "assistant-coauthor-trailer"
+          ASSISTANT_AUTHOR_RULE = "assistant-author-identity"
+          ASSISTANT_COMMITTER_RULE = "assistant-committer-identity"
 
           # Explicitly permitted workspace automation bots.
           ACCEPTED_BOT_IDENTITIES = frozenset({
@@ -108,6 +111,27 @@ jobs:
               return value.strip('"').strip()
 
 
+          def is_assistant_identity(name, email="", raw_value=None):
+              normalized_name = name.strip().strip('"').strip().lower()
+              if normalized_name in ACCEPTED_BOT_IDENTITIES:
+                  return False
+              candidate = raw_value if raw_value is not None else f"{name} <{email}>"
+              return bool(
+                  ASSISTANT_IDENTITY_RE.search(candidate)
+                  or ASSISTANT_DOMAIN_RE.search(candidate)
+              )
+
+
+          def scan_commit_identities(author_name, author_email, committer_name, committer_email):
+              """Return matched rule names for disallowed AI author/committer identities."""
+              rules = []
+              if is_assistant_identity(author_name, author_email):
+                  rules.append(ASSISTANT_AUTHOR_RULE)
+              if is_assistant_identity(committer_name, committer_email):
+                  rules.append(ASSISTANT_COMMITTER_RULE)
+              return rules
+
+
           def scan_commit_message(message):
               """Return matched rule names for disallowed AI co-author trailers."""
               for line in message.splitlines():
@@ -115,11 +139,8 @@ jobs:
                   if not match:
                       continue
                   trailer_value = match.group(1)
-                  name = extract_coauthor_name(trailer_value).lower()
-                  if name in ACCEPTED_BOT_IDENTITIES:
-                      continue
-                  if (ASSISTANT_IDENTITY_RE.search(trailer_value)
-                          or ASSISTANT_DOMAIN_RE.search(trailer_value)):
+                  name = extract_coauthor_name(trailer_value)
+                  if is_assistant_identity(name, raw_value=trailer_value):
                       return [ASSISTANT_COAUTHOR_RULE]
               return []
 
@@ -178,8 +199,14 @@ jobs:
               return [sha.decode("ascii") for sha in out]
 
 
-          def read_commit_message(repo, sha):
-              return git_bytes(repo, ["log", "-1", "--format=%B", sha]).decode("utf-8", errors="replace")
+          def read_commit_metadata(repo, sha):
+              raw = git_bytes(
+                  repo, ["log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce%x00%B", sha]
+              ).decode("utf-8", errors="replace")
+              parts = raw.split("\x00", 4)
+              if len(parts) != 5:
+                  raise ValueError(f"unexpected commit metadata format for {sha}")
+              return parts[0], parts[1], parts[2], parts[3], parts[4]
 
 
           def run(repo=None, env=None):
@@ -190,7 +217,17 @@ jobs:
                   commits = list_commits(repo, rev_args)
                   violations = []
                   for sha in commits:
-                      message = read_commit_message(repo, sha)
+                      (
+                          author_name,
+                          author_email,
+                          committer_name,
+                          committer_email,
+                          message,
+                      ) = read_commit_metadata(repo, sha)
+                      for rule in scan_commit_identities(
+                          author_name, author_email, committer_name, committer_email
+                      ):
+                          violations.append((sha, rule))
                       for rule in scan_commit_message(message):
                           violations.append((sha, rule))
               except subprocess.CalledProcessError as exc:
@@ -211,9 +248,12 @@ jobs:
                   for sha, rule in violations:
                       print(f"{sha}: {rule}")
                   print(
-                      "commit-hygiene: remove disallowed AI agent Co-authored-by trailer(s) "
-                      "from the listed commit(s) (for example with `git commit --amend` or "
-                      "`git rebase -i`) and push the updated branch.",
+                      "commit-hygiene: remove disallowed AI agent attribution from the listed "
+                      "commit(s) and push the updated branch. For Co-authored-by trailers, amend "
+                      "with `git commit --amend` or `git rebase -i`. For Author or Committer "
+                      "identities, configure your human `user.name` / `user.email` and rewrite "
+                      "with `git commit --amend --reset-author --no-edit` (or "
+                      "`git rebase --exec 'git commit --amend --reset-author --no-edit' <base>`).",
                       file=sys.stderr,
                   )
                   return 1

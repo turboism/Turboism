@@ -73,10 +73,25 @@ class NativeSkinningBridgeTest {
         final NativeSkinningBridge bridge = unavailableBridge();
         SwingUtilities.invokeAndWait(() -> {
             assertFalse(bridge.inspect().available());
+            assertTrue(bridge.inspect().rotationCurveExtensions().isEmpty());
             assertThrows(IllegalArgumentException.class, () -> bridge.apply("mesh", List.of("root")));
             assertThrows(
                     IllegalArgumentException.class,
                     () -> bridge.apply(new SkinningService.ApplyRequest("mesh", List.of("root"))));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> bridge.applyMulti(new SkinningService.MultiApplyRequest(List.of("mesh"), List.of("root"))));
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> bridge.applyMulti(
+                            new SkinningService.MultiApplyRequest(List.of("mesh", "mesh"), List.of("root", "tip"))));
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> bridge.applyMulti(
+                            new SkinningService.MultiApplyRequest(List.of("mesh1", "mesh2"), List.of("root", "tip"))));
+            assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> bridge.applyFromDeformPath(new SkinningService.DeformPathSkinningRequest("mesh")));
         });
     }
 
@@ -115,6 +130,42 @@ class NativeSkinningBridgeTest {
                 final Field powerField = nativeOptions.getClass().getDeclaredField("b");
                 powerField.setAccessible(true);
                 assertEquals(2.5f, powerField.getFloat(nativeOptions), 0.0001f, version);
+
+                // Verify Deform Path Skinning and CCurveForRotationDeformerExtension bytecode contracts.
+                final Class<?> artMeshType =
+                        Class.forName("com.live2d.cubism.doc.model.drawable.artMesh.CArtMesh", false, loader);
+                final Class<?> modelType = Class.forName("com.live2d.cubism.doc.model.CModel", false, loader);
+                final Class<?> groupUndoType = Class.forName("com.live2d.undo.GroupUndo", false, loader);
+                final Class<?> controllerExtType = Class.forName(
+                        "com.live2d.cubism.doc.model.extension.controller.CControllerExtension", false, loader);
+                final Class<?> controllerCurveType = Class.forName(
+                        "com.live2d.cubism.doc.model.extension.controller.CControllerCurve", false, loader);
+                final Class<?> curveEntryType =
+                        Class.forName("com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.b", false, loader);
+                assertNotNull(
+                        curveEntryType.getDeclaredConstructor(artMeshType, controllerExtType, controllerCurveType),
+                        version);
+                final Class<?> deformPathCoreType =
+                        Class.forName("com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.c", false, loader);
+                assertNotNull(deformPathCoreType.getDeclaredField("a"), version);
+                assertNotNull(
+                        deformPathCoreType.getDeclaredMethod(
+                                "a", List.class, int.class, modelType, artMeshType, groupUndoType),
+                        version);
+                final Class<?> curveExtType = Class.forName(
+                        "com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension",
+                        false,
+                        loader);
+                assertNotNull(curveExtType.getDeclaredMethod("getCurveElements"), version);
+                final Class<?> curveElementType = Class.forName(
+                        "com.live2d.cubism.doc.model.affecter.glue.deformPathSkinning.CCurveForRotationDeformerExtension$CurveElement",
+                        false,
+                        loader);
+                assertNotNull(curveElementType.getDeclaredMethod("a"), version);
+                assertEquals(
+                        float.class, curveElementType.getDeclaredMethod("b").getReturnType(), version);
+                assertEquals(
+                        boolean.class, curveElementType.getDeclaredMethod("c").getReturnType(), version);
             }
         }
     }

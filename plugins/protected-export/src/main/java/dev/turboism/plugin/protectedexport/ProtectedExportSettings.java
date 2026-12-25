@@ -17,6 +17,7 @@ import dev.turboism.sdk.ui.settings.SettingsTab;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Typed configuration schema and sectioned Plugin Settings controls for protected-export hardening
@@ -330,18 +331,24 @@ final class ProtectedExportSettings {
         return List.copyOf(out);
     }
 
-    /** Reads the currently configured watermark payload template, defaulting to {@link #DEFAULT_WATERMARK_PAYLOAD}. */
-    String readWatermarkPayload() {
-        return readStringKey(WATERMARK_PAYLOAD);
+    /**
+     * Reads the currently configured watermark payload template asynchronously, defaulting to
+     * {@link #DEFAULT_WATERMARK_PAYLOAD} on unavailability or failure.
+     */
+    CompletableFuture<String> readWatermarkPayloadAsync() {
+        return readStringKeyAsync(WATERMARK_PAYLOAD);
     }
 
-    /** Reads the currently configured watermark secret, returning an empty string on unavailability. */
-    String readWatermarkSecret() {
-        return readStringKey(WATERMARK_SECRET);
+    /**
+     * Reads the currently configured watermark secret asynchronously, returning an empty string
+     * on unavailability or failure.
+     */
+    CompletableFuture<String> readWatermarkSecretAsync() {
+        return readStringKeyAsync(WATERMARK_SECRET);
     }
 
-    private String readStringKey(final ConfigKey<String> key) {
-        return new ConfigRevisionBridge(config).read(key);
+    private CompletableFuture<String> readStringKeyAsync(final ConfigKey<String> key) {
+        return new ConfigRevisionBridge(config).readAsync(key);
     }
 
     private static SettingsContribution hexColorText(

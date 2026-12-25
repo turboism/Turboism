@@ -228,6 +228,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                 flag(swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS, swingUndoManager));
         final boolean canRedo =
                 flag(swingResolver.invoke(EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS, swingUndoManager));
+        final boolean groupActive = readSwingGroupActive(swingUndoManager, swingResolver);
         final ArrayList<HistoryEntry> entries = new ArrayList<>(values.size());
         for (int index = 0; index < values.size(); index++) {
             final Object edit = values.get(index);
@@ -247,7 +248,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
                     metadata.transactionId(),
                     detail));
         }
-        final int position = resolveSwingPosition(values, entries.size(), canUndo, canRedo);
+        final int position = resolveSwingPosition(values, entries.size(), canUndo, canRedo, groupActive);
         final String scopeId = swingScopeIdentities.idFor(swingUndoManager);
         final String managerId = swingManagerIdentities.idFor(swingUndoManager);
         return swingManagers.snapshotFor(
@@ -311,12 +312,29 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         }
     }
 
+    private static boolean readSwingGroupActive(
+            final Object swingUndoManager, final VerifiedMemberResolver swingResolver) {
+        if (!swingResolver.hasAlias(EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS)) {
+            return false;
+        }
+        try {
+            return flag(swingResolver.readField(
+                    EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS, swingUndoManager));
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
     private static int resolveSwingPosition(
-            final List<?> rawEdits, final int entryCount, final boolean canUndo, final boolean canRedo) {
-        if (entryCount == 0 || !canUndo) {
+            final List<?> rawEdits,
+            final int entryCount,
+            final boolean canUndo,
+            final boolean canRedo,
+            final boolean groupActive) {
+        if (entryCount == 0 || (!canUndo && !groupActive)) {
             return 0;
         }
-        if (!canRedo) {
+        if (!canRedo && !groupActive) {
             return entryCount;
         }
         int position = 0;

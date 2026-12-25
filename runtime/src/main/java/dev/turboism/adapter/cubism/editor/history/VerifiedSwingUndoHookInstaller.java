@@ -31,6 +31,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
     private static final String UNDO_OR_REDO_NAME = "undoOrRedo";
     private static final String DISCARD_ALL_EDITS_NAME = "discardAllEdits";
     private static final String VOID_NO_ARGS_DESC = "()V";
+    private static final String BOOLEAN_DESC = "Z";
 
     private final Instrumentation instrumentation;
     private final ClassLoader hostClassLoader;
@@ -47,11 +48,19 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             final Instrumentation instrumentation,
             final ClassLoader hostClassLoader,
             final String ownerInternalName,
-            final List<SwingUndoTransformer.MethodTarget> targets) {
+            final List<SwingUndoTransformer.MethodTarget> targets,
+            final String recordingEnabledFieldName,
+            final String recordingEnabledFieldDescriptor) {
         this.instrumentation = instrumentation;
         this.hostClassLoader = hostClassLoader;
         this.ownerInternalName = ownerInternalName;
-        this.transformer = new SwingUndoTransformer(ownerInternalName, targets, hostClassLoader, CALLBACK_KEY);
+        this.transformer = new SwingUndoTransformer(
+                ownerInternalName,
+                targets,
+                hostClassLoader,
+                CALLBACK_KEY,
+                recordingEnabledFieldName,
+                recordingEnabledFieldDescriptor);
     }
 
     /**
@@ -74,7 +83,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
                 EditorSwingHistorySliceLoader.REQUIRED_HOOK_ALIASES)) {
             throw new IllegalArgumentException("Swing undo ingress hook is not authorized.");
         }
-        final List<SwingUndoTransformer.MethodTarget> targets = new ArrayList<>(5);
+        final List<SwingUndoTransformer.MethodTarget> targets = new ArrayList<>(6);
         final String owner = validateMethodSelector(
                 verified, EditorSwingHistorySliceLoader.MANAGER_ADD_EDIT_ALIAS, ADD_EDIT_NAME, ADD_EDIT_DESC, null);
         targets.add(new SwingUndoTransformer.MethodTarget(ADD_EDIT_NAME, ADD_EDIT_DESC, SwingUndoBridge.OP_ADD_EDIT));
@@ -105,11 +114,21 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
         targets.add(new SwingUndoTransformer.MethodTarget(
                 DISCARD_ALL_EDITS_NAME, VOID_NO_ARGS_DESC, SwingUndoBridge.OP_DISCARD_ALL_EDITS));
 
+        final StaticSelector endGroupSelector = validateVerifiedMethodSelector(
+                verified, EditorSwingHistorySliceLoader.MANAGER_END_GROUP_ALIAS, VOID_NO_ARGS_DESC, owner);
+        targets.add(new SwingUndoTransformer.MethodTarget(
+                endGroupSelector.memberName(), VOID_NO_ARGS_DESC, SwingUndoBridge.OP_END_GROUP));
+
+        final StaticSelector recordingFieldSelector = validateVerifiedFieldSelector(
+                verified, EditorSwingHistorySliceLoader.MANAGER_RECORDING_ENABLED_ALIAS, BOOLEAN_DESC, owner);
+
         return new VerifiedSwingUndoHookInstaller(
                 Objects.requireNonNull(instrumentation, "instrumentation"),
                 Objects.requireNonNull(hostClassLoader, "hostClassLoader"),
                 owner,
-                targets);
+                targets,
+                recordingFieldSelector.memberName(),
+                recordingFieldSelector.descriptor());
     }
 
     private static String validateMethodSelector(
@@ -129,6 +148,44 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             throw new IllegalArgumentException("Swing undo method selectors must share one owner: " + alias);
         }
         return selector.ownerInternalName();
+    }
+
+    private static StaticSelector validateVerifiedMethodSelector(
+            final VerifiedMemberResolver verified,
+            final String alias,
+            final String expectedDescriptor,
+            final String expectedOwner) {
+        final StaticSelector selector = verified.verifiedSelector(alias);
+        if (selector.kind() != StaticSelector.Kind.METHOD
+                || selector.memberName() == null
+                || selector.memberName().isBlank()
+                || !expectedDescriptor.equals(selector.descriptor())
+                || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
+            throw new IllegalArgumentException("Verified Swing undo method selector is invalid: " + alias);
+        }
+        if (!expectedOwner.equals(selector.ownerInternalName())) {
+            throw new IllegalArgumentException("Swing undo method selectors must share one owner: " + alias);
+        }
+        return selector;
+    }
+
+    private static StaticSelector validateVerifiedFieldSelector(
+            final VerifiedMemberResolver verified,
+            final String alias,
+            final String expectedDescriptor,
+            final String expectedOwner) {
+        final StaticSelector selector = verified.verifiedSelector(alias);
+        if (selector.kind() != StaticSelector.Kind.FIELD
+                || selector.memberName() == null
+                || selector.memberName().isBlank()
+                || !expectedDescriptor.equals(selector.descriptor())
+                || (selector.forbiddenAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
+            throw new IllegalArgumentException("Verified Swing undo field selector is invalid: " + alias);
+        }
+        if (!expectedOwner.equals(selector.ownerInternalName())) {
+            throw new IllegalArgumentException("Swing undo field selectors must share one owner: " + alias);
+        }
+        return selector;
     }
 
     /**
