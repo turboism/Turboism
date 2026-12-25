@@ -38,6 +38,39 @@ FALLBACK_PREFIXES = (
     'core/',
 )
 
+PYTHON_SDK_EXACT_PATHS = frozenset({
+    'scripts/generate_python_sdk.py',
+    'scripts/test/run_host_tooling_selftest.py',
+    'scripts/test/test_generate_python_sdk.py',
+    'scripts/test/test_python_worker_sandbox.py',
+    'sdk/api-contracts/python-current.json',
+})
+
+PYTHON_SDK_PREFIXES = (
+    'scripts/python_sdk_template/',
+    'scripts/sdk-api/',
+    'sdk/',
+)
+
+PYTHON_RUNTIME_HOST_PREFIXES = (
+    'runtime/src/main/java/dev/turboism/script/',
+    'runtime/src/test/java/dev/turboism/script/',
+)
+
+PYTHON_RUNTIME_HOST_FILE_PREFIXES = (
+    'runtime/src/main/java/dev/turboism/kernel/Python',
+    'runtime/src/test/java/dev/turboism/kernel/Python',
+    'runtime/src/main/java/dev/turboism/pluginmanagement/Python',
+    'runtime/src/test/java/dev/turboism/pluginmanagement/Python',
+)
+
+PYTHON_SDK_UNIT_AND_API_TASKS = (
+    'checkPythonSdkApiCurrent',
+    'checkPythonSdkSelfTest',
+)
+
+PYTHON_RUNTIME_TEST_TASK = ':runtime:pythonRuntimeTests'
+
 SHARED_PLUGIN_PREFIX = 'plugins/shared/'
 
 _KOTLIN_COMMENT_OR_STRING_RE = re.compile(
@@ -225,6 +258,29 @@ def triggers_all_module_fallback(path: str) -> bool:
     return normalized.startswith(FALLBACK_PREFIXES)
 
 
+def triggers_python_sdk_checks(path: str) -> bool:
+    """Return True when a modified path affects Python SDK generation, contracts, or runtime."""
+    normalized = _normalize_repo_path(path)
+    if not normalized:
+        return False
+    if normalized in PYTHON_SDK_EXACT_PATHS:
+        return True
+    for prefix in PYTHON_SDK_PREFIXES + PYTHON_RUNTIME_HOST_PREFIXES:
+        if normalized == prefix.rstrip('/') or normalized.startswith(prefix):
+            return True
+    return normalized.startswith(PYTHON_RUNTIME_HOST_FILE_PREFIXES)
+
+
+def _with_python_sdk_tasks(tasks: set[str], *, python_sdk_affected: bool) -> list[str]:
+    """Augment selected Gradle tasks with Python SDK gates, deduplicating against `:runtime:test`."""
+    selected = set(tasks)
+    if python_sdk_affected:
+        selected.update(PYTHON_SDK_UNIT_AND_API_TASKS)
+        if ':runtime:test' not in selected:
+            selected.add(PYTHON_RUNTIME_TEST_TASK)
+    return sorted(selected)
+
+
 def select_test_tasks(
     changed_paths: list[str],
     dir_to_project: dict[str, str],
@@ -233,10 +289,14 @@ def select_test_tasks(
     reverse_deps: dict[str, set[str]] | None = None,
     external_src_dirs: dict[str, set[str]] | None = None,
 ) -> list[str]:
-    """Map changed repo-relative paths to deterministic Gradle `:test` tasks."""
+    """Map changed repo-relative paths to deterministic Gradle test and Python SDK gate tasks."""
+    python_sdk_affected = any(triggers_python_sdk_checks(raw_path) for raw_path in changed_paths)
     for raw_path in changed_paths:
         if triggers_all_module_fallback(raw_path):
-            return all_module_test_tasks(dir_to_project)
+            return _with_python_sdk_tasks(
+                set(all_module_test_tasks(dir_to_project)),
+                python_sdk_affected=python_sdk_affected,
+            )
 
     if reverse_deps is None or external_src_dirs is None:
         built_reverse_deps, built_external_src_dirs = build_project_graph(root, dir_to_project)
@@ -273,10 +333,16 @@ def select_test_tasks(
             or normalized.startswith(SHARED_PLUGIN_PREFIX)
         )
         if is_shared_plugin_path and not matched_external and not matched_subproject:
-            return all_module_test_tasks(dir_to_project)
+            return _with_python_sdk_tasks(
+                set(all_module_test_tasks(dir_to_project)),
+                python_sdk_affected=python_sdk_affected,
+            )
 
     affected = expand_reverse_dependents(directly_affected, reverse_deps)
-    return sorted(f'{project}:test' for project in affected)
+    return _with_python_sdk_tasks(
+        {f'{project}:test' for project in affected},
+        python_sdk_affected=python_sdk_affected,
+    )
 
 
 def git_changed_paths(root: Path, base: str, head: str) -> list[str] | None:
@@ -318,10 +384,13 @@ def main(argv: list[str] | None = None) -> int:
         if changed is None:
             print(
                 f'select_affected_tests: unable to diff against base {args.base!r}; '
-                'falling back to all module tests',
+                'falling back to all module tests and Python SDK gates',
                 file=sys.stderr,
             )
-            tasks = all_module_test_tasks(dir_to_project)
+            tasks = _with_python_sdk_tasks(
+                set(all_module_test_tasks(dir_to_project)),
+                python_sdk_affected=True,
+            )
         else:
             tasks = select_test_tasks(changed, dir_to_project, root=args.root)
 

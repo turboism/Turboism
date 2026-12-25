@@ -77,6 +77,36 @@ class HostToolingRunnerFailClosedTest(unittest.TestCase):
             ):
                 self.assertEqual(0, self.runner.main())
 
+    def test_python_sdk_suite_is_included_in_all_patterns_and_skips_shell_tests(self):
+        for pattern in self.runner.PYTHON_SDK_PATTERNS:
+            self.assertIn(pattern, self.runner.PATTERNS)
+        with tempfile.TemporaryDirectory() as root:
+            test_dir = Path(root) / "scripts" / "test"
+            test_dir.mkdir(parents=True)
+            (test_dir / "test_python_sdk_ok.py").write_text(
+                "import unittest\n\n\n"
+                "class PythonSdkOk(unittest.TestCase):\n"
+                "    def test_ok(self):\n"
+                "        self.assertTrue(True)\n",
+                encoding="utf-8",
+            )
+            with mock.patch.multiple(
+                self.runner,
+                ROOT=Path(root),
+                PYTHON_SDK_PATTERNS=("test_python_sdk_ok.py",),
+                PATTERNS=("test_absent_other.py",),
+                SHELL_TESTS=("test_absent_shell.sh",),
+            ):
+                self.assertEqual(0, self.runner.main(["--suite", "python-sdk"]))
+
+    def test_python_sdk_suite_fails_closed_when_pattern_missing(self):
+        with mock.patch.multiple(
+            self.runner,
+            PYTHON_SDK_PATTERNS=("test_absent_python_sdk_*.py",),
+            SHELL_TESTS=(),
+        ):
+            self.assertEqual(1, self.runner.main(["--suite", "python-sdk"]))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1498,6 +1498,70 @@ def self_test_affected_selector() -> None:
     # Non-code docs outside module directories remain fast (no module tests).
     assert select(['docs/README.md']) == []
 
+    # Python SDK generator, runtime template, API tooling, and Python SDK unit tests
+    # trigger the targeted Python SDK PR gates without pulling in unrelated module tests.
+    python_sdk_targeted_tasks = [
+        ':runtime:pythonRuntimeTests',
+        'checkPythonSdkApiCurrent',
+        'checkPythonSdkSelfTest',
+    ]
+    for python_sdk_path in (
+        'scripts/generate_python_sdk.py',
+        'scripts/python_sdk_template/_runtime.py',
+        'scripts/sdk-api/sdk_api_compat.py',
+        'scripts/sdk-api/java/SdkJavadocExtractor.java',
+        'scripts/test/test_generate_python_sdk.py',
+        'scripts/test/test_python_worker_sandbox.py',
+        'scripts/test/run_host_tooling_selftest.py',
+    ):
+        assert select([python_sdk_path]) == python_sdk_targeted_tasks, \
+            f'{python_sdk_path} must select targeted Python SDK PR tasks'
+
+    # Combining a Python SDK change with a leaf plugin keeps both narrowly scoped.
+    assert select(['plugins/paste-in-place/src/main/java/Paste.java', 'scripts/generate_python_sdk.py']) == [
+        ':plugins:paste-in-place:test',
+        ':runtime:pythonRuntimeTests',
+        'checkPythonSdkApiCurrent',
+        'checkPythonSdkSelfTest',
+    ]
+
+    # Python host/gateway changes in :runtime trigger :runtime:test (deduplicating
+    # :runtime:pythonRuntimeTests) plus Python SDK unit tests and API snapshot verification.
+    runtime_with_python_sdk = [
+        ':bootstrap:test',
+        ':runtime:test',
+        ':testing:integration-tests:test',
+        'checkPythonSdkApiCurrent',
+        'checkPythonSdkSelfTest',
+    ]
+    for runtime_python_path in (
+        'runtime/src/main/java/dev/turboism/script/host/PythonHost.java',
+        'runtime/src/test/java/dev/turboism/script/gateway/PythonSdkGatewaySessionPermissionTest.java',
+        'runtime/src/main/java/dev/turboism/kernel/PythonPluginManager.java',
+        'runtime/src/test/java/dev/turboism/kernel/PythonPluginRuntimeParityTest.java',
+        'runtime/src/main/java/dev/turboism/pluginmanagement/PythonPluginInstaller.java',
+        'runtime/src/test/java/dev/turboism/pluginmanagement/PythonPluginZipInstallerTest.java',
+    ):
+        assert select([runtime_python_path]) == runtime_with_python_sdk, \
+            f'{runtime_python_path} must trigger runtime + Python SDK gates (deduplicating pythonRuntimeTests)'
+
+    # Combining a Python SDK change with a general :runtime change deduplicates :runtime:pythonRuntimeTests.
+    assert select(['runtime/src/main/java/App.java', 'scripts/python_sdk_template/_runtime.py']) == (
+        runtime_with_python_sdk
+    )
+
+    # SDK changes (including Python API snapshot contracts) fall back to all module tests
+    # plus Python SDK unit tests and API snapshot verification (deduplicating pythonRuntimeTests).
+    all_tasks_with_python_sdk = sorted(
+        set(all_tasks) | {'checkPythonSdkApiCurrent', 'checkPythonSdkSelfTest'}
+    )
+    for sdk_path in (
+        'sdk/src/main/java/dev/turboism/sdk/Plugin.java',
+        'sdk/api-contracts/python-current.json',
+    ):
+        assert select([sdk_path]) == all_tasks_with_python_sdk, \
+            f'{sdk_path} must fall back to all module tests plus Python SDK gates'
+
     # Shared build inputs and unmapped plugins/shared/ paths fail closed to all module tests.
     for fallback_path in (
         'build.gradle.kts',
@@ -1506,7 +1570,6 @@ def self_test_affected_selector() -> None:
         'gradlew',
         'gradle/gates.txt',
         'buildSrc/src/main/java/dev/turboism/gradle/internal/GateManifest.java',
-        'sdk/src/main/java/dev/turboism/sdk/Plugin.java',
         'core/contract/src/main/java/dev/turboism/core/Contract.java',
         'core/persistence/src/main/java/dev/turboism/core/Persistence.java',
         'plugins/build.gradle.kts',
@@ -1515,6 +1578,20 @@ def self_test_affected_selector() -> None:
         assert select([fallback_path]) == all_tasks, \
             f'{fallback_path} must fall back to all module tests'
     assert select_affected_tests.git_changed_paths(ROOT, '', 'HEAD') is None
+
+    # Lock the targeted :runtime:pythonRuntimeTests task filters and fail-closed guard.
+    runtime_bodies = task_bodies((ROOT / 'runtime/build.gradle.kts').read_text(encoding='utf-8'))
+    assert 'pythonRuntimeTests' in runtime_bodies, 'runtime/build.gradle.kts must register pythonRuntimeTests'
+    python_runtime_body = runtime_bodies['pythonRuntimeTests']
+    for required_token in (
+        '"dev.turboism.script.*"',
+        '"dev.turboism.kernel.Python*"',
+        '"dev.turboism.pluginmanagement.Python*"',
+        'isFailOnNoMatchingTests',
+    ):
+        assert required_token in python_runtime_body, (
+            f':runtime:pythonRuntimeTests lost required filter/guard token: {required_token}'
+        )
 
 
 def contract(root: Path) -> None:

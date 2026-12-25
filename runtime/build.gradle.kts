@@ -662,6 +662,27 @@ val admissionUnitTests by
         }
     }
 
+val pythonRuntimeTests by
+    tasks.registering(Test::class) {
+        group = "verification"
+        description =
+            "Runs the Python SDK runtime, script gateway, host bridge, and Python plugin management tests."
+        @Suppress("UNCHECKED_CAST")
+        val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        maxParallelForks = runtimeTestParallelForks
+        maxHeapSize = "2g"
+        systemProperty("turboism.expectedFrameworkVersion", buildMetadata.getValue("version"))
+        filter {
+            includeTestsMatching("dev.turboism.script.*")
+            includeTestsMatching("dev.turboism.kernel.Python*")
+            includeTestsMatching("dev.turboism.pluginmanagement.Python*")
+            isFailOnNoMatchingTests = true
+        }
+    }
+
 val updateUiRegressionTest by
     tasks.registering(Test::class) {
         group = "verification"
@@ -835,6 +856,7 @@ listOf(
         "admissionPreflightTest",
         "corePublicApiProviderTest",
         "asyncHostReadFoundationTest",
+        "pythonRuntimeTests",
     )
     .forEach { name ->
         tasks.named<Test>(name) {
